@@ -1,0 +1,805 @@
+# SPDX-FileCopyrightText: 2026 TerraLab <yvann.barbot@terra-lab.ai>
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+
+
+
+
+from __future__ import annotations
+
+import os
+
+from qgis.core import (
+    QgsExpression,
+    QgsLayoutExporter,
+    QgsLayoutFrame,
+    QgsLayoutItemAttributeTable,
+    QgsLayoutItemMap,
+    QgsLayoutItemPicture,
+    QgsProject,
+)
+
+from ..core import limits
+from ..core.output_paths import FORBIDDEN_CHARS, RESERVED_NAMES, safe_file_name
+from ..core.security import expand_path, validate_path
+from ..core.serialization import CodedText
+from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
+from . import layout_ready
+from ._compat import enum_value
+from .export_rules import _IMAGE_FORMATS, _dpi_for_ground, _ground_per_pixel, export_flags
+from .layer_lookup import require_vector
+from .layout_facts import _apply_scale
+from .layout_pixel_units import PixelSizeHold
+from .layout_tools import _first_map_item, _mm_point, _mm_size, _resolve_layout, _with_new_item, place_item
+
+_PICTURE_MODES = ["zoom", "stretch", "clip", "zoom_resize_frame", "frame_to_image_size"]
+_ATLAS_FORMATS = ["pdf", "png", "jpg", "tif", "svg"]
+
+
+
+_LAYOUT_TABLE_ROWS = 20
+
+
+def register_harvest_layout_tools(registry: ToolRegistry):
+    registry.register(Tool(
+        name="add_layout_picture",
+        danger="write",
+        builds_layout_at="layout_name",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "layout_name": {"type": "string"},
+                "path": {"type": "string"},
+                "x": {"type": "number", "minimum": -10000, "maximum": 10000},
+                "y": {"type": "number", "minimum": -10000, "maximum": 10000},
+                "width": {"type": "number", "minimum": 0.001, "maximum": 10000},
+                "height": {"type": "number", "minimum": 0.001, "maximum": 10000},
+                "resize_mode": {"type": "string", "enum": _PICTURE_MODES},
+            },
+            "required": ["layout_name", "path"],
+        },
+        handler=_add_layout_picture,
+    ))
+
+    registry.register(Tool(
+        name="add_layout_table",
+        danger="write",
+        builds_layout_at="layout_name",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "layout_name": {"type": "string"},
+                "layer_name": {"type": "string"},
+                "x": {"type": "number", "minimum": -10000, "maximum": 10000},
+                "y": {"type": "number", "minimum": -10000, "maximum": 10000},
+                "width": {"type": "number", "minimum": 0.001, "maximum": 10000},
+                "height": {"type": "number", "minimum": 0.001, "maximum": 10000},
+                "max_rows": {"type": "integer", "minimum": 1, "maximum": 5000,
+                             "default": _LAYOUT_TABLE_ROWS},
+                "fields": {"type": "array", "items": {"type": "string"}, "maxItems": 1000},
+                "filter_expression": {"type": "string"},
+                "visible_only": {"type": "boolean"},
+                "selected_only": {"type": "boolean"},
+            },
+            "required": ["layout_name", "layer_name"],
+        },
+        handler=_add_layout_table,
+    ))
+
+    registry.register(Tool(
+        name="configure_atlas",
+        danger="write",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "layout_name": {"type": "string"},
+                "coverage_layer": {"type": "string"},
+                "enabled": {"type": "boolean"},
+                "page_name_expression": {"type": "string"},
+                "filter_expression": {"type": "string"},
+                "sort_expression": {"type": "string"},
+                "sort_ascending": {"type": "boolean"},
+                "drive_maps": {"type": "boolean"},
+                "margin": {"type": "number", "minimum": 0, "maximum": 100},
+                "hide_coverage": {"type": "boolean"},
+                "scale": {"type": "number", "minimum": 1, "maximum": 1000000000},
+            },
+            "required": ["layout_name", "coverage_layer"],
+        },
+        handler=_configure_atlas,
+    ))
+
+    registry.register(Tool(
+        name="export_atlas",
+        long_main=True,
+        danger="destructive",
+        render_size="held",
+        writes_at=("output_path",),
+        input_schema={
+            "type": "object",
+            "x-dpi-at-ceiling": True,
+            "properties": {
+                "layout_name": {"type": "string"},
+                "output_path": {"type": "string"},
+                "format": {"type": "string", "enum": _ATLAS_FORMATS},
+                "dpi": {"type": "integer", "minimum": 10, "maximum": 600},
+                "scale": {"type": "number", "minimum": 1, "maximum": 1000000000},
+                "meters_per_pixel": {"type": "number", "exclusiveMinimum": 0},
+                "filename_expression": {"type": "string"},
+                "overwrite": {"type": "boolean"},
+                "single_file": {"type": "boolean"},
+            },
+            "required": ["layout_name", "output_path"],
+        },
+        handler=_export_atlas,
+        prepare=_prepare_atlas,
+    ))
+
+
+def _layout_success():
+    return enum_value((QgsLayoutExporter, "Success"), (QgsLayoutExporter, "ExportResult.Success"))
+
+
+def _export_failed(result) -> bool:
+    success = _layout_success()
+    try:
+        return int(result) != int(success)
+    except (TypeError, ValueError):
+        return result != success
+
+
+def _expression_error(text, field_name: str):
+
+    if not isinstance(text, str) or not text.strip():
+        return None
+    expression = QgsExpression(text)
+    if not expression.hasParserError():
+        return None
+    return tool_error(f"{field_name} does not parse: {expression.parserErrorString()}",
+                      "INVALID_ARGS", hint="expression_quoting")
+
+
+def _layout_or_error(name: str):
+
+    layout, error = _resolve_layout(name)
+    if error and not error.get("hint"):
+        error["hint"] = "layout_not_found"
+    return layout, error
+
+
+
+_PICTURE_MODE_MEMBERS = {"zoom": "Zoom", "stretch": "Stretch", "clip": "Clip",
+                         "zoom_resize_frame": "ZoomResizeFrame", "frame_to_image_size": "FrameToImageSize"}
+
+
+def _box_from_args(args: dict, width: float, height: float) -> dict:
+
+    return {"x": args.get("x", 10), "y": args.get("y", 10),
+            "width": args.get("width", width), "height": args.get("height", height)}
+
+
+def _put_on_page(item, box: dict) -> None:
+    item.attemptMove(_mm_point(box["x"], box["y"]))
+    item.attemptResize(_mm_size(box["width"], box["height"]))
+
+
+def _add_layout_picture(args: dict) -> dict:
+    layout, error = _layout_or_error(args["layout_name"])
+    if error:
+        return error
+    path = expand_path(args["path"])
+    if not os.path.isfile(path):
+        return tool_error(f"Picture file not found: {path}", "INVALID_ARGS", hint="layout_picture_missing")
+
+    member = _PICTURE_MODE_MEMBERS[args.get("resize_mode") or "zoom"]
+    resize_mode = enum_value((QgsLayoutItemPicture, member), (QgsLayoutItemPicture, f"ResizeMode.{member}"))
+    picture = QgsLayoutItemPicture(layout)
+    picture.setPicturePath(path)
+    if resize_mode is not None:
+        picture.setResizeMode(resize_mode)
+    box = _box_from_args(args, 30, 30)
+    _put_on_page(picture, box)
+    layout.addLayoutItem(picture)
+    placement = place_item(layout, picture, box, resizable=True)
+
+    summary = _with_new_item(layout, picture)
+    summary.update(placement)
+    summary["path"] = path
+    if hasattr(picture, "isMissingImage") and picture.isMissingImage():
+        summary["warning"] = "QGIS could not read the image; check the file format"
+    return summary
+
+
+def _table_filter(args: dict, layer):
+
+
+
+
+
+
+    parts = []
+    if args.get("filter_expression"):
+        parts.append(f"({args['filter_expression']})")
+    if args.get("selected_only"):
+        selected = list(layer.selectedFeatureIds())
+        parts.append("$id IN (" + ",".join(str(fid) for fid in selected) + ")" if selected else "FALSE")
+    return " AND ".join(parts) if parts else None
+
+
+def _add_layout_table(args: dict) -> dict:
+    layout, error = _layout_or_error(args["layout_name"])
+    if error:
+        return error
+    layer, error = require_vector(args["layer_name"])
+    if error:
+        return error
+
+    columns = list(args.get("fields") or [])
+    missing = [name for name in columns if layer.fields().indexOf(name) < 0]
+    if missing:
+        return tool_error(f"Unknown field(s) {missing} on layer {layer.name()!r}", "INVALID_ARGS",
+                          f"Available: {[field.name() for field in layer.fields()]}")
+
+
+    problem = _expression_error(args.get("filter_expression"), "filter_expression")
+    if problem:
+        return problem
+    follow_map = None
+    if args.get("visible_only"):
+        follow_map = _first_map_item(layout)
+        if follow_map is None:
+            return tool_error("visible_only needs a map frame in the layout", "INVALID_ARGS", hint="layout_no_map")
+
+    table = QgsLayoutItemAttributeTable.create(layout)
+    table.setVectorLayer(layer)
+    table.setMaximumNumberOfFeatures(int(args.get("max_rows") or _LAYOUT_TABLE_ROWS))
+    if columns:
+        table.setDisplayedFields(columns)
+    feature_filter = _table_filter(args, layer)
+    if feature_filter is not None:
+        table.setFilterFeatures(True)
+        table.setFeatureFilter(feature_filter)
+    if follow_map is not None:
+        table.setMap(follow_map)
+        table.setDisplayOnlyVisibleFeatures(True)
+    layout.addMultiFrame(table)
+
+
+    frame = QgsLayoutFrame(layout, table)
+    box = _box_from_args(args, 180, 80)
+    _put_on_page(frame, box)
+    table.addFrame(frame)
+    placement = place_item(layout, frame, box, resizable=True)
+
+    summary = _with_new_item(layout, frame)
+    summary.update(placement)
+    summary["table_uuid"] = table.uuid()
+    summary["layer"] = layer.name()
+    summary["max_rows"] = table.maximumNumberOfFeatures()
+    return summary
+
+
+def _configure_atlas(args: dict) -> dict:
+    layout, error = _layout_or_error(args["layout_name"])
+    if error:
+        return error
+    layer, error = require_vector(args["coverage_layer"])
+    if error:
+        return error
+
+
+
+    for key in ("filter_expression", "sort_expression", "page_name_expression"):
+        problem = _expression_error(args.get(key), key)
+        if problem:
+            return problem
+
+    atlas = layout.atlas()
+    atlas.setEnabled(bool(args.get("enabled", True)))
+    atlas.setCoverageLayer(layer)
+    atlas.setHideCoverage(bool(args.get("hide_coverage", False)))
+    if args.get("page_name_expression"):
+        atlas.setPageNameExpression(args["page_name_expression"])
+    refusal = _apply_atlas_filter(atlas, args)
+    if refusal:
+        return refusal
+    _apply_atlas_sort(atlas, args)
+    driven = _follow_atlas(layout, args.get("margin", 0.1)) if args.get("drive_maps", True) else 0
+
+
+
+
+
+
+
+    wanted_scale = args.get("scale")
+    if wanted_scale is not None:
+        _changed, scale_error = _apply_atlas_scale(layout, wanted_scale, args["layout_name"])
+        if scale_error:
+            return scale_error
+
+    atlas.updateFeatures()
+    summary = {
+        "layout": layout.name(),
+        "coverage_layer": layer.name(),
+        "enabled": atlas.enabled(),
+        "count": atlas.count(),
+        "driven_maps": driven,
+        "page_names": _leading_page_names(atlas, 5),
+    }
+    if driven == 0:
+        summary["note"] = coded_fact(hint="atlas_no_driven_frame")
+    if wanted_scale is not None:
+        summary["scale"] = int(wanted_scale)
+        summary["scale_mode"] = "fixed"
+    return summary
+
+
+def _is_blank_given(args: dict, key: str) -> bool:
+
+    return key in args and not str(args[key] or "").strip()
+
+
+def _apply_atlas_filter(atlas, args: dict):
+
+
+
+
+
+    if _is_blank_given(args, "filter_expression"):
+        atlas.setFilterFeatures(False)
+        atlas.setFilterExpression("")
+        return None
+    expression = args.get("filter_expression")
+    if not expression:
+        return None
+    atlas.setFilterFeatures(True)
+
+    answer = atlas.setFilterExpression(expression)
+    if isinstance(answer, (list, tuple)):
+        accepted, message = answer[0], answer[1]
+    else:
+        accepted, message = bool(answer), ""
+    if accepted:
+        return None
+    atlas.setFilterFeatures(False)
+    return tool_error(f"Invalid filter_expression: {message}", "INVALID_ARGS", hint="atlas_expression_check")
+
+
+def _apply_atlas_sort(atlas, args: dict) -> None:
+
+    if _is_blank_given(args, "sort_expression"):
+        atlas.setSortFeatures(False)
+    elif args.get("sort_expression"):
+        atlas.setSortFeatures(True)
+        atlas.setSortExpression(args["sort_expression"])
+        atlas.setSortAscending(bool(args.get("sort_ascending", True)))
+
+
+def _follow_atlas(layout, margin) -> int:
+
+    fraction = float(margin)
+
+    if fraction > 1.0:
+        fraction = fraction / 100.0
+    auto = enum_value((QgsLayoutItemMap, "Auto"), (QgsLayoutItemMap, "AtlasScalingMode.Auto"))
+    frames = [item for item in layout.items() if isinstance(item, QgsLayoutItemMap)]
+    for frame in frames:
+        frame.setAtlasDriven(True)
+        if auto is not None:
+            frame.setAtlasScalingMode(auto)
+        frame.setAtlasMargin(fraction)
+    return len(frames)
+
+
+def _leading_page_names(atlas, limit: int) -> list:
+
+    names = []
+    for page in range(min(atlas.count(), limit)):
+        try:
+            name = atlas.nameForPage(page)
+        except Exception:  # noqa: BLE001
+            break
+        if name:
+            names.append(name)
+    return names
+
+
+def _apply_atlas_scale(layout, wanted_scale, layout_name: str):
+
+
+
+
+
+
+
+    driven = [item for item in layout.items()
+              if isinstance(item, QgsLayoutItemMap) and item.atlasDriven()]
+    if not driven:
+        return [], tool_error(
+            f"Layout '{layout_name}' has no map driven by the atlas, so there is no map to hold "
+            "that scale.",
+            "INVALID_ARGS", hint="atlas_no_driven_map",
+        )
+    fixed_mode = enum_value((QgsLayoutItemMap, "Fixed"), (QgsLayoutItemMap, "AtlasScalingMode.Fixed"))
+    changed = []
+    for item in driven:
+        prev_mode = item.atlasScalingMode()
+        prev_scale = item.scale()
+        applied = _apply_scale(item, wanted_scale, layout_name)
+        if isinstance(applied, dict):
+            _restore_atlas_scale(changed)
+            return [], applied
+        if fixed_mode is not None:
+            item.setAtlasScalingMode(fixed_mode)
+        changed.append((item, prev_mode, prev_scale))
+    return changed, None
+
+
+def _restore_atlas_scale(changed) -> None:
+
+
+
+    for item, prev_mode, prev_scale in changed:
+        try:
+            item.setAtlasScalingMode(prev_mode)
+            item.setScale(prev_scale)
+        except (RuntimeError, AttributeError):
+            pass
+
+
+def _atlas_dpi_for_ground(layout, atlas, fmt: str, metres, max_dpi: int):
+
+
+
+
+
+
+
+    if fmt not in _IMAGE_FORMATS:
+        return tool_error(f"meters_per_pixel sets the pixel size of an image, and {fmt} is not one.",
+                          "INVALID_ARGS", hint="layout_ground_size_format")
+    reference = layout.referenceMap()
+    if reference is None:
+        return tool_error(f"Layout '{layout.name()}' has no map item, so a pixel size on the ground has no dpi.",
+                          "INVALID_ARGS", hint="atlas_ground_size_needs_map")
+    exporter = QgsLayoutExporter(layout)
+    widths = []
+
+    def widest() -> float:
+        if not atlas.beginRender():
+            return 0.0
+        try:
+            for index in range(atlas.count()):
+                if not atlas.seekTo(index):
+                    break
+                size = _ground_per_pixel(exporter, reference, 100)[0]
+                if size > 0:
+                    widths.append(size)
+        finally:
+            atlas.endRender()
+        return max(widths, default=0.0)
+
+    dpi = _dpi_for_ground(exporter, reference, metres, max_dpi, measure=widest)
+    if isinstance(dpi, dict):
+        return dpi
+    finest, coarsest = min(widths) * 100.0 / dpi, max(widths) * 100.0 / dpi
+    facts = {"meters_per_pixel": round(coarsest, 4)}
+    if coarsest > finest * 1.01:
+        facts["meters_per_pixel_range"] = [round(finest, 4), round(coarsest, 4)]
+        facts["meters_per_pixel_note"] = coded_fact(hint="atlas_pixel_size_varies")
+    return dpi, facts
+
+
+def _atlas_dpi(args: dict) -> tuple:
+
+
+
+
+
+
+
+    max_dpi = int(limits.current("MAX_RENDER_DPI"))
+    requested = int(args.get("dpi") or min(300, max_dpi))
+    return max(10, min(requested, max_dpi)), requested, max_dpi
+
+
+def atlas_view(args: dict):
+
+
+
+
+
+
+
+    layout = QgsProject.instance().layoutManager().layoutByName(str(args.get("layout_name") or ""))
+    atlas = layout.atlas() if layout is not None and hasattr(layout, "atlas") else None
+    if (atlas is None or not atlas.enabled() or atlas.coverageLayer() is None
+            or args.get("meters_per_pixel") is not None):
+        return None
+    fmt = (args.get("format") or "pdf").lower()
+    dpi = _atlas_dpi(args)[0]
+    wanted = args.get("scale")
+
+    def scale_setter(target):
+        _apply_atlas_scale(target, wanted, target.name())
+
+    return layout_ready.paint_dpi(fmt, dpi), export_flags(fmt), (scale_setter if wanted is not None else None)
+
+
+def _prepare_atlas(args: dict):
+    return layout_ready.prepare_atlas(args, atlas_view(args))
+
+
+def _export_atlas(args: dict) -> dict:
+
+
+    ready = layout_ready.take("atlas:" + str(args.get("layout_name") or ""))
+    try:
+        return _export_atlas_with(args, ready)
+    finally:
+        layout_ready.discard(ready)
+
+
+def _export_atlas_with(args: dict, ready) -> dict:
+    layout, error = _layout_or_error(args["layout_name"])
+    if error:
+        return error
+    atlas = layout.atlas()
+    if not atlas.enabled() or atlas.coverageLayer() is None:
+        return tool_error("Atlas not enabled on this layout", "INVALID_ARGS", hint="atlas_not_enabled")
+
+    output_path = expand_path(args["output_path"])
+    fmt = (args.get("format") or "pdf").lower()
+    dpi, requested, max_dpi = _atlas_dpi(args)
+
+
+    at_ceiling = ({"dpi_note": f"Exported at {dpi} dpi, this computer's ceiling at the moment, rather "
+                               f"than {requested}.", "dpi_lowered_from": requested}
+                  if requested > max_dpi and args.get("meters_per_pixel") is None else {})
+    path_error = validate_path(output_path, write=True)
+    if path_error:
+        return tool_error(path_error, "INVALID_ARGS",
+                          hint="" if isinstance(path_error, CodedText) else "layout_path_writable",
+                          param="output_path")
+
+    if args.get("filename_expression"):
+        outcome = atlas.setFilenameExpression(args["filename_expression"])
+        ok, detail = (outcome[0], outcome[1]) if isinstance(outcome, (list, tuple)) else (bool(outcome), "")
+        if not ok:
+            return tool_error(f"Invalid filename_expression: {detail}", "INVALID_ARGS",
+                              hint="atlas_filename_expression")
+    atlas.updateFeatures()
+    if atlas.count() == 0:
+        return tool_error("The atlas has no page: the coverage layer is empty or the filter matches nothing",
+                          "INVALID_ARGS", hint="atlas_no_pages")
+
+    wanted_scale = args.get("scale")
+    scale_changed = []
+    if wanted_scale is not None:
+        scale_changed, scale_error = _apply_atlas_scale(layout, wanted_scale, layout.name())
+        if scale_error:
+            return scale_error
+
+    ground = {}
+    if args.get("meters_per_pixel") is not None:
+        planned = _atlas_dpi_for_ground(layout, atlas, fmt, args["meters_per_pixel"], max_dpi)
+        if isinstance(planned, dict):
+            _restore_atlas_scale(scale_changed)
+            return planned
+        dpi, ground = planned
+
+    if (ready is not None and (ready["stopped"] or ready["unfinished"])
+            and ready["dpi"] == layout_ready.paint_dpi(fmt, dpi)):
+
+
+        _restore_atlas_scale(scale_changed)
+        if ready["stopped"]:
+            return tool_error("The atlas export was stopped while its maps were being drawn; no file was "
+                              "written.", "CANCELLED")
+        late = ready["unfinished"]
+        return tool_error(f"The maps of the atlas of '{layout.name()}' did not finish drawing in the time a "
+                          f"call has, so nothing was exported. Still drawing: {', '.join(late[:6])}.",
+                          "TIMEOUT", hint="atlas_export_not_drawn", slow_layers=late)
+    job = {"layout": layout, "atlas": atlas, "path": output_path, "fmt": fmt, "dpi": dpi,
+           "scale": wanted_scale, "at_ceiling": at_ceiling, "ground": ground, "ready": ready}
+    if fmt == "pdf" and args.get("single_file") is not False:
+        outcome = _atlas_to_one_pdf(job)
+    else:
+        outcome = _atlas_to_folder(job)
+    if "_error" in outcome:
+
+        _restore_atlas_scale(scale_changed)
+    return outcome
+
+
+def _atlas_writer(job: dict, base: str):
+
+    atlas, dpi, fmt = job["atlas"], job["dpi"], job["fmt"]
+    if fmt == "pdf":
+
+
+        pdf = QgsLayoutExporter.PdfExportSettings()
+        pdf.dpi = dpi
+        return lambda: QgsLayoutExporter.exportToPdfs(atlas, base, pdf)
+    if fmt == "svg":
+        svg = QgsLayoutExporter.SvgExportSettings()
+        svg.dpi = dpi
+        return lambda: QgsLayoutExporter.exportToSvg(atlas, base, svg)
+    image = QgsLayoutExporter.ImageExportSettings()
+    image.dpi = dpi
+    return lambda: QgsLayoutExporter.exportToImage(atlas, base, fmt, image)
+
+
+def _atlas_to_one_pdf(job: dict) -> dict:
+
+    target, dpi = job["path"], job["dpi"]
+    folder = os.path.dirname(target)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    pdf = QgsLayoutExporter.PdfExportSettings()
+    pdf.dpi = dpi
+    (code, message), pixel_units = _held_export(
+        job, lambda: QgsLayoutExporter.exportToPdf(job["atlas"], target, pdf))
+    if _export_failed(code):
+        return tool_error(f"Atlas export failed: {message or code}")
+    if not os.path.exists(target):
+        return tool_error(f"Export reported success but no file was found at {target}")
+    written = {"exported": target, "format": job["fmt"], "dpi": dpi, "pages": job["atlas"].count(),
+               "file_size": os.path.getsize(target)}
+    if job["scale"] is not None:
+        written["scale"] = int(job["scale"])
+    if pixel_units:
+        written["pixel_units"] = pixel_units
+    written.update(job["at_ceiling"])
+    return written
+
+
+def _atlas_to_folder(job: dict) -> dict:
+
+    folder, fmt, atlas = job["path"], job["fmt"], job["atlas"]
+    if os.path.exists(folder) and not os.path.isdir(folder):
+        what = "PDF" if fmt == "pdf" else "image"
+        return tool_error(f"Atlas {what} output_path is not a folder: {folder}", "INVALID_ARGS",
+                          hint="atlas_output_not_folder")
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError as exc:
+        return tool_error(f"Could not create atlas output folder {folder}: {exc}", "EXECUTION_FAILED")
+
+
+
+
+    page_names, refusal = _atlas_page_names(atlas)
+    if refusal:
+        return refusal
+    already_there = set(os.listdir(folder))
+
+    base = os.path.join(folder, safe_file_name(job["layout"].name(), "layout"))
+    (code, message), pixel_units = _held_export(job, _atlas_writer(job, base))
+    if _export_failed(code):
+        return tool_error(f"Atlas export failed: {message or code}")
+
+    new_files = sorted(name for name in set(os.listdir(folder)) - already_there
+                       if os.path.isfile(os.path.join(folder, name)))
+    kind = "pdf" if fmt == "pdf" else "image"
+
+
+    written = {"exported": folder, "format": fmt, "dpi": job["dpi"], "pages": atlas.count(),
+               "files": [{"path": os.path.join(folder, name), "kind": kind} for name in new_files[:20]],
+               "file_count": len(new_files)}
+    if page_names:
+        written["page_names"] = page_names[:20]
+    if len(new_files) != atlas.count():
+
+
+        written["file_count_note"] = (f"{atlas.count()} pages were rendered and {len(new_files)} file names are "
+                                      f"new in the folder; the rest replaced files that were already there.")
+    if job["scale"] is not None:
+        written["scale"] = int(job["scale"])
+    written.update(job["ground"])
+    written.update(job["at_ceiling"])
+    if pixel_units:
+        written["pixel_units"] = pixel_units
+    return written
+
+
+def _held_export(job: dict, run):
+
+
+    layout, dpi = job["layout"], job["dpi"]
+    held = PixelSizeHold(layout, dpi)
+    try:
+        answer = layout_ready.drawn(layout, job.get("ready"), run, layout_ready.paint_dpi(job["fmt"], dpi))
+    finally:
+        held.restore()
+    return answer, held.report()
+
+
+def _atlas_page_names(atlas) -> tuple:
+
+
+
+
+
+
+
+
+
+
+
+
+
+    try:
+        if not (atlas.filenameExpression() or "").strip():
+            return [], None
+    except Exception:  # nosec B110
+        pass
+    try:
+        count = int(atlas.count())
+    except Exception:  # noqa: BLE001
+        return [], None
+
+    names = []
+    try:
+        if not atlas.beginRender():
+            return [], None
+        try:
+            for index in range(count):
+                if not atlas.seekTo(index):
+                    break
+                names.append(str(atlas.currentFilename() or ""))
+        finally:
+            atlas.endRender()
+    except Exception as exc:  # noqa: BLE001
+
+
+        return [], tool_error(
+            f"The page names of this atlas could not be worked out before exporting ({exc}), so the export "
+            f"was not started.",
+            "EXECUTION_FAILED", hint="atlas_page_names_unresolved",
+        )
+
+    problems = _bad_page_names(names)
+    if problems:
+        return names, tool_error(
+            "The filename expression produces page names that are not plain file names: "
+            + "; ".join(problems[:5]) + ("" if len(problems) <= 5 else f" (and {len(problems) - 5} more)"),
+            "INVALID_ARGS", hint="atlas_page_names_invalid",
+        )
+    return names, None
+
+
+def _bad_page_names(names: list) -> list:
+
+
+    problems = []
+    seen: dict = {}
+    for name in names:
+        text = str(name or "")
+        if not text.strip():
+            problems.append("one page has an empty name")
+            continue
+        if os.path.isabs(text) or (len(text) > 1 and text[1] == ":"):
+            problems.append(f"{text!r} is an absolute path")
+            continue
+        if "/" in text or "\\" in text:
+            problems.append(f"{text!r} carries a path separator")
+            continue
+        if text in (".", "..") or ".." in text.split(os.sep):
+            problems.append(f"{text!r} points outside the output folder")
+            continue
+        forbidden = sorted({c for c in text if c in FORBIDDEN_CHARS or ord(c) < 32})
+        if forbidden:
+            problems.append(f"{text!r} holds {' '.join(repr(c) for c in forbidden)}, which Windows refuses")
+            continue
+        if os.path.splitext(text)[0].strip(" .").lower() in RESERVED_NAMES:
+            problems.append(f"{text!r} is a reserved device name on Windows")
+            continue
+        key = text.lower()
+        if key in seen:
+
+            problems.append(f"{text!r} is used by more than one page, so they would overwrite each other")
+            continue
+        seen[key] = True
+    return problems
