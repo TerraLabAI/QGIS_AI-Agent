@@ -1,0 +1,403 @@
+# SPDX-FileCopyrightText: 2026 TerraLab <yvann.barbot@terra-lab.ai>
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from qgis.core import QgsProject, QgsRasterLayer
+from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
+
+from ..core import earthengine_account
+from ..core.background import run_on_main_thread
+from ..core.data_date import from_range
+from ..core.provider_uri import encode_uri_url
+from ..core.tool_registry import Tool, ToolRegistry, tool_error
+
+
+
+_EE_LAYERS: dict[str, dict] = {}
+
+
+
+_INDEX_BANDS = {
+    "NDVI": ("nir_band", "red_band"),
+    "NDWI": ("green_band", "nir_band"),
+    "NDBI": ("swir_band", "nir_band"),
+    "NBR": ("nir_band", "swir2_band"),
+}
+
+def session_state() -> dict:
+
+    return {"signed_in": earthengine_account.connected(), "tools_loaded": True}
+
+
+def register_earthengine_tools(registry: ToolRegistry):
+    registry.register(Tool(
+        name="initialize_earth_engine",
+        danger="read",
+        input_schema={
+            "type": "object",
+
+
+            "x-connect-card": True,
+            "properties": {
+                "project": {
+                    "type": "string",
+                },
+            },
+            "required": [],
+        },
+        handler=_initialize_earth_engine,
+        background=True,
+    ))
+
+    registry.register(Tool(
+        name="add_gee_dataset",
+        danger="write",
+        own_area_rule=True,
+        label=QT_TRANSLATE_NOOP("AIAgent", "Add the Earth Engine dataset[ {name}]"),
+        input_schema={
+            "type": "object",
+            "x-connect-card": True,
+            "properties": {
+                "ee_id": {
+                    "type": "string",
+                },
+                "name": {"type": "string"},
+                "vis_params": {
+                    "type": "object",
+                },
+                "date_start": {"type": "string"},
+                "date_end": {"type": "string"},
+                "reducer": {
+                    "type": "string",
+                    "enum": ["median", "mean", "mosaic", "min", "max"],
+                },
+                "bbox": {
+                    "type": "object",
+                    "properties": {
+                        "xmin": {"type": "number"},
+                        "ymin": {"type": "number"},
+                        "xmax": {"type": "number"},
+                        "ymax": {"type": "number"},
+                    },
+
+
+
+                    "required": ["xmin", "ymin", "xmax", "ymax"],
+                },
+            },
+            "required": ["ee_id"],
+        },
+        handler=_add_gee_dataset,
+
+
+
+        background=True,
+    ))
+
+    registry.register(Tool(
+        name="gee_compute_index",
+        danger="write",
+        label=QT_TRANSLATE_NOOP("AIAgent", "Compute an index with Earth Engine"),
+        input_schema={
+            "type": "object",
+            "x-connect-card": True,
+            "properties": {
+                "layer_name": {
+                    "type": "string",
+                },
+                "ee_id": {
+                    "type": "string",
+                },
+                "index": {
+                    "type": "string",
+                    "enum": ["NDVI", "NDWI", "NDBI", "NBR"],
+                },
+                "nir_band": {"type": "string"},
+                "red_band": {"type": "string"},
+                "green_band": {"type": "string"},
+                "swir_band": {"type": "string"},
+                "swir2_band": {"type": "string"},
+                "name": {"type": "string"},
+                "vis_params": {
+                    "type": "object",
+                },
+            },
+            "required": ["index"],
+        },
+        handler=_gee_compute_index,
+
+        background=True,
+    ))
+
+
+def _ensure_initialized(what: str, project: str | None = None):
+
+
+    return earthengine_account.session(what, project)
+
+
+def _initialize_earth_engine(args: dict) -> dict:
+    ee, err = _ensure_initialized("Start Earth Engine", args.get("project"))
+    if err:
+        return err
+    return {"initialized": True, "project": earthengine_account.project() or args.get("project")}
+
+
+def _today_iso() -> str:
+
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def _add_ee_image_layer(image, vis_params: dict, name: str, ee_id: str) -> dict:
+
+
+
+
+
+
+
+    try:
+        mapid = image.getMapId(vis_params or {})
+        tile_url = mapid["tile_fetcher"].url_format
+    except Exception as exc:
+        return tool_error(f"Earth Engine could not build map tiles for '{ee_id}': {exc}", "EE_MAPID_FAILED",
+                          hint="gee_mapid_failed")
+
+    uri = f"type=xyz&url={encode_uri_url(tile_url)}&zmax=24&zmin=0"
+
+    def _create():
+        layer = QgsRasterLayer(uri, name, "wms")
+        if not layer.isValid():
+            return None
+        QgsProject.instance().addMapLayer(layer)
+        return {"layer_name": layer.name(), "layer_id": layer.id()}
+
+    created = run_on_main_thread(_create, timeout=30)
+    if created is None:
+        return tool_error(f"Failed to create XYZ layer from Earth Engine tiles for '{ee_id}'", "LAYER_INVALID")
+
+    _EE_LAYERS[created["layer_id"]] = {"image": image, "vis": vis_params or {}, "ee_id": ee_id}
+    return created
+
+
+def _add_gee_dataset(args: dict) -> dict:
+    ee_id = (args.get("ee_id") or "").strip()
+    if not ee_id:
+        return tool_error("ee_id is required", "MISSING_EE_ID")
+
+    ee, err = _ensure_initialized(f"Add {ee_id}")
+    if err:
+        return err
+
+    name = args.get("name") or ee_id
+    vis_params = args.get("vis_params") or {}
+    date_start = args.get("date_start")
+    date_end = args.get("date_end")
+    reducer = args.get("reducer", "median")
+    bbox = args.get("bbox")
+
+    reducer_used = None
+    image = None
+
+    collection = None
+    try:
+        collection = ee.ImageCollection(ee_id)
+
+
+        collection.size().getInfo()
+    except Exception:
+        collection = None
+
+    if collection is not None:
+        try:
+
+
+
+            if date_start or date_end:
+                collection = collection.filterDate(date_start or "1970-01-01",
+                                                   date_end or _today_iso())
+            if bbox:
+                region = ee.Geometry.Rectangle(
+                    [bbox["xmin"], bbox["ymin"], bbox["xmax"], bbox["ymax"]]
+                )
+                collection = collection.filterBounds(region)
+            reducer_map = {
+                "median": collection.median,
+                "mean": collection.mean,
+                "mosaic": collection.mosaic,
+                "min": collection.min,
+                "max": collection.max,
+            }
+            reduce_fn = reducer_map.get(reducer, collection.median)
+            image = reduce_fn()
+            reducer_used = reducer if reducer in reducer_map else "median"
+        except Exception as exc:
+            return tool_error(f"Failed to reduce ImageCollection '{ee_id}': {exc}", "EE_COLLECTION_FAILED",
+                              hint="gee_collection_failed")
+    else:
+        try:
+            image = ee.Image(ee_id)
+        except Exception as exc:
+            return tool_error(f"'{ee_id}' is neither a usable ImageCollection nor Image: {exc}", "INVALID_ARGS",
+                              hint="gee_asset_unknown")
+
+    added = _add_ee_image_layer(image, vis_params, name, ee_id)
+    if "_error" in added:
+        return added
+
+    result = {
+        "layer_name": added["layer_name"],
+        "layer_id": added["layer_id"],
+        "ee_id": ee_id,
+        "vis_params_used": vis_params,
+    }
+    if reducer_used is not None:
+        result["reducer_used"] = reducer_used
+    acquired = _acquired(ee, image, collection is not None, date_start, date_end)
+    if acquired:
+
+        result["data_date"] = acquired
+    return result
+
+
+def _acquired(ee, image, reduced: bool, date_start, date_end) -> str:
+
+
+
+
+
+
+
+
+    try:
+        if reduced:
+            if not date_start:
+                return ""
+            end = str(date_end or _today_iso())[:10]
+            try:
+                last = (datetime.fromisoformat(end) - timedelta(days=1)).date().isoformat()
+            except ValueError:
+                last = end
+            return from_range(date_start, max(last, str(date_start)[:10]))
+        return from_range(image.date().format("YYYY-MM-dd").getInfo())
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _resolve_source_image(args: dict, ee):
+
+
+
+
+    layer_name = args.get("layer_name")
+    ee_id = args.get("ee_id")
+
+    if layer_name:
+        from ..core.background import run_on_main_thread
+        from ._layers import resolve_layer
+
+
+        def _layer_id():
+            layer = resolve_layer(layer_name)
+            return layer.id() if layer is not None else None
+
+        layer_id = run_on_main_thread(_layer_id)
+        if layer_id is None:
+            return None, tool_error(f"Layer '{layer_name}' not found or ambiguous", "LAYER_NOT_FOUND")
+        cached = _EE_LAYERS.get(layer_id)
+        if cached is None:
+            return None, tool_error(f"Layer '{layer_name}' is not an Earth Engine layer added in this session",
+                                    "INVALID_ARGS", hint="gee_layer_not_ee")
+        return cached["image"], None
+
+    if ee_id:
+        try:
+            return ee.Image(ee_id), None
+        except Exception as exc:
+            return None, tool_error(f"Could not load Image '{ee_id}': {exc}", "INVALID_ARGS")
+
+    return None, tool_error("layer_name or ee_id is required", "INVALID_ARGS")
+
+
+def _gee_compute_index(args: dict) -> dict:
+    index = (args.get("index") or "").strip().upper()
+    if index not in _INDEX_BANDS:
+        return tool_error(f"Unknown index '{index}'. Valid: NDVI, NDWI, NDBI, NBR.", "INVALID_ARGS")
+
+    ee, err = _ensure_initialized(f"Compute {index}")
+    if err:
+        return err
+
+    image, src_err = _resolve_source_image(args, ee)
+    if src_err:
+        return src_err
+
+
+    defaults = {
+        "nir_band": "B8",
+        "red_band": "B4",
+        "green_band": "B3",
+        "swir_band": "B11",
+        "swir2_band": "B12",
+    }
+    band_a_key, band_b_key = _INDEX_BANDS[index]
+    band_a = args.get(band_a_key) or defaults[band_a_key]
+    band_b = args.get(band_b_key) or defaults[band_b_key]
+
+    try:
+        available = image.bandNames().getInfo()
+    except Exception:
+        available = None
+
+    if available is not None:
+        missing = [b for b in (band_a, band_b) if b not in available]
+        if missing:
+            return tool_error(f"Bands {missing} not found for {index}. Available bands: {available}",
+                              "INVALID_ARGS", hint="gee_index_bands_missing")
+
+    try:
+        index_image = image.normalizedDifference([band_a, band_b]).rename(index)
+    except Exception as exc:
+        return tool_error(f"Failed to compute {index}: {exc}", "EE_INDEX_FAILED")
+
+    vis_params = args.get("vis_params") or {
+        "min": -1,
+        "max": 1,
+        "palette": ["blue", "white", "green"],
+    }
+    name = args.get("name") or index
+
+    added = _add_ee_image_layer(index_image, vis_params, name, f"{index} (computed)")
+    if "_error" in added:
+        return added
+
+    return {
+        "layer_name": added["layer_name"],
+        "layer_id": added["layer_id"],
+        "index": index,
+        "bands_used": [band_a, band_b],
+        "vis_params_used": vis_params,
+    }
+
+
