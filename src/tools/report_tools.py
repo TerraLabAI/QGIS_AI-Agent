@@ -1,0 +1,529 @@
+# SPDX-FileCopyrightText: 2026 TerraLab <yvann.barbot@terra-lab.ai>
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+from __future__ import annotations
+
+import os
+import shutil
+import tempfile
+import time
+
+from qgis.core import (
+    QgsFeatureRequest,
+    QgsLayoutExporter,
+    QgsLayoutItemMap,
+    QgsProject,
+    QgsReport,
+    QgsReportSectionFieldGroup,
+    QgsVectorLayer,
+)
+from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
+
+from ..core import limits
+from ..core.qt_compat import enum_member
+from ..core.tool_registry import Tool, ToolRegistry, main_budget, tool_error
+from ._layers import layer_not_found, resolve_layer
+from .export_rules import _export_failure, _fit_dpi, _output_folder
+from .layer_lookup import _field_not_found_error
+from .layout_facts import _layout_credits, _page_text
+from .layout_tools import _is_inset
+from .report_read import _INFO_WALK_SECONDS, _parts, walk
+
+MAX_LEVELS = 3
+
+
+_DRIVE_MARGIN = 0.1
+
+
+_PLAN_WALK_SHARE = 0.15
+_IMAGE_FORMATS = ("png", "jpg", "tif")
+
+
+def register_report_tools(registry: ToolRegistry):
+    registry.register(Tool(
+        name="create_report",
+        danger="write",
+        label=QT_TRANSLATE_NOOP("AIAgent", "Build the report {name}"),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "levels": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "layer": {"type": "string"},
+                            "field": {"type": "string"},
+                            "ascending": {"type": "boolean"},
+                            "body_layout": {"type": "string"},
+                            "header_layout": {"type": "string"},
+                            "footer_layout": {"type": "string"},
+                        },
+                        "required": ["layer", "field"],
+                    },
+                },
+                "cover_layout": {"type": "string"},
+                "closing_layout": {"type": "string"},
+                "replace": {"type": "boolean"},
+            },
+            "required": ["name", "levels"],
+        },
+        handler=_create_report,
+    ))
+
+
+
+
+def _print_layout(name, role: str):
+
+    manager = QgsProject.instance().layoutManager()
+    layout = manager.layoutByName(str(name))
+    if layout is not None and getattr(layout, "pageCollection", None) is not None:
+        return layout, None
+    existing = [item.name() for item in manager.printLayouts()]
+    what = "is a report, and a report cannot hold another report" if layout is not None else "is not a print layout"
+    return None, tool_error(
+        f"{role} '{name}' {what}. Print layouts in this project: {existing[:20]}.",
+        "INVALID_ARGS", hint="report_print_layout_names")
+
+
+def _level_specs(args: dict):
+
+    levels = args.get("levels") or []
+    if not isinstance(levels, list) or not 1 <= len(levels) <= MAX_LEVELS:
+        return None, tool_error(f"levels takes 1 to {MAX_LEVELS} levels, outermost first.", "INVALID_ARGS",
+                                hint="report_levels_shape")
+    specs = []
+    for index, level in enumerate(levels, start=1):
+        if not isinstance(level, dict):
+            return None, tool_error(f"Level {index} is not an object.", "INVALID_ARGS",
+                                    hint="report_level_object")
+        layer = resolve_layer(str(level.get("layer") or ""))
+        if layer is None:
+            return None, layer_not_found(str(level.get("layer") or ""))
+        if not isinstance(layer, QgsVectorLayer):
+            return None, tool_error(f"Level {index}: {layer.name()} is not a vector layer, and a report section "
+                                    "walks the features of one.", "INVALID_ARGS",
+                                    hint="stats_layer_not_vector")
+        field_index = layer.fields().lookupField(str(level.get("field") or ""))
+        if field_index < 0:
+            return None, _field_not_found_error(layer, str(level.get("field") or ""))
+        spec = {"level": index, "layer": layer, "field": layer.fields().at(field_index).name(),
+                "ascending": bool(level.get("ascending", True))}
+        for role in ("body", "header", "footer"):
+            name = str(level.get(f"{role}_layout") or "").strip()
+            spec[role] = None
+            if name:
+                layout, error = _print_layout(name, f"Level {index} {role}_layout")
+                if error:
+                    return None, error
+                spec[role] = layout
+        specs.append(spec)
+    if specs[-1]["body"] is None:
+        return None, tool_error(
+            f"The innermost level ({specs[-1]['layer'].name()} by {specs[-1]['field']}) has no body_layout, so "
+            "the report would print no page for it.", "INVALID_ARGS",
+            hint="report_last_level_body")
+    return specs, None
+
+
+def _nesting_error(specs: list):
+
+
+
+
+
+
+    for parent, child in zip(specs, specs[1:]):
+        if child["layer"].fields().lookupField(parent["field"]) >= 0:
+            continue
+        return tool_error(
+            f"Level {child['level']} ({child['layer'].name()}) has no field named {parent['field']}. QGIS matches "
+            f"a report's inner level to the level above only through a field of the same name in both layers "
+            f"(no relation or expression can stand in), so without it every feature of "
+            f"{child['layer'].name()} would print under every {parent['field']}.",
+            "INVALID_ARGS",
+            hint="report_level_needs_parent_field", child=child["layer"].name(), field=parent["field"])
+    return None
+
+
+def _repeat_error(specs: list):
+
+
+
+
+
+
+
+    request_flag = enum_member(QgsFeatureRequest, "Flag", "NoGeometry")
+    for position, spec in enumerate(specs[:-1]):
+        if spec["body"] is None:
+            continue
+        layer = spec["layer"]
+        fields = [ancestor["field"] for ancestor in specs[:position]
+                  if layer.fields().lookupField(ancestor["field"]) >= 0] + [spec["field"]]
+        indexes = [layer.fields().lookupField(name) for name in fields]
+        request = QgsFeatureRequest().setFlags(request_flag).setSubsetOfAttributes(indexes)
+        seen = set()
+        repeated = None
+        for feature in layer.getFeatures(request):
+            key = tuple(str(feature.attribute(i)) for i in indexes)
+            if key in seen:
+                repeated = key[-1]
+                break
+            seen.add(key)
+        if repeated is None:
+            continue
+        return tool_error(
+            f"Level {spec['level']} has a body_layout, and more than one feature of {layer.name()} has "
+            f"{spec['field']} = {repeated}: each of them would get its own page, with every page of the level "
+            f"inside printed again after each one.",
+            "INVALID_ARGS",
+            hint="report_level_body_repeats", level=spec["level"], field=spec["field"])
+    return None
+
+
+def _follow_feature(layout) -> int:
+
+
+
+
+
+
+
+    maps = [item for item in layout.items() if isinstance(item, QgsLayoutItemMap)]
+    driven = [item for item in maps if item.atlasDriven()]
+    if driven:
+        return len(driven)
+    auto = enum_member(QgsLayoutItemMap, "AtlasScalingMode", "Auto", None)
+    for item in maps:
+        if _is_inset(item):
+            continue
+        item.setAtlasDriven(True)
+        if auto is not None:
+            item.setAtlasScalingMode(auto)
+        item.setAtlasMargin(_DRIVE_MARGIN)
+        driven.append(item)
+    return len(driven)
+
+
+def _create_report(args: dict) -> dict:
+    name = str(args.get("name") or "").strip()
+    if not name:
+        return tool_error("name is empty.", "INVALID_ARGS", hint="report_name_is")
+    manager = QgsProject.instance().layoutManager()
+    existing = manager.layoutByName(name)
+    if existing is not None:
+        if getattr(existing, "pageCollection", None) is not None:
+            return tool_error(f"A print layout is already called '{name}', and a report never replaces one.",
+                              "INVALID_ARGS", hint="report_layout_name_taken")
+        if not args.get("replace"):
+            return tool_error(f"A report called '{name}' already exists.", "INVALID_ARGS",
+                              hint="report_name_taken")
+
+
+
+    specs, error = _level_specs(args)
+    if error:
+        return error
+    error = _nesting_error(specs) or _repeat_error(specs)
+    if error:
+        return error
+    ends = {}
+    for role in ("cover", "closing"):
+        wanted = str(args.get(f"{role}_layout") or "").strip()
+        ends[role] = None
+        if wanted:
+            layout, error = _print_layout(wanted, f"{role}_layout")
+            if error:
+                return error
+            ends[role] = layout
+
+    project = QgsProject.instance()
+    report = QgsReport(project)
+    report.setName(name)
+    if ends["cover"] is not None:
+        report.setHeader(ends["cover"].clone())
+        report.setHeaderEnabled(True)
+    if ends["closing"] is not None:
+        report.setFooter(ends["closing"].clone())
+        report.setFooterEnabled(True)
+    parent = report
+    described = []
+    for spec in specs:
+        section = QgsReportSectionFieldGroup(parent)
+        section.setLayer(spec["layer"])
+        section.setField(spec["field"])
+        section.setSortAscending(spec["ascending"])
+        level = {"level": spec["level"], "layer": spec["layer"].name(), "field": spec["field"],
+                 "ascending": spec["ascending"], "body_layout": None}
+        if spec["body"] is not None:
+            body = spec["body"].clone()
+            level["body_layout"] = spec["body"].name()
+            level["maps_following_feature"] = _follow_feature(body)
+            section.setBody(body)
+            section.setBodyEnabled(True)
+        else:
+            section.setBodyEnabled(False)
+        if spec["header"] is not None:
+            section.setHeader(spec["header"].clone())
+            section.setHeaderEnabled(True)
+            level["header_layout"] = spec["header"].name()
+        if spec["footer"] is not None:
+            section.setFooter(spec["footer"].clone())
+            section.setFooterEnabled(True)
+            level["footer_layout"] = spec["footer"].name()
+        parent.appendChild(section)
+        parent = section
+        described.append(level)
+
+    if existing is not None:
+        manager.removeLayout(existing)
+    if not manager.addLayout(report):
+        return tool_error(f"QGIS did not add the report '{name}' to the project.", "EXECUTION_FAILED",
+                          hint="report_not_added")
+
+    counted = walk(report, _INFO_WALK_SECONDS)
+    out = {"report": name, "object": {"kind": "layout", "name": name}, "levels": described, "pages": counted["pages"]}
+    if not counted["complete"]:
+        out["pages"] = f"more than {counted['pages']}"
+    out["pages_by_part"] = counted["by_part"]
+    if counted["preview"]:
+        out["first_pages"] = counted["preview"]
+    if ends["cover"] is not None:
+        out["cover_layout"] = ends["cover"].name()
+    if ends["closing"] is not None:
+        out["closing_layout"] = ends["closing"].name()
+    if existing is not None:
+        out["replaced"] = True
+    notes = []
+    for spec, level in zip(specs, described):
+
+        if level.get("maps_following_feature") == 0 and spec["layer"].isSpatial():
+            notes.append(f"No map of level {level['level']}'s body follows its feature.")
+            if "map_missing_hint" not in out:
+                out["map_missing_layout"] = level["body_layout"]
+                out["map_missing_hint"] = "report_level_map_missing"
+    for position, (outer, inner) in enumerate(zip(specs, specs[1:])):
+
+
+        deeper = specs[position + 1:]
+        if not any(spec[role] is not None for spec in deeper for role in ("header", "body", "footer")):
+            break
+        printed = sum(count for part, count in counted["by_part"].items()
+                      if any(part.startswith(f"level {spec['level']} ") for spec in deeper))
+        if counted["complete"] and outer["layer"].featureCount() > 0 and not printed:
+            notes.append(f"No feature of {inner['layer'].name()} matched a {outer['field']} of level "
+                         f"{outer['level']}.")
+            out["no_match_field"] = outer["field"]
+            out["no_match_hint"] = "report_levels_no_match"
+            break
+    if notes:
+        out["notes"] = notes
+    out["report_name"] = name
+    out["next_hint"] = "report_export_pdf"
+    return out
+
+
+
+
+
+
+
+def _sample_seconds(layout, fmt: str, dpi: int, folder: str) -> float:
+
+    exporter = QgsLayoutExporter(layout)
+    started = time.monotonic()
+    if fmt == "pdf":
+        settings = QgsLayoutExporter.PdfExportSettings()
+        settings.dpi = dpi
+        exporter.exportToPdf(os.path.join(folder, "page.pdf"), settings)
+    else:
+        settings = QgsLayoutExporter.ImageExportSettings()
+        settings.dpi = dpi
+        exporter.exportToImage(os.path.join(folder, f"page.{fmt}"), settings)
+    return time.monotonic() - started
+
+
+def _plan(report, fmt: str, dpi: int, base: str, ext: str, budget: float, started: float) -> dict:
+
+
+
+
+
+
+
+
+    scratch = tempfile.mkdtemp(prefix="terralab_report_")
+    cost: dict = {}
+    held: list = []
+    state = {"seconds": 0.0, "fit": None, "names": [], "pages": 0}
+
+    def step(layout, count):
+        key = id(layout)
+        if key not in cost:
+            held.append(layout)
+            cost[key] = _sample_seconds(layout, fmt, dpi, scratch)
+        elapsed = time.monotonic() - started
+        if state["fit"] is None and elapsed + state["seconds"] + cost[key] > budget:
+            state["fit"] = state["pages"]
+        state["seconds"] += cost[key]
+        state["pages"] += count
+        if base:
+
+
+            first = report.filePath(base, ext)
+            stem, suffix = os.path.splitext(first)
+            state["names"].extend([first] + [f"{stem}_{page + 1}{suffix}" for page in range(1, count)])
+
+        return state["fit"] is None or elapsed <= budget * _PLAN_WALK_SHARE
+
+    try:
+        counted = walk(report, budget, on_step=step)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    counted.update(state)
+    return counted
+
+
+def _refuse_over_budget(report, plan: dict, dpi: int, budget: float) -> dict:
+    pages = plan["pages"]
+    total = f"{pages}" if plan["complete"] else f"more than {pages}"
+    per_page = plan["seconds"] / max(1, pages)
+    fit = max(0, int(plan["fit"] or 0))
+    first_field = ""
+    sections = report.childSections()
+    if sections and isinstance(sections[0], QgsReportSectionFieldGroup):
+        first_field = sections[0].field()
+    return limits.refusal(
+        f"Report '{report.name()}'", f"{total} pages at about {per_page:.2f} s each, measured on its first "
+        f"pages, so about {plan['seconds']:.0f} s of export", f"{budget:.0f} s that one export may hold QGIS",
+        "", hint="report_export_pages_fit" if fit else "report_export_none_fit", fit=fit,
+        dpi=int(dpi), groups=first_field or "groups")
+
+
+def export_report(report, args: dict, fmt: str, output_path: str, dpi: int) -> dict:
+
+
+    started = time.monotonic()
+    name = report.name()
+    if fmt not in ("pdf",) + _IMAGE_FORMATS:
+        return tool_error(f"A report exports to pdf, png, jpg or tif, not {fmt}.", "INVALID_ARGS",
+                          hint="report_export_pdf_one_file")
+    for key, why in (("scale", "each body map follows its own feature"),
+                     ("meters_per_pixel", "each body map follows its own feature, at its own scale"),
+                     ("georeference", "its pages show different places")):
+        if args.get(key) not in (None, False):
+            return tool_error(f"{key} does not apply to a report: {why}.", "INVALID_ARGS",
+                              hint="report_export_key_not_applicable", key=key)
+    parts = _parts(report)
+    if not parts:
+        return tool_error(f"The report '{name}' has no section to print.", "INVALID_ARGS",
+                          hint="report_export_no_section")
+
+
+    asked_dpi = dpi
+    dpi_note = ""
+    for _label, layout in parts:
+        fitted, note = _fit_dpi(layout, int(dpi), fmt)
+        if fitted < dpi:
+            dpi, dpi_note = fitted, note
+
+    created_folder, folder_error = _output_folder(output_path, args)
+    if folder_error:
+        return folder_error
+
+    ext = os.path.splitext(output_path)[1].lstrip(".") or fmt
+    base = "" if fmt == "pdf" else os.path.splitext(output_path)[0]
+    budget = float(main_budget("export_layout"))
+
+
+
+    missing = []
+    for _label, layout in parts:
+        missing += [credit for credit in _layout_credits(layout) if credit not in missing]
+
+    plan = _plan(report, fmt, dpi, base, ext, budget, started)
+    if plan["pages"] == 0:
+        return tool_error(f"The report '{name}' has no page: its coverage layers have no feature.",
+                          "INVALID_ARGS", hint="report_export_no_page")
+    if plan["fit"] is not None or not plan["complete"]:
+        return _refuse_over_budget(report, plan, dpi, budget)
+    names = plan["names"]
+    overwrite = args.get("overwrite", False)
+    taken = [path for path in names if os.path.exists(path)]
+    if taken and not overwrite:
+        return tool_error(f"{len(taken)} of the {len(names)} page files already exist, the first "
+                          f"{taken[0]}.", "INVALID_ARGS", hint="report_pages_exist")
+
+    if fmt == "pdf":
+        settings = QgsLayoutExporter.PdfExportSettings()
+        settings.dpi = dpi
+        if args.get("force_vector"):
+            try:
+                settings.forceVectorOutput = True
+            except AttributeError:
+                pass
+        result, detail = QgsLayoutExporter.exportToPdf(report, output_path, settings)
+    else:
+        settings = QgsLayoutExporter.ImageExportSettings()
+        settings.dpi = dpi
+        result, detail = QgsLayoutExporter.exportToImage(report, base, ext, settings)
+
+    if result != enum_member(QgsLayoutExporter, "ExportResult", "Success"):
+        failure = _export_failure(result)
+        if detail:
+            failure["_error"] += f" {detail}"
+        return failure
+
+    out = {"report": name, "format": fmt, "dpi": dpi, "pages": plan["pages"],
+           "export_seconds": round(time.monotonic() - started, 1)}
+    if fmt == "pdf":
+        if not os.path.isfile(output_path):
+            return tool_error(f"Export reported success but no file was found at {output_path}.")
+        out["exported"] = output_path
+        out["file_size"] = os.path.getsize(output_path)
+    else:
+        written = [path for path in names if os.path.isfile(path)]
+        if not written:
+            return tool_error(f"Export reported success but no page file was found next to {output_path}.")
+        out["exported"] = written[0]
+        out["files"] = [os.path.basename(path) for path in written[:20]]
+        out["file_count"] = len(written)
+        out["folder"] = os.path.dirname(written[0])
+    first_body = next((layout for label, layout in parts if label.endswith("body")), parts[0][1])
+    page_text = _page_text(first_body)
+    if page_text:
+        out["page_size"] = page_text
+    if dpi_note:
+        out["dpi_note"] = dpi_note
+        out["dpi_lowered_from"] = int(asked_dpi)
+    if missing:
+        out["credits_not_on_page"] = missing
+    if created_folder:
+        out["created_folder"] = created_folder
+    return out
