@@ -1,0 +1,80 @@
+[general]
+name=AI Agent by TerraLab
+qgisMinimumVersion=3.28
+supportsQt6=True
+qgisMaximumVersion=4.99
+description=An AI agent for QGIS: write a prompt and it finds the data, runs the analysis, styles the map and builds the layout in your open project. Free tier, 7-day Pro trial. 226 tools and 189 open data connectors, for QGIS 3.28 to 4 on Windows, macOS and Linux. Highest score of the AI agents we tested in QGIS on Google Research's geospatial benchmarks.
+about=
+    AI Agent by TerraLab is an AI agent for QGIS. Describe what you need in a prompt: it loads the data, runs the analysis, styles the map and builds the layout, in the project you already have open, and shows each step as it goes.
+
+    • Free tier with no card. Pro starts with a 7-day free trial. Plans and limits: https://terra-lab.ai/pricing
+
+    • 226 tools: load and inspect data, style and label maps, run Processing algorithms, edit geometry, build print layouts
+
+    • 189 open data connectors: OpenStreetMap, Copernicus, NASA, USGS, IGN, Overture, Planetary Computer and 182 more
+
+    • A catalog of 10,737 ready datasets, from national sources in 196 countries and from EU-wide and global ones, each with its licence
+
+    • You stay in control: you see every step before it runs, changes wait for your approval, and one click undoes anything it changed
+
+    • Fits your habits: one conversation per project, and attach files, layers, selections or the map view to a message
+
+    • Benchmarks: on Google Research's GeoKTools and GeoExpertQueries it scored 43.8 out of 100 on 41 held-out public questions at Low effort, against 24.9 for Claude Sonnet 5.5 with the nkarasiak QGIS MCP server in Claude Code and 22.1 for the jjsantos01 QGIS MCP server in Codex, graded by Google's own scoring code. It also passed 62.8 percent of 160 GeoBenchX tasks and scored 61.1 out of 100 on GS-QA2. Method and every score: https://terra-lab.ai/blog/ai-agent-qgis-plugin-geospatial-benchmark
+
+    • QGIS 3.28 to QGIS 4, on Windows, macOS and Linux
+
+    • 18 languages: English, French, Spanish, Portuguese, German, Italian, Dutch, Polish, Indonesian, Japanese, Chinese (simplified and traditional), Vietnamese, Arabic, Russian, Ukrainian, Turkish, Korean
+
+    • Answers come from an AI model. It can be wrong; review what it changes
+
+    • Sends your request, a description of the open project and what each step needs (layer rows, map images, the files you attach) to TerraLab's servers and the AI model they call. What is sent, where and for how long: https://terra-lab.ai/security
+
+    • Guide: https://terra-lab.ai/blog/ai-agent-complete-guide
+
+    • Other TerraLab plugins, which AI Agent can run for you once installed: AI Segmentation extracts buildings, trees and other objects as vector polygons (https://plugins.qgis.org/plugins/AI_Segmentation/). AI Edit turns an orthophoto into a site plan or a project visual (https://plugins.qgis.org/plugins/AI_Edit/)
+
+    By TerraLab, terra-lab.ai
+
+version=2.1.0
+author=TerraLab
+email=yvann.barbot@terra-lab.ai
+homepage=https://terra-lab.ai/ai-agent?utm_source=plugins.qgis.org&utm_medium=referral
+repository=https://github.com/TerraLabAI/QGIS_AI-Agent
+tracker=https://github.com/TerraLabAI/QGIS_AI-Agent/issues
+license=GPL-2.0-or-later
+changelog=
+    2.1.0
+    - Maps styled with a cartographer's defaults: category colours, signed values, labels, print frames
+    - A live line while a long chat is compacted; wide tables scroll sideways; a new mascot character
+    - Changes to layers on a server always ask first; source passwords are hidden everywhere
+    - Fewer freezes and crashes in layouts, rasters, 3D tiles and Processing, plus many tool fixes
+
+    2.0.4
+    - The plugin page lists the right contact address again
+
+    2.0.3
+    - A new Settings window: interface language, a switch for typing suggestions, Learn tutorials
+    - Word reports with headings, text, pictures and tables; print layouts in every QGIS paper size
+    - Unsaved edits come back after a QGIS crash; a sound and a badge when a run finishes or needs you
+    - The permission mode you pick is kept; folders open only through a card; many export and render fixes
+
+    2.0.2
+    - Grey suggestions in the message box, taken with Tab; pasted links, points and shapes become cards
+    - An @ menu to pick layers and data sources, and a layer clicked in the chat flashes on the map
+    - Many fewer crashes and freezes: missing layer files, layouts, 3D views, WCS and WMS layers
+    - One "Help improve AI Agent" switch, and a crash card that asks what you were doing
+
+    2.0.1
+    - A sharp, full-size logo on the plugin page, the update card and the About card
+    - A download that takes over 60 s keeps its licence and year
+
+
+
+
+
+tags=ai,ai agent,artificial intelligence,agent,assistant,ai assistant,chatgpt,copilot,chat,llm,large language model,automation,prompt,geoai,ai gis,gis ai,ai for gis,agentic ai,geospatial,gis,spatial analysis,geoprocessing,processing,data loading,open data,styling,symbology,labeling,layout,print layout,map making,feature editing,attribute,vector,raster,basemap,openstreetmap,productivity,pyqgis,terralab,terra lab,ai edit,ai segmentation
+icon=icons/logo.png
+experimental=False
+deprecated=False
+hasProcessingProvider=no
+server=False
