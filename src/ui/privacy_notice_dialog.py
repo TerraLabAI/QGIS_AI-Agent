@@ -17,6 +17,7 @@
 
 
 
+
 from __future__ import annotations
 
 import os
@@ -37,6 +38,7 @@ from qgis.PyQt.QtWidgets import (
 from ..core import improve, telemetry
 from ..core.served_state import (
     get_privacy_notice_checks,
+    get_privacy_notice_fine_print,
     get_privacy_notice_heading,
     get_privacy_notice_toggle,
     get_privacy_url,
@@ -48,6 +50,20 @@ from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
 from .settings_pages import PRIMARY_BTN_QSS, SettingGroup, SettingRow, Switch
 from .shared import ICONS_DIR, available_screen_rect, tr
+from .style import (
+    CARD_PADDING,
+    DIALOG_PADDING,
+    FONT_BASE,
+    FONT_HEADING,
+    FONT_HINT,
+    RADIUS_CARD,
+    SPACE_CARD,
+    SPACE_OUTER,
+    SPACE_STAGE,
+    SPACE_TIGHT,
+    WEIGHT_MEDIUM,
+    WEIGHT_TITLE,
+)
 
 DIALOG_W = 500
 SIDE_PAD = 24
@@ -115,11 +131,11 @@ class PrivacyNoticeDialog(QDialog):
 
         rows = QWidget(self)
         body = QVBoxLayout(rows)
-        body.setContentsMargins(24, 4, 24, 18)
-        body.setSpacing(9)
+        body.setContentsMargins(DIALOG_PADDING, SPACE_TIGHT, DIALOG_PADDING, SPACE_STAGE)
+        body.setSpacing(SPACE_CARD)
         for claim in self._checks():
             body.addWidget(self._build_check(claim))
-        body.addSpacing(6)
+        body.addSpacing(SPACE_CARD)
         self._improve = self._build_choice(body, rows)
         scroll = QScrollArea(self)
         scroll.setWidget(rows)
@@ -138,8 +154,8 @@ class PrivacyNoticeDialog(QDialog):
         layout.addWidget(rule)
 
         footer = QHBoxLayout()
-        footer.setContentsMargins(24, 13, 24, 15)
-        footer.setSpacing(14)
+        footer.setContentsMargins(DIALOG_PADDING, CARD_PADDING, DIALOG_PADDING, SPACE_STAGE)
+        footer.setSpacing(SPACE_OUTER)
         self._fill_footer(footer)
         layout.addLayout(footer)
 
@@ -151,8 +167,8 @@ class PrivacyNoticeDialog(QDialog):
 
 
         header = QHBoxLayout()
-        header.setContentsMargins(24, 22, 24, 12)
-        header.setSpacing(14)
+        header.setContentsMargins(DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING, CARD_PADDING)
+        header.setSpacing(SPACE_OUTER)
 
         mark = QLabel(self)
         mark.setObjectName("privacyNoticeMark")
@@ -165,7 +181,8 @@ class PrivacyNoticeDialog(QDialog):
 
         heading = QLabel(get_privacy_notice_heading(tr("AI Agent and your data")), self)
         heading.setWordWrap(True)
-        heading.setStyleSheet(scale_qss_font_px(f"font-size: 17px; font-weight: 600; color: {S.INK};"))
+        heading.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_HEADING}px; font-weight: {WEIGHT_TITLE}; color: "
+                                                f"{S.INK};"))
         header.addWidget(heading, 1, Qt.AlignmentFlag.AlignVCenter)
         return header
 
@@ -175,8 +192,10 @@ class PrivacyNoticeDialog(QDialog):
 
 
 
+
+
         return get_privacy_notice_checks((
-            tr("Your chats are private"),
+            tr("We read a chat only if Help improve is on"),
             tr("Hosted in the EU"),
             tr("Never used to train AI"),
             tr("Kept until you delete it"),
@@ -186,7 +205,7 @@ class PrivacyNoticeDialog(QDialog):
         row = QWidget(self)
         line = QHBoxLayout(row)
         line.setContentsMargins(0, 0, 0, 0)
-        line.setSpacing(12)
+        line.setSpacing(SPACE_OUTER)
         tick = QLabel(row)
         tick.setFixedSize(CHECK_PX, CHECK_PX)
         tick.setPixmap(pixmap_for(tick, "lu.check", CHECK_PX, QColor(S.accent_ink())))
@@ -194,7 +213,8 @@ class PrivacyNoticeDialog(QDialog):
         text = QLabel(claim, row)
         text.setWordWrap(True)
         text.setTextFormat(Qt.TextFormat.PlainText)
-        text.setStyleSheet(scale_qss_font_px(f"font-size: 13px; font-weight: 600; color: {S.INK};"))
+        text.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: "
+                                             f"{S.INK};"))
         text.setFixedWidth(self._text_width)
         line.addWidget(text, 1)
         return row
@@ -207,13 +227,21 @@ class PrivacyNoticeDialog(QDialog):
         group = SettingGroup(parent)
         group.setObjectName("privacyNoticeChoices")
         group.setStyleSheet(
-            f"QFrame#privacyNoticeChoices {{ border: 1px solid {S.LINE}; border-radius: 10px;"
+            f"QFrame#privacyNoticeChoices {{ border: 1px solid {S.LINE}; border-radius: {RADIUS_CARD}px;"
             " background: transparent; }"
             "QFrame#privacyNoticeChoices > QFrame#settingsRow { border: none; background: transparent; }")
         on = telemetry.is_telemetry_enabled() and improve.is_improve_enabled()
         switch = Switch(group, bool(on))
         group.add_row(SettingRow(title, note, switch, group))
         body.addWidget(group)
+
+        fine = QLabel(get_privacy_notice_fine_print(tr(
+            "To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI "
+            "model, hosted in the EU.")), parent)
+        fine.setWordWrap(True)
+        fine.setTextFormat(Qt.TextFormat.PlainText)
+        fine.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_HINT}px; color: {S.INK_3};"))
+        body.addWidget(fine)
         return switch
 
     def choice(self) -> bool:
@@ -241,7 +269,7 @@ class PrivacyNoticeDialog(QDialog):
         accept_line.setObjectName("privacyNoticeAcceptLine")
         accept_line.setWordWrap(True)
         accept_line.setTextFormat(Qt.TextFormat.RichText)
-        accept_line.setStyleSheet(scale_qss_font_px(f"font-size: 11px; color: {S.INK_3};"))
+        accept_line.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_HINT}px; color: {S.INK_3};"))
         accept_line.setMaximumWidth(FOOTER_TEXT_W)
 
 

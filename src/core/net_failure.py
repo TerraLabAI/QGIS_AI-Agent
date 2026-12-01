@@ -31,6 +31,13 @@ class FetchDeadline(urllib.error.URLError):
     pass
 
 
+class BodyTooSlow(FetchDeadline):
+    pass
+
+
+
+
+
 class FetchTooSlow(urllib.error.URLError):
     pass
 

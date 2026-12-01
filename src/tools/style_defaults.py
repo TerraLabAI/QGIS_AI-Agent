@@ -37,9 +37,7 @@ _RASTER_SAMPLE = 250_000
 
 def _rules(section: str) -> dict:
 
-    doc = tuning.service_doc("style_rules") or {}
-    value = doc.get(section)
-    return value if isinstance(value, dict) else {}
+    return tuning.rule_section("style_rules", section)
 
 
 def skewness(values: list):
@@ -311,14 +309,94 @@ def _whole_float_codes(layer, band: int) -> list:
     return sorted(found)
 
 
-def code_colors(count: int, ramp=None) -> list:
+
+_OTHER_GREY = 0x9E / 255
+
+_GREEDY_MAX = 60
+
+
+def _srgb_oklab(rgb: tuple) -> tuple:
+    def linear(c):
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (linear(c) for c in rgb)
+    l_ = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    m_ = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    s_ = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    return (0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+            1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+            0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_)
+
+
+def _oklab_srgb(lab: tuple):
+
+    big_l, a, b = lab
+    l_, m_, s_ = (big_l + 0.3963377774 * a + 0.2158037573 * b, big_l - 0.1055613458 * a - 0.0638541728 * b,
+                  big_l - 0.0894841775 * a - 1.2914855480 * b)
+    lc, m, s = l_ ** 3, m_ ** 3, s_ ** 3
+    rgb = (4.0767416621 * lc - 3.3077115913 * m + 0.2309699292 * s,
+           -1.2684380046 * lc + 2.6097574011 * m - 0.3413193965 * s,
+           -0.0041960863 * lc - 0.7034186147 * m + 1.7076147010 * s)
+    if any(c < -0.001 or c > 1.001 for c in rgb):
+        return None
+    return tuple(12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+                 for c in (min(1.0, max(0.0, v)) for v in rgb))
+
+
+def category_colors(count: int, areas: bool) -> list:
+
+
 
     from qgis.PyQt.QtGui import QColor
 
+    scheme = _rules("categories").get("area_colours" if areas else "mark_colours") or []
+    out = [QColor(hex_) for hex_ in scheme[:count]]
+    if count <= len(scheme):
+        return out
+    taken = [_srgb_oklab((c.redF(), c.greenF(), c.blueF())) for c in out]
+    grey = _srgb_oklab((_OTHER_GREY,) * 3)
+    candidates = []
+    for lightness in ((0.88, 0.80, 0.72, 0.64) if areas else (0.74, 0.64, 0.54, 0.44)):
+        for chroma in (0.06, 0.10, 0.14):
+            for step in range(36):
+                hue = math.radians(step * 10)
+                lab = (lightness, chroma * math.cos(hue), chroma * math.sin(hue))
+                if _oklab_srgb(lab) is not None:
+                    candidates.append(lab)
+
+    nearest = [min(math.dist(lab, t) for t in [*taken, grey]) for lab in candidates]
+    for _ in range(min(count - len(out), _GREEDY_MAX)):
+        pick = max(range(len(candidates)), key=nearest.__getitem__)
+        best = candidates[pick]
+        out.append(QColor.fromRgbF(*_oklab_srgb(best)))
+        nearest = [min(d, math.dist(lab, best)) for lab, d in zip(candidates, nearest)]
+        nearest[pick] = -1.0
+
+    return [out[i % len(out)] for i in range(count)]
+
+
+def diverging_colours(ranges: list) -> tuple:
+
+
+
+    from qgis.core import QgsColorBrewerColorRamp
+
+    rule = _rules("diverging")
+    if not ranges or not rule.get("ramp") or "min_side_share" not in rule:
+        return "", []
+    low, high = min(r[0] for r in ranges), max(r[1] for r in ranges)
+    if not (low < 0 < high) or min(-low, high) < rule["min_side_share"] * max(-low, high):
+        return "", []
+    ramp = QgsColorBrewerColorRamp(rule["ramp"], 11, True)
+    reach = max(-low, high)
+    return rule["ramp"], [ramp.color(min(1.0, max(0.0, 0.5 + 0.5 * ((lo + hi) / 2) / reach))) for lo, hi in ranges]
+
+
+def code_colors(count: int, ramp=None) -> list:
+
     if ramp is not None:
         return [ramp.color(i / (count - 1) if count > 1 else 0.0) for i in range(count)]
-
-    return [QColor.fromHsl(int(i * 137.508) % 360, 170, 140) for i in range(count)]
+    return category_colors(count, areas=True)
 
 
 def paletted_renderer(layer, band: int, codes: list, ramp=None):

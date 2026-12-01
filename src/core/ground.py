@@ -396,6 +396,53 @@ def measure_on_ellipsoid(expression, layer) -> str:
     return "WGS84"
 
 
+
+
+
+
+MEASURE_FUNCTIONS = frozenset({"$area", "$perimeter", "$length"})
+
+
+def expression_measurement(expr, layer) -> dict:
+
+
+
+
+
+
+    try:
+        used = MEASURE_FUNCTIONS.intersection(expr.referencedFunctions())
+    except Exception:  # noqa: BLE001
+        return {}
+    if not used or layer is None:
+        return {}
+    measured_on = measure_on_ellipsoid(expr, layer)
+    out: dict = {}
+
+    bare = expr.expression().strip() in MEASURE_FUNCTIONS
+    if measured_on:
+        out["ellipsoid"] = measured_on
+        out["corrected"] = ("This project measures planar (ellipsoid NONE), so the expression was measured on "
+                            "the WGS84 ellipsoid here and the value below is ground measure.")
+        if "$area" in used:
+            out["area_units" if bare else "$area_units"] = "square metres of ground"
+        if used - {"$area"}:
+            out["length_units" if bare else "$length_units"] = "metres of ground"
+        return {"measurement": out}
+    try:
+        from qgis.core import QgsProject, QgsUnitTypes
+
+        project = QgsProject.instance()
+        out["ellipsoid"] = str(project.ellipsoid() or "")
+        if "$area" in used:
+            out["area_units" if bare else "$area_units"] = QgsUnitTypes.toString(project.areaUnits())
+        if used - {"$area"}:
+            out["length_units" if bare else "$length_units"] = QgsUnitTypes.toString(project.distanceUnits())
+    except Exception:  # noqa: BLE001
+        return {}
+    return {"measurement": out} if out else {}
+
+
 def _metre_units():
 
     from qgis.core import Qgis, QgsUnitTypes

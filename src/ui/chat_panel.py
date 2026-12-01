@@ -14,7 +14,7 @@
 
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QEasingCurve, Qt, QVariantAnimation, pyqtSignal
+from qgis.PyQt.QtCore import Qt, QVariantAnimation, pyqtSignal
 from qgis.PyQt.QtWidgets import QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from ..core import quota_view
@@ -39,14 +39,15 @@ from .message_list import MessageList
 from .notice_bar import NoticeBar
 from .quota_card import QuotaCard, RunsLeftLine
 from .shared import CHAT_PANEL_OBJECT
-from .style import MIN_PANEL_WIDTH, SPACE_CARD, SPACE_TIGHT, panel_qss
+from .style import EASE_ENTER, MIN_PANEL_WIDTH, SPACE_CARD, SPACE_TIGHT, panel_qss
 from .tasks_panel import TasksPanel
 from .toast import Toast
 from .update_gate import UpdateGate
 
 
 
-_CENTER_MS = 260
+
+_CENTER_MS = 200
 
 
 class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelThreads, _ChatPanelLayout, QWidget):
@@ -229,6 +230,7 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
 
 
         self.composer = Composer(self)
+        self.composer.set_privacy_gate(self._require_privacy_notice)
         self._composer_host = _wrap(self.composer, (12, SPACE_CARD, 12, SPACE_TIGHT), self)
         self.queue_strip = QueueStrip(self._composer_host)
         host = self._composer_host.layout()
@@ -265,7 +267,7 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
         self._col.addWidget(self._feedback_foot)
         self._center_anim = QVariantAnimation(self)
         self._center_anim.setDuration(_CENTER_MS)
-        self._center_anim.setEasingCurve(QEasingCurve.Type.OutQuint)
+        self._center_anim.setEasingCurve(EASE_ENTER)
         self._center_anim.valueChanged.connect(
             lambda value: self._center_spacer.setFixedHeight(max(0, int(value))))
         self._drop_overlay = DropOverlay(self)

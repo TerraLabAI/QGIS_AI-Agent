@@ -2072,6 +2072,106 @@ La eliminación es definitiva una vez finalizado el periodo de gracia. Hasta ent
             <source>Shown in QGIS</source>
             <translation>Mostrado en QGIS</translation>
         </message>
+        <message>
+            <source>A lighter request (smaller area, fewer layers, lower resolution) is more likely to finish.</source>
+            <translation>Una solicitud más ligera (área más pequeña, menos capas, menor resolución) tiene más probabilidades de terminar.</translation>
+        </message>
+        <message>
+            <source>Address copied: paste it into a browser to continue.</source>
+            <translation>Dirección copiada: pégala en un navegador para continuar.</translation>
+        </message>
+        <message>
+            <source>Could not send. Check your connection, or write to {email}.</source>
+            <translation>No se pudo enviar. Revisa tu conexión o escribe a {email}.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. A lighter request (smaller area, lower resolution) is more likely to finish.</source>
+            <translation>Los pasos anteriores se conservan. Una solicitud más ligera (área más pequeña, menor resolución) tiene más probabilidades de terminar.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Rephrase or add a detail (a layer, a place, a value), then send again.</source>
+            <translation>Los pasos anteriores se conservan. Reformula o añade un detalle (una capa, un lugar, un valor) y envía de nuevo.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Report sends us the details.</source>
+            <translation>Los pasos anteriores se conservan. Reportar nos envía los detalles.</translation>
+        </message>
+        <message>
+            <source>Folder copied: paste it into your file manager.</source>
+            <translation>Carpeta copiada: pégala en tu administrador de archivos.</translation>
+        </message>
+        <message>
+            <source>It may still be busy. Once QGIS responds, try a lighter request (smaller area, fewer layers).</source>
+            <translation>Puede que siga ocupado. Cuando QGIS responda, prueba una solicitud más ligera (área más pequeña, menos capas).</translation>
+        </message>
+        <message>
+            <source>No example matches. The AI agent may still do it.</source>
+            <translation>Ningún ejemplo coincide. El agente de IA aún puede hacerlo.</translation>
+        </message>
+        <message>
+            <source>No output of its own: it changes its input in place.</source>
+            <translation>Sin salida propia: modifica su entrada directamente.</translation>
+        </message>
+        <message>
+            <source>Not a web page link, so it was not opened.</source>
+            <translation>No es un enlace a una página web, así que no se abrió.</translation>
+        </message>
+        <message>
+            <source>Real tasks done from one sentence.</source>
+            <translation>Tareas reales hechas con una sola frase.</translation>
+        </message>
+        <message>
+            <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
+            <translation>Se envía con las versiones del plugin, de QGIS y del sistema, sin el registro ni este chat.</translation>
+        </message>
+        <message>
+            <source>Several reports in a short time. Try again in a few minutes.</source>
+            <translation>Varios reportes en poco tiempo. Inténtalo de nuevo en unos minutos.</translation>
+        </message>
+        <message>
+            <source>Sign in to send feedback here, or write to {email}.</source>
+            <translation>Inicia sesión para enviar comentarios aquí, o escribe a {email}.</translation>
+        </message>
+        <message>
+            <source>Speak, then edit the text before sending.</source>
+            <translation>Habla y luego edita el texto antes de enviarlo.</translation>
+        </message>
+        <message>
+            <source>Support address copied: paste it into your email app.</source>
+            <translation>Dirección de soporte copiada: pégala en tu app de correo.</translation>
+        </message>
+        <message>
+            <source>That card's step has not run. Earlier steps are kept; send the message again to bring it back.</source>
+            <translation>El paso de esa tarjeta no se ejecutó. Los pasos anteriores se conservan; envía el mensaje de nuevo para recuperarlo.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may close QGIS again: try a smaller area or fewer layers.</source>
+            <translation>Ese paso no terminó. Los archivos escritos permanecen en disco; las capas sin guardar y las temporales se perdieron. Puede cerrar QGIS de nuevo: prueba con un área más pequeña o menos capas.</translation>
+        </message>
+        <message>
+            <source>The connection to QGIS dropped mid-step. Files written stay on disk; unsaved layers may be gone. Reopen QGIS if needed, then Retry.</source>
+            <translation>Se cortó la conexión con QGIS a mitad del paso. Los archivos escritos permanecen en disco; las capas sin guardar pueden haberse perdido. Reabre QGIS si hace falta y pulsa Reintentar.</translation>
+        </message>
+        <message>
+            <source>The model kept sending an unreadable step. Earlier steps are kept.</source>
+            <translation>El modelo siguió enviando un paso ilegible. Los pasos anteriores se conservan.</translation>
+        </message>
+        <message>
+            <source>The project then uses the saved copy; the original stays unchanged.</source>
+            <translation>Entonces el proyecto usa la copia guardada; el original no cambia.</translation>
+        </message>
+        <message>
+            <source>To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI model, hosted in the EU.</source>
+            <translation>Para responder, el agente de IA lee los atributos, la geometría y las imágenes del mapa que necesita y los envía al modelo de IA, alojado en la UE.</translation>
+        </message>
+        <message>
+            <source>We read a chat only if Help improve is on</source>
+            <translation>Solo leemos un chat si Ayudar a mejorar está activado</translation>
+        </message>
+        <message>
+            <source>What happened, and what did you expect? E.g. the buffer came out in degrees, not metres.</source>
+            <translation>¿Qué pasó y qué esperabas? Por ejemplo: el búfer salió en grados, no en metros.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentDock</name>
@@ -2148,6 +2248,14 @@ La eliminación es definitiva una vez finalizado el periodo de gracia. Hasta ent
             <source>Open the panel with {key}, or type "ai" followed by a question in the locator bar ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
             <translation>Abre el panel con {key}, o escribe «ai» seguido de una pregunta en la barra del localizador ({locator}). Haz clic derecho en una capa, un objeto espacial o el mapa para preguntar sobre ello.</translation>
         </message>
+        <message>
+            <source>Open the panel with {key}, or type "ai" and a question in the locator ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
+            <translation>Abre el panel con {key}, o escribe "ai" y una pregunta en el localizador ({locator}). Haz clic derecho en una capa, un objeto o el mapa para preguntar sobre él.</translation>
+        </message>
+        <message>
+            <source>Your AI agent inside QGIS: it loads data, styles layers, runs analyses and builds layouts. It asks before risky changes; every run can be undone.</source>
+            <translation>Tu agente de IA dentro de QGIS: carga datos, aplica estilos a las capas, ejecuta análisis y crea composiciones. Pregunta antes de los cambios arriesgados; cada ejecución se puede deshacer.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentPlugin</name>
@@ -2215,6 +2323,22 @@ La eliminación es definitiva una vez finalizado el periodo de gracia. Hasta ent
         <message>
             <source>This layer's file can no longer be read, so the map cannot zoom to it.</source>
             <translation>El archivo de esta capa ya no se puede leer, así que el mapa no puede hacer zoom a ella.</translation>
+        </message>
+        <message>
+            <source>AI Agent was updated. Restart QGIS to open its settings.</source>
+            <translation>AI Agent se actualizó. Reinicia QGIS para abrir sus ajustes.</translation>
+        </message>
+        <message>
+            <source>Can't zoom: this layer's file can no longer be read.</source>
+            <translation>No se puede acercar: el archivo de esta capa ya no se puede leer.</translation>
+        </message>
+        <message>
+            <source>Open AI Agent: ask, and it does the work in QGIS.</source>
+            <translation>Abre AI Agent: pide y hace el trabajo en QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS changed theme. Reload AI Agent to follow it.</source>
+            <translation>QGIS cambió de tema. Recarga AI Agent para seguirlo.</translation>
         </message>
     </context>
     <context>
@@ -2393,6 +2517,60 @@ La eliminación es definitiva una vez finalizado el periodo de gracia. Hasta ent
             <source>QGIS could not save your sign-in on this computer. Click Sign in to try again.</source>
             <translation>QGIS no pudo guardar tu inicio de sesión en este equipo. Haz clic en Iniciar sesión para volver a intentarlo.</translation>
         </message>
+        <message>
+            <source>Already scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai to cancel.</source>
+            <translation>Ya está programada la eliminación: todo se borra el {date}. Inicia sesión en terra-lab.ai para cancelarla.</translation>
+        </message>
+        <message>
+            <source>Could not check your account. If this lasts, sign out and in again.</source>
+            <translation>No se pudo comprobar tu cuenta. Si persiste, cierra sesión y vuelve a iniciarla.</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. Open this address to sign in, then come back. It works once:
+{}</source>
+            <translation>QGIS no pudo abrir un navegador. Abre esta dirección para iniciar sesión y vuelve. Funciona una sola vez:
+{}</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. The sign-in link is copied: paste it into a browser, then come back. It works once.</source>
+            <translation>QGIS no pudo abrir un navegador. El enlace de inicio de sesión está copiado: pégalo en un navegador y vuelve. Funciona una sola vez.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save your sign-in. Click Sign in to retry.</source>
+            <translation>QGIS no pudo guardar tu inicio de sesión. Pulsa Iniciar sesión para reintentar.</translation>
+        </message>
+        <message>
+            <source>Signed in, but QGIS needs its master password to read your sign-in. Click Sign in to enter it.</source>
+            <translation>Sesión iniciada, pero QGIS necesita su contraseña maestra para leer tu inicio de sesión. Pulsa Iniciar sesión para introducirla.</translation>
+        </message>
+        <message>
+            <source>Still waiting for the sign-in page. No browser? Open browser also copies the link.</source>
+            <translation>Sigue esperando la página de inicio de sesión. ¿Sin navegador? Abrir navegador también copia el enlace.</translation>
+        </message>
+        <message>
+            <source>Subscription problem. Update your payment method in your TerraLab dashboard.</source>
+            <translation>Problema con la suscripción. Actualiza tu método de pago en tu panel de TerraLab.</translation>
+        </message>
+        <message>
+            <source>This code expired. Cancel, then Sign in for a new one.</source>
+            <translation>Este código caducó. Cancela y pulsa Iniciar sesión para obtener uno nuevo.</translation>
+        </message>
+        <message>
+            <source>This computer is not signed in to that account. Sign in, then delete it.</source>
+            <translation>Este equipo no tiene la sesión iniciada en esa cuenta. Inicia sesión y luego elimínalo.</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion. Sign in on terra-lab.ai before the grace period ends to cancel.</source>
+            <translation>Tu cuenta está programada para eliminarse. Inicia sesión en terra-lab.ai antes de que acabe el periodo de gracia para cancelarlo.</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai before then to cancel.</source>
+            <translation>Tu cuenta está programada para eliminarse: todo se borra el {date}. Inicia sesión en terra-lab.ai antes para cancelarlo.</translation>
+        </message>
+        <message>
+            <source>Your plan is in use on its maximum number of computers. Close AI Agent on one, then retry.</source>
+            <translation>Tu plan está en uso en el número máximo de equipos. Cierra AI Agent en uno y reintenta.</translation>
+        </message>
     </context>
     <context>
         <name>AccountSettingsDialog</name>
@@ -2564,13 +2742,21 @@ La eliminación es definitiva una vez finalizado el periodo de gracia. Hasta ent
             <source>The AI agent loads data, styles layers, runs analyses and edits features for you.</source>
             <translation>El agente de IA carga datos, da estilo a capas, ejecuta análisis y edita entidades por ti.</translation>
         </message>
+        <message>
+            <source>Loads data, styles layers, runs analyses and edits features for you.</source>
+            <translation>Carga datos, aplica estilos a las capas, ejecuta análisis y edita objetos por ti.</translation>
+        </message>
+        <message>
+            <source>Only type a code shown on terra-lab.ai, in a page opened from this QGIS.</source>
+            <translation>Escribe solo un código que se muestre en terra-lab.ai, en una página abierta desde este QGIS.</translation>
+        </message>
     </context>
     <context>
         <name>ActivityRow</name>
         <message>
             <location filename="src/ui/trace_tools.py" />
             <source>1 feature</source>
-            <translation>1 objeto</translation>
+            <translation>1 entidad</translation>
         </message>
         <message>
             <location filename="src/ui/trace_tools.py" />
@@ -3188,6 +3374,78 @@ La eliminación es definitiva una vez finalizado el periodo de gracia. Hasta ent
             <source>Your note was sent.</source>
             <translation>Tu nota se ha enviado.</translation>
         </message>
+        <message>
+            <source>Lost the connection to TerraLab. The run ended; retry once you are online.</source>
+            <translation>Se perdió la conexión con TerraLab. La ejecución terminó; reintenta cuando estés en línea.</translation>
+        </message>
+        <message>
+            <source>Message not sent. Retry, or reload the plugin if it keeps failing.</source>
+            <translation>Mensaje no enviado. Reintenta o recarga el plugin si sigue fallando.</translation>
+        </message>
+        <message>
+            <source>Message not sent: the connection to TerraLab is down.</source>
+            <translation>Mensaje no enviado: la conexión con TerraLab está caída.</translation>
+        </message>
+        <message>
+            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
+            <translation>Sin conexión con TerraLab, no se envió nada. Reconectando; Reintentar envía tu mensaje guardado cuando vuelva.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
+            <translation>Nada cambió: QGIS aún retiene el archivo de {layer}. Espera un minuto y reintenta, o reinicia QGIS.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: the file of {layer} is read-only. Make it writable, then retry.</source>
+            <translation>Nada cambió: el archivo de {layer} es de solo lectura. Hazlo escribible y reintenta.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is in use by another program. Close it there, then retry.</source>
+            <translation>Nada cambió: {layer} está en uso por otro programa. Ciérralo allí y reintenta.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is open in {program}. Close it there, then retry.</source>
+            <translation>Nada cambió: {layer} está abierto en {program}. Ciérralo allí y reintenta.</translation>
+        </message>
+        <message>
+            <source>QGIS closed mid-restore: some files are at that step, others not. Go back to it again in Map history to finish; those files may show as your changes.</source>
+            <translation>QGIS se cerró a mitad de la restauración: algunos archivos están en ese paso y otros no. Vuelve a él desde el Historial del mapa para terminar; esos archivos pueden aparecer como tus cambios.</translation>
+        </message>
+        <message>
+            <source>Still saving {layers}. Nothing changed: retry in a few seconds.</source>
+            <translation>Aún se está guardando {layers}. Nada cambió: reintenta en unos segundos.</translation>
+        </message>
+        <message>
+            <source>Stopped. The version before this request is gone, so nothing was undone.</source>
+            <translation>Detenido. La versión anterior a esta solicitud ya no existe, así que no se deshizo nada.</translation>
+        </message>
+        <message>
+            <source>TerraLab stopped answering. The run ended; you can retry it.</source>
+            <translation>TerraLab dejó de responder. La ejecución terminó; puedes reintentarla.</translation>
+        </message>
+        <message>
+            <source>The connection dropped and the run was lost. You can retry it.</source>
+            <translation>Se cortó la conexión y se perdió la ejecución. Puedes reintentarla.</translation>
+        </message>
+        <message>
+            <source>This point belongs to a closed unsaved project: it cannot be restored here.</source>
+            <translation>Este punto pertenece a un proyecto cerrado sin guardar: no se puede restaurar aquí.</translation>
+        </message>
+        <message>
+            <source>Your changes since this point could not be saved, so nothing was restored. Save the project and retry.</source>
+            <translation>No se pudieron guardar tus cambios desde este punto, así que no se restauró nada. Guarda el proyecto y reintenta.</translation>
+        </message>
+        <message>
+            <source>Your unsaved edits on {layer} could not be saved, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>No se pudieron guardar tus ediciones sin guardar en {layer}, así que no se restauró nada. Guárdalas o descártalas y reintenta.</translation>
+        </message>
+        <message>
+            <source>{layer} could not be copied before saving its edits, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>No se pudo copiar {layer} antes de guardar sus ediciones, así que no se restauró nada. Guárdalas o descártalas y reintenta.</translation>
+        </message>
+        <message>
+            <source>{layer} lost its file, and saving would close QGIS, so nothing was restored. Remove {layer}, or put its file back and toggle its editing once, then retry.</source>
+            <translation>{layer} perdió su archivo y guardar cerraría QGIS, así que no se restauró nada. Quita {layer}, o devuelve su archivo y alterna su edición una vez, y reintenta.</translation>
+        </message>
     </context>
     <context>
         <name>AgentSession</name>
@@ -3255,6 +3513,34 @@ La eliminación es definitiva una vez finalizado el periodo de gracia. Hasta ent
         <message>
             <source>The proxy refused the connection to TerraLab.</source>
             <translation>El proxy rechazó la conexión con TerraLab.</translation>
+        </message>
+        <message>
+            <source>A gateway blocked the connection (HTTP {code}). If this network has a sign-in page, open it in your browser first.</source>
+            <translation>Una puerta de enlace bloqueó la conexión (HTTP {code}). Si esta red tiene una página de inicio de sesión, ábrela antes en tu navegador.</translation>
+        </message>
+        <message>
+            <source>Server certificate not verified. If your network inspects traffic, add its certificate in QGIS (Settings &gt; Options &gt; Authentication).</source>
+            <translation>Certificado del servidor no verificado. Si tu red inspecciona el tráfico, añade su certificado en QGIS (Configuración &gt; Opciones &gt; Autenticación).</translation>
+        </message>
+        <message>
+            <source>Server name not found. Check your internet connection.</source>
+            <translation>No se encontró el nombre del servidor. Revisa tu conexión a internet.</translation>
+        </message>
+        <message>
+            <source>The QGIS proxy (Settings &gt; Options &gt; Network) cannot be reached.</source>
+            <translation>No se puede llegar al proxy de QGIS (Configuración &gt; Opciones &gt; Red).</translation>
+        </message>
+        <message>
+            <source>The proxy needs a login. Set it in QGIS (Settings &gt; Options &gt; Network).</source>
+            <translation>El proxy pide un inicio de sesión. Configúralo en QGIS (Configuración &gt; Opciones &gt; Red).</translation>
+        </message>
+        <message>
+            <source>The server redirected (HTTP {code}). Check the server URL in settings.</source>
+            <translation>El servidor redirigió (HTTP {code}). Revisa la URL del servidor en los ajustes.</translation>
+        </message>
+        <message>
+            <source>This AI Agent version is no longer supported. Update the plugin.</source>
+            <translation>Esta versión de AI Agent ya no es compatible. Actualiza el plugin.</translation>
         </message>
     </context>
     <context>
@@ -3615,6 +3901,14 @@ La eliminación es definitiva una vez finalizado el periodo de gracia. Hasta ent
         <message>
             <source>Queue a message for after this run</source>
             <translation>Pon en cola un mensaje para después de esta ejecución</translation>
+        </message>
+        <message>
+            <source>Earlier exchanges are now a shorter record that keeps your requests and results.</source>
+            <translation>Los intercambios anteriores son ahora un registro más corto que conserva tus solicitudes y resultados.</translation>
+        </message>
+        <message>
+            <source>Undo would put the AI agent's version over your changes. Yours stays in Map history as Your edits.</source>
+            <translation>Deshacer pondría la versión del agente de IA sobre tus cambios. La tuya queda en el Historial del mapa como Tus ediciones.</translation>
         </message>
     </context>
     <context>
@@ -4004,6 +4298,42 @@ La eliminación es definitiva una vez finalizado el periodo de gracia. Hasta ent
             <source>{n} layers</source>
             <translation>{n} capas</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
+            <translation>Añade archivos o capas. Arrastra una capa desde el panel Capas; Ctrl+V pega una imagen.</translation>
+        </message>
+        <message>
+            <source>Attachments too large for one message. Remove {name} or another.</source>
+            <translation>Adjuntos demasiado grandes para un mensaje. Quita {name} u otro.</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Press to retry; your message is kept.</source>
+            <translation>No se puede conectar con TerraLab. Pulsa para reintentar; tu mensaje se conserva.</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Retrying; your message is kept.</source>
+            <translation>No se puede conectar con TerraLab. Reintentando; tu mensaje se conserva.</translation>
+        </message>
+        <message>
+            <source>Connecting to TerraLab. Your message goes out once connected.</source>
+            <translation>Conectando con TerraLab. Tu mensaje sale al conectarse.</translation>
+        </message>
+        <message>
+            <source>Queue it for the next step (Enter)</source>
+            <translation>Ponerlo en cola para el siguiente paso (Enter)</translation>
+        </message>
+        <message>
+            <source>Sent as plain words, without a link to the layer.</source>
+            <translation>Se envía como texto, sin enlace a la capa.</translation>
+        </message>
+        <message>
+            <source>This message is {n} characters, over the {cap} limit. Shorten it.</source>
+            <translation>Este mensaje tiene {n} caracteres, por encima del límite de {cap}. Acórtalo.</translation>
+        </message>
+        <message>
+            <source>Your message is kept and goes out once the connection is back.</source>
+            <translation>Tu mensaje se conserva y sale cuando vuelva la conexión.</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -4175,6 +4505,10 @@ La eliminación es definitiva una vez finalizado el periodo de gracia. Hasta ent
             <source>{first} and %n more licences</source>
             <translation>{first} y %n licencias más</translation>
         </message>
+        <message>
+            <source>Free, but run by volunteers: expect it slower or stricter on limits.</source>
+            <translation>Gratis, pero mantenido por voluntarios: espera más lentitud o límites más estrictos.</translation>
+        </message>
     </context>
     <context>
         <name>ConnectorsPage</name>
@@ -4266,6 +4600,10 @@ La eliminación es definitiva una vez finalizado el periodo de gracia. Hasta ent
         <message>
             <source>Africa and Middle East</source>
             <translation>África y Oriente Medio</translation>
+        </message>
+        <message>
+            <source>No source matches. The AI agent may still find the data.</source>
+            <translation>Ninguna fuente coincide. El agente de IA aún puede encontrar los datos.</translation>
         </message>
     </context>
     <context>
@@ -4909,6 +5247,18 @@ Haz clic para abrir su página.</translation>
             <source>Can't reach TerraLab. Check your internet connection, then click Sign in to try again.</source>
             <translation>No se puede conectar con TerraLab. Revisa tu conexión a internet y haz clic en Iniciar sesión para intentarlo de nuevo.</translation>
         </message>
+        <message>
+            <source>Can't reach TerraLab. Check your connection, then click Sign in.</source>
+            <translation>No se puede conectar con TerraLab. Revisa tu conexión y pulsa Iniciar sesión.</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>No hay un plan activo de AI Agent en esta cuenta. Actívalo en terra-lab.ai y vuelve a iniciar sesión.</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>Inicio de sesión cancelado en el navegador. Pulsa Iniciar sesión para reintentar.</translation>
+        </message>
     </context>
     <context>
         <name>PermissionCard</name>
@@ -5150,6 +5500,22 @@ Haz clic para abrir su página.</translation>
             <source>Allow lets AI Agent read and write in {folder} for this project.</source>
             <translation>Permitir deja que AI Agent lea y escriba en {folder} en este proyecto.</translation>
         </message>
+        <message>
+            <source>Also covers this tool on the same layers in this answer</source>
+            <translation>También cubre esta herramienta en las mismas capas en esta respuesta</translation>
+        </message>
+        <message>
+            <source>Changes the data on its server; Undo cannot bring it back</source>
+            <translation>Cambia los datos en su servidor; Deshacer no puede recuperarlos</translation>
+        </message>
+        <message>
+            <source>Hatched in red. Its data source stays; nothing removed yet.</source>
+            <translation>Rayada en rojo. Su fuente de datos se mantiene; aún no se quitó nada.</translation>
+        </message>
+        <message>
+            <source>Its features live only in this project. Hatched in red; nothing removed yet.</source>
+            <translation>Sus objetos viven solo en este proyecto. Rayada en rojo; aún no se quitó nada.</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5283,6 +5649,10 @@ Haz clic para abrir su página.</translation>
         <message>
             <source>Works on its own and rarely asks.</source>
             <translation>Trabaja por su cuenta y casi no pregunta.</translation>
+        </message>
+        <message>
+            <source>Every step runs without asking, even deleting a layer or running code.</source>
+            <translation>Cada paso se ejecuta sin preguntar, incluso borrar una capa o ejecutar código.</translation>
         </message>
     </context>
     <context>
@@ -5862,6 +6232,10 @@ Gracias</translation>
         <message>
             <source>{price}/month excl. VAT. Cancel anytime.</source>
             <translation>{price}/mes sin IVA. Cancela cuando quieras.</translation>
+        </message>
+        <message>
+            <source>Upgrade to Pro to keep going. Shared computer or a mistake? Write to {email}.</source>
+            <translation>Pasa a Pro para seguir. ¿Equipo compartido o un error? Escribe a {email}.</translation>
         </message>
     </context>
     <context>
@@ -7017,7 +7391,7 @@ Gracias</translation>
         </message>
         <message>
             <source>{amount} due.</source>
-            <translation>{amount} pendientes.</translation>
+            <translation>{amount} pendiente.</translation>
         </message>
         <message>
             <source>{n} tasks left this month</source>
@@ -7124,8 +7498,8 @@ Gracias</translation>
             <translation>Estadísticas de uso: solo que usaste la aplicación y cuándo. Los chats se conservan según indique tu Retención del historial, para que una conversación sobreviva a una actualización; podemos leer uno, o hacer que un modelo lo puntúe, para corregir errores, nunca para entrenar IA. Con 0 días de historial no se guarda nada.</translation>
         </message>
         <message>
-            <source>Grey text in the message box. Tab takes it.</source>
-            <translation>Texto gris en el cuadro de mensaje. Tab lo acepta.</translation>
+            <source>Tab takes the grey text. To write it, what you type and your layer names go to TerraLab's server, which does not keep them.</source>
+            <translation>Tab acepta el texto gris. Para redactarlo, lo que escribes y los nombres de tus capas van al servidor de TerraLab, que no los guarda.</translation>
         </message>
         <message>
             <source>Typing suggestions</source>
@@ -7138,6 +7512,70 @@ Gracias</translation>
         <message>
             <source>Reset settings</source>
             <translation>Restablecer la configuración</translation>
+        </message>
+        <message>
+            <source>Added by the AI agent</source>
+            <translation>Añadido por el agente de IA</translation>
+        </message>
+        <message>
+            <source>Delete all {n} notes? They will not be added back.</source>
+            <translation>¿Borrar las {n} notas? No se volverán a añadir.</translation>
+        </message>
+        <message>
+            <source>Delete this note? It will not be added back.</source>
+            <translation>¿Borrar esta nota? No se volverá a añadir.</translation>
+        </message>
+        <message>
+            <source>Detect objects on imagery and turn them into polygons you can edit.</source>
+            <translation>Detecta objetos en imágenes y conviértelos en polígonos que puedes editar.</translation>
+        </message>
+        <message>
+            <source>Edit your imagery with one sentence.</source>
+            <translation>Edita tus imágenes con una sola frase.</translation>
+        </message>
+        <message>
+            <source>How it looks, what it knows about you, how it reaches you.</source>
+            <translation>Cómo se ve, qué sabe de ti, cómo te contacta.</translation>
+        </message>
+        <message>
+            <source>More plugins</source>
+            <translation>Más plugins</translation>
+        </message>
+        <message>
+            <source>Off on Pro until you turn it on. Usage stats: only that you used the app and when. Chats are kept as your History retention says, so a conversation survives an update; with this on we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
+            <translation>Desactivado en Pro hasta que lo actives. Estadísticas de uso: solo que usaste la app y cuándo. Los chats se conservan según tu Retención del historial, así una conversación sobrevive a una actualización; con esto activado podemos leer uno, o hacer que un modelo lo puntúe, para corregir errores, nunca para entrenar IA. 0 días de historial no guarda nada.</translation>
+        </message>
+        <message>
+            <source>One task is one message, however many steps it takes. Tasks that fail on our side are given back.</source>
+            <translation>Una tarea es un mensaje, sin importar cuántos pasos lleve. Las tareas que fallan por nuestra parte se devuelven.</translation>
+        </message>
+        <message>
+            <source>Opens the plugin manager on it. Free to install.</source>
+            <translation>Abre el administrador de plugins en él. Instalación gratuita.</translation>
+        </message>
+        <message>
+            <source>Saves notes on its own</source>
+            <translation>Guarda notas por sí solo</translation>
+        </message>
+        <message>
+            <source>Tab accepts the suggestion. Your text and layer names are sent, never stored.</source>
+            <translation>Tab acepta la sugerencia. Tu texto y los nombres de tus capas se envían, nunca se guardan.</translation>
+        </message>
+        <message>
+            <source>Two more plugins for QGIS, from the makers of AI Agent.</source>
+            <translation>Dos plugins más para QGIS, de los creadores de AI Agent.</translation>
+        </message>
+        <message>
+            <source>Usage stats: errors, versions and features used, never your prompts, layers or files. We may read a chat, or have a model score it, to fix bugs, never to train AI.</source>
+            <translation>Estadísticas de uso: errores, versiones y funciones usadas, nunca tus prompts, capas o archivos. Podemos leer un chat, o hacer que un modelo lo puntúe, para corregir errores, nunca para entrenar IA.</translation>
+        </message>
+        <message>
+            <source>What the AI agent remembers between chats, on this computer.</source>
+            <translation>Lo que el agente de IA recuerda entre chats, en este equipo.</translation>
+        </message>
+        <message>
+            <source>Who you are and the rules the AI agent follows. Included in Pro.</source>
+            <translation>Quién eres y las reglas que sigue el agente de IA. Incluido en Pro.</translation>
         </message>
     </context>
     <context>
@@ -7288,13 +7726,33 @@ Gracias</translation>
             <source>The service is temporarily unavailable (server error). Your connection is fine, please try again in a few minutes.</source>
             <translation>El servicio no está disponible temporalmente (error del servidor). Tu conexión funciona, vuelve a intentarlo en unos minutos.</translation>
         </message>
+        <message>
+            <source>Certificate error. Your network may block secure connections.</source>
+            <translation>Error de certificado. Tu red puede bloquear las conexiones seguras.</translation>
+        </message>
+        <message>
+            <source>Connection interrupted. Try again.</source>
+            <translation>Conexión interrumpida. Inténtalo de nuevo.</translation>
+        </message>
+        <message>
+            <source>The reply did not come from the service. If this network has a sign-in page, open it in your browser, then retry.</source>
+            <translation>La respuesta no vino del servicio. Si esta red tiene una página de inicio de sesión, ábrela en tu navegador y reintenta.</translation>
+        </message>
+        <message>
+            <source>The service is down for now. Your connection is fine: try again in a few minutes.</source>
+            <translation>El servicio está caído por ahora. Tu conexión está bien: inténtalo de nuevo en unos minutos.</translation>
+        </message>
+        <message>
+            <source>Unexpected server response. Try again.</source>
+            <translation>Respuesta inesperada del servidor. Inténtalo de nuevo.</translation>
+        </message>
     </context>
     <context>
         <name>ToolCard</name>
         <message>
             <location filename="src/ui/cards_tool.py" />
             <source>1 feature</source>
-            <translation>1 objeto</translation>
+            <translation>1 entidad</translation>
         </message>
         <message>
             <location filename="src/ui/cards_tool.py" />
@@ -7402,6 +7860,14 @@ Gracias</translation>
         <message>
             <source>no reason given</source>
             <translation>sin motivo indicado</translation>
+        </message>
+        <message>
+            <source>Copy the code with its setup lines, ready for the console.</source>
+            <translation>Copia el código con sus líneas de configuración, listo para la consola.</translation>
+        </message>
+        <message>
+            <source>Show that plugin's panel again. Nothing runs or is spent.</source>
+            <translation>Muestra de nuevo el panel de ese plugin. No se ejecuta ni se gasta nada.</translation>
         </message>
     </context>
     <context>
@@ -7564,6 +8030,14 @@ Gracias</translation>
             <source>Allow AI Agent to write in {folder}?</source>
             <translation>¿Permitir que AI Agent escriba en {folder}?</translation>
         </message>
+        <message>
+            <source>QGIS restarted during this request, so this step was not rerun. The project may already hold its changes.</source>
+            <translation>QGIS se reinició durante esta solicitud, así que este paso no se repitió. Puede que el proyecto ya tenga sus cambios.</translation>
+        </message>
+        <message>
+            <source>saves the edit to '{layer}' on its server ({provider})</source>
+            <translation>guarda la edición en '{layer}' en su servidor ({provider})</translation>
+        </message>
     </context>
     <context>
         <name>TraceSteps</name>
@@ -7601,6 +8075,10 @@ Gracias</translation>
         <message>
             <source>This QGIS has no plugin repository turned on. Download the ZIP, then use Install from ZIP in Plugins &gt; Manage and Install Plugins.</source>
             <translation>Este QGIS no tiene ningún repositorio de complementos activado. Descargue el ZIP y use «Instalar a partir de ZIP» en Complementos &gt; Administrar e instalar complementos.</translation>
+        </message>
+        <message>
+            <source>No plugin repository is on in this QGIS. Download the ZIP, then Plugins &gt; Manage and Install Plugins &gt; Install from ZIP.</source>
+            <translation>Ningún repositorio de plugins está activo en este QGIS. Descarga el ZIP y luego Complementos &gt; Administrar e instalar complementos &gt; Instalar a partir de ZIP.</translation>
         </message>
     </context>
     <context>
@@ -7747,6 +8225,18 @@ Gracias</translation>
             <source>Source details</source>
             <translation>Detalles de la fuente</translation>
         </message>
+        <message>
+            <source>New layer, %n features. Click to select it.</source>
+            <translation>Nueva capa, %n objetos. Haz clic para seleccionarla.</translation>
+        </message>
+        <message>
+            <source>New layer, 1 feature. Click to select it.</source>
+            <translation>Nueva capa, 1 objeto. Haz clic para seleccionarla.</translation>
+        </message>
+        <message>
+            <source>Written to disk. Click to select it in the Layers panel.</source>
+            <translation>Escrita en disco. Haz clic para seleccionarla en el panel Capas.</translation>
+        </message>
     </context>
     <context>
         <name>_MoreLabel</name>
@@ -7862,6 +8352,10 @@ Gracias</translation>
         <message>
             <source>Update {product} to continue</source>
             <translation>Actualiza {product} para continuar</translation>
+        </message>
+        <message>
+            <source>Update to keep using {product}. One click; the plugin reloads itself.</source>
+            <translation>Actualiza para seguir usando {product}. Un clic; el plugin se recarga solo.</translation>
         </message>
     </context>
     <context>
@@ -8128,6 +8622,10 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
         <message>
             <source>{count} pages</source>
             <translation>{count} páginas</translation>
+        </message>
+        <message>
+            <source>First {shown} of {total} pages. Open the file for the rest.</source>
+            <translation>Primeras {shown} de {total} páginas. Abre el archivo para ver el resto.</translation>
         </message>
     </context>
     <context>
@@ -8437,6 +8935,18 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
             <source>1 day</source>
             <translation>1 día</translation>
         </message>
+        <message>
+            <source>Nothing is written. Chats stay on this computer.</source>
+            <translation>No se escribe nada. Los chats se quedan en este equipo.</translation>
+        </message>
+        <message>
+            <source>Older history, files included, is deleted for good within two days.</source>
+            <translation>El historial más antiguo, archivos incluidos, se borra para siempre en dos días.</translation>
+        </message>
+        <message>
+            <source>Zero data retention: nothing kept beyond your contract.</source>
+            <translation>Retención cero de datos: nada se conserva más allá de tu contrato.</translation>
+        </message>
     </context>
     <context>
         <name>PairingV2</name>
@@ -8475,6 +8985,18 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
         <message>
             <source>Wrong code. Check it and try again.</source>
             <translation>Código incorrecto. Revísalo e inténtalo de nuevo.</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>No hay un plan activo de AI Agent en esta cuenta. Actívalo en terra-lab.ai y vuelve a iniciar sesión.</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>Inicio de sesión cancelado en el navegador. Pulsa Iniciar sesión para reintentar.</translation>
+        </message>
+        <message>
+            <source>Too many wrong codes. Click Sign in to start again.</source>
+            <translation>Demasiados códigos incorrectos. Pulsa Iniciar sesión para empezar de nuevo.</translation>
         </message>
     </context>
     <context>
@@ -8648,6 +9170,22 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
             <source>{n} layer(s) are still being written to the GeoPackage beside the project. If QGIS quits now, they are lost. Quit anyway?</source>
             <translation>{n} capa(s) se siguen escribiendo en el GeoPackage junto al proyecto. Si QGIS se cierra ahora, se perderán. ¿Salir de todos modos?</translation>
         </message>
+        <message>
+            <source>QGIS's temporary folder was deleted: labels or diagrams moved since the last save were not saved. Move them again, then save.</source>
+            <translation>Se borró la carpeta temporal de QGIS: las etiquetas o diagramas movidos desde el último guardado no se guardaron. Muévelos de nuevo y guarda.</translation>
+        </message>
+        <message>
+            <source>Your request is not finished. Quit QGIS and stop it?</source>
+            <translation>Tu solicitud no ha terminado. ¿Salir de QGIS y detenerla?</translation>
+        </message>
+        <message>
+            <source>{n} layer(s) are still being written beside the project. Quitting now loses them. Quit anyway?</source>
+            <translation>{n} capa(s) aún se están escribiendo junto al proyecto. Salir ahora las pierde. ¿Salir de todos modos?</translation>
+        </message>
+        <message>
+            <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
+            <translation>{n} capa(s) temporal(es) ({names}) no están en disco: se pierden al cerrar el proyecto.</translation>
+        </message>
     </context>
     <context>
         <name>RatingWords</name>
@@ -8713,6 +9251,10 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
         <message>
             <source>Yes</source>
             <translation>Sí</translation>
+        </message>
+        <message>
+            <source>Open this algorithm's dialog with the same settings. The output goes to a new temporary layer.</source>
+            <translation>Abre el diálogo de este algoritmo con los mismos ajustes. La salida va a una nueva capa temporal.</translation>
         </message>
     </context>
     <context>
@@ -8941,6 +9483,10 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
             <source>Always allowed</source>
             <translation>Siempre permitido</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Cifrado en QGIS en este equipo. Nunca se envía a TerraLab ni al agente de IA.</translation>
+        </message>
     </context>
     <context>
         <name>ConnectedAccountsPage</name>
@@ -9060,6 +9606,18 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
             <source>Used with no card each time. Off: the AI agent asks first.</source>
             <translation>Se usa sin tarjeta cada vez. Desactivado: el agente de IA pregunta primero.</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Neither TerraLab nor the AI agent sees them.</source>
+            <translation>Cifradas en QGIS en este equipo. Ni TerraLab ni el agente de IA las ven.</translation>
+        </message>
+        <message>
+            <source>No account yet. Access you save when a source asks appears here.</source>
+            <translation>Aún no hay cuentas. El acceso que guardes cuando una fuente lo pida aparecerá aquí.</translation>
+        </message>
+        <message>
+            <source>QGIS deletes it. Layers using it stop loading, and the AI agent asks again next time {host} needs it.</source>
+            <translation>QGIS lo elimina. Las capas que lo usan dejan de cargarse, y el agente de IA vuelve a preguntar la próxima vez que {host} lo necesite.</translation>
+        </message>
     </context>
     <context>
         <name>KeysDialog</name>
@@ -9162,6 +9720,26 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} rechazó estos datos. Compruébalos e inténtalo de nuevo.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Cifrado en QGIS en este equipo. Nunca se envía a TerraLab ni al agente de IA.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>No guardado. Rellena los campos y desbloquea la bóveda de QGIS.</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste both keys and unlock QGIS's vault.</source>
+            <translation>No guardado. Pega ambas claves y desbloquea la bóveda de QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS pide una contraseña maestra. Bloquea todos los inicios de sesión guardados y no se puede recuperar: guárdala bien.</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, add a credential, paste both keys.</source>
+            <translation>Inicia sesión con una cuenta gratuita, añade una credencial y pega ambas claves.</translation>
         </message>
     </context>
     <context>
@@ -9309,6 +9887,18 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} rechazó estos datos. Compruébalos e inténtalo de nuevo.</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Cifrado en QGIS en este equipo. Nunca se envía a TerraLab ni al agente de IA.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>No guardado. Rellena los campos y desbloquea la bóveda de QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS pide una contraseña maestra. Bloquea todos los inicios de sesión guardados y no se puede recuperar: guárdala bien.</translation>
+        </message>
     </context>
     <context>
         <name>TasksPanel</name>
@@ -9454,6 +10044,34 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} rechazó estos datos. Compruébalos e inténtalo de nuevo.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Cifrado en QGIS en este equipo. Nunca se envía a TerraLab ni al agente de IA.</translation>
+        </message>
+        <message>
+            <source>Esri's API key guide</source>
+            <translation>Guía de claves de API de Esri</translation>
+        </message>
+        <message>
+            <source>In ArcGIS: Content &gt; New item &gt; Developer credentials &gt; API key, with access to this layer. With SSO or without that privilege, ask your administrator. Sent only to this organization's ArcGIS, never to the AI.</source>
+            <translation>En ArcGIS: Contenido &gt; Nuevo elemento &gt; Credenciales de desarrollador &gt; Clave de API, con acceso a esta capa. Con SSO o sin ese privilegio, pregunta a tu administrador. Se envía solo al ArcGIS de esta organización, nunca a la IA.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>No guardado. Rellena los campos y desbloquea la bóveda de QGIS.</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste the token and unlock QGIS's vault.</source>
+            <translation>No guardado. Pega el token y desbloquea la bóveda de QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS pide una contraseña maestra. Bloquea todos los inicios de sesión guardados y no se puede recuperar: guárdala bien.</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, choose Generate Token, paste it here.</source>
+            <translation>Inicia sesión con una cuenta gratuita, elige Generate Token y pégalo aquí.</translation>
         </message>
     </context>
     <context>
@@ -9688,6 +10306,42 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
         <message>
             <source>Earth Engine could not be reached ({error}). Check your connection or the proxy in QGIS (Settings &gt; Options &gt; Network).</source>
             <translation>No se pudo conectar con Earth Engine ({error}). Comprueba tu conexión o el proxy de QGIS (Configuración &gt; Opciones &gt; Red).</translation>
+        </message>
+        <message>
+            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
+            <translation>Earth Engine necesita earthengine-api de Google. Se instala en cerca de un minuto y luego inicias sesión con Google.</translation>
+        </message>
+        <message>
+            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
+            <translation>Earth Engine rechazó {project} ({error}). Revisa el ID y tu rol.</translation>
+        </message>
+        <message>
+            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
+            <translation>Earth Engine no responde ({error}). Revisa tu conexión o el proxy de QGIS (Configuración &gt; Opciones &gt; Red).</translation>
+        </message>
+        <message>
+            <source>Next to the project name at the top of console.cloud.google.com.</source>
+            <translation>Junto al nombre del proyecto, arriba en console.cloud.google.com.</translation>
+        </message>
+        <message>
+            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
+            <translation>No guardado: la bóveda de QGIS siguió bloqueada. Conecta de nuevo y define la contraseña maestra.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS pide una contraseña maestra. Bloquea todos los inicios de sesión guardados y no se puede recuperar: guárdala bien.</translation>
+        </message>
+        <message>
+            <source>The Google Cloud project ID Earth Engine runs on.</source>
+            <translation>El ID del proyecto de Google Cloud en el que se ejecuta Earth Engine.</translation>
+        </message>
+        <message>
+            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>Tu inicio de sesión de Google sigue cifrado en QGIS. Nunca se envía a TerraLab ni al agente de IA.</translation>
+        </message>
+        <message>
+            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
+            <translation>Tu navegador abre el inicio de sesión de Google. Earth Engine se ejecuta entonces en tu propio proyecto de Google Cloud, bajo sus términos.</translation>
         </message>
     </context>
     <context>
@@ -9939,6 +10593,30 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
             <source>{where} refused these keys.</source>
             <translation>{where} rechazó estas claves.</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Cifrado en QGIS en este equipo. Nunca se envía a TerraLab ni al agente de IA.</translation>
+        </message>
+        <message>
+            <source>For {address}. A read-only key is enough.</source>
+            <translation>Para {address}. Basta una clave de solo lectura.</translation>
+        </message>
+        <message>
+            <source>Not a service account key. In Google Cloud console: service account &gt; Keys &gt; Add key &gt; JSON.</source>
+            <translation>No es una clave de cuenta de servicio. En la consola de Google Cloud: cuenta de servicio &gt; Claves &gt; Añadir clave &gt; JSON.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>No guardado. Rellena los campos y desbloquea la bóveda de QGIS.</translation>
+        </message>
+        <message>
+            <source>Opens only with your account key or a SAS token.</source>
+            <translation>Solo se abre con la clave de tu cuenta o un token SAS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS pide una contraseña maestra. Bloquea todos los inicios de sesión guardados y no se puede recuperar: guárdala bien.</translation>
+        </message>
     </context>
     <context>
         <name>AccountDrive</name>
@@ -10009,6 +10687,26 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
         <message>
             <source>{name} no longer accepts your saved sign-in.</source>
             <translation>{name} ya no acepta tu inicio de sesión guardado.</translation>
+        </message>
+        <message>
+            <source>Read-only: the AI agent can open your files, never change them.</source>
+            <translation>Solo lectura: el agente de IA puede abrir tus archivos, nunca modificarlos.</translation>
+        </message>
+        <message>
+            <source>SharePoint needs one more permission, which your admin may have to approve.</source>
+            <translation>SharePoint necesita un permiso más, que quizá tu administrador deba aprobar.</translation>
+        </message>
+        <message>
+            <source>The AI agent sees only the files you pick. Pick this one to open it.</source>
+            <translation>El agente de IA solo ve los archivos que eliges. Elige este para abrirlo.</translation>
+        </message>
+        <message>
+            <source>You pick the files the AI agent may open. Nothing else.</source>
+            <translation>Tú eliges los archivos que el agente de IA puede abrir. Nada más.</translation>
+        </message>
+        <message>
+            <source>Your sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>Tu inicio de sesión sigue cifrado en QGIS. Nunca se envía a TerraLab ni al agente de IA.</translation>
         </message>
     </context>
     <context>
@@ -10286,6 +10984,42 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
             <source>macOS asked to use the microphone and got no answer. Press the microphone to see the question again.</source>
             <translation>macOS pidió usar el micrófono y no recibió respuesta. Pulsa el micrófono para ver la pregunta de nuevo.</translation>
         </message>
+        <message>
+            <source>Microphone is off for "AI Agent for QGIS". Turn it on in System Settings &gt; Privacy &amp; Security &gt; Microphone.</source>
+            <translation>El micrófono está desactivado para "AI Agent for QGIS". Actívalo en Ajustes del Sistema &gt; Privacidad y seguridad &gt; Micrófono.</translation>
+        </message>
+        <message>
+            <source>No microphone found. Plug one in or check sound settings.</source>
+            <translation>No se encontró micrófono. Conecta uno o revisa los ajustes de sonido.</translation>
+        </message>
+        <message>
+            <source>No sound. In Windows Settings &gt; Privacy &gt; Microphone, let desktop apps use it.</source>
+            <translation>Sin sonido. En Configuración de Windows &gt; Privacidad &gt; Micrófono, permite que lo usen las apps de escritorio.</translation>
+        </message>
+        <message>
+            <source>Nothing heard. Speak closer and try again.</source>
+            <translation>No se oyó nada. Habla más cerca e inténtalo de nuevo.</translation>
+        </message>
+        <message>
+            <source>Recording too long. Record a shorter one.</source>
+            <translation>Grabación demasiado larga. Graba una más corta.</translation>
+        </message>
+        <message>
+            <source>The microphone could not be opened. Close apps using it, then retry.</source>
+            <translation>No se pudo abrir el micrófono. Cierra las apps que lo usen y reintenta.</translation>
+        </message>
+        <message>
+            <source>This QGIS cannot record sound: dictation is unavailable.</source>
+            <translation>Este QGIS no puede grabar sonido: el dictado no está disponible.</translation>
+        </message>
+        <message>
+            <source>Today's dictation limit is reached. Back tomorrow.</source>
+            <translation>Se alcanzó el límite de dictado de hoy. Vuelve mañana.</translation>
+        </message>
+        <message>
+            <source>macOS asked about the microphone and got no answer. Press the microphone to ask again.</source>
+            <translation>macOS preguntó por el micrófono y no obtuvo respuesta. Pulsa el micrófono para preguntar de nuevo.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -10340,6 +11074,10 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
             <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
             <translation>{layer} pasa de {source} a {target} mediante {operation}, con una precisión desconocida.</translation>
         </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
+            <translation>Una más precisa ({accuracy}) necesita un archivo de rejilla que QGIS no tiene.</translation>
+        </message>
     </context>
     <context>
         <name>SelectionLine</name>
@@ -10358,6 +11096,10 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
         <message>
             <source>{layer} · {n} features selected</source>
             <translation>{layer} · {n} entidades seleccionadas</translation>
+        </message>
+        <message>
+            <source>The AI agent sees this selection with your message, the map view and the layers.</source>
+            <translation>El agente de IA ve esta selección con tu mensaje, la vista del mapa y las capas.</translation>
         </message>
     </context>
     <context>
@@ -10613,6 +11355,10 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
             <source>What AI Agent reads there is sent to the AI model. Kept for this project.</source>
             <translation>Lo que AI Agent lee allí se envía al modelo de IA. Se conserva para este proyecto.</translation>
         </message>
+        <message>
+            <source>What AI Agent reads there goes to the AI model. Kept for this project.</source>
+            <translation>Lo que AI Agent lee allí va al modelo de IA. Se conserva para este proyecto.</translation>
+        </message>
     </context>
     <context>
         <name>FolderChip</name>
@@ -10642,6 +11388,10 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
         <message>
             <source>The project folder and its layers' folders are always open for reading.</source>
             <translation>La carpeta del proyecto y las carpetas de sus capas están siempre abiertas para lectura.</translation>
+        </message>
+        <message>
+            <source>The project folder and its layers' folders are always readable.</source>
+            <translation>La carpeta del proyecto y las carpetas de sus capas siempre se pueden leer.</translation>
         </message>
     </context>
     <context>
@@ -10695,6 +11445,14 @@ Este archivo ya no está donde lo dejó la ejecución.</translation>
         <message>
             <source>{name} (unsaved edits kept)</source>
             <translation>{name} (ediciones sin guardar conservadas)</translation>
+        </message>
+        <message>
+            <source>QGIS closed during a run. {n} layer(s) of unsaved work are back in "{group}". Save them to keep them.</source>
+            <translation>QGIS se cerró durante una ejecución. {n} capa(s) de trabajo sin guardar han vuelto a "{group}". Guárdalas para conservarlas.</translation>
+        </message>
+        <message>
+            <source>Some unsaved work could not be restored. A copy is in {folder}.</source>
+            <translation>No se pudo restaurar parte del trabajo sin guardar. Hay una copia en {folder}.</translation>
         </message>
     </context>
 </TS>

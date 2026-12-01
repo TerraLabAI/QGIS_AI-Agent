@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import unicodedata
@@ -14,8 +15,10 @@ import unicodedata
 from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
+    QgsField,
     QgsProject,
     QgsRasterLayer,
+    QgsVectorFileWriter,
     QgsVectorLayer,
     QgsWkbTypes,
 )
@@ -31,7 +34,7 @@ from ..core.background import (
     take,
 )
 from ..core.crs_ref import crs_ref
-from ..core.host_platform import IS_WINDOWS, release_pooled_handles, remove_quietly
+from ..core.host_platform import IS_WINDOWS, release_pooled_handles, remove_quietly, remove_tree
 from ..core.layer_order import feature_count_of, is_remote_vector
 from ..core.layer_release import register_task
 from ..core.logger import log_warning
@@ -43,7 +46,7 @@ from ..core.snapshot_files import _sqlite_copy
 from ..core.tool_registry import coded_fact, tool_error
 from ..core.vsi import thread_options
 from . import vector_write
-from ._compat import FIELD_TYPES
+from ._compat import FIELD_TYPES, QVAR_LIST, QVAR_MAP, QVAR_STRING
 from ._layers import layer_not_found, resolve_layer
 from .crs_at_load import _VERDICT_FACT, normalise_crs, verdict
 from .csv_loader import CSV_EXTENSIONS, add_csv
@@ -209,13 +212,19 @@ def container_layers(source: str) -> list | None:
 
 def _zip_names(path: str) -> tuple[list, str]:
 
+
     import zipfile
 
     try:
         with zipfile.ZipFile(path) as archive:
-            return archive.namelist(), ""
+            infos = archive.infolist()
     except (OSError, zipfile.BadZipFile) as exc:
         return [], str(exc) or type(exc).__name__
+    locked = [info for info in infos if info.flag_bits & 0x1]
+    files = [info for info in infos if not info.is_dir()]
+    if files and len(locked) == len(files):
+        return [], f"every file in it is password-protected ({len(files)}), and QGIS reads no encrypted member"
+    return [info.filename for info in infos if not info.flag_bits & 0x1], ""
 
 
 def _is_sidecar(name: str, lowered: set) -> bool:
@@ -478,7 +487,7 @@ def _table_schema(table, path: str) -> dict:
     out = {}
     definition = table.GetLayerDefn()
     count = definition.GetFieldCount()
-    encoding = _declared_encoding(table)
+    encoding = text_encoding.shapefile_declared_encoding(table)
     names = [definition.GetFieldDefn(i).GetName() for i in range(min(count, _SCHEMA_FIELDS))]
     readable = [_readable(name, encoding) for name in names]
     out["fields"] = [{"name": name, "type": definition.GetFieldDefn(i).GetTypeName()}
@@ -499,19 +508,6 @@ def _table_schema(table, path: str) -> dict:
     if encoding:
         out["encoding"] = encoding
     return out
-
-
-def _declared_encoding(table) -> str:
-
-
-
-
-
-    for key in ("SOURCE_ENCODING", "ENCODING_FROM_CPG", "ENCODING_FROM_LDID"):
-        value = table.GetMetadataItem(key, "SHAPEFILE")
-        if value:
-            return value
-    return ""
 
 
 def _readable(text: str, encoding: str = "") -> str:
@@ -1015,7 +1011,6 @@ def _add_vector_layer(args: dict) -> dict:
 
             return _add_inner_zips(path, inner, args)
         if not members and not tables:
-            from .data_inspect import is_archive_raster
 
             rasters = [n for n in names if is_archive_raster(n) and not n.startswith("__MACOSX/")]
             if wanted:
@@ -1162,6 +1157,44 @@ def _add_vector_layer(args: dict) -> dict:
 _INNER_ZIPS = 20
 
 
+
+_ARCHIVE_RASTER_EXTENSIONS = (".tif", ".tiff", ".img", ".jp2", ".asc", ".nc", ".bil", ".flt", ".hgt", ".xyz",
+                               ".sid")
+
+
+def is_archive_raster(name: str) -> bool:
+
+
+    lowered = name.lower()
+    return lowered.endswith(_ARCHIVE_RASTER_EXTENSIONS) or os.path.basename(lowered) == "hdr.adf"
+
+
+
+_ARCHIVE_LIST_MAX = 50
+
+
+def _archive_names(paths: list, root: str) -> list:
+
+    return [os.path.relpath(f, root).replace(os.sep, "/") for f in paths[:_ARCHIVE_LIST_MAX]]
+
+
+def load_unpacked_raster(tmp_dir: str, url: str, paths: list, layer_name) -> dict:
+
+
+    if len(paths) > 1:
+        return {"url": url, "layers": _archive_names(paths, tmp_dir), "local_paths": paths[:_ARCHIVE_LIST_MAX],
+                "folder": tmp_dir,
+                "_note": f"The archive holds {len(paths)} rasters, none added yet.",
+                "load_note": coded_fact(hint="archive_rasters_load")}
+    loaded = _add_raster_layer({"path": paths[0], "name": layer_name or None})
+    if isinstance(loaded, dict) and loaded.get("_error") is not None:
+        remove_tree(tmp_dir)
+        return loaded
+    if isinstance(loaded, dict):
+        loaded["url"] = url
+    return loaded
+
+
 def _add_zipped_rasters(path: str, rasters: list, args: dict) -> dict:
 
 
@@ -1169,10 +1202,9 @@ def _add_zipped_rasters(path: str, rasters: list, args: dict) -> dict:
 
     import zipfile
 
-    from .data_inspect import _load_unpacked_raster
-
     with zipfile.ZipFile(path) as archive:
-        size = sum(info.file_size for info in archive.infolist())
+        readable = [info for info in archive.infolist() if not info.flag_bits & 0x1]
+        size = sum(info.file_size for info in readable)
         folder = create_managed_temp_dir("unzipped")
         free = free_disk_bytes(folder)
         room = limits.current("MAX_STREAM_BYTES")
@@ -1182,9 +1214,9 @@ def _add_zipped_rasters(path: str, rasters: list, args: dict) -> dict:
             return tool_error(f"{os.path.basename(path)} unpacks to {size / 2 ** 20:,.0f} MB, over the "
                               f"{max(room, 0) / 2 ** 20:,.0f} MB this computer can unpack now.",
                               hint="archive_too_large", files=rasters[:50])
-        archive.extractall(folder)
+        archive.extractall(folder, readable)
     paths = [os.path.join(folder, *name.split("/")) for name in rasters]
-    loaded = _load_unpacked_raster(folder, path, paths, args.get("name"))
+    loaded = load_unpacked_raster(folder, path, paths, args.get("name"))
     if isinstance(loaded, dict):
         loaded.pop("url", None)
         loaded["archive"] = path
@@ -1253,7 +1285,7 @@ def _open_vector(uri: str, name: str, real_path: str, options, encoding: str = "
             delete_here(rebuilt)
     layer = QgsVectorLayer(uri, name, "ogr", options)
 
-    encoding = encoding or _undeclared_dbf_encoding(real_path)
+    encoding = encoding or text_encoding.dbf_encoding(real_path)
     if encoding and layer.isValid():
 
 
@@ -1263,60 +1295,6 @@ def _open_vector(uri: str, name: str, real_path: str, options, encoding: str = "
 
 
 _ENCODING_PROPERTY = "terralab/encoding_read"
-
-
-
-_LDID_GDAL_LACKS = {0x7D: "windows-1255", 0x7E: "windows-1256"}
-
-
-def _undeclared_dbf_encoding(path: str) -> str:
-
-
-
-
-
-
-
-
-
-
-
-
-
-    stem, ext = os.path.splitext(path)
-    if ext.lower() not in (".shp", ".dbf"):
-        return ""
-    dbf = next((stem + suffix for suffix in (".dbf", ".DBF") if os.path.isfile(stem + suffix)), "")
-    cpg = next((stem + suffix for suffix in (".cpg", ".CPG") if os.path.isfile(stem + suffix)), "")
-    if not dbf:
-        return ""
-    try:
-        with open(dbf, "rb") as fh:
-            head = fh.read(32)
-            if len(head) < 32:
-                return ""
-            header_size = int.from_bytes(head[8:10], "little")
-            fh.seek(header_size)
-            sample = fh.read(65536)
-        declared = ""
-        if cpg:
-            with open(cpg, "rb") as fh:
-                declared = "".join(chr(byte) for byte in fh.read(32) if chr(byte).isalnum()).lower()
-    except OSError:
-        return ""
-    language = head[29]
-    if not cpg and not language:
-        found = text_encoding.detect_encoding(sample)
-        return "" if found == "UTF-8" else found
-    text = sample.decode("utf-8", errors="replace")
-    broken = text.count("�")
-    whole = sum(1 for char in text if ord(char) > 127) - broken
-    is_utf8 = broken == 0 and whole >= 2
-    if cpg and declared in ("utf8", "65001"):
-        return text_encoding.ansi_encoding() if broken > whole else ""
-    if is_utf8:
-        return "UTF-8"
-    return "" if cpg else _LDID_GDAL_LACKS.get(language, "")
 
 
 
@@ -1610,37 +1588,7 @@ def _publish_export(staging: str, path: str, driver: str) -> tuple[dict, list[st
 
 
 
-
-
-
-_EXPORT_ERROR_LINES_KEPT = 3
-
-
-
 _NON_FINITE_PHRASE = "non-finite values"
-
-
-def _collapse_repeats(error_msg: str) -> tuple[str, int]:
-
-
-
-
-
-    lines = [line.strip() for line in (error_msg or "").splitlines() if line.strip()]
-    counts: dict[str, int] = {}
-    order: list[str] = []
-    for line in lines:
-        if line not in counts:
-            counts[line] = 0
-            order.append(line)
-        counts[line] += 1
-    if not order or len(order) == len(lines):
-        return (error_msg or ""), 0
-    kept = [f"{line} (x{counts[line]})" if counts[line] > 1 else line
-            for line in order[:_EXPORT_ERROR_LINES_KEPT]]
-    if len(order) > _EXPORT_ERROR_LINES_KEPT:
-        kept.append(f"and {len(order) - _EXPORT_ERROR_LINES_KEPT} other messages")
-    return " ".join(kept), max(counts.values())
 
 
 def _export_failure(path: str, error_msg: str, lead: str = "Export failed: ") -> dict:
@@ -1653,7 +1601,7 @@ def _export_failure(path: str, error_msg: str, lead: str = "Export failed: ") ->
 
     if IS_WINDOWS and os.path.exists(path) and "already exists" in (error_msg or "").lower():
         return tool_error(f"{lead}{error_msg}", hint="export_file_held", file=os.path.basename(path))
-    collapsed, repeats = _collapse_repeats(error_msg)
+    collapsed, repeats = vector_write.collapse_repeats(error_msg)
     if _NON_FINITE_PHRASE in (error_msg or ""):
         many = f"{repeats} features hold" if repeats > 1 else "A feature holds"
         return tool_error(f"{lead}{collapsed} {many} a coordinate that is NaN or infinite, which no OGR "
@@ -1714,64 +1662,6 @@ def _shapefile_field_names(layer) -> tuple[list[str], dict[str, str]]:
         names.append(candidate)
         mapping[original] = candidate
     return names, mapping
-
-
-def _is_shapefile(layer) -> bool:
-
-    try:
-        if "esri shapefile" in str(layer.dataProvider().storageType() or "").casefold():
-            return True
-    except Exception as exc:  # noqa: BLE001
-        log_warning(f"_is_shapefile: storageType() failed: {exc}")
-    try:
-        source = str(layer.source() or "").split("|", 1)[0]
-    except Exception:  # noqa: BLE001
-        return False
-    return source.casefold().endswith(".shp")
-
-
-def shapefile_field_name_error(layer, field_name: str) -> dict | None:
-
-    name = str(field_name or "")
-    if len(name) <= SHAPEFILE_FIELD_NAME_MAX or not _is_shapefile(layer):
-        return None
-    short = name[:SHAPEFILE_FIELD_NAME_MAX]
-    try:
-        taken = {field.name().casefold() for field in layer.fields()}
-    except Exception:  # noqa: BLE001
-        taken = set()
-    if short.casefold() in taken:
-        stem = short[:SHAPEFILE_FIELD_NAME_MAX - 1]
-        suffix = 2
-        while f"{stem}{suffix}".casefold() in taken and suffix < 10:
-            suffix += 1
-        short = f"{stem}{suffix}"
-    return tool_error(
-        f"{name!r} is {len(name)} characters and {layer.name()!r} is an ESRI Shapefile, which stores "
-        f"field names in a dBASE header of {SHAPEFILE_FIELD_NAME_MAX} characters. The provider would "
-        f"write {short!r} instead and QGIS would then refuse the whole edit.",
-        code="INVALID_ARGS", hint="shapefile_field_name", short_name=short,
-    )
-
-
-
-
-
-
-_FIELD_MISMATCH_MARKERS = ("ESRI Shapefile", "typeName")
-
-
-def commit_failure_error(layer, errors: list, hint: str = "") -> dict:
-
-    joined = "; ".join(str(line) for line in (errors or []))
-    collapsed, _ = _collapse_repeats(joined)
-    if all(marker in joined for marker in _FIELD_MISMATCH_MARKERS) and _is_shapefile(layer):
-        return tool_error(
-            f"Commit failed: {collapsed}",
-            code="EXECUTION_FAILED", hint="shapefile_field_stored_short", max_chars=SHAPEFILE_FIELD_NAME_MAX,
-        )
-
-    return tool_error(f"Commit failed: {collapsed}", code="EXECUTION_FAILED", hint=hint or "layer_commit_failed")
 
 
 def _field_kind_name(field) -> str:
@@ -2050,6 +1940,39 @@ def _csv_geometry(layer) -> tuple[str, list[str]] | dict:
     )
 
 
+def _holds_json(field) -> bool:
+    return field.type() in (QVAR_MAP, QVAR_LIST)
+
+
+def _json_as_text():
+
+
+
+
+
+
+
+
+
+    class JsonAsText(QgsVectorFileWriter.FieldValueConverter):
+        def fieldDefinition(self, field):
+            return QgsField(field.name(), QVAR_STRING) if _holds_json(field) else QgsField(field)
+
+        def convert(self, index, value):
+            if isinstance(value, (dict, list)):
+                return json.dumps(value, ensure_ascii=False, default=str)
+            return value
+
+        def clone(self):
+            return JsonAsText()
+
+    _CONVERTERS_IN_USE.append(JsonAsText())
+    return _CONVERTERS_IN_USE[-1]
+
+
+_CONVERTERS_IN_USE: list = []
+
+
 def _export_layer(args: dict) -> dict:
     from qgis.core import QgsCoordinateReferenceSystem, QgsVectorFileWriter
 
@@ -2098,7 +2021,9 @@ def _export_layer(args: dict) -> dict:
 
     crs = QgsCoordinateReferenceSystem(args["crs"]) if args.get("crs") else layer.crs()
 
-    if not crs.isValid() and (layer.isSpatial() or args.get("crs")):
+
+
+    if args.get("crs") and not crs.isValid():
         return tool_error(f"Invalid CRS: {args.get('crs')}", "INVALID_ARGS")
 
     geometry_written = None
@@ -2131,6 +2056,8 @@ def _export_layer(args: dict) -> dict:
 
     options.saveMetadata = True
     options.layerMetadata = layer.metadata()
+    if any(_holds_json(field) for field in layer.fields()):
+        options.fieldValueConverter = _json_as_text()
     shapefile_mapping = None
     if driver == "ESRI Shapefile":
         safe_names, shapefile_mapping = _shapefile_field_names(layer)
@@ -2276,10 +2203,41 @@ def _export_layer(args: dict) -> dict:
 
 
 
-_MEASURE_FUNCTIONS = frozenset({"$area", "$perimeter", "$length"})
+
+def _add_field_off_main(args: dict) -> bool:
+
+
+
+
+
+
+
+    if not isinstance(args, dict) or not args.get("expression") or args.get("measurement_mode", "ground") != "ground":
+        return False
+    layer = resolve_layer(str(args.get("layer_name") or ""))
+    if not isinstance(layer, QgsVectorLayer) or layer.isEditable():
+        return False
+    total = feature_count_of(layer)
+    return total is not None and total > limits.current("SYNC_FEATURE_LOOP_MAX")
+
+
+def _add_field_in_slices(args: dict) -> dict:
+
+    from .harvest_analysis import _field_calculator
+
+    result = _field_calculator({"layer_name": args["layer_name"], "field_name": args.get("field_name"),
+                                "expression": args["expression"],
+                                "field_type": str(args.get("field_type") or "string").strip().lower()})
+    if isinstance(result, dict) and result.get("_error") is None:
+        note = (f"The layer has over {limits.current('SYNC_FEATURE_LOOP_MAX'):,} features, so the field "
+                "was filled in slices, as field_calculator fills it.")
+        result["_note"] = f"{result['_note']} {note}" if result.get("_note") else note
+    return result
 
 
 def _add_field(args: dict) -> dict:
+    if not on_main_thread():
+        return _add_field_in_slices(args)
     from qgis.core import (
         QgsExpression,
         QgsExpressionContext,
@@ -2323,7 +2281,7 @@ def _add_field(args: dict) -> dict:
 
 
 
-        if _MEASURE_FUNCTIONS.intersection(expr.referencedFunctions()):
+        if ground.MEASURE_FUNCTIONS.intersection(expr.referencedFunctions()):
             if measurement_mode == "ground":
                 measured_on = ground.measure_on_ellipsoid(expr, layer)
             else:
@@ -2364,7 +2322,7 @@ def _add_field(args: dict) -> dict:
 
 
     if layer.fields().indexOf(field_name) < 0:
-        too_long = shapefile_field_name_error(layer, field_name)
+        too_long = vector_write.shapefile_field_name_error(layer, field_name)
         if too_long:
             return too_long
 
@@ -2491,7 +2449,7 @@ def _add_field(args: dict) -> dict:
 
 
             vector_write.force_out_of_edit(layer)
-            return commit_failure_error(layer, errors)
+            return vector_write.field_commit_error(layer, errors)
 
     result = {
         "field_added": field_name,
@@ -2513,7 +2471,7 @@ def _add_field(args: dict) -> dict:
         result["note"] = "added to the open edit session, not committed"
         result.update(coded_fact(hint="field_in_open_edit_session"))
 
-    if expr is not None and _MEASURE_FUNCTIONS.intersection(expr.referencedFunctions()):
+    if expr is not None and ground.MEASURE_FUNCTIONS.intersection(expr.referencedFunctions()):
         from qgis.core import QgsUnitTypes
 
 

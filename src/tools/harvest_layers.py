@@ -219,7 +219,7 @@ def register_harvest_layers_tools(registry: ToolRegistry):
     registry.register(Tool(
         name="set_layer_crs",
         danger="write",
-        mutates_data=True, check_shape="layer",
+        check_shape="layer",
         label=QT_TRANSLATE_NOOP("AIAgent", "Set the CRS of {layer_name} to {crs}"),
         input_schema={
             "type": "object",
@@ -249,6 +249,7 @@ def register_harvest_layers_tools(registry: ToolRegistry):
     registry.register(Tool(
         name="delete_field",
         danger="destructive",
+        mutates_data=True,
         label=QT_TRANSLATE_NOOP("AIAgent", "Delete the field {field_name} from {layer_name}"),
         input_schema={
             "type": "object",
@@ -281,7 +282,7 @@ def register_harvest_layers_tools(registry: ToolRegistry):
     registry.register(Tool(
         name="add_table_join",
         danger="write",
-        mutates_data=True, check_shape="layer",
+        check_shape="layer",
         label=QT_TRANSLATE_NOOP("AIAgent", "Join a table to {layer_name}"),
         input_schema={
             "type": "object",

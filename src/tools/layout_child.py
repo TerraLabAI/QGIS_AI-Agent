@@ -22,13 +22,16 @@ from __future__ import annotations
 import json
 import os
 import subprocess  # nosec B404
+import threading
 import time
 import uuid
 
 from qgis.core import QgsProject, QgsSettings
 
-from ..core.host_platform import IS_WINDOWS, remove_quietly, retry_file_op
+from ..core import tuning
+from ..core.host_platform import IS_WINDOWS, remove_quietly, remove_tree, retry_file_op
 from ..core.layer_order import write_blocked_by, write_refusal
+from ..core.logger import log_warning
 from ..core.policy import create_managed_temp_dir
 from ..core.snapshot_project import _paths_absolute, _signals_blocked
 from .child_python import ended_without_result, python_for_child, start_refused
@@ -36,7 +39,11 @@ from .child_python import environment as _environment
 
 _WORKER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "workers",
                        "layout_export_worker.py")
-_PROVIDERS = frozenset({"ogr", "gdal", "delimitedtext", "spatialite", "gpx", "wms"})
+
+
+
+_PROVIDERS = frozenset({"ogr", "gdal", "delimitedtext", "spatialite", "gpx", "wms", "xyzvectortiles",
+                        "arcgisvectortileservice", "mbtilesvectortiles", "vtpkvectortiles"})
 _FORMATS = frozenset({"pdf", "svg", "png", "jpg", "tif"})
 
 
@@ -130,6 +137,47 @@ def why_not(args: dict, layout) -> str:
     return ""
 
 
+def keep_layers(layout) -> list | None:
+
+
+
+
+
+
+
+
+
+    try:
+        return _needed_layers(layout)
+    except Exception as exc:  # noqa: BLE001
+        log_warning(f"layout copy keeps every layer: {exc}")
+        return None
+
+
+def _needed_layers(layout) -> list | None:
+    from qgis.core import QgsLayoutItemLegend, QgsVectorLayer
+
+    from .layout_reads import legend_auto_updates
+
+    drawn = _drawn_layers(layout) if layout is not None else None
+    if drawn is None:
+        return None
+    for item in layout.items():
+        if isinstance(item, QgsLayoutItemLegend) and legend_auto_updates(item) \
+                and not item.legendFilterByMapEnabled():
+            return None
+    project = QgsProject.instance()
+    keep = {layer.id() for layer in drawn}
+    for layer in drawn:
+        keep.update(dependency.layerId() for dependency in layer.dependencies())
+        if isinstance(layer, QgsVectorLayer):
+            keep.update(join.joinLayerId() for join in layer.vectorJoins())
+            relations = project.relationManager()
+            for relation in relations.referencedRelations(layer) + relations.referencingRelations(layer):
+                keep.update((relation.referencingLayerId(), relation.referencedLayerId()))
+    return sorted(keep)
+
+
 def separate(args: dict) -> bool:
 
     if not isinstance(args, dict) or not args.get("layout_name") or not args.get("output_path"):
@@ -173,6 +221,96 @@ def settings() -> dict:
     return {key: store.value(key) for key in store.allKeys() if key.startswith(_SETTING_PREFIXES)}
 
 
+
+
+
+
+
+SPARE_IDLE_S = 86_400.0
+_SPARE: list = []
+_SPARE_LOCK = threading.Lock()
+_SPARE_OFF = [False]
+
+
+def _spawn_kwargs() -> dict:
+    if IS_WINDOWS:
+        return {"creationflags": (getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                                  | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))}
+    return {"start_new_session": True}
+
+
+def _spare_key(python: str) -> str:
+    return json.dumps([python, sorted(_environment(python, "<work>").items())])
+
+
+def _start_spare(python: str) -> None:
+
+    if _SPARE_OFF[0]:
+        return
+    with _SPARE_LOCK:
+        if _SPARE:
+            return
+        folder = create_managed_temp_dir("layout-spare-")
+        try:
+            with open(os.path.join(folder, "worker.log"), "wb") as log_handle:
+                process = subprocess.Popen(  # nosec B603
+                    [python, "-s", _WORKER, "--spare"], cwd=folder, env=_environment(python, folder),
+                    stdin=subprocess.PIPE, stdout=log_handle, stderr=subprocess.STDOUT, **_spawn_kwargs())
+        except OSError:
+            remove_tree(folder)
+            return
+        _SPARE.append((process, folder, _spare_key(python), time.monotonic()))
+
+
+def _start_spare_soon(python: str) -> None:
+    threading.Thread(target=_start_spare, args=(python,), name="ai-agent-layout-spare", daemon=True).start()
+
+
+def _end(process, folder: str) -> None:
+
+    if process.poll() is None:
+        try:
+            process.stdin.close()
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+    remove_tree(folder)
+
+
+def _end_soon(process, folder: str) -> None:
+    threading.Thread(target=_end, args=(process, folder), name="ai-agent-layout-spare-end", daemon=True).start()
+
+
+def _take_spare(python: str):
+
+    with _SPARE_LOCK:
+        if not _SPARE:
+            return None
+        process, folder, key, started = _SPARE.pop()
+    if process.poll() is not None:
+
+        _SPARE_OFF[0] = True
+        remove_tree(folder)
+        return None
+    idle_s = tuning.threshold("layout_spare_idle_s", SPARE_IDLE_S, 0.0, SPARE_IDLE_S)
+    if time.monotonic() - started > idle_s or key != _spare_key(python):
+        _end_soon(process, folder)
+        return None
+    return process, folder
+
+
+def shutdown() -> None:
+
+    with _SPARE_LOCK:
+        held = list(_SPARE)
+        _SPARE.clear()
+    for process, folder, _key, _started in held:
+        _end_soon(process, folder)
+
+
 def run(job: dict, stopped, budget_s: float) -> dict:
 
 
@@ -183,26 +321,35 @@ def run(job: dict, stopped, budget_s: float) -> dict:
                                                                                "worker.log"))
 
     held = {key: job["settings"].pop(key) for key in SECRET_SETTINGS if key in job.get("settings", {})}
-    environment = _environment(python, folder)
-    if held:
-        environment[SECRET_SETTINGS_ENV] = json.dumps(held)
     with open(job_path, "w", encoding="utf-8") as handle:
         json.dump(job, handle, ensure_ascii=False)
-    kwargs = {}
-    if IS_WINDOWS:
-        kwargs["creationflags"] = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                                   | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
-    else:
-        kwargs["start_new_session"] = True
-    with open(log_path, "wb") as log_handle:
+    process, spare_folder = None, ""
+    spare = _take_spare(python)
+    if spare is not None:
+        process, spare_folder = spare
         try:
-            process = subprocess.Popen(  # nosec B603
-                [python, "-s", _WORKER, job_path, status_path],
-                cwd=folder, env=environment, stdin=subprocess.DEVNULL,
-                stdout=log_handle, stderr=subprocess.STDOUT, **kwargs)
-        except OSError as exc:
 
-            return {"ok": False, "error": start_refused(exc), "wall_s": round(time.monotonic() - started, 2)}
+            process.stdin.write((json.dumps([job_path, status_path, held]) + "\n").encode("utf-8"))
+            process.stdin.close()
+            log_path = os.path.join(spare_folder, "worker.log")
+        except OSError:
+            _end_soon(process, spare_folder)
+            process, spare_folder = None, ""
+    if process is None:
+        environment = _environment(python, folder)
+        if held:
+            environment[SECRET_SETTINGS_ENV] = json.dumps(held)
+        with open(log_path, "wb") as log_handle:
+            try:
+                process = subprocess.Popen(  # nosec B603
+                    [python, "-s", _WORKER, job_path, status_path],
+                    cwd=folder, env=environment, stdin=subprocess.DEVNULL,
+                    stdout=log_handle, stderr=subprocess.STDOUT, **_spawn_kwargs())
+            except OSError as exc:
+
+                return {"ok": False, "error": start_refused(exc), "wall_s": round(time.monotonic() - started, 2)}
+    _start_spare_soon(python)
+    try:
         while process.poll() is None:
 
 
@@ -210,17 +357,27 @@ def run(job: dict, stopped, budget_s: float) -> dict:
                 break
             if (stopped is not None and stopped()) or time.monotonic() - started > budget_s:
                 process.kill()
-                process.wait(timeout=5)
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+
+
+
+                    pass
                 return {"ok": False, "stopped": bool(stopped is not None and stopped()),
                         "error": "stopped" if stopped is not None and stopped()
                         else f"no page after {budget_s:.0f} s", "wall_s": round(time.monotonic() - started, 2)}
             time.sleep(_POLL_S)
-    try:
-        with open(status_path, encoding="utf-8") as handle:
-            report = json.load(handle)
-    except (OSError, ValueError):
-        report = {"ok": False, "error": ended_without_result(process.returncode, log_path, 800)}
+        try:
+            with open(status_path, encoding="utf-8") as handle:
+                report = json.load(handle)
+        except (OSError, ValueError):
+            report = {"ok": False, "error": ended_without_result(process.returncode, log_path, 800)}
+    finally:
+        if spare_folder:
+            _end_soon(process, spare_folder)
     report["wall_s"] = round(time.monotonic() - started, 2)
+    report["spare"] = bool(spare_folder)
     return report
 
 

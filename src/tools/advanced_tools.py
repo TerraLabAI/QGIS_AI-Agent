@@ -121,6 +121,7 @@ def register_advanced_tools(registry: ToolRegistry):
         danger="read",
         render_size="clamped",
         writes_at=("save_path", "output_path"),
+        reads_at=("path",),
         visible=8,
         label=QT_TRANSLATE_NOOP("AIAgent", "Look at the map as you see it"),
         label_for=_render_label,

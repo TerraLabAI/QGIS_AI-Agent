@@ -9,6 +9,34 @@ is what the QGIS Plugin Manager renders.
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-01
+
+### Added
+
+- Maps styled with a cartographer's defaults: category colours, diverging colours for signed values,
+  readable labels and framed print layouts.
+- A live line while a long chat is compacted, then a divider where it happened.
+- Wide tables in answers scroll sideways instead of squeezing their columns.
+- A PostgreSQL read the database proves read-only runs with no card; every write keeps its card.
+- ArcGIS sign-in is on by default, with one sign-in per ArcGIS Online organisation.
+- A new mascot character, calmer motion and one consistent look across the panel.
+
+### Changed
+
+- Any change to a layer on a server (PostGIS, WFS-T and others) asks first, at every level.
+- Passwords of layer sources and saved connections are hidden in every result, log and error.
+- Voice, typing suggestions, reports and machine details wait for the privacy notice; Help improve
+  starts off on Pro.
+- The rating card keeps its reason chips and drops the free text.
+
+### Fixed
+
+- Fewer freezes: raster sampling, 3D tiles, select by location and print layouts run off the main
+  thread.
+- Fewer crashes in layouts, clipping, grids and missing layer files; crash reports carry more detail.
+- Many tool fixes: Processing on Windows, WFS and WCS servers, PMTiles, zips, exports and field
+  calculations on large layers.
+
 ## [2.0.4] - 2026-11-19
 
 ### Changed

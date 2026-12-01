@@ -168,6 +168,8 @@ _FIELD_TYPE_NAMES = {
     "DateTime": "QDateTime",
     "Time": "QTime",
     "ByteArray": "QByteArray",
+    "Map": "QVariantMap",
+    "List": "QVariantList",
 }
 _FIELD_TAKES_META_TYPE = 33800
 _field_type_cache: dict[str, Any] = {}

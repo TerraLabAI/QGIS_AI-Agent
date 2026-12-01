@@ -48,6 +48,7 @@
 from __future__ import annotations
 
 import functools
+import sys
 import threading
 import types
 from dataclasses import dataclass
@@ -71,6 +72,11 @@ class CallContext:
 
 
     granted: str = ce.D
+
+    server_ok: object = False
+
+
+    card_allowed: bool = False
     chat: str = ""
     timeout_s: float = 120.0
     registry: object = None
@@ -86,6 +92,9 @@ class CallContext:
 
 
     own_files: frozenset = frozenset()
+
+
+    keep_project_file: object = None
 
 
 
@@ -134,6 +143,7 @@ _WATCHING = [False]
 def forget(chat: str | None = None) -> None:
 
     before = _snippet_namespaces()
+    _wake_libxml()
     if chat is None:
         _KEPT.clear()
         _DROPPED.clear()
@@ -278,9 +288,31 @@ def keep(chat: str, namespace: dict, bound: set, lost: dict | None = None) -> No
     for key in names:
         dropped.pop(key, None)
     before = _snippet_namespaces()
+    _wake_libxml()
     _KEPT[chat] = names
     _DROPPED[chat] = dict(list(dropped.items())[-_DROPPED_MAX:])
     _let_go(before)
+
+
+def _wake_libxml() -> None:
+
+
+
+
+
+
+
+
+    etree = sys.modules.get("lxml.etree")
+    if etree is not None:
+        etree.fromstring(b"<a/>")
+
+
+def release(chat: str, namespace: dict) -> None:
+
+    if not runs_in(chat, namespace):
+        _wake_libxml()
+        namespace.clear()
 
 
 def runs_in(chat: str, namespace: dict) -> bool:
@@ -394,6 +426,9 @@ def tool_code_class(name: str, args: dict | None = None, registry=None) -> str |
     danger = effective_danger(name, args) if args else tool.danger
     cls = {"read": ce.R, "write": ce.P}.get(danger, ce.FW)
     if guards.mutates_data(name):
+        if args and guards.edits_reach_server(args):
+
+            return None
 
         cls = ce.higher(cls, ce.FW)
     for key in guards.writes_at(name):

@@ -301,7 +301,9 @@ def provider_may_try(exc: BaseException, url: str) -> bool:
 
 
 
-    if isinstance(exc, (net.FetchCancelled, net.LocalUrlRefused, net.FetchWithdrawn, net.NetworkUnreachable)):
+
+    if isinstance(exc, (net.FetchCancelled, net.LocalUrlRefused, net.FetchWithdrawn, net.NetworkUnreachable,
+                        net.BodyTooSlow)):
         return False
     if security_urls.validate_url(url):
         return False

@@ -172,7 +172,6 @@ class LibraryRail(QFrame):
         row = RedirectRow(key, text, glyph, self)
         row.selected.connect(self.selected.emit)
         self._col.addWidget(row)
-        self._redirect = row
         widest = max(self.width(), row.natural_width() + 2 * C.px(_RAIL_PAD))
         self.setFixedWidth(max(C.px(C.RAIL_W), min(C.px(_RAIL_MAX_W), widest)))
 

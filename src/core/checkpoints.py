@@ -841,7 +841,9 @@ class CheckpointHistory:
                 if dropped:
                     log_warning(f"Checkpoint history for {thread_id} dropped {len(dropped)} oldest entries "
                                 "to stay under the index size cap")
-            write_atomic(path, text)
+
+
+            write_atomic(path, text, sync=False)
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Checkpoint history not written ({path}): {exc}")
             return

@@ -159,7 +159,9 @@ def _plan(method: str, args: tuple, kwargs: dict):
     fmt = "pdf" if method == "exportToPdf" else os.path.splitext(target)[1][1:].lower()
     fmt = {"jpeg": "jpg", "tiff": "tif"}.get(fmt, fmt)
     asked = {"format": fmt, "output_path": target, "georeference": bool(getattr(settings, "generateWorldFile", False))}
-    if layout_child.why_not(asked, layout):
+    refusal = layout_child.why_not(asked, layout)
+    if refusal:
+        log(f"layout export from code stays in QGIS: {refusal}")
         return None
     changed = _changed(settings)
     if changed is None:
@@ -172,7 +174,8 @@ def _plan(method: str, args: tuple, kwargs: dict):
     folder = os.path.dirname(copy)
     job = {"project_path": copy, "layout_name": layout.name(), "format": fmt,
            "output_path": os.path.join(folder, "page." + fmt), "dpi": int(round(dpi)),
-           "export_settings": changed, "settings": layout_child.settings()}
+           "export_settings": changed, "settings": layout_child.settings(),
+           "keep_layers": layout_child.keep_layers(layout)}
     if changed.get("simplifyGeometries") is False:
         job["simplify_for_print"] = False
     if project.layoutManager().layoutByName(layout.name()) is not layout:

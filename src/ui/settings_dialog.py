@@ -59,7 +59,7 @@ from .settings_pages import HAIRLINE, MUTED, SAVED_HINT_QSS, Page
 from .settings_personalisation import PersonalisationPageMixin
 from .settings_shell import ShellMixin
 from .shared import exec_dialog, size_within_screen
-from .style import with_platform_font
+from .style import CARD_PADDING, SPACE_CARD, with_platform_font
 
 
 
@@ -80,7 +80,6 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
     refresh_requested = pyqtSignal()
     telemetry_toggled = pyqtSignal(bool)
     improve_toggled = pyqtSignal(bool)
-    dashboard_opened = pyqtSignal(str)
     upgrade_requested = pyqtSignal()
     help_requested = pyqtSignal(str)
     prompt_chosen = pyqtSignal(str, object)
@@ -156,7 +155,7 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
         self._nav.addItem(item)
         host = QWidget(self._nav)
         line = QVBoxLayout(host)
-        line.setContentsMargins(14, 6, 14, 6)
+        line.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, SPACE_CARD)
         rule = QFrame(host)
         rule.setFixedHeight(1)
         rule.setStyleSheet(f"background: {HAIRLINE}; border: none;")

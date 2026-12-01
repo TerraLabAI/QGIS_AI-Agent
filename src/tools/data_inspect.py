@@ -71,6 +71,7 @@ from .data_portals import (
     _link_file_call,
     _page_distributions,
 )
+from .layer_io_tools import _ARCHIVE_LIST_MAX, _archive_names, is_archive_raster
 from .missing_file import missing_file
 
 
@@ -276,7 +277,7 @@ def _copy_box(layer, layer_srs, path: str, clock, count: int | None) -> dict:
 
 
     copied = 0
-    target = out = None
+    target = out = out_defn = row = geometry = None
     try:
         wgs84 = osr.SpatialReference()
         wgs84.ImportFromEPSG(4326)
@@ -333,7 +334,9 @@ def _copy_box(layer, layer_srs, path: str, clock, count: int | None) -> dict:
     except RuntimeError as exc:
         return {"failed": str(exc), "copied": copied}
     finally:
-        out = None
+
+
+        geometry = row = out_defn = out = None
         if target is not None:
             close_dataset(target)
 
@@ -686,33 +689,12 @@ def _sublayers_of(layer) -> list:
         return []
 
 
-
-_ARCHIVE_RASTER_EXTENSIONS = (".tif", ".tiff", ".img", ".jp2", ".asc", ".nc", ".bil", ".flt", ".hgt", ".xyz",
-                               ".sid")
-
-
-def is_archive_raster(name: str) -> bool:
-
-
-    lowered = name.lower()
-    return lowered.endswith(_ARCHIVE_RASTER_EXTENSIONS) or os.path.basename(lowered) == "hdr.adf"
-
-
 def _archive_entries(root: str) -> list:
 
     names = []
     for folder, _dirs, files in os.walk(root):
         names.extend(os.path.join(folder, f) for f in files)
     return names
-
-
-
-_ARCHIVE_LIST_MAX = 50
-
-
-def _archive_names(paths: list, root: str) -> list:
-
-    return [os.path.relpath(f, root).replace(os.sep, "/") for f in paths[:_ARCHIVE_LIST_MAX]]
 
 
 def _discard_download(tmp_dir: str, result: dict) -> dict:
@@ -996,24 +978,6 @@ def _download_name(url: str, headers, head: bytes) -> tuple[str, str]:
     return filename, ext
 
 
-def _load_unpacked_raster(tmp_dir: str, url: str, paths: list, layer_name) -> dict:
-
-
-    if len(paths) > 1:
-        return {"url": url, "layers": _archive_names(paths, tmp_dir), "local_paths": paths[:_ARCHIVE_LIST_MAX],
-                "folder": tmp_dir,
-                "_note": f"The archive holds {len(paths)} rasters, none added yet.",
-                "load_note": coded_fact(hint="archive_rasters_load")}
-    from .layer_io_tools import _add_raster_layer
-
-    loaded = _add_raster_layer({"path": paths[0], "name": layer_name or None})
-    if isinstance(loaded, dict) and loaded.get("_error") is not None:
-        return _discard_download(tmp_dir, loaded)
-    if isinstance(loaded, dict):
-        loaded["url"] = url
-    return loaded
-
-
 def _unpacked_cloud_or_archives(tmp_dir: str, url: str, archive: str, layer_name):
 
 
@@ -1119,6 +1083,7 @@ def _load_download(args: dict, url: str, layer_name, tmp_dir: str, filepath: str
                 archive_datasets,
                 container_layers,
                 gdb_folders,
+                load_unpacked_raster,
             )
 
 
@@ -1152,9 +1117,9 @@ def _load_download(args: dict, url: str, layer_name, tmp_dir: str, filepath: str
                        if f != filepath and is_archive_raster(f)}
             named_raster = members_matching(list(rasters), wanted) if wanted and rasters else []
             if named_raster and not members_matching(list(candidates), wanted):
-                return _load_unpacked_raster(tmp_dir, url, [rasters[name] for name in named_raster], layer_name)
+                return load_unpacked_raster(tmp_dir, url, [rasters[name] for name in named_raster], layer_name)
             if rasters and not readable and not gdbs and not wanted:
-                return _load_unpacked_raster(tmp_dir, url, list(rasters.values()), layer_name)
+                return load_unpacked_raster(tmp_dir, url, list(rasters.values()), layer_name)
             if not readable and not gdbs and not rasters:
                 loaded = _unpacked_cloud_or_archives(tmp_dir, url, filepath, layer_name)
                 if loaded is not None:
@@ -2139,6 +2104,44 @@ def _unquoted_path(raw: str) -> str:
     return ""
 
 
+def _bare_name_files(name: str) -> list[str]:
+
+
+
+
+
+
+
+
+    if not name or "/" in name or "\\" in name or not os.path.splitext(name)[1]:
+        return []
+    from ..core import output_paths, security
+
+    attached = security.attached_file_named(name)
+    if attached:
+        return [attached]
+    wanted = name.casefold()
+
+    def loaded() -> list[str]:
+        files = []
+        for layer in QgsProject.instance().mapLayers().values():
+            source = str(layer.source() or "").split("|", 1)[0]
+            if os.path.basename(source).casefold() == wanted and os.path.isfile(source):
+                files.append(os.path.normcase(os.path.abspath(source)))
+        return files
+
+    found = list(dict.fromkeys(run_on_main_thread(loaded) or []))
+    if found:
+        return found
+    folders = [output_paths.default_folder(), output_paths.exports_folder(make=False),
+               *output_paths.legacy_folders()]
+    for folder in folders:
+        path = os.path.join(folder, name) if folder else ""
+        if path and os.path.isfile(path):
+            return [os.path.abspath(path)]
+    return []
+
+
 def _inspect_data_source(args: dict) -> dict:
     raw = str(args["url"]).strip()
 
@@ -2168,6 +2171,15 @@ def _inspect_data_source(args: dict) -> dict:
     if os.path.isdir(local):
         return _inspect_local_folder(os.path.abspath(local))
     if not url.lower().startswith(("http://", "https://")):
+        found = _bare_name_files(local)
+        if len(found) == 1:
+            answer = _inspect_local_file(found[0])
+            if isinstance(answer, dict) and "_error" not in answer:
+                answer["resolved_from"] = local
+            return answer
+        if found:
+            return tool_error(f"{local} names {len(found)} files; give one of them as the path.",
+                              "INVALID_ARGS", hint="missing_file", variant="several", matches=found)
         return missing_file(local, f"Not a URL and no file at this path: {url}")
 
 

@@ -81,6 +81,7 @@ from .shared import (
 from .style import (
     BTN_SMALL_PX,
     DARK,
+    EASE_MOVE,
     FIELD,
     FONT_BODY,
     FONT_HINT,
@@ -90,12 +91,17 @@ from .style import (
     INK_3,
     LINE,
     LINE_STRONG,
+    MOTION_HOVER_MS,
+    MOTION_MOVE_MS,
     MOTION_POP_MS,
     OFFER_FILL,
     OFFER_FILL_HOVER,
     OFFER_FILL_PRESSED,
     ON_OFFER,
     RADIUS_CARD,
+    RADIUS_CONTROL,
+    SPACE_CARD,
+    SPACE_TIGHT,
     SURFACE,
     WEIGHT_MEDIUM,
     qcolor,
@@ -154,7 +160,7 @@ _POPOVER_QSS = scale_qss_font_px(
 
 
     f"QPushButton#effortCta {{ background: {OFFER_FILL}; color: {ON_OFFER}; border: none;"
-    f" border-radius: 12px; padding: 0 10px; font-size: {FONT_MICRO + 1}px; font-weight: 600; }}"
+    f" border-radius: {RADIUS_CONTROL}px; padding: 0 8px; font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; }}"
     f"QPushButton#effortCta:hover {{ background: {OFFER_FILL_HOVER}; }}"
     f"QPushButton#effortCta:pressed {{ background: {OFFER_FILL_PRESSED}; }}"
 
@@ -185,6 +191,7 @@ _STOP_PX = 3
 _SLIDER_PAD = 8
 _SLIDER_PX = int(_HANDLE_PX * _HANDLE_GROW) + 2 * _SLIDER_PAD
 _CTA_PX = 24
+_DIP_SWAP = 0.35
 _TWINKLE_MS = 16
 
 
@@ -352,7 +359,7 @@ class EffortSlider(QWidget):
         self._anim.setEasingCurve(back)
         self._anim.valueChanged.connect(self._on_anim)
         self._swell = QVariantAnimation(self)
-        self._swell.setDuration(140)
+        self._swell.setDuration(MOTION_HOVER_MS)
         self._swell.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._swell.valueChanged.connect(self._on_swell)
         self._twinkle = QTimer(self)
@@ -529,7 +536,7 @@ class EffortSlider(QWidget):
 
     def _swell_to(self, scale: float) -> None:
         self._swell.stop()
-        self._swell.setDuration(140)
+        self._swell.setDuration(MOTION_HOVER_MS)
         self._swell.setKeyValues([])
         self._swell.setStartValue(float(self._scale))
         self._swell.setEndValue(float(scale))
@@ -551,9 +558,9 @@ class EffortSlider(QWidget):
             if self._value:
                 self._pos = 0.0
                 self._glide_to(self._value)
-        ambient_ms = _LEVEL_MOTION[self._value][4]
-        if ambient_ms:
-            self._ambient.start(int(ambient_ms))
+            ambient_ms = _LEVEL_MOTION[self._value][4]
+            if ambient_ms:
+                self._ambient.start(int(ambient_ms))
 
     def hideEvent(self, event):  # noqa: N802
         self.stop_motion()
@@ -645,7 +652,7 @@ class EffortSlider(QWidget):
             self._anim.stop()
             self._pos = float(target)
             self.update()
-        if glide:
+        if glide and not prefers_reduced_motion():
             self._pulse(target)
         else:
             self._heat_anim.stop()
@@ -653,7 +660,7 @@ class EffortSlider(QWidget):
 
             self._ambient.stop()
             ambient_ms = _LEVEL_MOTION[target][4]
-            if ambient_ms:
+            if ambient_ms and not prefers_reduced_motion():
                 self._ambient.start(int(ambient_ms))
         if changed:
             self.changed.emit(EFFORTS[target])
@@ -902,7 +909,7 @@ class EffortPopover(QFrame):
         self._words.setGraphicsEffect(self._fade)
         self._dip = QVariantAnimation(self)
         self._dip.setDuration(220)
-        self._dip.setEasingCurve(QEasingCurve.Type.InOutSine)
+        self._dip.setEasingCurve(QEasingCurve.Type.Linear)
         self._dip.valueChanged.connect(self._on_dip)
         self._pending: tuple[str, str] | None = None
 
@@ -910,7 +917,7 @@ class EffortPopover(QFrame):
         self._name = ""
         head = QHBoxLayout()
         head.setContentsMargins(0, 0, 0, 0)
-        head.setSpacing(8)
+        head.setSpacing(SPACE_CARD)
         self._head = QLabel(QCoreApplication.translate("EffortChip", "Effort"), self)
         self._head.setObjectName("effortHead")
         self._head.setFixedHeight(_CTA_PX)
@@ -946,7 +953,7 @@ class EffortPopover(QFrame):
         self._price.hide()
         words.addWidget(self._price)
         col.addWidget(self._words)
-        col.addSpacing(2)
+        col.addSpacing(SPACE_TIGHT)
         self.slider = EffortSlider(self)
         self.slider.setFixedWidth(_TEXT_WIDTH)
         self.slider.previewed.connect(self._show)
@@ -1071,12 +1078,19 @@ class EffortPopover(QFrame):
         t = as_float(value)
         if t is None:
             return
-        if t >= 0.5 and self._pending is not None:
+        if t >= _DIP_SWAP and self._pending is not None:
             name, note, effort = self._pending
             self._pending = None
             self._set_words(name, note, effort, True)
 
-        self._fade.setOpacity(0.25 + 0.75 * abs(2 * t - 1))
+
+        if t < _DIP_SWAP:
+            s = t / _DIP_SWAP
+            opacity = 1.0 - 0.75 * (1.0 - (1.0 - s) ** 2)
+        else:
+            u = (t - _DIP_SWAP) / (1.0 - _DIP_SWAP)
+            opacity = 0.25 + 0.75 * (1.0 - (1.0 - u) ** 3)
+        self._fade.setOpacity(opacity)
         if t >= 1.0:
             self._fade.setEnabled(False)
 
@@ -1140,8 +1154,8 @@ class EffortChip(QToolButton):
 
         self._needle = float(EFFORTS.index(self._effort))
         self._glide = QVariantAnimation(self)
-        self._glide.setDuration(280)
-        self._glide.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self._glide.setDuration(MOTION_MOVE_MS)
+        self._glide.setEasingCurve(EASE_MOVE)
         self._glide.valueChanged.connect(self._on_glide)
 
 

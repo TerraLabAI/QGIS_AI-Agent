@@ -21,6 +21,7 @@ from .font_scale import scale_qss_font_px
 from .shared import tr
 from .style import (
     ACCENT,
+    CARD_PADDING,
     FIELD,
     FONT_BASE,
     FONT_BODY,
@@ -37,6 +38,7 @@ from .style import (
     SPACE_OUTER,
     SPACE_TIGHT,
     TAGS,
+    WEIGHT_MEDIUM,
     qcolor,
 )
 from .widgets import ChatLabel, ElidedLabel
@@ -67,9 +69,9 @@ def _label(text: str, px: int, color: str, weight: int = 400, wrap: bool = True,
 def _tag(text: str, tone: str) -> QLabel:
     background, ink = TAGS.get(tone, TAGS["neutral"])
     label = ElidedLabel(text)
-    label.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_HINT}px; font-weight: 600; color: {ink};"
+    label.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; color: {ink};"
                                           f" background: {background};"
-                        f" border-radius: {RADIUS_CHIP - 1}px; padding: 0 6px;"))
+                        f" border-radius: {RADIUS_CHIP - 1}px; padding: 0 8px;"))
     label.setAlignment(Qt.AlignmentFlag.AlignCenter)
     label.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
     return label
@@ -149,8 +151,8 @@ class BlockView(QFrame):
             card.setStyleSheet(f"QFrame#answerStat {{ background: {INSET}; border: 1px solid {LINE};"
                                f" border-radius: {RADIUS_CONTROL}px; }}")
             inner = QVBoxLayout(card)
-            inner.setContentsMargins(10, 8, 10, 8)
-            inner.setSpacing(1)
+            inner.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, SPACE_CARD)
+            inner.setSpacing(SPACE_TIGHT)
             if item["label"]:
                 inner.addWidget(_label(item["label"], FONT_HINT, INK_3, elide=True))
             inner.addWidget(_label(item["value"], _VALUE_PX, INK, 650, elide=True))
@@ -175,7 +177,7 @@ class BlockView(QFrame):
         grid = QGridLayout()
         grid.setContentsMargins(_PROSE_INSET_PX, 0, 0, 0)
         grid.setHorizontalSpacing(SPACE_OUTER)
-        grid.setVerticalSpacing(5)
+        grid.setVerticalSpacing(SPACE_TIGHT)
         for row, item in enumerate(self.block.items):
             name = _label(item["label"], FONT_BODY, INK, elide=True)
             name.setMaximumWidth(_LABEL_COL_PX)
@@ -200,7 +202,7 @@ class BlockView(QFrame):
             right = Qt.AlignmentFlag.AlignRight if numeric[index] else Qt.AlignmentFlag.AlignLeft
             head = _label(column["name"], FONT_HINT, INK_2, 600,
                           align=right | Qt.AlignmentFlag.AlignBottom)
-            head.setStyleSheet(head.styleSheet() + f" background: {INSET}; padding: 5px 8px;")
+            head.setStyleSheet(head.styleSheet() + f" background: {INSET}; padding: 4px 8px;")
             grid.addWidget(head, 0, index)
             for row in range(rows):
                 value = column["values"][row]
@@ -210,7 +212,7 @@ class BlockView(QFrame):
                 cell.setStyleSheet(f"QWidget#answerCell {{ background: transparent; {line} }}")
                 cell.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
                 box = QHBoxLayout(cell)
-                box.setContentsMargins(8, 6, 8, 6)
+                box.setContentsMargins(SPACE_CARD, SPACE_CARD, SPACE_CARD, SPACE_CARD)
                 if isinstance(value, tuple):
                     box.addWidget(_tag(value[0], value[1]), 0, Qt.AlignmentFlag.AlignLeft)
                     box.addStretch(1)
@@ -240,8 +242,8 @@ class BlockView(QFrame):
         box.setStyleSheet(f"QFrame#answerCallout {{ background: {ground}; border: {frame};"
                           f" border-radius: {RADIUS_CONTROL}px; }}")
         inner = QVBoxLayout(box)
-        inner.setContentsMargins(10, 7, 10, 7)
-        inner.setSpacing(1)
+        inner.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, SPACE_CARD)
+        inner.setSpacing(SPACE_TIGHT)
         if self.block.title:
             inner.addWidget(_label(self.block.title, FONT_BODY, INK, 600))
         if self.block.text:
@@ -258,7 +260,7 @@ class BlockView(QFrame):
             digit.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
             row.addWidget(digit, 0, Qt.AlignmentFlag.AlignTop)
             words = QVBoxLayout()
-            words.setSpacing(1)
+            words.setSpacing(SPACE_TIGHT)
             if item["title"]:
                 words.addWidget(_label(item["title"], FONT_BASE, INK, 600))
             if item["detail"]:

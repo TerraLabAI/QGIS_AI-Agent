@@ -32,7 +32,7 @@ from qgis.core import (
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP, QThread, QTimer
 
-from ..core import background, limits, net
+from ..core import background, ground, limits, net
 from ..core.attribute_tables import tables_closed
 from ..core.background import run_on_main_thread
 from ..core.context_layers import crs_units
@@ -48,7 +48,6 @@ from ._compat import FIELD_TYPES, QVAR_DOUBLE, WKB_NO_GEOMETRY, is_raster, is_ve
 from ._layers import error_summary, layer_not_found, resolve_layer, source_gone_error
 from .danger import sql_mutates
 from .layer_lookup import _field_not_found_error, require_vector
-from .query_tools import _measurement
 
 _SQL_ROW_CAP = 1000
 
@@ -61,6 +60,10 @@ _UNIQUE_VALUES_DEFAULT = 1000
 _CLICK_PX = 101
 _CLICK_PIXEL_M = 0.5
 _SERVICE_WAIT_S = 30.0
+
+
+
+_CALC_TURN = threading.Lock()
 
 
 def register_harvest_analysis_tools(registry: ToolRegistry):
@@ -507,6 +510,18 @@ def _field_calculator(args: dict) -> dict:
 
 
 
+    while not _CALC_TURN.acquire(timeout=0.25):
+        if net.is_cancelled():
+            return tool_error("The run was stopped. Nothing was written and the layer is unchanged.",
+                              "CANCELLED")
+    try:
+        return _field_calculator_turn(args)
+    finally:
+        _CALC_TURN.release()
+
+
+def _field_calculator_turn(args: dict) -> dict:
+
     opened = run_on_main_thread(_calc_open, args, timeout=60)
     if opened.get("_error"):
         return opened
@@ -538,6 +553,13 @@ def _calc_close(state: dict) -> None:
 
             state["layer"].destroyEditCommand()
         vector_write.force_out_of_edit(state["layer"])
+        _give_back_edit(state)
+
+
+def _give_back_edit(state: dict) -> None:
+
+    if state.pop("reopen", False) and not state["layer"].isEditable():
+        state["layer"].startEditing()
 
 
 def _calc_open(args: dict) -> dict:
@@ -561,7 +583,9 @@ def _calc_open(args: dict) -> dict:
 
 
 
-    if layer.isEditable():
+
+
+    if layer.isEditable() and layer.isModified():
         return tool_error(
             f"{layer.name()!r} has unsaved edits open.",
             "EDIT_FAILED",
@@ -588,9 +612,7 @@ def _calc_open(args: dict) -> dict:
 
 
 
-        from .layer_io_tools import shapefile_field_name_error
-
-        too_long = shapefile_field_name_error(layer, field_name)
+        too_long = vector_write.shapefile_field_name_error(layer, field_name)
         if too_long:
             return too_long
 
@@ -600,11 +622,14 @@ def _calc_open(args: dict) -> dict:
 
 
 
-    measurement = _measurement(expr, layer)
+    measurement = ground.expression_measurement(expr, layer)
     expr.prepare(ctx)
 
 
-    started_here, cannot_edit = vector_write.open_edit(layer, "add fields")
+    reopen = layer.isEditable() and layer.rollBack()
+    started_here, cannot_edit = vector_write.open_edit(layer, "add fields" if idx < 0 else "change attributes")
+    if reopen and not (started_here and not cannot_edit):
+        _give_back_edit({"layer": layer, "reopen": True})
     if cannot_edit:
         return cannot_edit
     if not started_here:
@@ -637,6 +662,7 @@ def _calc_open(args: dict) -> dict:
             layer.updateFields()
         if not added:
             vector_write.force_out_of_edit(layer)
+            _give_back_edit({"layer": layer, "reopen": reopen})
             return tool_error(
                 f"The provider refused to add field {field_name!r}.",
                 "INVALID_ARGS",
@@ -659,7 +685,7 @@ def _calc_open(args: dict) -> dict:
     state = {"layer": layer, "field_name": field_name, "idx": idx, "expr": expr, "ctx": ctx, "command": True,
              "features": layer.getFeatures(request), "on_error": on_error, "created": created,
              "type_plan": type_plan, "measurement": measurement, "updated": 0, "refused": [],
-             "eval_errors": 0, "first_error": "", "failed": None}
+             "eval_errors": 0, "first_error": "", "failed": None, "reopen": bool(reopen)}
 
 
     return {"held": background.hand_over(state, drop=_calc_close)}
@@ -671,6 +697,9 @@ def _calc_step(held) -> bool:
     if state is None:
         return True
     layer, expr, ctx, idx = state["layer"], state["expr"], state["ctx"], state["idx"]
+    if sip.isdeleted(layer):
+        state["removed"] = True
+        return True
 
 
     most = max(1, int(limits.current("SYNC_FEATURE_LOOP_MAX")))
@@ -714,6 +743,11 @@ def _calc_finish(held) -> dict:
 def _calc_commit(state: dict) -> dict:
 
     layer = state["layer"]
+    if state.get("removed"):
+        _calc_close(state)
+        return tool_error(f"Field {state['field_name']!r} was not filled: its layer was removed from the project "
+                          "during the calculation. Nothing was written.", "LAYER_NOT_FOUND",
+                          hint="calc_layer_removed")
     if state["failed"] is not None:
 
 
@@ -736,11 +770,11 @@ def _calc_commit(state: dict) -> dict:
 
 
         vector_write.force_out_of_edit(layer)
-        from .layer_io_tools import commit_failure_error
-
-        failure = commit_failure_error(layer, errors, hint="field_type_mismatch")
+        _give_back_edit(state)
+        failure = vector_write.field_commit_error(layer, errors, hint="field_type_mismatch")
         failure["code"] = "COMMIT_FAILED"
         return failure
+    _give_back_edit(state)
     refused, eval_errors = state["refused"], state["eval_errors"]
     out = {
         "layer_id": layer.id(),

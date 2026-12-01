@@ -891,6 +891,7 @@ def _rings_of(geometry) -> list:
 
 def _clip_grid(box, max_km2: float, max_span: float, outline: dict | None = None):
 
+
     import math
 
     west, south, east, north = box
@@ -909,13 +910,13 @@ def _clip_grid(box, max_km2: float, max_span: float, outline: dict | None = None
 
 
 
-            return [], columns * rows
+            return [], None
         if (east - west) / columns >= (north - south) / rows:
             columns += 1
         else:
             rows += 1
     if columns * rows > ceiling:
-        return [], columns * rows
+        return [], None
     width = (east - west) / columns
     height = (north - south) / rows
     pieces = [(west + column * width, south + row * height,
@@ -1013,7 +1014,9 @@ def _overture_feature_key(feature: dict):
     return None
 
 
-def _clip_split_refusal(theme: str, box, max_km2: float, touching: int | None = None) -> dict:
+def _clip_split_refusal(theme: str, box, max_km2: float, touching: int | None = None,
+                        spread: bool = False) -> dict:
+
 
 
 
@@ -1022,6 +1025,10 @@ def _clip_split_refusal(theme: str, box, max_km2: float, touching: int | None = 
     if touching is not None:
         size = (f"This outline meets {touching:,} clips of the {max_km2:,.0f} km2 one {theme} call "
                 f"covers, more than the {geodata_rules.rule('overture', 'clip_max_boxes')} one call makes.")
+    elif spread:
+        size = (f"The parts of this outline spread over a {_bbox_km2(south, west, north, east):,.0f} km2 "
+                f"box, more than {geodata_rules.rule('overture', 'clip_max_grid'):,} clips of the "
+                f"{max_km2:,.0f} km2 one {theme} call covers, so the clips it meets were not counted.")
     else:
         size = (f"This outline is {_bbox_km2(south, west, north, east):,.0f} km2 and would "
                 f"take more than {geodata_rules.rule('overture', 'clip_max_boxes')} clips of the "
@@ -1087,7 +1094,8 @@ def _overture_boxes(theme: str, box, max_km2: float, max_span: float, args: dict
             subtype = str(wanted.get("subtype") or "").strip().lower()
     pieces, count = _clip_grid(box, max_km2, max_span, outline)
     if not pieces:
-        return None, _clip_split_refusal(theme, box, max_km2, count if outline is not None else None)
+        return None, _clip_split_refusal(theme, box, max_km2, count if outline is not None else None,
+                                         spread=outline is not None and count is None)
     where = _service_filter(theme, args.get("filter"))
     features: list = []
     seen: set = set()

@@ -47,6 +47,8 @@
 
 
 
+
+
 from __future__ import annotations
 
 import json
@@ -339,7 +341,7 @@ class ThreadStore:
             if len(raw) > MAX_THREAD_BYTES:
                 return None
             data = json.loads(raw)
-        except (OSError, ValueError, RecursionError):
+        except (OSError, ValueError, RecursionError, MemoryError):
             return None
         if (not isinstance(data, dict) or not isinstance(data.get("id"), str)
                 or not data["id"] or not isinstance(data.get("messages"), list)):
@@ -592,6 +594,25 @@ class ThreadStore:
                 thread["updated_at"] = now_iso()
                 self._save(thread)
                 return
+
+    def append_compaction(self, thread_id: str, run_id: str, kind: str) -> None:
+
+
+        thread = self.load(thread_id)
+        if thread is None:
+            return
+        for msg in reversed(thread["messages"]):
+            if msg.get("role") == "agent" and msg.get("run_id") == run_id:
+                after = len(msg.get("tool_calls") or [])
+                folds = msg.setdefault("compactions", [])
+                if folds and folds[-1].get("after") == after:
+                    return
+                folds.append({"after": after, "kind": str(kind or ""), "ts": now_iso()})
+                thread["updated_at"] = now_iso()
+                self._save(thread)
+                return
+        self.update_agent_message(thread_id, run_id, {"compactions": [
+            {"after": 0, "kind": str(kind or ""), "ts": now_iso()}]})
 
     def drop_run(self, thread_id: str, run_id: str) -> None:
 

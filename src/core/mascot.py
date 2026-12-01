@@ -94,7 +94,21 @@ DEFAULT = {
         "springs": {"gx": [330, 30], "gy": [330, 30], "sy": [230, 13], "lift": [700, 42], "roll": [170, 15],
                     "stem": [120, 7], "lid": [300, 26], "brow": [220, 22], "cheek": [300, 24], "big": [280, 17],
                     "tx": [420, 22]},
-        "blink": {"slot": 4.2, "dur": 0.19, "double": 0.2, "gap": 0.34},
+
+
+
+
+        "blink": {"slot": 6.0, "dur": 0.22, "double": 0.15, "gap": 0.34, "rest": 2.5},
+
+
+
+        "hover": {"dwell": 0.3, "linger": 0.6, "gap": 1.5, "again": 3.0},
+
+
+        "hold_s": {"blocked": 60.0},
+
+
+        "party": {"min_run_s": 20.0, "every_s": 300.0},
 
 
         "wander": {"hold": 1.9, "reach": 0.16, "centre": 0.4, "x": 1.2, "y": 0.7, "home": [-0.4, -0.37]},
@@ -168,6 +182,10 @@ DEFAULT = {
             "stem": _s(28, 22, clock="tau", decay=1.6)}},
         "error": {"blink": 1, "follow": False, "set": {
             "gx": -0.2, "gy": 0.65, "roll": -8, "lid": 0.3, "brow": 18, "stem": 42, "sy": 0.965}},
+
+
+        "blocked": {"blink": 1, "follow": False, "set": {
+            "gx": -0.15, "gy": -0.1, "lid": 0.08, "brow": 7, "stem": -4, "lift": -4, "big": 1.04}},
         "curious": {"blink": 0.5, "set": {"roll": _k(9, side=True), "big": 1.12, "stem": [-16, _s(4, 3)],
                                           "lift": -8}},
         "read": {"blink": 1, "follow": False, "set": {
@@ -238,7 +256,8 @@ DEFAULT = {
                               {"burst": ["proud", 1600], "react": ["wiggle", 1.0]},
                               {"burst": ["proud", 1600], "react": ["bounce", 1.0]}]},
         "run.stopped": {"burst": ["calm", 2500], "react": ["duck", 0.9]},
-        "run.failed": {"burst": ["error", 2500]},
+        "run.done.quick": {"react": ["nod", 0.8]},
+        "run.failed": {"burst": ["error", 1200], "mood": "blocked"},
         "error": {"burst": ["error", 2500]},
 
         "quota.wall": {"mood": "calm"},
@@ -482,11 +501,16 @@ def _params(params) -> dict:
     if set(springs) != set(SPRUNG):
         raise ValueError("a spring is missing")
     blink, wander, attention = _dict(params["blink"]), _dict(params["wander"]), _dict(params["attention"])
-    voice = _dict(params["voice"])
+    voice, hover, party = _dict(params["voice"]), _dict(params["hover"]), _dict(params["party"])
     return {
         "springs": springs,
         "blink": {"slot": _num(blink["slot"], 1, 60), "dur": _num(blink["dur"], 0.05, 1),
-                  "double": _num(blink["double"], 0, 1), "gap": _num(blink["gap"], 0.1, 2)},
+                  "double": _num(blink["double"], 0, 1), "gap": _num(blink["gap"], 0.1, 2),
+                  "rest": _num(blink["rest"], 0, 30)},
+        "hover": {"dwell": _num(hover["dwell"], 0, 5), "linger": _num(hover["linger"], 0, 5),
+                  "gap": _num(hover["gap"], 0, 30), "again": _num(hover["again"], 0, 60)},
+        "hold_s": {_name(k): _num(v, 1, 86_400) for k, v in _dict(params["hold_s"]).items()},
+        "party": {"min_run_s": _num(party["min_run_s"], 0, 3600), "every_s": _num(party["every_s"], 0, 86_400)},
         "wander": {"hold": _num(wander["hold"], 0.3, 60), "reach": _num(wander["reach"], 0.02, 5),
                    "centre": _num(wander["centre"], 0, 1), "x": _num(wander["x"], 0, 2), "y": _num(wander["y"], 0, 2),
                    "home": _gaze_pair(wander["home"])},
@@ -566,12 +590,6 @@ def merged(served) -> dict | None:
 
 
 
-def table_for(served) -> dict:
-
-
-    return merged(served) or BUILT_IN
-
-
 def _hash(n: float) -> float:
     x = math.sin(n * 127.1) * 43758.5453
     return x - math.floor(x)
@@ -625,12 +643,17 @@ def _eval(terms, big_t: float, tau: float, p: float, side: float, calm: float) -
     return total
 
 
+def _slot_start(n: float, b: dict, seed: float) -> float:
+
+    return n * b["slot"] + 0.6 + _hash(n + seed) * max(0.0, b["slot"] - 2.0)
+
+
 def next_blink(table: dict, big_t: float, seed: float = 0.0) -> float:
 
     b = table["params"]["blink"]
     slot = math.floor(big_t / b["slot"])
     for n in (slot, slot + 1):
-        start = n * b["slot"] + 0.5 + _hash(n + seed) * (b["slot"] - 1.3)
+        start = _slot_start(n, b, seed)
         if start > big_t:
             return start - big_t
     return b["slot"]
@@ -660,15 +683,25 @@ def pose(table: dict, mood: str, big_t: float, tau: float, gaze, attention: floa
             o[channel] = _eval(terms, big_t, tau, 0.0, side, calm)
 
 
+
     b = params["blink"]
     slot = math.floor(big_t / b["slot"])
-    u = big_t - slot * b["slot"] - (0.5 + _hash(slot + seed) * (b["slot"] - 1.3))
+    u = big_t - _slot_start(slot, b, seed)
 
     def lid_shut(x: float) -> float:
-        return math.sin(math.pi * x / b["dur"]) if 0.0 < x < b["dur"] else 0.0
 
-    blink = max(lid_shut(u), lid_shut(u - b["gap"]) if _hash(slot * 7 + seed) > 1.0 - b["double"] else 0.0,
-                lid_shut(since_switch))
+        shut_by, held_to = 0.3 * b["dur"], 0.45 * b["dur"]
+        if not 0.0 < x < b["dur"]:
+            return 0.0
+        if x < shut_by:
+            return math.sin(0.5 * math.pi * x / shut_by)
+        if x < held_to:
+            return 1.0
+        return math.cos(0.5 * math.pi * (x - held_to) / (b["dur"] - held_to))
+
+    due = not 0.0 <= since_switch - u < b["rest"]
+    double = due and _hash(slot * 7 + seed) > 1.0 - b["double"]
+    blink = max(lid_shut(u) if due else 0.0, lid_shut(u - b["gap"]) if double else 0.0, lid_shut(since_switch))
 
     if m["wander"] and not still:
 
@@ -730,8 +763,12 @@ def pose(table: dict, mood: str, big_t: float, tau: float, gaze, attention: floa
     elif not isinstance(follow, bool):
         follow = tau >= follow
     if gaze and m["around"]:
-        o["gx"] = gaze[0] + _eval(m["around"].get("gx", ()), t_body, tau_body, 0.0, side, calm)
-        o["gy"] = gaze[1] + _eval(m["around"].get("gy", ()), t_body, tau_body, 0.0, side, calm)
+
+
+        o["gx"] = max(-1.0, min(1.0, max(-0.7, min(0.7, gaze[0]))
+                                + _eval(m["around"].get("gx", ()), t_body, tau_body, 0.0, side, calm)))
+        o["gy"] = max(-1.0, min(1.0, max(-0.7, min(0.7, gaze[1]))
+                                + _eval(m["around"].get("gy", ()), t_body, tau_body, 0.0, side, calm)))
     elif gaze and follow:
         o["gx"] += (gaze[0] - o["gx"]) * attention
         o["gy"] += (gaze[1] - o["gy"]) * attention

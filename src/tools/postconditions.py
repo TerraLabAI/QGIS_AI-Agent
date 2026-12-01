@@ -609,11 +609,17 @@ def _remember(kind: str, layer_id: str, found: dict) -> None:
 _REPORTED: dict = {}
 
 
+_EDIT_WATCHED: set = set()
+
+
 def _reported(layer, found: dict) -> None:
     try:
         layer_id = layer.id()
-        if layer_id not in _REPORTED:
+        if layer_id not in _EDIT_WATCHED:
+            if len(_EDIT_WATCHED) > 4 * _READ_AHEAD_KEPT:
+                _EDIT_WATCHED.clear()
             layer.editingStarted.connect(lambda lid=layer_id: _REPORTED.pop(lid, None))
+            _EDIT_WATCHED.add(layer_id)
         _REPORTED[layer_id] = dict(found)
         while len(_REPORTED) > _READ_AHEAD_KEPT:
             _REPORTED.pop(next(iter(_REPORTED)), None)

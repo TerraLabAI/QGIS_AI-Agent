@@ -72,8 +72,11 @@ from .style import (
     INK_3,
     LINE_STRONG,
     ORANGE,
+    RADIUS_CHIP,
     RADIUS_CONTROL,
     RADIUS_PANEL,
+    SPACE_CARD,
+    SPACE_TIGHT,
     SURFACE,
     WEIGHT_MEDIUM,
     hover_pill,
@@ -93,7 +96,7 @@ _WARN_GLYPH = 12
 _SHEET_QSS = _POPOVER_QSS + scale_qss_font_px(
     f"QFrame#checkpointSheet {{ background: {SURFACE};"
     f" border: 1px solid {LINE_STRONG}; border-radius: {RADIUS_PANEL}px; }}"
-    f"QLabel#checkpointHeading {{ font-size: {FONT_BODY}px; font-weight: 600; color: {INK};"
+    f"QLabel#checkpointHeading {{ font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; color: {INK};"
     " background: transparent; }"
     f"QLabel#versionTitle {{ font-size: {FONT_BODY}px; color: {INK}; background: transparent; }}"
 
@@ -104,9 +107,9 @@ _SHEET_QSS = _POPOVER_QSS + scale_qss_font_px(
     f"QLabel#versionVerb {{ font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; color: {INK_3};"
     " background: transparent; }"
     f'QLabel#versionVerb[hot="true"] {{ color: {INK}; }}'
-    f"QLabel#versionCurrent {{ font-size: {FONT_MICRO}px; font-weight: 600; color: {INK};"
-    f" background: {HAIRLINE}; border-radius: 4px; padding: 1px 6px; }}"
-    f"QLabel#versionNow {{ font-size: {FONT_MICRO}px; font-weight: 600; color: {INK};"
+    f"QLabel#versionCurrent {{ font-size: {FONT_MICRO}px; font-weight: {WEIGHT_MEDIUM}; color: {INK};"
+    f" background: {HAIRLINE}; border-radius: {RADIUS_CHIP}px; padding: 4px 8px; }}"
+    f"QLabel#versionNow {{ font-size: {FONT_MICRO}px; font-weight: {WEIGHT_MEDIUM}; color: {INK};"
     " background: transparent; }"
     f"QFrame#checkpointRule {{ background: {HAIRLINE}; border: none;"
     " min-height: 1px; max-height: 1px; margin: 4px 8px; }"
@@ -368,10 +371,10 @@ class _VersionRow(PressSurface):
         self.setCursor(Qt.CursorShape.PointingHandCursor if self.restorable else Qt.CursorShape.ArrowCursor)
         column = QVBoxLayout(self)
         column.setContentsMargins(_ROW_PAD_X, _ROW_PAD_Y + 1, _ROW_PAD_X, _ROW_PAD_Y + 1)
-        column.setSpacing(1)
+        column.setSpacing(SPACE_TIGHT)
         line = QHBoxLayout()
         line.setContentsMargins(0, 0, 0, 0)
-        line.setSpacing(8)
+        line.setSpacing(SPACE_CARD)
         self._title = QLabel(self)
         self._title.setObjectName("versionTitle")
         self._title.setProperty("undone", bool(undone))
@@ -388,7 +391,7 @@ class _VersionRow(PressSurface):
         self._summary_row = QWidget(self)
         under = QHBoxLayout(self._summary_row)
         under.setContentsMargins(0, 0, 0, 0)
-        under.setSpacing(4)
+        under.setSpacing(SPACE_TIGHT)
         self._warn_glyph = QLabel(self._summary_row)
         self._warn_glyph.setFixedSize(_WARN_GLYPH, _WARN_GLYPH)
         self._warn_glyph.setPixmap(icon_for(self, "warning", _WARN_GLYPH, QColor(ORANGE)).pixmap(
@@ -492,8 +495,8 @@ class _NowLine(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         line = QHBoxLayout(self)
-        line.setContentsMargins(_ROW_PAD_X, 3, _ROW_PAD_X, 3)
-        line.setSpacing(8)
+        line.setContentsMargins(_ROW_PAD_X, SPACE_TIGHT, _ROW_PAD_X, SPACE_TIGHT)
+        line.setSpacing(SPACE_CARD)
         label = QLabel(self.tr("Current"), self)
         label.setObjectName("versionNow")
         line.addWidget(label, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -523,8 +526,8 @@ class CheckpointSheet(QFrame):
         self._running = False
 
         self._outer = QVBoxLayout(self)
-        self._outer.setContentsMargins(6, 6, 6, 6)
-        self._outer.setSpacing(2)
+        self._outer.setContentsMargins(SPACE_CARD, SPACE_CARD, SPACE_CARD, SPACE_CARD)
+        self._outer.setSpacing(SPACE_TIGHT)
         self._head = self._build_head()
         self._outer.addWidget(self._head)
         self._head_rule = QFrame(self)
@@ -544,7 +547,7 @@ class CheckpointSheet(QFrame):
         self._host = QWidget(self._scroll)
         self._col = QVBoxLayout(self._host)
         self._col.setContentsMargins(0, 0, 0, 0)
-        self._col.setSpacing(2)
+        self._col.setSpacing(SPACE_TIGHT)
         self._scroll.setWidget(self._host)
         self._outer.addWidget(self._scroll, 1)
         self._rule = QFrame(self)
@@ -563,8 +566,8 @@ class CheckpointSheet(QFrame):
 
         head = QWidget(self)
         column = QVBoxLayout(head)
-        column.setContentsMargins(_ROW_PAD_X, _ROW_PAD_Y + 2, _ROW_PAD_X, 2)
-        column.setSpacing(2)
+        column.setContentsMargins(_ROW_PAD_X, _ROW_PAD_Y + 2, _ROW_PAD_X, SPACE_TIGHT)
+        column.setSpacing(SPACE_TIGHT)
         text = self.tr("Map history")
         label = QLabel(text, head)
         label.setObjectName("checkpointHeading")

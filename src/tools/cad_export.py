@@ -30,6 +30,7 @@ from qgis.core import (
     Qgis,
     QgsCategorizedSymbolRenderer,
     QgsCoordinateReferenceSystem,
+    QgsCoordinateTransform,
     QgsDxfExport,
     QgsExpressionContext,
     QgsExpressionContextUtils,
@@ -39,9 +40,11 @@ from qgis.core import (
     QgsGraduatedSymbolRenderer,
     QgsMapSettings,
     QgsProject,
+    QgsRectangle,
     QgsRenderContext,
     QgsRuleBasedRenderer,
     QgsSingleSymbolRenderer,
+    QgsVectorLayer,
     QgsWkbTypes,
 )
 from qgis.PyQt.QtCore import QBuffer, QIODevice
@@ -50,6 +53,7 @@ from ..core import limits
 from ..core.context_layers import crs_units
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import tool_error
+from ._layers import resolve_layer
 from .layer_files import discard_staged_write, publish_staged_write, release_layers_at_path, staging_path
 
 
@@ -70,6 +74,7 @@ AUTO_ORDER = ("cp1252", "cp1250", "cp1251", "cp1253", "cp1254", "cp1255", "cp125
               "cp1258", "cp874", "cp932", "cp949", "gbk", "cp950")
 _CODEPAGE_LINE = re.compile(rb"(\$DWGCODEPAGE\r?\n[ \t]*3\r?\n)[^\r\n]*")
 _DEFAULT_SCALE = 1000.0
+_MIN_SCALE = 10.0
 
 
 def _escape_unicode(error):
@@ -102,7 +107,9 @@ def _symbology_scale() -> float:
         scale = float(iface.mapCanvas().scale()) if iface is not None else 0.0
     except Exception:  # noqa: BLE001
         scale = 0.0
-    return scale if scale > 0 else _DEFAULT_SCALE
+
+
+    return scale if scale >= _MIN_SCALE else _DEFAULT_SCALE
 
 
 def _outline_renderer(layer):
@@ -287,23 +294,59 @@ def export_dxf(layer, path: str, args: dict) -> dict:
         return tool_error(f"Invalid CRS: {args.get('crs') or layer.crs().authid()}", "INVALID_ARGS",
                           hint="cad_drawing_crs")
     polygons_as_lines = bool(args.get("polygons_as_lines", False))
+
+
+    extras = []
+    for name in args.get("extra_layers") or []:
+        other = resolve_layer(str(name))
+        if not isinstance(other, QgsVectorLayer):
+            return tool_error(f"'{name}' is not a vector layer of this project.", "INVALID_ARGS",
+                              hint="cad_extra_layer_missing", layer=str(name))
+        if other.id() != layer.id() and all(other.id() != seen.id() for seen in extras):
+            extras.append(other)
+    count += sum(other.featureCount() for other in extras)
+    if count > ceiling:
+        return tool_error(
+            f"These layers have {count} features to draw; a DXF export runs on QGIS's main thread and is "
+            f"capped at {ceiling} here.", "INVALID_ARGS", hint="cad_over_ceiling")
     source, copy, style_note = _export_source(layer, selected_only, polygons_as_lines)
+    drawn = [QgsDxfExport.DxfLayer(source, field_index)]
+    copies = [copy]
+    for other in extras:
+        extra_source, extra_copy, _note = _export_source(other, False, polygons_as_lines)
+        drawn.append(QgsDxfExport.DxfLayer(extra_source, other.fields().lookupField(field) if field else -1))
+        copies.append(extra_copy)
+    if extras:
+        del extra_source, extra_copy
 
     dxf = QgsDxfExport()
     settings = QgsMapSettings()
     settings.setTransformContext(QgsProject.instance().transformContext())
     dxf.setMapSettings(settings)
-    dxf.addLayers([QgsDxfExport.DxfLayer(source, field_index)])
+    dxf.addLayers(drawn)
     scale = _symbology_scale()
     dxf.setSymbologyScale(scale)
     dxf.setSymbologyExport(enum_member(Qgis, "FeatureSymbologyExport", "PerFeature"))
     dxf.setDestinationCrs(crs)
     dxf.setForce2d(False)
+
+
+    bounds = QgsRectangle()
+    bounds.setNull()
+    for part in drawn:
+        part_extent = part.layer().extent()
+        if part.layer().crs() != crs and crs.isValid():
+            part_extent = QgsCoordinateTransform(part.layer().crs(), crs, QgsProject.instance()).transformBoundingBox(
+                part_extent)
+        bounds.combineExtentWith(part_extent)
+    if not bounds.isNull() and (bounds.width() == 0 or bounds.height() == 0):
+        bounds.grow(1.0)
+        dxf.setExtent(bounds)
     buffer = QBuffer()
     buffer.open(enum_member(QIODevice, "OpenModeFlag", "WriteOnly"))
     result = dxf.writeToFile(buffer, "UTF-8")
     buffer.close()
-    del copy
+    del copy, copies, drawn
     if result != enum_member(QgsDxfExport, "ExportResult", "Success"):
         return tool_error(f"QGIS's DXF writer refused the export ({result}).", "EXECUTION_FAILED",
                           hint="cad_writer_refused")
@@ -346,6 +389,8 @@ def export_dxf(layer, path: str, args: dict) -> dict:
            "symbology_scale": round(scale), "polygons_as_lines": polygons_as_lines,
            "has_z": QgsWkbTypes.hasZ(layer.wkbType()), "labels_enabled": bool(layer.labelsEnabled()),
            "bytes": len(body)}
+    if extras:
+        out["layers_in_drawing"] = [layer.name()] + [other.name() for other in extras]
     if not found:
         out["warning"] = "The DXF header had no code page line, so readers will assume their own."
     if escaped:

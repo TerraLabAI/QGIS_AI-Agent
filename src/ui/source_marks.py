@@ -68,6 +68,7 @@ from .library.common import accent_of
 from .library.pictures import source_pixmap, store
 from .shared import paint_styled_ground, released_on, round_popup_corners
 from .style import (
+    CARD_PADDING,
     DARK,
     FONT_BODY,
     FONT_HINT,
@@ -78,7 +79,11 @@ from .style import (
     LINE_SOFT,
     LINE_STRONG,
     RADIUS_CARD,
+    RADIUS_CHIP,
     RADIUS_CONTROL,
+    SPACE_CARD,
+    SPACE_OUTER,
+    SPACE_TIGHT,
     SURFACE,
     WEIGHT_MEDIUM,
     hover_pill,
@@ -118,7 +123,7 @@ _POPOVER_SCROLL_QSS = (
     "QScrollBar:vertical { background: transparent; width: 8px;"
     " margin: 2px 2px 2px 0; border: none; }"
     f"QScrollBar::handle:vertical {{ background: {LINE_STRONG};"
-    " border-radius: 3px; min-height: 24px; }"
+    f" border-radius: {RADIUS_CHIP}px; min-height: 24px; }}"
     f"QScrollBar::handle:vertical:hover {{ background: {INK_3}; }}"
     "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {"
     " height: 0px; border: none; background: none; }"
@@ -638,8 +643,8 @@ class _TextButton(PressSurface):
         super().__init__(parent, Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         row = QHBoxLayout(self)
-        row.setContentsMargins(0, 2, 0, 2)
-        row.setSpacing(4)
+        row.setContentsMargins(0, SPACE_TIGHT, 0, SPACE_TIGHT)
+        row.setSpacing(SPACE_TIGHT)
         self._glyph_name = glyph
         self._glyph = QLabel(self)
         self._glyph.setFixedSize(_LINK_PX, _LINK_PX)
@@ -746,16 +751,16 @@ class _SourceDetails(QWidget):
     def __init__(self, fields: list, url: str, page: bool, parent=None):
         super().__init__(parent)
         col = QVBoxLayout(self)
-        col.setContentsMargins(_ROW_PAD + SHEET_MARK_PX + _ROW_GAP, 0, _ROW_PAD, 10)
-        col.setSpacing(8)
+        col.setContentsMargins(_ROW_PAD + SHEET_MARK_PX + _ROW_GAP, 0, _ROW_PAD, CARD_PADDING)
+        col.setSpacing(SPACE_CARD)
         rule = QFrame(self)
         rule.setFixedHeight(1)
         rule.setStyleSheet(f"QFrame {{ background: {LINE}; border: none; }}")
         col.addWidget(rule)
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(6)
+        grid.setHorizontalSpacing(SPACE_OUTER)
+        grid.setVerticalSpacing(SPACE_CARD)
         keys = []
         for index, (label, value) in enumerate(fields):
             key = QLabel(label, self)
@@ -797,7 +802,7 @@ class _SourceRow(PressSurface):
 
         self.setMinimumHeight(ROW_PX)
         row = QHBoxLayout(self)
-        row.setContentsMargins(_ROW_PAD, 4, _ROW_PAD, 4)
+        row.setContentsMargins(_ROW_PAD, SPACE_TIGHT, _ROW_PAD, SPACE_TIGHT)
         row.setSpacing(_ROW_GAP)
         self._item = item
         self._mark = QLabel(self)
@@ -986,12 +991,12 @@ class SourcesPopover(QFrame):
             + _POPOVER_SCROLL_QSS)
         col = QVBoxLayout(self)
         col.setContentsMargins(_POPOVER_PAD, _POPOVER_PAD, _POPOVER_PAD, _POPOVER_PAD)
-        col.setSpacing(2)
+        col.setSpacing(SPACE_TIGHT)
         count = len(items)
         title = QLabel(self.tr("1 source") if count == 1
                        else self.tr("{n} sources").format(n=count), self)
         title.setStyleSheet(_TITLE_QSS)
-        title.setContentsMargins(8, 4, 8, 2)
+        title.setContentsMargins(SPACE_CARD, SPACE_TIGHT, SPACE_CARD, SPACE_TIGHT)
         col.addWidget(title)
 
 
@@ -1026,7 +1031,7 @@ class SourcesPopover(QFrame):
         self._credits = credits_text(items)
         self._copy = _TextButton(self.tr("Copy credits"), "copy", self)
         self._copy.setToolTip(self.tr("Copy one credit line per source, for a print layout"))
-        self._copy.setContentsMargins(8, 2, 8, 2)
+        self._copy.setContentsMargins(SPACE_CARD, SPACE_TIGHT, SPACE_CARD, SPACE_TIGHT)
         self._copy.clicked.connect(self._copy_credits)
         self._copy.setVisible(bool(self._credits))
         col.addWidget(self._copy)

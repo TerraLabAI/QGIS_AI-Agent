@@ -239,6 +239,12 @@ def service_doc(key: str) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
+def rule_section(key: str, section: str) -> dict:
+
+    value = (service_doc(key) or {}).get(section)
+    return value if isinstance(value, dict) else {}
+
+
 def check_algs(key: str, shipped) -> frozenset:
 
 

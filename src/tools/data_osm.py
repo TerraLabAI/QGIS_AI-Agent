@@ -60,6 +60,7 @@ from .data_osm_geometry import (
     _overpass_timeout_remark,
     _OverpassFile,
     _reach_past,
+    _repaired_query,
     _with_drawable_out,
     _with_overpass_settings,
 )
@@ -659,6 +660,7 @@ def _fetch_osm_data(args: dict, check_only: bool = False) -> dict:
         area_km2 = _bbox_km2(south, west, north, east)
     except (TypeError, ValueError):
         area_km2 = 0.0
+    query = _repaired_query(query, (south, west, north, east))
     plan = volume_guard.hosted_plan(query) if volume_guard.hosted_fallback("fetch_osm_data", args) else []
     if plan:
         if check_only:

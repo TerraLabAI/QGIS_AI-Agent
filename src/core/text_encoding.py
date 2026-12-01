@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import codecs
+import os
 
 from .host_platform import IS_WINDOWS
 
@@ -100,3 +101,70 @@ def ansi_encoding() -> str:
         except Exception:  # nosec B110
             pass
     return "windows-1252"
+
+
+def shapefile_declared_encoding(table) -> str:
+
+
+
+
+
+    for key in ("SOURCE_ENCODING", "ENCODING_FROM_CPG", "ENCODING_FROM_LDID"):
+        value = table.GetMetadataItem(key, "SHAPEFILE")
+        if value:
+            return value
+    return ""
+
+
+
+_LDID_GDAL_LACKS = {0x7D: "windows-1255", 0x7E: "windows-1256"}
+
+
+def dbf_encoding(path: str) -> str:
+
+
+
+
+
+
+
+
+
+
+
+
+
+    stem, ext = os.path.splitext(path)
+    if ext.lower() not in (".shp", ".dbf"):
+        return ""
+    dbf = next((stem + suffix for suffix in (".dbf", ".DBF") if os.path.isfile(stem + suffix)), "")
+    cpg = next((stem + suffix for suffix in (".cpg", ".CPG") if os.path.isfile(stem + suffix)), "")
+    if not dbf:
+        return ""
+    try:
+        with open(dbf, "rb") as fh:
+            head = fh.read(32)
+            if len(head) < 32:
+                return ""
+            header_size = int.from_bytes(head[8:10], "little")
+            fh.seek(header_size)
+            sample = fh.read(65536)
+        declared = ""
+        if cpg:
+            with open(cpg, "rb") as fh:
+                declared = "".join(chr(byte) for byte in fh.read(32) if chr(byte).isalnum()).lower()
+    except OSError:
+        return ""
+    language = head[29]
+    if not cpg and not language:
+        found = detect_encoding(sample)
+        return "" if found == "UTF-8" else found
+    text = sample.decode("utf-8", errors="replace")
+    broken = text.count("�")
+    whole = sum(1 for char in text if ord(char) > 127) - broken
+    is_utf8 = broken == 0 and whole >= 2
+    if cpg and declared in ("utf8", "65001"):
+        return ansi_encoding() if broken > whole else ""
+    if is_utf8:
+        return "UTF-8"
+    return "" if cpg else _LDID_GDAL_LACKS.get(language, "")

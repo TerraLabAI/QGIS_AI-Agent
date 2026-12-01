@@ -33,6 +33,7 @@ from ..core.served_state import (
     get_plan_name,
     get_pricing_url,
     get_student_offer,
+    get_yearly_offer,
 )
 from .account_avatar import AccountAvatarLoader, cached_avatar_pixmap
 from .confirm_dialog import ask_confirm
@@ -51,7 +52,7 @@ from .settings_pages import (
     SettingRow,
     SkeletonRow,
 )
-from .style import ACCENT_INK, FONT_HINT, WEIGHT_MEDIUM
+from .style import ACCENT_INK, CARD_PADDING, FONT_HINT, SPACE_CARD, SPACE_OUTER, SPACE_TIGHT, WEIGHT_MEDIUM
 from .thumbnail_cache import is_picture_url_usable
 
 
@@ -73,9 +74,7 @@ class _PlanRuns(NamedTuple):
     limit: int | None
     reset_iso: str | None
 
-
     trial_ends_on: str | None = None
-    trial_interval: str | None = None
 
     ends_on: str | None = None
 
@@ -99,11 +98,9 @@ def _resolve_plan_runs(usage: dict, sub: dict) -> _PlanRuns:
     reset = (usage.get("period_end") or usage.get("reset_date")
              or sub.get("current_period_end"))
     trial_end = usage.get("plan_trial_ends_on")
-    interval = usage.get("plan_trial_interval")
     ends_on = usage.get("keep_ends_on")
     return _PlanRuns(is_subscriber, used, limit, str(reset) if reset else None,
                      str(trial_end) if trial_end and is_subscriber else None,
-                     interval if interval in ("month", "year") else None,
                      str(ends_on) if ends_on and is_subscriber else None)
 
 
@@ -135,7 +132,7 @@ class AccountPageMixin:
         self._account_box = QWidget(page)
         self._account_col = QVBoxLayout(self._account_box)
         self._account_col.setContentsMargins(0, 0, 0, 0)
-        self._account_col.setSpacing(14)
+        self._account_col.setSpacing(SPACE_OUTER)
 
 
 
@@ -228,14 +225,6 @@ class AccountPageMixin:
                 widget.setParent(None)
                 widget.deleteLater()
 
-    def _muted(self, text: str, parent: QWidget | None = None) -> QLabel:
-
-
-        label = QLabel(text, parent or getattr(self, "_account_box", None) or self)
-        label.setStyleSheet(ROW_NOTE_QSS)
-        label.setWordWrap(True)
-        label.setContentsMargins(4, 4, 4, 4)
-        return label
 
     def _show_account_error(self, message: str, code: str) -> None:
 
@@ -259,7 +248,7 @@ class AccountPageMixin:
             title = self.tr("Your last payment may have failed")
             note = self.tr("Update your payment method to fix it.")
             action = self._button(self.tr("Update payment method"), PRIMARY_BTN_QSS)
-            action.clicked.connect(lambda: self._open_dashboard("error_card"))
+            action.clicked.connect(lambda: self._open_dashboard())
         elif code in _ACCOUNT_OFFLINE_CODES:
             title = self.tr("Could not reach TerraLab")
             note = self.tr("Check your internet connection, then retry.")
@@ -327,7 +316,7 @@ class AccountPageMixin:
         row = QFrame(parent)
         row.setObjectName("settingsRow")
         line = QHBoxLayout(row)
-        line.setContentsMargins(14, 4, 14, 8)
+        line.setContentsMargins(CARD_PADDING, SPACE_TIGHT, CARD_PADDING, SPACE_CARD)
         if offer["state"] == "offer":
             link = QPushButton(offer["label"].replace("&", "&&"), row)
             link.setStyleSheet(scale_qss_font_px(_STUDENT_QSS))
@@ -341,8 +330,27 @@ class AccountPageMixin:
             text.setTextFormat(Qt.TextFormat.PlainText)
             text.setStyleSheet(ROW_NOTE_QSS)
             text.setWordWrap(True)
-            line.setContentsMargins(14, 4, 14, 8)
+            line.setContentsMargins(CARD_PADDING, SPACE_TIGHT, CARD_PADDING, SPACE_CARD)
             line.addWidget(text, 1)
+        line.addStretch(1)
+        return row
+
+    def _yearly_row(self, parent: QWidget) -> QFrame | None:
+
+        offer = get_yearly_offer()
+        if not offer:
+            return None
+        row = QFrame(parent)
+        row.setObjectName("settingsRow")
+        line = QHBoxLayout(row)
+        line.setContentsMargins(CARD_PADDING, SPACE_TIGHT, CARD_PADDING, SPACE_CARD)
+        words = f"{offer['label']} \u00b7 {offer['cta']}" if offer["cta"] else offer["label"]
+        link = QPushButton(words.replace("&", "&&"), row)
+        link.setStyleSheet(scale_qss_font_px(_STUDENT_QSS))
+        link.setCursor(Qt.CursorShape.PointingHandCursor)
+        link.setAutoDefault(False)
+        link.clicked.connect(lambda: open_external_url(offer["url"], parent=self))
+        line.addWidget(link, 0, Qt.AlignmentFlag.AlignLeft)
         line.addStretch(1)
         return row
 
@@ -396,9 +404,8 @@ class AccountPageMixin:
         except RuntimeError:
             pass
 
-    def _open_dashboard(self, source: str = "account_card") -> None:
+    def _open_dashboard(self) -> None:
 
-        self.dashboard_opened.emit(source)
         open_external_url(build_utm_url("/dashboard/settings", "settings_manage_plan", "plan"), parent=self)
 
     def _on_upgrade(self, surface: str = "account") -> None:
@@ -489,11 +496,12 @@ class AccountPageMixin:
     def _improve_tip(self, subscriber: bool) -> str:
 
         if subscriber:
-            return self.tr("Usage stats: only that you used the app and when. Chats are kept as your History "
-                           "retention says, so a conversation survives an update; we may read one, or have a "
-                           "model score it, to fix bugs, never to train AI. 0 days of history stores nothing.")
-        return self.tr("Usage stats: errors, versions and the features you use, never your prompts, layers or "
-                       "files. We may read a chat, or have a model score it, to fix bugs, never to train AI.")
+            return self.tr("Off on Pro until you turn it on. Usage stats: only that you used the app and when. "
+                           "Chats are kept as your History retention says, so a conversation survives an update; "
+                           "with this on we may read one, or have a model score it, to fix bugs, never to train AI. "
+                           "0 days of history stores nothing.")
+        return self.tr("Usage stats: errors, versions and features used, never your prompts, layers or files. We may "
+                       "read a chat, or have a model score it, to fix bugs, never to train AI.")
 
     def _sync_improve_plan(self, info: dict) -> None:
 

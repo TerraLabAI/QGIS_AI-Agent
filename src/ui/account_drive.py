@@ -17,7 +17,18 @@ from .confirm_dialog import SIDE_PAD
 from .font_scale import scale_px_length, scale_qss_font_px
 from .settings_pages import GHOST_BTN_QSS
 from .shared import available_screen_rect
-from .style import INK, INK_2
+from .style import (
+    DIALOG_PADDING,
+    FONT_BODY,
+    FONT_HEADING,
+    INK,
+    INK_2,
+    SPACE_CARD,
+    SPACE_OUTER,
+    SPACE_STAGE,
+    SPACE_TIGHT,
+    WEIGHT_TITLE,
+)
 from .widgets import ChatLabel
 
 
@@ -28,13 +39,12 @@ def tr(text: str) -> str:
 def _intro(provider: str, sharepoint: bool = False) -> tuple[str, str]:
     if provider == GOOGLE:
         return (tr("Connect Google Drive"),
-                tr("You pick the files the AI agent may open. It sees nothing else in your Drive."))
+                tr("You pick the files the AI agent may open. Nothing else."))
     if sharepoint:
         return (tr("Connect SharePoint"),
-                tr("Reading SharePoint sites needs one more permission. "
-                   "Your organization's admin may have to approve it."))
+                tr("SharePoint needs one more permission, which your admin may have to approve."))
     return (tr("Connect OneDrive and SharePoint"),
-            tr("Read-only: the AI agent can open your files, never change or delete them."))
+            tr("Read-only: the AI agent can open your files, never change them."))
 
 
 def card_texts(kind: str, provider: str, need: dict) -> tuple[str, str]:
@@ -47,7 +57,7 @@ def card_texts(kind: str, provider: str, need: dict) -> tuple[str, str]:
                 f"{what} {tr('Read with your account, only for this request.')}".strip())
     if kind == "pick":
         return (tr("Choose this file in Google Drive"),
-                tr("The AI agent sees only the files you pick. Pick this one to let it open it."))
+                tr("The AI agent sees only the files you pick. Pick this one to open it."))
     if kind == "retry" and sharepoint:
         return tr("Allow SharePoint sites"), _intro(provider, True)[1]
     if kind == "retry":
@@ -79,40 +89,40 @@ class ConnectDialog(QDialog):
         cap_w = (available.width() - 48) if available is not None else scale_px_length(420)
         self.setFixedWidth(max(300, min(scale_px_length(420), cap_w)))
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(SIDE_PAD, scale_px_length(24), SIDE_PAD, scale_px_length(18))
+        layout.setContentsMargins(SIDE_PAD, scale_px_length(DIALOG_PADDING), SIDE_PAD, scale_px_length(SPACE_STAGE))
         layout.setSpacing(0)
         layout.addWidget(AccountMark(self, str(info.get("connector") or ""), str(info.get("host") or ""), 44),
                          0, Qt.AlignmentFlag.AlignLeft)
-        layout.addSpacing(scale_px_length(14))
+        layout.addSpacing(scale_px_length(SPACE_OUTER))
         heading = ChatLabel(title, self, wrap=True, selectable=False)
         heading.setObjectName("driveTitle")
         heading.setStyleSheet(scale_qss_font_px(
-            f"QLabel {{ font-size: 17px; font-weight: 600; color: {INK}; background: transparent; }}"))
+            f"QLabel {{ font-size: {FONT_HEADING}px; font-weight: {WEIGHT_TITLE}; color: {INK}; background: "
+            f"transparent; }}"))
         layout.addWidget(heading)
-        layout.addSpacing(scale_px_length(4))
+        layout.addSpacing(scale_px_length(SPACE_TIGHT))
         line = ChatLabel(text, self, wrap=True, selectable=False)
         line.setObjectName("driveText")
         line.setStyleSheet(scale_qss_font_px(
-            f"QLabel {{ font-size: 12px; color: {INK_2}; background: transparent; }}"))
+            f"QLabel {{ font-size: {FONT_BODY}px; color: {INK_2}; background: transparent; }}"))
         layout.addWidget(line)
-        layout.addSpacing(scale_px_length(12))
+        layout.addSpacing(scale_px_length(SPACE_OUTER))
         self._slot = QVBoxLayout()
         self._slot.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(self._slot)
         self._error = ChatLabel("", self, wrap=True, selectable=True)
         self._error.setObjectName("driveError")
         self._error.setStyleSheet(scale_qss_font_px(
-            f"QLabel {{ font-size: 12px; color: {msg_kind_colour('error')}; background: transparent; }}"))
+            f"QLabel {{ font-size: {FONT_BODY}px; color: {msg_kind_colour('error')}; background: transparent; }}"))
         self._error.hide()
         layout.addWidget(self._error)
-        layout.addSpacing(scale_px_length(14))
+        layout.addSpacing(scale_px_length(SPACE_OUTER))
         layout.addWidget(_privacy_row(self, tr(
-            "Your sign-in stays in QGIS's encrypted vault on this computer. "
-            "Never sent to TerraLab or the AI agent.")))
-        layout.addSpacing(scale_px_length(20))
+            "Your sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.")))
+        layout.addSpacing(scale_px_length(DIALOG_PADDING))
         footer = QHBoxLayout()
         footer.setContentsMargins(0, 0, 0, 0)
-        footer.setSpacing(scale_px_length(8))
+        footer.setSpacing(scale_px_length(SPACE_CARD))
         footer.addStretch(1)
         self._cancel = QPushButton(tr("Cancel"), self)
         self._cancel.setCursor(Qt.CursorShape.PointingHandCursor)

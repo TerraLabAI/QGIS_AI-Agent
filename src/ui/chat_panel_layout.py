@@ -213,6 +213,10 @@ class _ChatPanelLayout:
 
 
 
+        if bool(help_improve) == (telemetry.is_telemetry_enabled() and improve.is_improve_enabled()):
+
+
+            return
         if bool(help_improve) != telemetry.is_telemetry_enabled():
             telemetry.set_telemetry_enabled(bool(help_improve))
         if bool(help_improve) != improve.is_improve_enabled():
@@ -878,17 +882,20 @@ class _ChatPanelLayout:
             return
         if folds <= 0 or self._compaction_marked:
             return
+        self._add_compaction_divider(animate)
+
+    def _add_compaction_divider(self, animate: bool = True) -> None:
+
+
         self._compaction_marked = True
         divider = CompactionDivider(
             self.tr("Conversation compacted"),
-            self.tr("The AI agent now reads the earlier exchanges as a shorter record "
-                    "that keeps your requests and what it made."))
-        divider.show()
+            self.tr("Earlier exchanges are now a shorter record that keeps your requests and results."))
         self._add(divider, animate=animate)
 
-    def set_mentions(self, items) -> None:
 
-        self.composer.set_mentions(list(items or []))
+        divider.show()
+
 
     def set_mention_provider(self, provider) -> None:
 

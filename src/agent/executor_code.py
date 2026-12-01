@@ -59,16 +59,18 @@ from ..core import datum_choice, tuning
 from ..core.context import _made_here
 from ..core.layer_release import remove_layers
 from ..core.logger import log, log_warning
+from ..core.plan import org_confirms_every_snippet
 from ..core.protocol import Approval, Decision, Mode
 from ..core.serialization import error_details
 from ..core.snapshot import RunSnapshot, unsaved_edit_layers
-from ..core.snapshot_in_place import put_back_in_place
+from ..core.snapshot_in_place import last_refusal, put_back_in_place
 from ..core.tool_registry import coded_fact
 from ..tools import code_runtime, isolated_code
 from ..tools.code_guard_runtime import DENIED_NAMES, build_safe_builtins
 from ..tools.code_namespace import PRELUDE, console_names
 from ..tools.code_owners import HELPER
-from ..tools.code_tripwire import is_own
+from ..tools.code_tripwire import is_own, server_target
+from ..tools.layer_files import same_file
 
 CODE_TOOL = "execute_code"
 
@@ -188,8 +190,12 @@ class _ExecutorCode:
         run_id = str(call.get("run_id") or "")
         user_layer = self._user_layer_test(run_id)
         own_files = self._own_files_of(run_id)
+        servers: list = []
+
         def commit_class(strings: list, deletes: bool = False) -> tuple[str, str]:
-            return self._commit_class(strings, deletes, own_files)
+            cls, reason, server = self._commit_class(strings, deletes, own_files)
+            servers.extend(server)
+            return cls, reason
 
         try:
             kept = code_runtime.kept(self._threads.get(run_id, "") or run_id)
@@ -218,6 +224,11 @@ class _ExecutorCode:
                              "reasons": reasons, "user": verdict.user, "drops_user": verdict.drops_user,
                              "door": verdict.unprovable,
                              "layers": None if verdict.layers is None else sorted(verdict.layers)}
+        if servers:
+
+
+            call["code_plan"]["server"] = True
+            call["code_plan"]["server_targets"] = sorted(set(servers))
         if cls == ce.FW and _ceiling(call) == ce.FW:
             return ce.DANGER[ce.FP]
         return ce.DANGER[cls]
@@ -368,7 +379,9 @@ class _ExecutorCode:
             return None
 
     @staticmethod
-    def _commit_class(strings: list, deletes: bool = False, own=frozenset()) -> tuple[str, str]:
+    def _commit_class(strings: list, deletes: bool = False, own=frozenset()) -> tuple[str, str, list]:
+
+
 
 
         from qgis.core import QgsProject
@@ -379,24 +392,36 @@ class _ExecutorCode:
             layer = project.mapLayer(text)
             found = [layer] if layer is not None else project.mapLayersByName(text)
             named.extend(found)
+        from ..core.snapshot_paths import edits_outside_undo
+
+
+
+
+        remote = [lyr for lyr in named if edits_outside_undo(lyr)]
+        if remote:
+            layer = remote[0]
+            return ce.D, tr("saves the edit to '{layer}' on its server ({provider})").format(
+                layer=layer.name(), provider=layer.providerType()), [
+                    server_target(lyr.providerType(), lyr.source()) for lyr in remote]
         if not named:
 
 
             from qgis.core import QgsVectorLayer
 
             named = [lyr for lyr in project.mapLayers().values() if isinstance(lyr, QgsVectorLayer)]
+
         paths = {str(lyr.source()).split("|", 1)[0] for lyr in named
-                 if getattr(lyr, "providerType", lambda: "")() != "memory"} - {""}
+                 if getattr(lyr, "providerType", lambda: "")() != "memory" and not edits_outside_undo(lyr)} - {""}
         files = sorted({os.path.basename(path) for path in paths} - {""})
         if not files:
-            return ce.P, ""
+            return ce.P, "", []
         shown = ", ".join(files[:3])
         if deletes:
-            return ce.D, tr("deletes features from {files}").format(files=shown)
+            return ce.D, tr("deletes features from {files}").format(files=shown), []
 
         if own and all(is_own(os.path.abspath(path), own) for path in paths):
-            return ce.FP, tr("saves an edit into {files}, which this conversation wrote").format(files=shown)
-        return ce.FW, tr("saves an edit into {files}").format(files=shown)
+            return ce.FP, tr("saves an edit into {files}, which this conversation wrote").format(files=shown), []
+        return ce.FW, tr("saves an edit into {files}").format(files=shown), []
 
     def _code_always(self, call: dict, always: bool, approval: str) -> bool:
 
@@ -405,9 +430,14 @@ class _ExecutorCode:
 
 
 
+
+        plan = call.get("code_plan") or {}
+        if (plan.get("server") and not plan.get("server_ok")) or org_confirms_every_snippet():
+            if plan.get("reasons"):
+                call["sentence"] = tr("Run Python code ({what}).").format(what=_card_words(plan["reasons"]))
+            return True
         if approval == Approval.AUTO:
             return False
-        plan = call.get("code_plan") or {}
         cls = plan.get("cls", ce.ASK)
         if ce.RANK[cls] <= ce.RANK[_ceiling(call)] and not (plan.get("drops_user") and cls != ce.R):
             return False
@@ -425,7 +455,8 @@ class _ExecutorCode:
 
 
         plan = call.get("code_plan") or {}
-        return plan.get("cls") != ce.D and not plan.get("door") and not plan.get("drops_user")
+        return (plan.get("cls") != ce.D and not plan.get("door") and not plan.get("drops_user")
+                and not org_confirms_every_snippet())
 
     def _code_granted_for_answer(self, call: dict) -> bool:
         granted = self._run_code_granted.get(str(call.get("run_id") or ""))
@@ -435,7 +466,7 @@ class _ExecutorCode:
     def _code_class_allowed(self, call: dict) -> bool:
 
         plan = call.get("code_plan") or {}
-        return bool(plan.get("cls") == ce.FW
+        return bool(plan.get("cls") == ce.FW and not org_confirms_every_snippet()
                     and self._settings.is_allowed(self._project_path(), FILE_WRITES_GRANT))
 
 
@@ -447,16 +478,28 @@ class _ExecutorCode:
         if name != CODE_TOOL:
             return code_runtime.calling(code_runtime.CallContext(
                 chat=self._threads.get(run_id, "") or run_id, registry=self._registry,
-                restore_previous=getattr(self, "restore_previous", None)))
+                restore_previous=getattr(self, "restore_previous", None),
+                card_allowed=bool(call.get("card_allowed"))))
         plan = call.get("code_plan") or {}
         granted = plan.get("granted", ce.D)
         carded = bool(call.get("carded")) or plan.get("cls", ce.ASK) == ce.ASK
         return code_runtime.calling(code_runtime.CallContext(
-            granted=granted, chat=self._threads.get(run_id, "") or run_id, own_files=self._own_files_of(run_id),
+            granted=granted, server_ok=plan.get("server_ok") or False,
+            chat=self._threads.get(run_id, "") or run_id, own_files=self._own_files_of(run_id),
             timeout_s=(tuning.ceiling("execute_code_card_budget_s", CARD_BUDGET_S, 30.0) if carded
                        else tuning.ceiling("execute_code_no_card_budget_s", NO_CARD_BUDGET_S, 20.0)),
             registry=self._registry, run_id=run_id, stop=lambda: self.stop_requested.emit(run_id),
-            before_in_qgis=lambda: self._code_point_now(call)))
+            before_in_qgis=lambda: self._code_point_now(call),
+            keep_project_file=lambda path: self._code_keep_project_file(run_id, path)))
+
+    def _code_keep_project_file(self, run_id: str, path: str):
+
+
+
+        snapshot = self._snapshots.get(run_id)
+        if snapshot is None or not snapshot.original_file or not same_file(path, snapshot.original_file):
+            return None
+        return self.history.before_own_save(self._threads.get(run_id, ""), run_id, path)
 
 
     @staticmethod
@@ -605,7 +648,10 @@ class _ExecutorCode:
 
 
             with datum_choice.held(choose=False):
-                outcome = put_back_in_place(snapshot) or snapshot.restore()
+                outcome = put_back_in_place(snapshot)
+                if outcome is None:
+                    _report_whole_restore(str(call.get("run_id") or ""))
+                    outcome = snapshot.restore()
 
             if isinstance(outcome, dict) and outcome.get("ok") is False:
                 failed = str(outcome.get("message") or "the restore was refused")
@@ -670,6 +716,12 @@ class _ExecutorCode:
         self._executing.discard(tool_call_id)
         reasons = [reason] if reason else list(plan.get("reasons") or [])
         plan.update({"cls": cls, "granted": cls, "reasons": reasons + ([not_put_back] if not_put_back else [])})
+        if need.get("server"):
+
+
+            plan["server"] = True
+            target = str(need.get("target") or reason)
+            plan["server_targets"] = sorted(set(plan.get("server_targets") or ()) | {target})
         call["danger"] = ce.DANGER[cls]
         log(f"execute_code tripped at {cls}: {reason}")
         run_id = str(call.get("run_id") or "")
@@ -680,7 +732,8 @@ class _ExecutorCode:
                        "", details=error_details(coded_fact(hint="question_mode_read_only", reason=reason)))
             return
         approval = self._approval_now()
-        if not self._code_always(call, False, approval) and not self._asks(approval, call["danger"]):
+        if (not plan.get("server") and not self._code_always(call, False, approval)
+                and not self._asks(approval, call["danger"])):
             self._execute(call)
             return
         self._code_card(call)
@@ -690,7 +743,7 @@ class _ExecutorCode:
         plan = call.get("code_plan") or {}
         reasons = plan.get("reasons") or []
         call["always"] = True
-        call["per_answer"] = self._code_grantable(call)
+        call["per_answer"] = self._code_grantable(call) and not plan.get("server")
         if reasons:
             call["sentence"] = tr("Run Python code ({what}).").format(what=_card_words(reasons))
         self._executing.discard(tool_call_id)
@@ -703,7 +756,26 @@ class _ExecutorCode:
 
 
         call["carded"] = True
+        plan = call.get("code_plan") or {}
+        if plan.get("server"):
+
+            plan["server_ok"] = list(plan.get("server_targets") or ()) or True
         run_id = str(call.get("run_id") or "")
         if run_id and self._code_grantable(call):
             cls = (call.get("code_plan") or {}).get("cls", ce.ASK)
             self._run_code_granted[run_id] = ce.higher(self._run_code_granted.get(run_id, ce.R), cls)
+
+
+def _report_whole_restore(run_id: str) -> None:
+
+
+
+
+
+    try:
+        from ..core.telemetry_errors import track_plugin_error
+
+        track_plugin_error("code_roll_back", "whole_restore_fallback", run_id=run_id,
+                           reason=last_refusal() or "unknown")
+    except Exception:  # nosec B110
+        pass

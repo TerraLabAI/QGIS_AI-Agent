@@ -430,6 +430,96 @@ def _shapefile_name_advice(layer, errors_text: str) -> tuple[str, dict] | None:
     )
 
 
+
+
+
+
+
+
+_ERROR_LINES_KEPT = 3
+
+
+def collapse_repeats(error_msg: str) -> tuple[str, int]:
+
+
+
+
+
+    lines = [line.strip() for line in (error_msg or "").splitlines() if line.strip()]
+    counts: dict[str, int] = {}
+    order: list[str] = []
+    for line in lines:
+        if line not in counts:
+            counts[line] = 0
+            order.append(line)
+        counts[line] += 1
+    if not order or len(order) == len(lines):
+        return (error_msg or ""), 0
+    kept = [f"{line} (x{counts[line]})" if counts[line] > 1 else line
+            for line in order[:_ERROR_LINES_KEPT]]
+    if len(order) > _ERROR_LINES_KEPT:
+        kept.append(f"and {len(order) - _ERROR_LINES_KEPT} other messages")
+    return " ".join(kept), max(counts.values())
+
+
+def _stored_as_shapefile(layer) -> bool:
+
+    try:
+        if "esri shapefile" in str(layer.dataProvider().storageType() or "").casefold():
+            return True
+    except Exception as exc:  # noqa: BLE001
+        _log(f"_stored_as_shapefile: storageType() failed: {exc}")
+    try:
+        source = str(layer.source() or "").split("|", 1)[0]
+    except Exception:  # noqa: BLE001
+        return False
+    return source.casefold().endswith(".shp")
+
+
+def shapefile_field_name_error(layer, field_name: str) -> dict | None:
+
+    name = str(field_name or "")
+    if len(name) <= SHAPEFILE_NAME_MAX or not _stored_as_shapefile(layer):
+        return None
+    short = name[:SHAPEFILE_NAME_MAX]
+    try:
+        taken = {field.name().casefold() for field in layer.fields()}
+    except Exception:  # noqa: BLE001
+        taken = set()
+    if short.casefold() in taken:
+        stem = short[:SHAPEFILE_NAME_MAX - 1]
+        suffix = 2
+        while f"{stem}{suffix}".casefold() in taken and suffix < 10:
+            suffix += 1
+        short = f"{stem}{suffix}"
+    return tool_error(
+        f"{name!r} is {len(name)} characters and {layer.name()!r} is an ESRI Shapefile, which stores "
+        f"field names in a dBASE header of {SHAPEFILE_NAME_MAX} characters. The provider would "
+        f"write {short!r} instead and QGIS would then refuse the whole edit.",
+        code="INVALID_ARGS", hint="shapefile_field_name", short_name=short,
+    )
+
+
+
+
+
+
+_FIELD_MISMATCH_MARKERS = ("ESRI Shapefile", "typeName")
+
+
+def field_commit_error(layer, errors: list, hint: str = "") -> dict:
+
+    joined = "; ".join(str(line) for line in (errors or []))
+    collapsed, _ = collapse_repeats(joined)
+    if all(marker in joined for marker in _FIELD_MISMATCH_MARKERS) and _stored_as_shapefile(layer):
+        return tool_error(
+            f"Commit failed: {collapsed}",
+            code="EXECUTION_FAILED", hint="shapefile_field_stored_short", max_chars=SHAPEFILE_NAME_MAX,
+        )
+
+    return tool_error(f"Commit failed: {collapsed}", code="EXECUTION_FAILED", hint=hint or "layer_commit_failed")
+
+
 def commit_failure_error(layer, errors, what: str = "the change") -> dict:
 
 

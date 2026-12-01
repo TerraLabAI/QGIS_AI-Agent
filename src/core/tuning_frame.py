@@ -119,12 +119,6 @@ _INT_LIMITS: dict[str, dict[str, tuple[int, int]]] = {
 
 
 
-        "osrm_match_max_coordinates": (5, 100),
-        "osrm_match_max_radius_m": (5, 100),
-
-
-
-
         "retry_max": (0, 5),
         "refusal_retry_max": (0, 5),
 
@@ -211,7 +205,6 @@ _TIGHTEN_ONLY: dict[str, dict[str, tuple[float, float]]] = {
 
 
 
-        "map_match_max_requests": (50, limits.MAP_MATCH_MAX_REQUESTS),
 
 
         "isochrone_max_roads": (10_000, limits.ISOCHRONE_MAX_ROADS),

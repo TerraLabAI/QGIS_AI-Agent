@@ -249,6 +249,64 @@ def layer_file_path(layer) -> str | None:
     return path if path and os.path.isfile(path) else None
 
 
+
+
+DEFINITION_ONLY_PROVIDERS = frozenset({"wms", "xyz", "wcs", "arcgismapserver", "vectortile", "mbtilesvectortiles"})
+
+
+def edits_outside_undo(layer) -> bool:
+
+
+    if layer is None or layer_file_path(layer):
+        return False
+    try:
+        provider = str(layer.providerType() or "").lower()
+    except Exception:  # noqa: BLE001
+        return False
+    return provider not in ("memory", "") and provider not in DEFINITION_ONLY_PROVIDERS
+
+
+_CONNECTION_PREFIXES: tuple | None = None
+
+
+def names_connection(text) -> bool:
+
+
+
+    global _CONNECTION_PREFIXES
+    head = str(text or "").strip().split("|", 1)[0].upper()
+    scheme = head.split("://", 1)[0] if "://" in head else ""
+    if scheme and scheme != "FILE" and not head.startswith("/VSI"):
+        return True
+    if not _CONNECTION_PREFIXES:
+        try:
+            from osgeo import ogr
+
+            found = (ogr.GetDriver(i).GetMetadataItem("DMD_CONNECTION_PREFIX") for i in range(ogr.GetDriverCount()))
+            _CONNECTION_PREFIXES = tuple(sorted({p.upper() for p in found if p}))
+        except Exception:  # noqa: BLE001
+            return False
+    return bool(_CONNECTION_PREFIXES) and head.startswith(_CONNECTION_PREFIXES)
+
+
+def source_outside_undo(provider: str, source: str) -> bool:
+
+
+    key = str(provider or "").lower()
+    if key in ("memory", "") or key in DEFINITION_ONLY_PROVIDERS:
+        return False
+    path = None
+    if key not in ("wfs", "oapif", "postgres", "arcgisfeatureserver"):
+        try:
+            parts = QgsProviderRegistry.instance().decodeUri(key, str(source or ""))
+            path = parts.get("path") if isinstance(parts, dict) else None
+        except Exception:  # noqa: BLE001
+            path = None
+        path = path or str(source or "").split("|", 1)[0]
+
+    return not (path and not path.startswith(("/vsi", "http://", "https://")) and os.path.exists(path))
+
+
 def source_path(layer) -> str | None:
 
 
@@ -320,6 +378,21 @@ def _xml_digest(data: bytes) -> str:
     return digest.hexdigest()[:16]
 
 
+def fill_bare_pages(project) -> None:
+
+
+
+
+
+
+    from qgis.core import QgsFillSymbol
+
+    for layout in project.layoutManager().printLayouts():
+        for page in layout.pageCollection().pages():
+            if page.pageStyleSymbol() is None:
+                page.setPageStyleSymbol(QgsFillSymbol.createSimple({"style": "no", "outline_style": "no"}))
+
+
 def _layout_marks(project) -> list:
 
 
@@ -327,6 +400,7 @@ def _layout_marks(project) -> list:
     from qgis.core import QgsReadWriteContext
     from qgis.PyQt.QtXml import QDomDocument
 
+    fill_bare_pages(project)
     marks: list = []
     deadline = time.monotonic() + LAYOUT_DIGEST_SECONDS
     for layout in sorted(project.layoutManager().layouts(), key=lambda item: str(item.name())):

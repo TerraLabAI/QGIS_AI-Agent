@@ -53,6 +53,8 @@ _FOCUS_CHECK_GAP_S = 300.0
 _UPGRADE_WATCH_S = 7200.0
 _UPGRADE_CHECK_GAP_S = 10.0
 
+_LINK_REPRESS_S = 10.0
+
 
 
 _RETURN_CONFIRM_MS = 15_000
@@ -320,6 +322,7 @@ class Account(QObject):
         self._account_task: GenericRequestTask | None = None
         self._delete_task: GenericRequestTask | None = None
         self._login_link_task: GenericRequestTask | None = None
+        self._link_opened_at = float("-inf")
         self._pending_code = ""
         self._pairing_url = ""
 
@@ -557,11 +560,11 @@ class Account(QObject):
 
     def _show_pairing_address(self, url: str) -> None:
         if self._copy_to_clipboard(url):
-            message = tr("QGIS could not open a browser. The sign-in address is copied to your "
-                         "clipboard: paste it into a browser to finish, then come back here. It works once.")
+            message = tr("QGIS could not open a browser. The sign-in link is copied: paste it into a browser, then "
+                         "come back. It works once.")
         else:
-            message = tr("QGIS could not open a browser. Open this address to finish signing in, "
-                         "then come back here. It works once:\n{}").format(url)
+            message = tr("QGIS could not open a browser. Open this address to sign in, then come back. It works "
+                         "once:\n{}").format(url)
         self.pairing_address.emit(message, "warning")
 
     def _on_pairing_succeeded(self, key: str) -> None:
@@ -579,8 +582,7 @@ class Account(QObject):
         if not self._move(account_state.PAIR_OK, tr("Signed in.")):
 
 
-            self._on_pairing_failed(tr("QGIS could not save your sign-in on this computer. "
-                                       "Click Sign in to try again."), "KEY_NOT_STORED")
+            self._on_pairing_failed(tr("QGIS could not save your sign-in. Click Sign in to retry."), "KEY_NOT_STORED")
             return
         self._say_paired(key)
         log("Pairing successful")
@@ -654,10 +656,9 @@ class Account(QObject):
             self.pairing_stalled.emit(reason, tr("Can't reach TerraLab. Retrying."))
             return
         if reason == PairingPollTask.STALL_CODE_EXPIRED:
-            message = tr("This sign-in code has expired. Click Cancel, then Sign in to get a new one.")
+            message = tr("This code expired. Cancel, then Sign in for a new one.")
         else:
-            message = tr("Still waiting for the sign-in page. No browser? Click Open browser: "
-                         "it also copies the link, to paste in your browser.")
+            message = tr("Still waiting for the sign-in page. No browser? Open browser also copies the link.")
         self.pairing_stalled.emit(reason, message)
 
     def cancel_pairing(self) -> None:
@@ -684,8 +685,7 @@ class Account(QObject):
 
 
         if self._settings.activation_key_is_locked():
-            self._move(account_state.LOCK, tr("You are signed in on this computer, but QGIS cannot "
-                                              "read your sign-in until you enter its master password. "
+            self._move(account_state.LOCK, tr("Signed in, but QGIS needs its master password to read your sign-in. "
                                               "Click Sign in to enter it."))
             return
         if not self.has_activation_key:
@@ -835,31 +835,44 @@ class Account(QObject):
                 answer.update(result)
             return result
 
+        asked = _asked_with(auth)
         task = GenericRequestTask(tr("Deleting your TerraLab account"), _call)
-        task.succeeded.connect(self._on_delete_ok)
-        task.failed.connect(lambda message, code: self._on_delete_failed(message, code, dict(answer)))
+        task.succeeded.connect(lambda payload: self._on_delete_ok(payload, asked))
+        task.failed.connect(lambda message, code: self._on_delete_failed(message, code, dict(answer), asked))
         self._delete_task = task
         QgsApplication.taskManager().addTask(task)
 
-    def _on_delete_ok(self, payload: object) -> None:
+    def _another_account_now(self, asked: str) -> bool:
+
+
+        stored = self.activation_key
+        return bool(asked) and bool(stored) and asked != _mark(stored)
+
+    def _on_delete_ok(self, payload: object, asked: str = "") -> None:
         self._delete_task = None
         payload = payload if isinstance(payload, dict) else {}
+        if self._another_account_now(asked):
+
+
+            log("Account deletion scheduled for an account no longer signed in here")
+            return
         self._clear_local_session()
         log("Account deletion scheduled")
         date = format_local_date(str(payload.get("purge_after") or ""))
         if date:
-            self.notice.emit("info", tr("Your account is scheduled for deletion. Everything is erased "
-                                        "for good on {date}. Until then, sign in on terra-lab.ai to "
-                                        "cancel it.").format(date=date))
+            self.notice.emit("info", tr("Your account is scheduled for deletion: everything is erased on {date}. Sign "
+                                        "in on terra-lab.ai before then to cancel.").format(date=date))
         else:
-            self.notice.emit("info", tr("Your account is scheduled for deletion. Until the grace "
-                                        "period ends, sign in on terra-lab.ai to cancel it."))
+            self.notice.emit("info", tr("Your account is scheduled for deletion. Sign in on terra-lab.ai before the "
+                                        "grace period ends to cancel."))
 
-    def _on_delete_failed(self, message: str, code: str, payload: dict) -> None:
+    def _on_delete_failed(self, message: str, code: str, payload: dict, asked: str = "") -> None:
         self._delete_task = None
         normalized = (code or "").strip().upper()
         payload = payload if isinstance(payload, dict) else {}
         log_warning(f"Account deletion refused ({normalized or 'unknown'})")
+        if self._another_account_now(asked):
+            return
         if normalized == "CONFIRM_MISMATCH":
             self.notice.emit("warning", tr("That address does not match the account. Nothing was "
                                            "deleted."))
@@ -867,9 +880,8 @@ class Account(QObject):
         if normalized in ("ALREADY_SCHEDULED", "ACCOUNT_DELETION_SCHEDULED"):
             date = format_local_date(str(payload.get("purge_after") or ""))
             if date:
-                self.notice.emit("warning", tr("This account is already scheduled for deletion. "
-                                               "Everything is erased for good on {date}. Sign in on "
-                                               "terra-lab.ai to cancel it.").format(date=date))
+                self.notice.emit("warning", tr("Already scheduled for deletion: everything is erased on {date}. Sign "
+                                               "in on terra-lab.ai to cancel.").format(date=date))
             else:
                 self.notice.emit("warning", tr("This account is already scheduled for deletion. Sign "
                                                "in on terra-lab.ai to cancel it."))
@@ -887,8 +899,7 @@ class Account(QObject):
                 self.notice.emit("warning", tr("Too many attempts. Wait a moment, then try again."))
             return
         if normalized in ("NO_AUTH", "INVALID_KEY", "NO_ACCOUNT"):
-            self.notice.emit("warning", tr("This computer is not signed in to that account. Sign in "
-                                           "again, then delete it."))
+            self.notice.emit("warning", tr("This computer is not signed in to that account. Sign in, then delete it."))
             return
         if normalized == "SUBSCRIPTION_INACTIVE":
             self.notice.emit("warning", tr("Your subscription is not active. Open your TerraLab "
@@ -975,19 +986,18 @@ class Account(QObject):
         if normalized == "SUBSCRIPTION_INACTIVE":
             if not self._billing_warning_shown:
                 self._billing_warning_shown = True
-                self.notice.emit("warning", tr("There's a problem with your subscription. Open your "
-                                               "TerraLab dashboard to update your payment method."))
+                self.notice.emit("warning", tr("Subscription problem. Update your payment method in your TerraLab "
+                                               "dashboard."))
             return
         if normalized in ("DEVICE_LIMIT_EXCEEDED", "DEVICE_LIMIT"):
-            self.notice.emit("warning", tr("Your plan is already running on its maximum number of "
-                                           "computers. Close AI Agent on one of them, then try again."))
+            self.notice.emit("warning", tr("Your plan is in use on its maximum number of computers. Close AI Agent on "
+                                           "one, then retry."))
             return
         if normalized in HARD_CONNECTIVITY_CODES:
             log_warning(f"Key revalidation skipped, no connection ({normalized})")
             return
         log_warning(f"Key revalidation failed ({normalized or 'unknown'})")
-        self.notice.emit("warning", tr("Could not check your AI Agent account. If this lasts, "
-                                       "sign out and sign in again."))
+        self.notice.emit("warning", tr("Could not check your account. If this lasts, sign out and in again."))
 
     def _key_refused_by_website(self) -> None:
 
@@ -1013,29 +1023,7 @@ class Account(QObject):
         self.cancel_pairing()
         self._reset_return_check()
         self.note_balance(0, 0, "")
-        task = self._revalidate_task
-        if task is not None and task.is_active():
-            try:
-                task.succeeded.disconnect()
-                task.failed.disconnect()
-                task.cancel()
-            except (TypeError, RuntimeError):
-                pass
-        self._revalidate_task = None
-        for attr in ("_account_task", "_delete_task", "_login_link_task"):
-            task = getattr(self, attr, None)
-            if task is not None:
-                try:
-                    task.succeeded.disconnect()
-                    task.failed.disconnect()
-                except (TypeError, RuntimeError, AttributeError):
-                    pass
-                if getattr(task, "is_active", lambda: False)():
-                    try:
-                        task.cancel()
-                    except (RuntimeError, AttributeError):
-                        pass
-            setattr(self, attr, None)
+        self._drop_requests()
         self._settings.clear_activation_key()
         self._refused = False
         self._last_key_validation_at = float("-inf")
@@ -1114,6 +1102,33 @@ class Account(QObject):
         if app is not None:
             disconnect_quietly(app, "applicationStateChanged", self._on_application_state)
 
+    def _drop_requests(self) -> None:
+
+        for attr in ("_revalidate_task", "_account_task", "_delete_task", "_login_link_task"):
+            task = getattr(self, attr, None)
+            if task is not None:
+                try:
+                    task.succeeded.disconnect()
+                    task.failed.disconnect()
+                except (TypeError, RuntimeError, AttributeError):
+                    pass
+                if getattr(task, "is_active", lambda: False)():
+                    try:
+                        task.cancel()
+                    except (RuntimeError, AttributeError):
+                        pass
+            setattr(self, attr, None)
+
+    def shutdown(self) -> None:
+
+
+
+        self.unwatch_focus()
+        self._reset_return_check()
+        self._period_timer.stop()
+        self._period_timer_for = ""
+        self._drop_requests()
+
     def stop_upgrade_watch(self) -> None:
 
         self._upgrade_watch_since = 0.0
@@ -1153,12 +1168,19 @@ class Account(QObject):
                     on_outcome(checkout_link)
                 except Exception:  # nosec B110
                     pass
+            self._link_opened_at = time.monotonic()
             QDesktopServices.openUrl(QUrl(url))
 
         if not auth:
             _go(fallback_url, "fallback")
             return
+
+
+
         if self._login_link_task is not None and self._login_link_task.is_active():
+            return
+        if time.monotonic() - self._link_opened_at < _LINK_REPRESS_S:
+            log("Pro page already opening in the browser: second press ignored")
             return
         client = self._client
         locale = self._settings.locale

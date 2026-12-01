@@ -16,6 +16,7 @@ import uuid
 
 from qgis.core import (
     QgsApplication,
+    QgsLayerTree,
     QgsMapLayer,
     QgsProcessingUtils,
     QgsProject,
@@ -322,13 +323,28 @@ def remove_layers(layers) -> list:
     if taken:
         _canvas_follows_tree()
     if gone:
-        from .scratch import drop_emptied_group
-
         try:
             drop_emptied_group()
         except Exception as exc:  # noqa: BLE001
             log_warning(f"The emptied Working layers group stayed: {exc}")
     return gone
+
+
+
+
+GROUP_PROPERTY = "terralab/working_layers"
+
+
+def drop_emptied_group() -> None:
+
+
+
+
+
+    root = QgsProject.instance().layerTreeRoot()
+    for child in list(root.children()):
+        if QgsLayerTree.isGroup(child) and child.customProperty(GROUP_PROPERTY) and not child.findLayers():
+            root.removeChildNode(child)
 
 
 def _unhook_layouts(project, layer) -> None:

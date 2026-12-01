@@ -16,6 +16,11 @@
 
 
 
+
+
+
+
+
 LIGHT = {
     "text_primary": "#1f2124",
     "text_secondary": "#5b5f66",
@@ -33,12 +38,22 @@ LIGHT = {
     "border_default": "#e2e5ea",
     "border_strong": "#cdd2d9",
     "border_weak": "#eef0f3",
-    "accent": "#43a047",
+    "border_input": "#80868f",
+    "accent": "#2e7d32",
     "accent_hover": "#2e7d32",
     "accent_text": "#4d7c0f",
     "accent_tint": "rgba(67, 160, 71, 0.10)",
     "accent_tint_on": "rgba(67, 160, 71, 0.20)",
-    "on_accent": "#000000",
+    "accent_fill_hover": "#1b5e20",
+    "accent_fill_pressed": "#0f3d13",
+    "accent_border": "rgba(67, 160, 71, 0.45)",
+    "accent_border_soft": "rgba(67, 160, 71, 0.24)",
+    "offer_fill": "#2e7d32",
+    "offer_fill_hover": "#1b5e20",
+    "offer_fill_pressed": "#0f3d13",
+    "on_offer": "#ffffff",
+    "on_accent": "#ffffff",
+    "on_accent_disabled": "#0f3d13",
     "success": "#147a3d",
     "success_tint": "#e8f5ed",
     "alert": "#b35200",
@@ -69,12 +84,22 @@ DARK = {
     "border_default": "#2e3033",
     "border_strong": "#3a3c40",
     "border_weak": "#27282b",
-    "accent": "#43a047",
+    "border_input": "#7a7d83",
+    "accent": "#2e7d32",
     "accent_hover": "#2e7d32",
     "accent_text": "#66bb6a",
     "accent_tint": "rgba(67, 160, 71, 0.16)",
     "accent_tint_on": "rgba(67, 160, 71, 0.26)",
-    "on_accent": "#000000",
+    "accent_fill_hover": "#1b5e20",
+    "accent_fill_pressed": "#0f3d13",
+    "accent_border": "rgba(67, 160, 71, 0.45)",
+    "accent_border_soft": "rgba(67, 160, 71, 0.24)",
+    "offer_fill": "#2e7d32",
+    "offer_fill_hover": "#1b5e20",
+    "offer_fill_pressed": "#0f3d13",
+    "on_offer": "#ffffff",
+    "on_accent": "#ffffff",
+    "on_accent_disabled": "#e8f5e9",
     "success": "#3cbb72",
     "success_tint": "rgba(60, 187, 114, 0.14)",
     "alert": "#f68f3c",
@@ -119,16 +144,23 @@ OVERLAY = {
 
 
 
-RADIUS_CHIP = 6
+
+
+
+RADIUS_CHIP = 4
 RADIUS_CONTROL = 8
-RADIUS_CARD = 10
-RADIUS_SHEET = 14
+RADIUS_CARD = 12
+RADIUS_SHEET = 16
+
+
 
 
 SPACE_TIGHT = 4
-SPACE_CARD = 6
-SPACE_OUTER = 8
-SPACE_STAGE = 12
+SPACE_CARD = 8
+SPACE_OUTER = 12
+SPACE_STAGE = 16
+CARD_PADDING = 12
+DIALOG_PADDING = 24
 
 
 
@@ -154,4 +186,64 @@ MOTION_FOLD_MS = 300
 
 
 EASE_ENTER = "OutQuint"
-EASE_MOVE = "InOutCubic"
+EASE_MOVE = "InOutQuart"
+
+
+
+
+HEIGHT_BUTTON = 32
+HEIGHT_BUTTON_SMALL = 28
+HEIGHT_BUTTON_WIDE = 36
+HEIGHT_ROW = 28
+HEIGHT_CHIP = 24
+HEIGHT_HIT = 24
+HEIGHT_HEADER = 36
+HEIGHT_ICON_BUTTON = 28
+
+
+GLYPH = 16
+GLYPH_ROW = 18
+GLYPH_SMALL = 14
+
+
+
+RADIUS_PILL = 16
+
+
+
+
+DOCK_MARGIN = 12
+DOCK_MARGIN_EMPTY = 16
+DOCK_MIN_WIDTH = 320
+MARK_HEADER = 24
+MARK_HEADER_GAP = 8
+MASCOT_HOME = 40
+MASCOT_HOME_GAP = 16
+
+
+
+FONT_HEADING = 17
+FONT_TITLE = 21
+FONT_FIGURE = 32
+
+
+WEIGHT_MEDIUM = 500
+WEIGHT_MEDIUM_WINDOWS_QT6 = 600
+WEIGHT_TITLE = 600
+
+
+MONO_FAMILY = "Consolas, 'DejaVu Sans Mono', Menlo, monospace"
+
+
+
+MENU_PADDING = 4
+MENU_ITEM_PADDING = (4, 8)
+
+
+
+SHADOW = {
+    "card": (6, 2, 0.06, 0.20),
+    "raised": (10, 2, 0.08, 0.22),
+    "overlay": (28, 8, 0.10, 0.34),
+    "lift": (24, 3, 0.10, 0.40),
+}

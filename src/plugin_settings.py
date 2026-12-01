@@ -46,7 +46,8 @@ def open_settings_dialog(plugin, page: str = ""):
     settings = plugin._settings or Settings()
     plugin._settings = settings
     account = plugin.controller.account if plugin.controller is not None else None
-    if telemetry.is_telemetry_enabled() != improve.is_improve_enabled():
+    if not improve.follows_default() and telemetry.is_telemetry_enabled() != improve.is_improve_enabled():
+
 
 
 

@@ -13,32 +13,29 @@
 from __future__ import annotations
 
 import functools
-import json
 
 from qgis.PyQt.QtCore import QCoreApplication, QLocale, Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ..core.host_platform import prefers_reduced_motion
-from ..core.numbers import as_float
 from .font_scale import scale_point_size, scale_qss_font_px
 from .icons import ink_of, pixmap_for
 from .style import (
+    _CARD_CHILD_BTN_RESET_QSS,
+    _CARD_MARGINS,
+    _CARD_QSS,
+    EASE_ENTER,
+    ERROR_TEXT,
     FONT_HINT,
     INK_2,
     MONO_FAMILY,
     MOTION_FADE_MS,
     MUTED,
     SPACE_CARD,
-    keyboard_ring,
-)
-from .styles import (
-    _CARD_CHILD_BTN_RESET_QSS,
-    _CARD_MARGINS,
-    _CARD_QSS,
-    ERROR_TEXT,
     WARNING_TEXT,
     _msg_card_qss,
+    keyboard_ring,
 )
 from .widgets import ChatLabel
 
@@ -120,39 +117,6 @@ def tr(text: str) -> str:
 def local_decimal(value: float, digits: int) -> str:
 
     return QLocale().toString(float(value), "f", digits)
-
-
-def format_duration(seconds) -> str:
-
-
-
-
-
-
-
-
-    value = as_float(seconds)
-    if value is None:
-        return ""
-    if value < 0:
-        return ""
-    if value >= 59.5:
-        minutes, rest = divmod(int(round(value)), 60)
-        if rest:
-            return tr("{minutes} min {seconds} s").format(minutes=minutes, seconds=rest)
-        return tr("{minutes} min").format(minutes=minutes)
-    if value < 1:
-        return tr("{count} ms").format(count=max(1, int(round(value * 1000))))
-    if value < 10:
-        return tr("{count} s").format(count=local_decimal(value, 1))
-    return tr("{count} s").format(count=int(round(value)))
-
-
-def _args_text(args) -> str:
-    try:
-        return json.dumps(args or {}, indent=2, ensure_ascii=False, sort_keys=True, default=str)
-    except (TypeError, ValueError):
-        return str(args)
 
 
 def plain_label(text: str, parent: QWidget = None) -> QLabel:
@@ -333,7 +297,7 @@ def fade_up(widget) -> None:
     if not on_screen(widget):
         return
     try:
-        from qgis.PyQt.QtCore import QEasingCurve, QVariantAnimation
+        from qgis.PyQt.QtCore import QVariantAnimation
         from qgis.PyQt.QtWidgets import QGraphicsOpacityEffect
     except Exception:  # noqa: BLE001
         return
@@ -345,7 +309,7 @@ def fade_up(widget) -> None:
     anim.setDuration(MOTION_FADE_MS)
     anim.setStartValue(0.0)
     anim.setEndValue(1.0)
-    anim.setEasingCurve(QEasingCurve.Type.OutQuint)
+    anim.setEasingCurve(EASE_ENTER)
 
     def step(value) -> None:
         try:
@@ -390,9 +354,7 @@ __all__ = [
     "_FADE_UP_WINDOW_S",
     "_HINT_QSS",
     "_UNBOUNDED_PX",
-    "_args_text",
     "fade_up",
-    "format_duration",
     "glyph_row",
     "humanise_tool_name",
     "mono_font",

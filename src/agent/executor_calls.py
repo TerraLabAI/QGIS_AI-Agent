@@ -21,14 +21,18 @@ from ..core.context import _made_here
 from ..core.log_scrub import DETAIL_CHARS, scrub_result, scrub_secrets, strip_paths
 from ..core.logger import log, log_warning
 from ..core.plan import autopilot_open
+from ..core.privacy_notice import has_accepted_privacy_notice
 from ..core.protocol import Approval, Danger, Decision, Mode, recommended_index
 from ..core.protocol import ClientErrorCode as Err
 from ..core.serialization import DETAILS_MARKER, CodedText, cut_string, dump_json, error_details
-from ..core.tool_registry import coded_fact, spec
+from ..core.tool_registry import LAYER_LIST_KEYS, PINNED_LAYER_KEYS, coded_fact, spec
 from ..tools import code_guard, cost_guard, guards
 from ..tools._layers import pin_layer_names
 from .executor_code import CODE_TOOL, tr
 from .run_report import VERIFY_RUN, build_report
+
+
+_STARTS_WORK = frozenset({"call", "decision", "turns"})
 
 
 _HOSTS_AHEAD = 32
@@ -69,6 +73,23 @@ def _coded(refusal: dict) -> str:
 
 
     return error_details(_refusal_facts(refusal))
+
+
+def _server_grant_key(name: str, args: dict) -> str:
+
+    named = [str(args.get(key)) for key in PINNED_LAYER_KEYS if args.get(key)]
+    for key in LAYER_LIST_KEYS:
+        if isinstance(args.get(key), list):
+            named.extend(str(value) for value in args[key])
+    return name + "@" + ",".join(sorted(named))
+
+
+def _legacy_grant_covers(call: dict) -> bool:
+
+
+
+
+    return not call.get("server_write") and call.get("name") != "execute_connection_sql"
 
 
 def _shown_value(value):
@@ -127,6 +148,11 @@ class _ExecutorCalls:
         if not tool_call_id:
             log_warning("tool_call without tool_call_id dropped")
             return
+        if not has_accepted_privacy_notice():
+
+            self._session.send_tool_error(tool_call_id, run_id, Err.PERMISSION_DENIED,
+                                          "This QGIS has not accepted the privacy notice yet.", "")
+            return
         entry = self._table.get(tool_call_id)
         if entry is not None:
             self._replay(entry, tool_call_id, run_id)
@@ -181,8 +207,8 @@ class _ExecutorCalls:
 
 
                 self._fail(call, Err.CANCELLED,
-                           tr("QGIS restarted during this request, so this step was not run again. "
-                              "The project may already hold what it changed."),
+                           tr("QGIS restarted during this request, so this step was not rerun. The project may already "
+                              "hold its changes."),
                            "This QGIS process never opened this run. Whether the call ran before the "
                            "restart is not known: read the project before running it again.")
                 return
@@ -208,6 +234,10 @@ class _ExecutorCalls:
         self._resolve_output_paths(name, args)
         own_files = self._own_files_of(run_id)
         danger = self._danger_for(name, args, call.get("danger"), own_files)
+        if getattr(declared, "reads_first", False):
+
+
+            danger = Danger.READ
         if name == CODE_TOOL:
 
             danger = self._code_plan(call, args, danger)
@@ -216,6 +246,13 @@ class _ExecutorCalls:
         if loose is not None:
             self._fail(call, *loose, details=error_details(call.pop("refusal_facts", None) or {}))
             return
+        if danger != Danger.READ and guards.mutates_data(name) and guards.edits_reach_server(args):
+
+
+
+
+            danger = Danger.DESTRUCTIVE
+            call["server_write"] = True
         removes = getattr(declared, "removes_layer_at", "")
         if removes and danger == Danger.DESTRUCTIVE and self._added_this_run(run_id, args.get(removes)):
 
@@ -328,21 +365,25 @@ class _ExecutorCalls:
                 self._costly_card(call, costly)
             return
         always = guards.always_confirm(name, args) or bool(call.get("no_undo_copy"))
+
+
+        grant_key = _server_grant_key(name, args) if call.get("server_write") else name
+        call["grant_key"] = grant_key
         if name == CODE_TOOL:
             always = self._code_always(call, always, approval)
         if unvouched:
             always = True
-        asks = always or self._asks(approval, danger)
+        asks = always or bool(call.get("server_write")) or self._asks(approval, danger)
 
 
         per_answer = not always
-        if asks and per_answer and name in self._run_denied.get(run_id, ()):
+        if asks and per_answer and grant_key in self._run_denied.get(run_id, ()):
 
             self._fail(call, Err.PERMISSION_DENIED,
                        f"The user declined {name} for this answer.",
                        "Further calls of it in this answer are refused the same way.")
             return
-        if asks and per_answer and self._allowed_for_answer(run_id, name, danger):
+        if asks and per_answer and self._allowed_for_answer(run_id, grant_key, danger):
 
 
             log(f"ALLOW {name} (the user allowed it for this answer)")
@@ -350,7 +391,7 @@ class _ExecutorCalls:
             self._execute(call)
             return
         if asks:
-            if not always and (self._settings.is_allowed(self._project_path(), name)
+            if not always and ((self._settings.is_allowed(self._project_path(), name) and _legacy_grant_covers(call))
                                or (name == CODE_TOOL and self._code_class_allowed(call))):
                 self._session.send_permission_response(tool_call_id, run_id, Decision.ALLOW_PROJECT)
                 self._execute(call)
@@ -536,7 +577,18 @@ class _ExecutorCalls:
 
 
 
-        if not (self._main_depth or self._main_line or project_read.reading()):
+
+
+
+
+
+
+
+        handed = kind in _STARTS_WORK and background.marshalled()
+        if not (self._main_depth or self._main_line or project_read.reading() or handed):
+            return False
+        if (not handed and not self._main_depth and not project_read.reading()
+                and all(waiting[0] in _STARTS_WORK for waiting in self._main_line) and background.marshalled()):
             return False
         tool_call_id = str((call or {}).get("tool_call_id") or "")
         for waiting_kind, waiting_call, _start in self._main_line:
@@ -555,6 +607,9 @@ class _ExecutorCalls:
         if project_read.reading():
             project_read.when_done(self._resume_main_line)
             return
+        if self._main_line and self._main_line[0][0] in _STARTS_WORK and background.marshalled():
+            background.when_handed_done(self._resume_main_line)
+            return
         if self._main_line and not (self._main_depth or self._main_line_due or self._closed):
             self._main_line_due = True
             QTimer.singleShot(0, self._next_in_line)
@@ -566,6 +621,9 @@ class _ExecutorCalls:
             self._resume_main_line()
             return
         if self._closed or self._main_depth or not self._main_line:
+            return
+        if self._main_line[0][0] in _STARTS_WORK and background.marshalled():
+            self._resume_main_line()
             return
         kind, call, start = self._main_line.popleft()
         try:
@@ -594,6 +652,11 @@ class _ExecutorCalls:
 
         call = self._pending.get(str(tool_call_id or "")) or {}
         return bool(call.get("per_answer"))
+
+    def writes_server(self, tool_call_id: str) -> bool:
+
+        call = self._pending.get(str(tool_call_id or "")) or {}
+        return bool(call.get("server_write") or (call.get("code_plan") or {}).get("server"))
 
     def unvouched_for(self, tool_call_id: str) -> list[str]:
 
@@ -626,9 +689,10 @@ class _ExecutorCalls:
 
 
 
+
         call = self._pending.get(str(tool_call_id or "")) or {}
         name = str(call.get("name") or "")
-        if not call or call.get("costly") or name == CODE_TOOL:
+        if not call or call.get("costly") or name == CODE_TOOL or call.get("server_write"):
             return ""
         if guards.always_confirm(name, call.get("args") or {}):
             return ""
@@ -727,6 +791,28 @@ class _ExecutorCalls:
         if not self._refused_before_card(call) and not self._preflight_before_card(call, current):
             self._costly_card(call, current)
         return True
+
+    def _tool_tripped(self, call: dict, result: dict) -> None:
+
+
+
+        tool_call_id, run_id = str(call.get("tool_call_id")), str(call.get("run_id") or "")
+        name = str(call.get("name") or "")
+        reason = str((result.get("needs_permission") or {}).get("reason") or "")
+        self._executing.discard(tool_call_id)
+        log(f"{name} needs its card: {reason}")
+        if self._run_mode.get(run_id, (self._settings.mode, ""))[0] == Mode.ASK:
+            self._fail(call, Err.READ_ONLY_MODE,
+                       tr("Question mode is read only: {tool} would modify the project.").format(tool=name), "",
+                       details=error_details(coded_fact(hint="question_mode_read_only", reason=reason)))
+            return
+        call.update({"tripped": True, "always": True, "per_answer": False, "server_write": True,
+                     "danger": getattr(self._registry.get_tool(name), "danger", Danger.DESTRUCTIVE)})
+        self._pending[tool_call_id] = call
+        self._session.send_permission_response(tool_call_id, run_id, Decision.PENDING)
+        self.permission_needed.emit(tool_call_id, run_id,
+                                    str(call.get("sentence") or tr("Run {tool}").format(tool=name)),
+                                    call.get("args") or {})
 
     def _refused_before_card(self, call: dict) -> bool:
 
@@ -1048,7 +1134,7 @@ class _ExecutorCalls:
                     call.get("_refused_key")
                     or self._costly_key(name, call.get("args") or {}, call.get("_costly_inputs")))
             elif run_id and name and not call.get("always"):
-                self._run_denied.setdefault(run_id, set()).add(name)
+                self._run_denied.setdefault(run_id, set()).add(call.get("grant_key") or name)
             self._card_closed_unallowed(call)
             log(f"DENY {name} (user)")
             return
@@ -1078,13 +1164,16 @@ class _ExecutorCalls:
 
 
             granted = self._run_allowed.setdefault(run_id, {})
-            granted[name] = Danger.most_dangerous(granted.get(name), call.get("danger"))
+            key = call.get("grant_key") or name
+            granted[key] = Danger.most_dangerous(granted.get(key), call.get("danger"))
         if call.get("unvouched") and not edits:
 
 
             security_urls.vouch_for_urls(call["unvouched"])
         if name == CODE_TOOL:
             self._code_decided(call)
+        if call.get("tripped"):
+            call["card_allowed"] = True
         if call.get("write_folder"):
 
 
@@ -1350,13 +1439,14 @@ class _ExecutorCalls:
         tool_call_id = str(tool_call_id or "")
         if not tool_call_id or self._closed or not self._table.ready:
             return
+
         if isinstance(error, dict):
-            self._table.put(tool_call_id, "error", {
+            self._table.put(tool_call_id, "error", accounts.hide_secrets({
                 "code": str(error.get("code") or Err.CANCELLED),
                 "message": scrub_secrets(str(error.get("message") or "")),
-                "suggestion": scrub_secrets(str(error.get("suggestion") or ""))})
+                "suggestion": scrub_secrets(str(error.get("suggestion") or ""))}))
         else:
-            self._table.put(tool_call_id, "result", scrub_result(result))
+            self._table.put(tool_call_id, "result", accounts.hide_secrets(scrub_result(result)))
 
     def _fail(self, call: dict, code: str, message: str, suggestion: str, duration: float = 0.0,
               detail: str = "", details: str = "", hint: str = "") -> None:
@@ -1367,8 +1457,11 @@ class _ExecutorCalls:
 
 
         tool_call_id, run_id = str(call.get("tool_call_id")), str(call.get("run_id") or "")
-        message, suggestion, detail = scrub_secrets(message), scrub_secrets(suggestion), scrub_secrets(detail)
-        wire = f"{message}{DETAILS_MARKER}{scrub_secrets(details)}" if details else message
+
+
+        message, suggestion, detail, details = accounts.hide_secrets(
+            [scrub_secrets(message), scrub_secrets(suggestion), scrub_secrets(detail), scrub_secrets(details)])
+        wire = f"{message}{DETAILS_MARKER}{details}" if details else message
         self._table.put(tool_call_id, "error", {"code": code, "message": wire, "suggestion": suggestion})
         self._executing.discard(tool_call_id)
         accounts.release_call(tool_call_id)

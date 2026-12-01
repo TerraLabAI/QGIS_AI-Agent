@@ -249,6 +249,9 @@ def write(snap: dict, cancelled) -> dict:
 
     stage, written, first, made = snap["stage"], {}, True, []
     try:
+
+
+        os.makedirs(os.path.dirname(stage), exist_ok=True)
         for entry in snap["plan"]:
             if entry["kind"] == "table":
                 error = _write_table(stage, entry, snap["transform"], first, cancelled)

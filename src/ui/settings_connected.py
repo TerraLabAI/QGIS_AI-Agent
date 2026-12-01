@@ -26,7 +26,7 @@ from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import icon_for, pixmap_for
 from .settings_pages import GHOST_BTN_QSS, MUTED, ROW_NOTE_QSS, Page, SettingGroup, SettingRow, Switch
 from .shared import exec_dialog, resolve_qt_enum
-from .style import _MENU_QSS, INK_2, INK_3
+from .style import _MENU_QSS, CARD_PADDING, FONT_HINT, INK_2, INK_3, SPACE_CARD, SPACE_TIGHT
 from .widgets import IconButton
 
 
@@ -69,11 +69,10 @@ class ConnectedAccountsPage(Page):
                          parent)
         self._group = SettingGroup(self)
         self.add(self._group)
-        self._empty = QLabel(self.tr("No account yet. When a source asks you to sign in, the AI agent "
-                                     "shows a card, and the access you save appears here."), self)
+        self._empty = QLabel(self.tr("No account yet. Access you save when a source asks appears here."), self)
         self._empty.setWordWrap(True)
         self._empty.setStyleSheet(ROW_NOTE_QSS)
-        self._empty.setContentsMargins(14, 4, 14, 0)
+        self._empty.setContentsMargins(CARD_PADDING, SPACE_TIGHT, CARD_PADDING, 0)
         self.add(self._empty)
         self.add(self._add_row())
         self.add(self._privacy())
@@ -82,7 +81,7 @@ class ConnectedAccountsPage(Page):
     def _add_row(self) -> QWidget:
         row = QWidget(self)
         line = QHBoxLayout(row)
-        line.setContentsMargins(14, 10, 14, 0)
+        line.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, 0)
         add = QToolButton(row)
         add.setObjectName("accountAdd")
         add.setText(self.tr("Add account"))
@@ -111,16 +110,15 @@ class ConnectedAccountsPage(Page):
     def _privacy(self) -> QWidget:
         row = QWidget(self)
         line = QHBoxLayout(row)
-        line.setContentsMargins(14, 12, 14, 0)
-        line.setSpacing(6)
+        line.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, 0)
+        line.setSpacing(SPACE_CARD)
         lock = QLabel(row)
         lock.setPixmap(pixmap_for(row, "lock", scale_px_length(12), QColor(INK_3)))
         lock.setAlignment(Qt.AlignmentFlag.AlignTop)
         line.addWidget(lock, 0, Qt.AlignmentFlag.AlignTop)
-        text = QLabel(self.tr("Kept in QGIS's encrypted vault, on this computer. Neither TerraLab "
-                              "nor the AI agent sees them."), row)
+        text = QLabel(self.tr("Encrypted in QGIS on this computer. Neither TerraLab nor the AI agent sees them."), row)
         text.setWordWrap(True)
-        text.setStyleSheet(f"font-size: 11px; color: {MUTED}; background: transparent;")
+        text.setStyleSheet(f"font-size: {FONT_HINT}px; color: {MUTED}; background: transparent;")
         line.addWidget(text, 1)
         return row
 
@@ -191,7 +189,7 @@ class ConnectedAccountsPage(Page):
             control = QWidget(self._group)
             pair = QHBoxLayout(control)
             pair.setContentsMargins(0, 0, 0, 0)
-            pair.setSpacing(8)
+            pair.setSpacing(SPACE_CARD)
             if not held:
                 said = QLabel(self.tr("Always allow"), control)
                 said.setStyleSheet(ROW_NOTE_QSS)
@@ -230,9 +228,8 @@ class ConnectedAccountsPage(Page):
         host = str(entry.get("host") or key)
         label = accounts.label_of(key, entry)
         if not ask_confirm(self, title=self.tr("Remove your {label} access?").format(label=label),
-                           note=self.tr("QGIS deletes it from its vault. Layers loaded with it stop loading, "
-                                        "and the AI agent asks you to sign in again the next time {host} "
-                                        "needs it.").format(host=host),
+                           note=self.tr("QGIS deletes it. Layers using it stop loading, and the AI agent asks again "
+                                        "next time {host} needs it.").format(host=host),
                            confirm_text=self.tr("Remove"), glyph="trash", object_name="accountRemoveConfirm"):
             return
         tag = provider_tag(key, store=str(entry.get("store") or ""))

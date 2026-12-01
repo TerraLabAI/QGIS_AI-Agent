@@ -26,6 +26,7 @@ from .style import (
     RADIUS_CONTROL,
     SPACE_CARD,
     SPACE_OUTER,
+    SPACE_TIGHT,
     WEIGHT_MEDIUM,
     qcolor,
 )
@@ -53,7 +54,7 @@ class PromptNotice(QFrame):
         row.addWidget(self._icon, 0, Qt.AlignmentFlag.AlignTop)
         words = QVBoxLayout()
         words.setContentsMargins(0, 0, 0, 0)
-        words.setSpacing(1)
+        words.setSpacing(SPACE_TIGHT)
         row.addLayout(words, 1)
         self._title = QLabel(self)
         self._title.setWordWrap(True)

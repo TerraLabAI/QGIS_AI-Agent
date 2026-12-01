@@ -54,7 +54,7 @@ from qgis.core import QgsLayerTree, QgsProject
 
 from . import tool_registry
 from .layer_order import is_backdrop, reading_back
-from .layer_release import remove_layers
+from .layer_release import GROUP_PROPERTY, remove_layers
 from .logger import log_warning
 from .qt_compat import disconnect_quietly
 
@@ -478,11 +478,6 @@ def remove(layer_ids) -> list:
     return remove_layers([str(layer_id) for layer_id in layer_ids or ()])
 
 
-
-
-GROUP_PROPERTY = "terralab/working_layers"
-
-
 def group(layer_ids, title: str) -> int:
 
 
@@ -534,13 +529,3 @@ def group(layer_ids, title: str) -> int:
     return moved
 
 
-def drop_emptied_group() -> None:
-
-
-
-
-
-    root = QgsProject.instance().layerTreeRoot()
-    for child in list(root.children()):
-        if QgsLayerTree.isGroup(child) and child.customProperty(GROUP_PROPERTY) and not child.findLayers():
-            root.removeChildNode(child)

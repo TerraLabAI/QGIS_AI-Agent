@@ -317,6 +317,15 @@ def resolve_layer_note(name_or_id: str) -> tuple:
     layer = _same_id(layers, text)
     if layer is not None:
         return layer, f"Read {text!r} as the id of {layer.name()!r} (id {layer.id()})."
+    bracketed = re.search(r"\[([^\[\]]+)\]\s*$", text)
+    layer = project.mapLayer(bracketed.group(1).strip()) if bracketed else None
+    if layer is not None:
+
+
+        return layer, f"Read {text!r} as {layer.name()!r} by the id it carries (id {layer.id()})."
+    layer = _by_source_file(layers, text)
+    if layer is not None:
+        return layer, f"Read {text!r} as the file of {layer.name()!r} (id {layer.id()})."
     by_name: dict[str, list] = {}
     for candidate in layers:
         by_name.setdefault(candidate.name(), []).append(candidate)
@@ -349,6 +358,31 @@ def resolve_layer_note(name_or_id: str) -> tuple:
         notes.append(f"{len(hits)} layers are named {chosen.name()!r}; used {why} (id {chosen.id()}). "
                      "That id selects this one from the rest.")
     return chosen, " ".join(notes)
+
+
+def _by_source_file(layers: list, text: str):
+
+
+
+
+
+
+    stripped = text.strip().strip('"')
+    if not stripped or not re.search(r"[\\/]", stripped) or not os.path.splitext(stripped)[1]:
+        return None
+    from ..core.snapshot_paths import source_path
+
+    wanted = os.path.normcase(os.path.normpath(stripped.replace("\\", "/")))
+    hits = []
+    for layer in layers:
+        try:
+            path = source_path(layer)
+        except Exception as exc:  # noqa: BLE001
+            log_debug(f"_by_source_file: reading a layer's source failed: {exc}")
+            continue
+        if path and os.path.normcase(os.path.normpath(str(path).replace("\\", "/"))) == wanted:
+            hits.append(layer)
+    return hits[0] if len(hits) == 1 else None
 
 
 def _as_layer_id(text: str) -> str:

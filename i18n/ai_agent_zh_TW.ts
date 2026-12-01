@@ -643,11 +643,11 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>Delete features from {layer_name}</source>
-            <translation>刪除圖徵，來自 {layer_name}</translation>
+            <translation>刪除 {layer_name} 的圖徵</translation>
         </message>
         <message>
             <source>Delete the field {field_name} from {layer_name}</source>
-            <translation>刪除欄位 {field_name}，來自 {layer_name}</translation>
+            <translation>刪除 {layer_name} 中的欄位 {field_name}</translation>
         </message>
         <message>
             <source>Duplicate {layer_name}[ as {new_name}]</source>
@@ -843,23 +843,23 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>Read features of {layer_name}</source>
-            <translation>讀取圖徵 {layer_name}</translation>
+            <translation>讀取 {layer_name} 的圖徵</translation>
         </message>
         <message>
             <source>Read the CRS of {layer_name}</source>
-            <translation>讀取 CRS {layer_name}</translation>
+            <translation>讀取 {layer_name} 的 CRS</translation>
         </message>
         <message>
             <source>Read the extent of {layer_name}</source>
-            <translation>讀取範圍 {layer_name}</translation>
+            <translation>讀取 {layer_name} 的範圍</translation>
         </message>
         <message>
             <source>Read the help of {algorithm_id}</source>
-            <translation>讀取說明 {algorithm_id}</translation>
+            <translation>讀取 {algorithm_id} 的說明</translation>
         </message>
         <message>
             <source>Read the labels of {layer_name}</source>
-            <translation>讀取標籤 {layer_name}</translation>
+            <translation>讀取 {layer_name} 的標籤</translation>
         </message>
         <message>
             <source>Read the layer tree</source>
@@ -887,7 +887,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>Read the style of {layer_name}</source>
-            <translation>讀取樣式 {layer_name}</translation>
+            <translation>讀取 {layer_name} 的樣式</translation>
         </message>
         <message>
             <source>Remove {layer_name}</source>
@@ -975,7 +975,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>Set legend image for {layer_name}</source>
-            <translation>設定圖例影像 {layer_name}</translation>
+            <translation>設定 {layer_name} 的圖例影像</translation>
         </message>
         <message>
             <source>Set the CRS of {layer_name} to {crs}</source>
@@ -1007,7 +1007,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>Split a parcel of {layer} into lots</source>
-            <translation>將宗地分割成地塊，來自 {layer}</translation>
+            <translation>將 {layer} 的宗地分割成地塊</translation>
         </message>
         <message>
             <source>Start a new project</source>
@@ -1043,7 +1043,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>Turn {frames_folder} into a GIF</source>
-            <translation>將資料夾轉為 GIF {frames_folder}</translation>
+            <translation>將 {frames_folder} 資料夾轉為 GIF</translation>
         </message>
         <message>
             <source>Unique values of {field} in {layer_name}</source>
@@ -2045,11 +2045,11 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>We read every message and use it to improve AI Agent.</source>
-            <translation>我們會閱讀每一則訊息,並用來改進 AI Agent。</translation>
+            <translation>我們會閱讀每一則訊息，並用來改進 AI Agent。</translation>
         </message>
         <message>
             <source>What happened, and what did you expect? For example: the buffer came out in degrees instead of metres.</source>
-            <translation>發生了什麼事?你原本預期什麼?例如:緩衝區的單位是度,而不是公尺。</translation>
+            <translation>發生了什麼事？你原本預期什麼？例如：緩衝區的單位是度，而不是公尺。</translation>
         </message>
         <message>
             <source>Kept until you delete it</source>
@@ -2071,6 +2071,106 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Shown in QGIS</source>
             <translation>已在 QGIS 中顯示</translation>
+        </message>
+        <message>
+            <source>A lighter request (smaller area, fewer layers, lower resolution) is more likely to finish.</source>
+            <translation>較輕的請求（較小的區域、較少的圖層、較低的解析度）比較容易完成。</translation>
+        </message>
+        <message>
+            <source>Address copied: paste it into a browser to continue.</source>
+            <translation>位址已複製：貼到瀏覽器中繼續。</translation>
+        </message>
+        <message>
+            <source>Could not send. Check your connection, or write to {email}.</source>
+            <translation>無法傳送。請檢查網路連線，或寫信到 {email}。</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. A lighter request (smaller area, lower resolution) is more likely to finish.</source>
+            <translation>先前的步驟已保留。較輕的請求（較小的區域、較低的解析度）比較容易完成。</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Rephrase or add a detail (a layer, a place, a value), then send again.</source>
+            <translation>先前的步驟已保留。換個說法，或補充一個細節（圖層、地點、數值），然後重新傳送。</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Report sends us the details.</source>
+            <translation>先前的步驟已保留。按「回報」會把詳細資料傳給我們。</translation>
+        </message>
+        <message>
+            <source>Folder copied: paste it into your file manager.</source>
+            <translation>資料夾已複製：貼到檔案管理員中。</translation>
+        </message>
+        <message>
+            <source>It may still be busy. Once QGIS responds, try a lighter request (smaller area, fewer layers).</source>
+            <translation>它可能仍在忙。QGIS 回應後，請試較輕的請求（較小的區域、較少的圖層）。</translation>
+        </message>
+        <message>
+            <source>No example matches. The AI agent may still do it.</source>
+            <translation>沒有符合的範例。AI 代理仍可能完成。</translation>
+        </message>
+        <message>
+            <source>No output of its own: it changes its input in place.</source>
+            <translation>沒有自己的輸出：它直接修改輸入。</translation>
+        </message>
+        <message>
+            <source>Not a web page link, so it was not opened.</source>
+            <translation>這不是網頁連結，因此未開啟。</translation>
+        </message>
+        <message>
+            <source>Real tasks done from one sentence.</source>
+            <translation>一句話完成真實任務。</translation>
+        </message>
+        <message>
+            <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
+            <translation>連同外掛程式、QGIS 和系統版本一併傳送，不含記錄檔和此對話。</translation>
+        </message>
+        <message>
+            <source>Several reports in a short time. Try again in a few minutes.</source>
+            <translation>短時間內回報過多。請幾分鐘後再試。</translation>
+        </message>
+        <message>
+            <source>Sign in to send feedback here, or write to {email}.</source>
+            <translation>登入後可在此傳送意見回饋，或寫信到 {email}。</translation>
+        </message>
+        <message>
+            <source>Speak, then edit the text before sending.</source>
+            <translation>說話，然後在傳送前編輯文字。</translation>
+        </message>
+        <message>
+            <source>Support address copied: paste it into your email app.</source>
+            <translation>支援信箱已複製：貼到郵件應用程式中。</translation>
+        </message>
+        <message>
+            <source>That card's step has not run. Earlier steps are kept; send the message again to bring it back.</source>
+            <translation>該卡片的步驟尚未執行。先前的步驟已保留；再傳一次訊息即可恢復。</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may close QGIS again: try a smaller area or fewer layers.</source>
+            <translation>該步驟未完成。已寫入的檔案仍在磁碟上；未儲存的圖層和暫存圖層已遺失。它可能再次關閉 QGIS：請試較小的區域或較少的圖層。</translation>
+        </message>
+        <message>
+            <source>The connection to QGIS dropped mid-step. Files written stay on disk; unsaved layers may be gone. Reopen QGIS if needed, then Retry.</source>
+            <translation>與 QGIS 的連線在步驟中途中斷。已寫入的檔案仍在磁碟上；未儲存的圖層可能已遺失。必要時重新開啟 QGIS，然後按重試。</translation>
+        </message>
+        <message>
+            <source>The model kept sending an unreadable step. Earlier steps are kept.</source>
+            <translation>模型一直傳送無法讀取的步驟。先前的步驟已保留。</translation>
+        </message>
+        <message>
+            <source>The project then uses the saved copy; the original stays unchanged.</source>
+            <translation>之後專案將使用已儲存的副本；原始檔案保持不變。</translation>
+        </message>
+        <message>
+            <source>To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI model, hosted in the EU.</source>
+            <translation>為了回答，AI 代理會讀取所需的屬性、幾何和地圖影像，並傳送給託管在歐盟的 AI 模型。</translation>
+        </message>
+        <message>
+            <source>We read a chat only if Help improve is on</source>
+            <translation>只有開啟「協助改進」時，我們才會閱讀對話</translation>
+        </message>
+        <message>
+            <source>What happened, and what did you expect? E.g. the buffer came out in degrees, not metres.</source>
+            <translation>發生了什麼，你預期什麼？例如緩衝區結果是度，不是公尺。</translation>
         </message>
     </context>
     <context>
@@ -2148,6 +2248,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Open the panel with {key}, or type "ai" followed by a question in the locator bar ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
             <translation>以 {key} 開啟面板，或在定位器 ({locator}) 中輸入「ai」，後面接著問題。在圖層、圖徵或地圖上按一下滑鼠右鍵即可詢問相關內容。</translation>
         </message>
+        <message>
+            <source>Open the panel with {key}, or type "ai" and a question in the locator ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
+            <translation>用 {key} 開啟面板，或在定位器（{locator}）中輸入「ai」和問題。在圖層、圖徵或地圖上按右鍵即可就它提問。</translation>
+        </message>
+        <message>
+            <source>Your AI agent inside QGIS: it loads data, styles layers, runs analyses and builds layouts. It asks before risky changes; every run can be undone.</source>
+            <translation>你在 QGIS 裡的 AI 代理：載入資料、設定圖層樣式、執行分析、製作版面配置。有風險的變更前會先詢問；每次執行都可復原。</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentPlugin</name>
@@ -2215,6 +2323,22 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>This layer's file can no longer be read, so the map cannot zoom to it.</source>
             <translation>這個圖層的檔案已無法讀取，因此地圖無法縮放至該圖層。</translation>
+        </message>
+        <message>
+            <source>AI Agent was updated. Restart QGIS to open its settings.</source>
+            <translation>AI Agent 已更新。重新啟動 QGIS 以開啟其設定。</translation>
+        </message>
+        <message>
+            <source>Can't zoom: this layer's file can no longer be read.</source>
+            <translation>無法縮放：此圖層的檔案已無法讀取。</translation>
+        </message>
+        <message>
+            <source>Open AI Agent: ask, and it does the work in QGIS.</source>
+            <translation>開啟 AI Agent：提出請求，它在 QGIS 中完成工作。</translation>
+        </message>
+        <message>
+            <source>QGIS changed theme. Reload AI Agent to follow it.</source>
+            <translation>QGIS 更換了主題。重新載入 AI Agent 以跟隨。</translation>
         </message>
     </context>
     <context>
@@ -2393,6 +2517,60 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>QGIS could not save your sign-in on this computer. Click Sign in to try again.</source>
             <translation>QGIS 無法在這台電腦上儲存您的登入資訊。請點擊「登入」再試一次。</translation>
         </message>
+        <message>
+            <source>Already scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai to cancel.</source>
+            <translation>已排定刪除：所有內容將在 {date} 清除。請在 terra-lab.ai 登入以取消。</translation>
+        </message>
+        <message>
+            <source>Could not check your account. If this lasts, sign out and in again.</source>
+            <translation>無法檢查你的帳號。如果持續發生，請登出後重新登入。</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. Open this address to sign in, then come back. It works once:
+{}</source>
+            <translation>QGIS 無法開啟瀏覽器。請開啟此位址登入，然後回來。僅可使用一次：
+{}</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. The sign-in link is copied: paste it into a browser, then come back. It works once.</source>
+            <translation>QGIS 無法開啟瀏覽器。登入連結已複製：貼到瀏覽器中，然後回來。僅可使用一次。</translation>
+        </message>
+        <message>
+            <source>QGIS could not save your sign-in. Click Sign in to retry.</source>
+            <translation>QGIS 無法儲存你的登入。按登入重試。</translation>
+        </message>
+        <message>
+            <source>Signed in, but QGIS needs its master password to read your sign-in. Click Sign in to enter it.</source>
+            <translation>已登入，但 QGIS 需要主密碼才能讀取你的登入。按登入輸入。</translation>
+        </message>
+        <message>
+            <source>Still waiting for the sign-in page. No browser? Open browser also copies the link.</source>
+            <translation>仍在等待登入頁面。沒有瀏覽器？「開啟瀏覽器」也會複製連結。</translation>
+        </message>
+        <message>
+            <source>Subscription problem. Update your payment method in your TerraLab dashboard.</source>
+            <translation>訂閱發生問題。請在 TerraLab 控制台更新付款方式。</translation>
+        </message>
+        <message>
+            <source>This code expired. Cancel, then Sign in for a new one.</source>
+            <translation>此代碼已過期。請取消，然後按登入取得新代碼。</translation>
+        </message>
+        <message>
+            <source>This computer is not signed in to that account. Sign in, then delete it.</source>
+            <translation>這台電腦未登入該帳號。請先登入，再刪除。</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion. Sign in on terra-lab.ai before the grace period ends to cancel.</source>
+            <translation>你的帳號已排定刪除。請在寬限期結束前於 terra-lab.ai 登入以取消。</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai before then to cancel.</source>
+            <translation>你的帳號已排定刪除：所有內容將在 {date} 清除。請在此之前於 terra-lab.ai 登入以取消。</translation>
+        </message>
+        <message>
+            <source>Your plan is in use on its maximum number of computers. Close AI Agent on one, then retry.</source>
+            <translation>你的方案已在最多數量的電腦上使用。請在其中一台關閉 AI Agent，然後重試。</translation>
+        </message>
     </context>
     <context>
         <name>AccountSettingsDialog</name>
@@ -2564,6 +2742,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>The AI agent loads data, styles layers, runs analyses and edits features for you.</source>
             <translation>AI 代理會為你載入資料、設定圖層樣式、執行分析並編輯要素。</translation>
         </message>
+        <message>
+            <source>Loads data, styles layers, runs analyses and edits features for you.</source>
+            <translation>為你載入資料、設定圖層樣式、執行分析並編輯圖徵。</translation>
+        </message>
+        <message>
+            <source>Only type a code shown on terra-lab.ai, in a page opened from this QGIS.</source>
+            <translation>只輸入 terra-lab.ai 上顯示的代碼，且在從此 QGIS 開啟的頁面中。</translation>
+        </message>
     </context>
     <context>
         <name>ActivityRow</name>
@@ -2630,7 +2816,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>Blocked to protect your credentials</source>
-            <translation>為保護你的憑證而已封鎖</translation>
+            <translation>已封鎖，以保護你的憑證</translation>
         </message>
         <message>
             <source>about {n} min left</source>
@@ -3188,6 +3374,78 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Your note was sent.</source>
             <translation>你的說明已送出。</translation>
         </message>
+        <message>
+            <source>Lost the connection to TerraLab. The run ended; retry once you are online.</source>
+            <translation>與 TerraLab 的連線已中斷。執行已結束；連上網路後請重試。</translation>
+        </message>
+        <message>
+            <source>Message not sent. Retry, or reload the plugin if it keeps failing.</source>
+            <translation>訊息未傳送。請重試，若一直失敗請重新載入外掛程式。</translation>
+        </message>
+        <message>
+            <source>Message not sent: the connection to TerraLab is down.</source>
+            <translation>訊息未傳送：與 TerraLab 的連線已中斷。</translation>
+        </message>
+        <message>
+            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
+            <translation>未連線到 TerraLab，未傳送任何內容。正在重新連線；恢復後按重試會傳送保留的訊息。</translation>
+        </message>
+        <message>
+            <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
+            <translation>未做任何變更：QGIS 仍佔用 {layer} 的檔案。請等一分鐘後重試，或重新啟動 QGIS。</translation>
+        </message>
+        <message>
+            <source>Nothing changed: the file of {layer} is read-only. Make it writable, then retry.</source>
+            <translation>未做任何變更：{layer} 的檔案為唯讀。請設為可寫入，然後重試。</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is in use by another program. Close it there, then retry.</source>
+            <translation>未做任何變更：{layer} 正被其他程式使用。請在那裡關閉它，然後重試。</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is open in {program}. Close it there, then retry.</source>
+            <translation>未做任何變更：{layer} 在 {program} 中開啟。請在那裡關閉它，然後重試。</translation>
+        </message>
+        <message>
+            <source>QGIS closed mid-restore: some files are at that step, others not. Go back to it again in Map history to finish; those files may show as your changes.</source>
+            <translation>QGIS 在還原中途關閉：部分檔案已在該步驟，其他則沒有。請在地圖歷程中再次回到該步驟以完成；這些檔案可能顯示為你的變更。</translation>
+        </message>
+        <message>
+            <source>Still saving {layers}. Nothing changed: retry in a few seconds.</source>
+            <translation>仍在儲存 {layers}。未做任何變更：請幾秒後重試。</translation>
+        </message>
+        <message>
+            <source>Stopped. The version before this request is gone, so nothing was undone.</source>
+            <translation>已停止。此請求之前的版本已不存在，因此沒有復原任何內容。</translation>
+        </message>
+        <message>
+            <source>TerraLab stopped answering. The run ended; you can retry it.</source>
+            <translation>TerraLab 停止了回應。執行已結束；你可以重試。</translation>
+        </message>
+        <message>
+            <source>The connection dropped and the run was lost. You can retry it.</source>
+            <translation>連線已中斷，執行遺失。你可以重試。</translation>
+        </message>
+        <message>
+            <source>This point belongs to a closed unsaved project: it cannot be restored here.</source>
+            <translation>此時間點屬於已關閉的未儲存專案：無法在此還原。</translation>
+        </message>
+        <message>
+            <source>Your changes since this point could not be saved, so nothing was restored. Save the project and retry.</source>
+            <translation>自此時間點以來你的變更無法儲存，因此未還原任何內容。請儲存專案後重試。</translation>
+        </message>
+        <message>
+            <source>Your unsaved edits on {layer} could not be saved, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>你在 {layer} 上未儲存的編輯無法儲存，因此未還原任何內容。請儲存或捨棄它們，然後重試。</translation>
+        </message>
+        <message>
+            <source>{layer} could not be copied before saving its edits, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>儲存編輯前無法複製 {layer}，因此未還原任何內容。請儲存或捨棄它們，然後重試。</translation>
+        </message>
+        <message>
+            <source>{layer} lost its file, and saving would close QGIS, so nothing was restored. Remove {layer}, or put its file back and toggle its editing once, then retry.</source>
+            <translation>{layer} 遺失了檔案，儲存會關閉 QGIS，因此未還原任何內容。請移除 {layer}，或放回其檔案並切換一次其編輯狀態，然後重試。</translation>
+        </message>
     </context>
     <context>
         <name>AgentSession</name>
@@ -3255,6 +3513,34 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>The proxy refused the connection to TerraLab.</source>
             <translation>代理伺服器拒絕了與 TerraLab 的連線。</translation>
+        </message>
+        <message>
+            <source>A gateway blocked the connection (HTTP {code}). If this network has a sign-in page, open it in your browser first.</source>
+            <translation>閘道阻擋了連線（HTTP {code}）。如果此網路有登入頁面，請先在瀏覽器中開啟它。</translation>
+        </message>
+        <message>
+            <source>Server certificate not verified. If your network inspects traffic, add its certificate in QGIS (Settings &gt; Options &gt; Authentication).</source>
+            <translation>伺服器憑證未通過驗證。如果你的網路會檢查流量，請在 QGIS 中加入其憑證（設定 &gt; 選項 &gt; 驗證）。</translation>
+        </message>
+        <message>
+            <source>Server name not found. Check your internet connection.</source>
+            <translation>找不到伺服器名稱。請檢查網路連線。</translation>
+        </message>
+        <message>
+            <source>The QGIS proxy (Settings &gt; Options &gt; Network) cannot be reached.</source>
+            <translation>無法連線到 QGIS 代理伺服器（設定 &gt; 選項 &gt; 網路）。</translation>
+        </message>
+        <message>
+            <source>The proxy needs a login. Set it in QGIS (Settings &gt; Options &gt; Network).</source>
+            <translation>代理伺服器需要登入。請在 QGIS 中設定（設定 &gt; 選項 &gt; 網路）。</translation>
+        </message>
+        <message>
+            <source>The server redirected (HTTP {code}). Check the server URL in settings.</source>
+            <translation>伺服器發生重新導向（HTTP {code}）。請檢查設定中的伺服器 URL。</translation>
+        </message>
+        <message>
+            <source>This AI Agent version is no longer supported. Update the plugin.</source>
+            <translation>此 AI Agent 版本已不再支援。請更新外掛程式。</translation>
         </message>
     </context>
     <context>
@@ -3338,7 +3624,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <name>ChatPanel</name>
         <message>
             <source>Try another card</source>
-            <translation>改用其他信用卡</translation>
+            <translation>改用其他卡片</translation>
         </message>
         <message>
             <source>Changed {0} to {1}</source>
@@ -3474,7 +3760,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>Go back to the start of the chat?</source>
-            <translation>要回到對話開始時的狀態嗎?</translation>
+            <translation>要回到對話開始時的狀態嗎？</translation>
         </message>
         <message>
             <source>Redo</source>
@@ -3502,15 +3788,15 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>Undo changes?</source>
-            <translation>要復原變更嗎?</translation>
+            <translation>要復原變更嗎？</translation>
         </message>
         <message>
             <source>Redo changes?</source>
-            <translation>要重做變更嗎?</translation>
+            <translation>要重做變更嗎？</translation>
         </message>
         <message>
             <source>Undo {n} requests?</source>
-            <translation>要復原 {n} 個請求嗎?</translation>
+            <translation>要復原 {n} 個請求嗎？</translation>
         </message>
         <message>
             <source>Edits made since this point are kept in Map history first.</source>
@@ -3616,6 +3902,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Queue a message for after this run</source>
             <translation>將訊息排入佇列，待本次執行結束後傳送</translation>
         </message>
+        <message>
+            <source>Earlier exchanges are now a shorter record that keeps your requests and results.</source>
+            <translation>先前的對話現在是更短的記錄，保留了你的請求和結果。</translation>
+        </message>
+        <message>
+            <source>Undo would put the AI agent's version over your changes. Yours stays in Map history as Your edits.</source>
+            <translation>復原會把 AI 代理的版本蓋在你的變更之上。你的版本會在地圖歷程中保留為「你的編輯」。</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3717,7 +4011,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>Stops the run, then puts the map back</source>
-            <translation>停止執行,然後還原地圖</translation>
+            <translation>停止執行，然後還原地圖</translation>
         </message>
         <message>
             <source>The map as it was before the first request</source>
@@ -4004,6 +4298,42 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>{n} layers</source>
             <translation>{n} 個圖層</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
+            <translation>新增檔案或圖層。從圖層面板拖入圖層；Ctrl+V 可貼上圖片。</translation>
+        </message>
+        <message>
+            <source>Attachments too large for one message. Remove {name} or another.</source>
+            <translation>附件對一則訊息來說太大。請移除 {name} 或其他附件。</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Press to retry; your message is kept.</source>
+            <translation>無法連線 TerraLab。按一下重試；你的訊息已保留。</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Retrying; your message is kept.</source>
+            <translation>無法連線 TerraLab。正在重試；你的訊息已保留。</translation>
+        </message>
+        <message>
+            <source>Connecting to TerraLab. Your message goes out once connected.</source>
+            <translation>正在連線到 TerraLab。連線後你的訊息會送出。</translation>
+        </message>
+        <message>
+            <source>Queue it for the next step (Enter)</source>
+            <translation>排隊等待下一步（Enter）</translation>
+        </message>
+        <message>
+            <source>Sent as plain words, without a link to the layer.</source>
+            <translation>以純文字傳送，不含圖層連結。</translation>
+        </message>
+        <message>
+            <source>This message is {n} characters, over the {cap} limit. Shorten it.</source>
+            <translation>這則訊息有 {n} 個字元，超過 {cap} 的上限。請縮短。</translation>
+        </message>
+        <message>
+            <source>Your message is kept and goes out once the connection is back.</source>
+            <translation>你的訊息已保留，連線恢復後送出。</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -4175,6 +4505,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>{first} and %n more licences</source>
             <translation>{first} 和另外 %n 個授權</translation>
         </message>
+        <message>
+            <source>Free, but run by volunteers: expect it slower or stricter on limits.</source>
+            <translation>免費，但由志工營運：可能較慢或限額較嚴。</translation>
+        </message>
     </context>
     <context>
         <name>ConnectorsPage</name>
@@ -4266,6 +4600,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Africa and Middle East</source>
             <translation>非洲與中東</translation>
+        </message>
+        <message>
+            <source>No source matches. The AI agent may still find the data.</source>
+            <translation>沒有符合的資料來源。AI 代理仍可能找到資料。</translation>
         </message>
     </context>
     <context>
@@ -4909,6 +5247,18 @@ Click to open its page.</source>
             <source>Can't reach TerraLab. Check your internet connection, then click Sign in to try again.</source>
             <translation>無法連線到 TerraLab。請檢查網際網路連線，然後按一下「登入」再試一次。</translation>
         </message>
+        <message>
+            <source>Can't reach TerraLab. Check your connection, then click Sign in.</source>
+            <translation>無法連線 TerraLab。請檢查網路連線，然後按登入。</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>此帳號沒有有效的 AI Agent 方案。請在 terra-lab.ai 啟用，然後重新登入。</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>已在瀏覽器中取消登入。按登入重試。</translation>
+        </message>
     </context>
     <context>
         <name>PermissionCard</name>
@@ -5150,6 +5500,22 @@ Click to open its page.</source>
             <source>Allow lets AI Agent read and write in {folder} for this project.</source>
             <translation>允許後，AI Agent 可在此專案中讀取並寫入 {folder}。</translation>
         </message>
+        <message>
+            <source>Also covers this tool on the same layers in this answer</source>
+            <translation>此回答中，同樣的圖層上該工具也一併適用</translation>
+        </message>
+        <message>
+            <source>Changes the data on its server; Undo cannot bring it back</source>
+            <translation>會修改其伺服器上的資料；復原無法恢復</translation>
+        </message>
+        <message>
+            <source>Hatched in red. Its data source stays; nothing removed yet.</source>
+            <translation>紅色斜線。其資料來源保留；尚未移除任何內容。</translation>
+        </message>
+        <message>
+            <source>Its features live only in this project. Hatched in red; nothing removed yet.</source>
+            <translation>其圖徵只存在於此專案中。紅色斜線；尚未移除任何內容。</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5284,6 +5650,10 @@ Click to open its page.</source>
             <source>Works on its own and rarely asks.</source>
             <translation>自行作業，很少詢問。</translation>
         </message>
+        <message>
+            <source>Every step runs without asking, even deleting a layer or running code.</source>
+            <translation>每一步都不再詢問，包括刪除圖層或執行程式碼。</translation>
+        </message>
     </context>
     <context>
         <name>PlanCard</name>
@@ -5379,7 +5749,7 @@ Click to open its page.</source>
         </message>
         <message>
             <source>Try another card</source>
-            <translation>改用其他信用卡</translation>
+            <translation>改用其他卡片</translation>
         </message>
         <message>
             <location filename="src/ui/quota_card.py" />
@@ -5737,7 +6107,7 @@ Thank you</source>
         </message>
         <message>
             <source>All {n} tasks used. They reset on {date}.</source>
-            <translation>{n} 項任務已全部用完,將於 {date} 重設。</translation>
+            <translation>{n} 項任務已全部用完，將於 {date} 重設。</translation>
         </message>
         <message>
             <source>Back to Pro</source>
@@ -5745,7 +6115,7 @@ Thank you</source>
         </message>
         <message>
             <source>Come back to Pro for {n} tasks a month.</source>
-            <translation>回到 Pro,每月可用 {n} 項任務。</translation>
+            <translation>回到 Pro，每月可用 {n} 項任務。</translation>
         </message>
         <message>
             <source>Contact us</source>
@@ -5757,19 +6127,19 @@ Thank you</source>
         </message>
         <message>
             <source>Get Pro for {n} tasks a month.</source>
-            <translation>升級 Pro,每月可用 {n} 項任務。</translation>
+            <translation>升級 Pro，每月可用 {n} 項任務。</translation>
         </message>
         <message>
             <source>Need Pro for work?</source>
-            <translation>工作上需要 Pro 嗎?</translation>
+            <translation>工作上需要 Pro 嗎？</translation>
         </message>
         <message>
             <source>No card? Contact us to pay by invoice.</source>
-            <translation>沒有信用卡?聯絡我們以發票付款。</translation>
+            <translation>沒有信用卡？聯絡我們以發票付款。</translation>
         </message>
         <message>
             <source>No card? Contact us to start your free trial.</source>
-            <translation>沒有信用卡?聯絡我們以開始免費試用。</translation>
+            <translation>沒有信用卡？聯絡我們以開始免費試用。</translation>
         </message>
         <message>
             <source>Pay nothing today</source>
@@ -5777,19 +6147,19 @@ Thank you</source>
         </message>
         <message>
             <source>Pay nothing today, then your local price each month. Cancel anytime.</source>
-            <translation>今天不需付款,之後每月依你所在地區的價格計費。可隨時取消。</translation>
+            <translation>今天不需付款，之後每月依你所在地區的價格計費。可隨時取消。</translation>
         </message>
         <message>
             <source>Pay nothing today, then your student price each month. Cancel anytime.</source>
-            <translation>今天不需付款,之後每月依學生價計費。可隨時取消。</translation>
+            <translation>今天不需付款，之後每月依學生價計費。可隨時取消。</translation>
         </message>
         <message>
             <source>Pay nothing today, then {price}/month excl. VAT. Cancel anytime.</source>
-            <translation>今天不需付款,之後每月 {price}(不含 VAT)。可隨時取消。</translation>
+            <translation>今天不需付款，之後每月 {price}(不含 VAT)。可隨時取消。</translation>
         </message>
         <message>
             <source>Pay nothing today, then {price}/month. Cancel anytime.</source>
-            <translation>今天不需付款,之後每月 {price}。可隨時取消。</translation>
+            <translation>今天不需付款，之後每月 {price}。可隨時取消。</translation>
         </message>
         <message>
             <source>Payment of {amount} failed</source>
@@ -5797,7 +6167,7 @@ Thank you</source>
         </message>
         <message>
             <source>Pro is paused until payment goes through.</source>
-            <translation>付款成功前,Pro 會暫停。</translation>
+            <translation>付款成功前，Pro 會暫停。</translation>
         </message>
         <message>
             <source>Start Pro now</source>
@@ -5809,7 +6179,7 @@ Thank you</source>
         </message>
         <message>
             <source>Try Pro free for a week to get more tasks.</source>
-            <translation>免費試用 Pro 一週,取得更多任務。</translation>
+            <translation>免費試用 Pro 一週，取得更多任務。</translation>
         </message>
         <message>
             <source>Welcome to Pro</source>
@@ -5841,7 +6211,7 @@ Thank you</source>
         </message>
         <message>
             <source>Your trial did not start. You were not charged.</source>
-            <translation>你的試用未能開始,也未向你收費。</translation>
+            <translation>你的試用未能開始，也未向你收費。</translation>
         </message>
         <message>
             <source>{n} tasks a month. Cancel anytime.</source>
@@ -5862,6 +6232,10 @@ Thank you</source>
         <message>
             <source>{price}/month excl. VAT. Cancel anytime.</source>
             <translation>每月 {price}(不含 VAT)。可隨時取消。</translation>
+        </message>
+        <message>
+            <source>Upgrade to Pro to keep going. Shared computer or a mistake? Write to {email}.</source>
+            <translation>升級到 Pro 以繼續。共用電腦或操作失誤？請寫信到 {email}。</translation>
         </message>
     </context>
     <context>
@@ -6524,7 +6898,7 @@ Thank you</source>
         </message>
         <message>
             <source>e.g. I work in EPSG:2154</source>
-            <translation>例如:我使用 EPSG:2154</translation>
+            <translation>例如：我使用 EPSG:2154</translation>
         </message>
         <message>
             <source>Data sources</source>
@@ -7061,23 +7435,23 @@ Thank you</source>
         </message>
         <message>
             <source>Monthly limit reached, resets {date}</source>
-            <translation>已達每月上限,將於 {date} 重設</translation>
+            <translation>已達每月上限，將於 {date} 重設</translation>
         </message>
         <message>
             <source>Pro is paused until payment goes through.</source>
-            <translation>付款成功前,Pro 會暫停。</translation>
+            <translation>付款成功前，Pro 會暫停。</translation>
         </message>
         <message>
             <source>Pro trial: 1 day left</source>
-            <translation>Pro 試用:剩 1 天</translation>
+            <translation>Pro 試用：剩 1 天</translation>
         </message>
         <message>
             <source>Pro trial: {n} days left</source>
-            <translation>Pro 試用:剩 {n} 天</translation>
+            <translation>Pro 試用：剩 {n} 天</translation>
         </message>
         <message>
             <source>Your trial did not start. You were not charged.</source>
-            <translation>你的試用未能開始,也未向你收費。</translation>
+            <translation>你的試用未能開始，也未向你收費。</translation>
         </message>
         <message>
             <source>Then {price}/month excl. VAT. Cancel anytime.</source>
@@ -7093,7 +7467,7 @@ Thank you</source>
         </message>
         <message>
             <source>When QGIS is in the background and a run finishes or needs you.</source>
-            <translation>當 QGIS 在背景執行,且任務完成或需要你時。</translation>
+            <translation>當 QGIS 在背景執行，且任務完成或需要你時。</translation>
         </message>
         <message>
             <source>Resets today</source>
@@ -7113,7 +7487,7 @@ Thank you</source>
         </message>
         <message>
             <source>How AI Agent looks, what it knows about you, and how it calls you back.</source>
-            <translation>AI Agent 的外觀、它對你的了解,以及它如何通知你回來。</translation>
+            <translation>AI Agent 的外觀、它對你的了解，以及它如何通知你回來。</translation>
         </message>
         <message>
             <source>Language</source>
@@ -7124,8 +7498,8 @@ Thank you</source>
             <translation>使用統計：僅記錄你使用過 AI Agent 及使用時間。對話依「歷史記錄保留期限」的設定保留，讓對話在更新後仍然存在；我們可能會閱讀對話，或請模型為其評分，以修正錯誤，絕不用於訓練 AI。歷史紀錄設為 0 天時，不會儲存任何內容。</translation>
         </message>
         <message>
-            <source>Grey text in the message box. Tab takes it.</source>
-            <translation>訊息框中的灰色文字，按 Tab 鍵即可採用。</translation>
+            <source>Tab takes the grey text. To write it, what you type and your layer names go to TerraLab's server, which does not keep them.</source>
+            <translation>按 Tab 鍵即可採用灰色文字。為了寫出建議，您輸入的內容與圖層名稱會送到 TerraLab 的伺服器，伺服器不會保留這些資料。</translation>
         </message>
         <message>
             <source>Typing suggestions</source>
@@ -7138,6 +7512,70 @@ Thank you</source>
         <message>
             <source>Reset settings</source>
             <translation>重設設定</translation>
+        </message>
+        <message>
+            <source>Added by the AI agent</source>
+            <translation>由 AI 代理新增</translation>
+        </message>
+        <message>
+            <source>Delete all {n} notes? They will not be added back.</source>
+            <translation>刪除全部 {n} 則筆記？它們不會被再次新增。</translation>
+        </message>
+        <message>
+            <source>Delete this note? It will not be added back.</source>
+            <translation>刪除這則筆記？它不會被再次新增。</translation>
+        </message>
+        <message>
+            <source>Detect objects on imagery and turn them into polygons you can edit.</source>
+            <translation>偵測影像中的物件，並轉為可編輯的多邊形。</translation>
+        </message>
+        <message>
+            <source>Edit your imagery with one sentence.</source>
+            <translation>用一句話編輯你的影像。</translation>
+        </message>
+        <message>
+            <source>How it looks, what it knows about you, how it reaches you.</source>
+            <translation>外觀、它對你的了解、它如何聯絡你。</translation>
+        </message>
+        <message>
+            <source>More plugins</source>
+            <translation>更多外掛程式</translation>
+        </message>
+        <message>
+            <source>Off on Pro until you turn it on. Usage stats: only that you used the app and when. Chats are kept as your History retention says, so a conversation survives an update; with this on we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
+            <translation>在 Pro 上預設關閉，直到你開啟。使用統計：只記錄你用過應用程式以及何時。對話依你的歷史保留設定儲存，因此對話在更新後仍在；開啟後，我們可能為修正問題閱讀一段對話或讓模型評分，絕不用於訓練 AI。0 天歷史則不儲存任何內容。</translation>
+        </message>
+        <message>
+            <source>One task is one message, however many steps it takes. Tasks that fail on our side are given back.</source>
+            <translation>一個任務就是一則訊息，無論多少步。因我們這邊失敗的任務會退還。</translation>
+        </message>
+        <message>
+            <source>Opens the plugin manager on it. Free to install.</source>
+            <translation>在其上開啟外掛程式管理員。可免費安裝。</translation>
+        </message>
+        <message>
+            <source>Saves notes on its own</source>
+            <translation>自動儲存筆記</translation>
+        </message>
+        <message>
+            <source>Tab accepts the suggestion. Your text and layer names are sent, never stored.</source>
+            <translation>Tab 接受建議。你的文字和圖層名稱會傳送，但絕不儲存。</translation>
+        </message>
+        <message>
+            <source>Two more plugins for QGIS, from the makers of AI Agent.</source>
+            <translation>再來兩個 QGIS 外掛程式，出自 AI Agent 的開發者。</translation>
+        </message>
+        <message>
+            <source>Usage stats: errors, versions and features used, never your prompts, layers or files. We may read a chat, or have a model score it, to fix bugs, never to train AI.</source>
+            <translation>使用統計：錯誤、版本和用過的功能，絕不含你的提示詞、圖層或檔案。我們可能為修正問題閱讀一段對話或讓模型評分，絕不用於訓練 AI。</translation>
+        </message>
+        <message>
+            <source>What the AI agent remembers between chats, on this computer.</source>
+            <translation>AI 代理在這台電腦上跨對話記住的內容。</translation>
+        </message>
+        <message>
+            <source>Who you are and the rules the AI agent follows. Included in Pro.</source>
+            <translation>你是誰，以及 AI 代理遵循的規則。Pro 已包含。</translation>
         </message>
     </context>
     <context>
@@ -7288,6 +7726,26 @@ Thank you</source>
             <source>The service is temporarily unavailable (server error). Your connection is fine, please try again in a few minutes.</source>
             <translation>服務暫時無法使用（伺服器錯誤）。您的連線正常，請幾分鐘後再試一次。</translation>
         </message>
+        <message>
+            <source>Certificate error. Your network may block secure connections.</source>
+            <translation>憑證錯誤。你的網路可能封鎖了安全連線。</translation>
+        </message>
+        <message>
+            <source>Connection interrupted. Try again.</source>
+            <translation>連線中斷。請重試。</translation>
+        </message>
+        <message>
+            <source>The reply did not come from the service. If this network has a sign-in page, open it in your browser, then retry.</source>
+            <translation>回覆並非來自該服務。如果此網路有登入頁面，請在瀏覽器中開啟它，然後重試。</translation>
+        </message>
+        <message>
+            <source>The service is down for now. Your connection is fine: try again in a few minutes.</source>
+            <translation>服務暫時無法使用。你的網路沒有問題：請幾分鐘後再試。</translation>
+        </message>
+        <message>
+            <source>Unexpected server response. Try again.</source>
+            <translation>伺服器回應異常。請重試。</translation>
+        </message>
     </context>
     <context>
         <name>ToolCard</name>
@@ -7402,6 +7860,14 @@ Thank you</source>
         <message>
             <source>no reason given</source>
             <translation>未說明原因</translation>
+        </message>
+        <message>
+            <source>Copy the code with its setup lines, ready for the console.</source>
+            <translation>複製程式碼及其設定行，可直接用於控制台。</translation>
+        </message>
+        <message>
+            <source>Show that plugin's panel again. Nothing runs or is spent.</source>
+            <translation>再次顯示該外掛程式的面板。不會執行，也不消耗任何額度。</translation>
         </message>
     </context>
     <context>
@@ -7564,6 +8030,14 @@ Thank you</source>
             <source>Allow AI Agent to write in {folder}?</source>
             <translation>允許 AI Agent 寫入 {folder} 嗎？</translation>
         </message>
+        <message>
+            <source>QGIS restarted during this request, so this step was not rerun. The project may already hold its changes.</source>
+            <translation>QGIS 在此請求期間重新啟動，因此此步驟沒有重新執行。專案可能已包含其變更。</translation>
+        </message>
+        <message>
+            <source>saves the edit to '{layer}' on its server ({provider})</source>
+            <translation>將編輯儲存到其伺服器（{provider}）上的「{layer}」</translation>
+        </message>
     </context>
     <context>
         <name>TraceSteps</name>
@@ -7601,6 +8075,10 @@ Thank you</source>
         <message>
             <source>This QGIS has no plugin repository turned on. Download the ZIP, then use Install from ZIP in Plugins &gt; Manage and Install Plugins.</source>
             <translation>此 QGIS 未啟用任何外掛程式庫。請下載 ZIP，然後在 外掛 &gt; 管理與安裝外掛 中使用「從 ZIP 安裝」。</translation>
+        </message>
+        <message>
+            <source>No plugin repository is on in this QGIS. Download the ZIP, then Plugins &gt; Manage and Install Plugins &gt; Install from ZIP.</source>
+            <translation>此 QGIS 未啟用任何外掛程式儲存庫。請下載 ZIP，然後選擇外掛程式 &gt; 管理並安裝外掛程式 &gt; 從 ZIP 安裝。</translation>
         </message>
     </context>
     <context>
@@ -7747,6 +8225,18 @@ Thank you</source>
             <source>Source details</source>
             <translation>來源詳細資料</translation>
         </message>
+        <message>
+            <source>New layer, %n features. Click to select it.</source>
+            <translation>新圖層，%n 個圖徵。點擊選取。</translation>
+        </message>
+        <message>
+            <source>New layer, 1 feature. Click to select it.</source>
+            <translation>新圖層，1 個圖徵。點擊選取。</translation>
+        </message>
+        <message>
+            <source>Written to disk. Click to select it in the Layers panel.</source>
+            <translation>已寫入磁碟。點擊在圖層面板中選取。</translation>
+        </message>
     </context>
     <context>
         <name>_MoreLabel</name>
@@ -7862,6 +8352,10 @@ Thank you</source>
         <message>
             <source>Update {product} to continue</source>
             <translation>請更新 {product} 以繼續</translation>
+        </message>
+        <message>
+            <source>Update to keep using {product}. One click; the plugin reloads itself.</source>
+            <translation>更新以繼續使用 {product}。一鍵完成；外掛程式會自行重新載入。</translation>
         </message>
     </context>
     <context>
@@ -8129,6 +8623,10 @@ This file is no longer where the run wrote it.</source>
             <source>{count} pages</source>
             <translation>{count} 頁</translation>
         </message>
+        <message>
+            <source>First {shown} of {total} pages. Open the file for the rest.</source>
+            <translation>共 {total} 頁，先顯示前 {shown} 頁。開啟檔案查看其餘部分。</translation>
+        </message>
     </context>
     <context>
         <name>RunsLeftLine</name>
@@ -8232,7 +8730,7 @@ This file is no longer where the run wrote it.</source>
         <name>_FilesMore</name>
         <message>
             <source>+{n} more</source>
-            <translation>另外 +{n}</translation>
+            <translation>另外 {n} 項</translation>
         </message>
         <message>
             <source>Show less</source>
@@ -8437,6 +8935,18 @@ This file is no longer where the run wrote it.</source>
             <source>1 day</source>
             <translation>1 天</translation>
         </message>
+        <message>
+            <source>Nothing is written. Chats stay on this computer.</source>
+            <translation>不會寫入任何內容。對話保留在這台電腦上。</translation>
+        </message>
+        <message>
+            <source>Older history, files included, is deleted for good within two days.</source>
+            <translation>更早的歷史（含檔案）會在兩天內永久刪除。</translation>
+        </message>
+        <message>
+            <source>Zero data retention: nothing kept beyond your contract.</source>
+            <translation>零資料保留：除合約要求外不保留任何內容。</translation>
+        </message>
     </context>
     <context>
         <name>PairingV2</name>
@@ -8475,6 +8985,18 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>Wrong code. Check it and try again.</source>
             <translation>代碼錯誤。請檢查後再試一次。</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>此帳號沒有有效的 AI Agent 方案。請在 terra-lab.ai 啟用，然後重新登入。</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>已在瀏覽器中取消登入。按登入重試。</translation>
+        </message>
+        <message>
+            <source>Too many wrong codes. Click Sign in to start again.</source>
+            <translation>錯誤代碼次數過多。按登入重新開始。</translation>
         </message>
     </context>
     <context>
@@ -8626,11 +9148,11 @@ This file is no longer where the run wrote it.</source>
         </message>
         <message>
             <source>The AI agent has not finished your request. Quit QGIS and stop it?</source>
-            <translation>AI Agent 尚未完成您的請求。要結束 QGIS 並停止它嗎?</translation>
+            <translation>AI Agent 尚未完成您的請求。要結束 QGIS 並停止它嗎？</translation>
         </message>
         <message>
             <source>{n} temporary layer(s) ({names}) are not saved to disk: their contents will be lost when the project closes.</source>
-            <translation>{n} 個暫存圖層({names})尚未儲存到磁碟,專案關閉後其內容將會遺失。</translation>
+            <translation>{n} 個暫存圖層({names})尚未儲存到磁碟，專案關閉後其內容將會遺失。</translation>
         </message>
         <message>
             <source>Label positions not saved</source>
@@ -8647,6 +9169,22 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{n} layer(s) are still being written to the GeoPackage beside the project. If QGIS quits now, they are lost. Quit anyway?</source>
             <translation>仍有 {n} 個圖層正在寫入專案旁的 GeoPackage。若現在結束 QGIS，這些圖層將會遺失。仍要結束嗎？</translation>
+        </message>
+        <message>
+            <source>QGIS's temporary folder was deleted: labels or diagrams moved since the last save were not saved. Move them again, then save.</source>
+            <translation>QGIS 的暫存資料夾已被刪除：自上次儲存以來移動過的標籤或圖表未儲存。請重新移動，然後儲存。</translation>
+        </message>
+        <message>
+            <source>Your request is not finished. Quit QGIS and stop it?</source>
+            <translation>你的請求尚未完成。結束 QGIS 並停止它嗎？</translation>
+        </message>
+        <message>
+            <source>{n} layer(s) are still being written beside the project. Quitting now loses them. Quit anyway?</source>
+            <translation>{n} 個圖層仍在專案旁寫入。現在結束會遺失它們。仍要結束嗎？</translation>
+        </message>
+        <message>
+            <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
+            <translation>{n} 個暫存圖層（{names}）不在磁碟上：專案關閉時會遺失。</translation>
         </message>
     </context>
     <context>
@@ -8713,6 +9251,10 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>Yes</source>
             <translation>是</translation>
+        </message>
+        <message>
+            <source>Open this algorithm's dialog with the same settings. The output goes to a new temporary layer.</source>
+            <translation>用相同設定開啟此演算法的對話框。輸出會進入新的暫存圖層。</translation>
         </message>
     </context>
     <context>
@@ -8941,6 +9483,10 @@ This file is no longer where the run wrote it.</source>
             <source>Always allowed</source>
             <translation>已一律允許</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>在這台電腦上由 QGIS 加密。絕不傳送給 TerraLab 或 AI 代理。</translation>
+        </message>
     </context>
     <context>
         <name>ConnectedAccountsPage</name>
@@ -9060,6 +9606,18 @@ This file is no longer where the run wrote it.</source>
             <source>Used with no card each time. Off: the AI agent asks first.</source>
             <translation>每次使用都不會顯示卡片。關閉時：AI 助理會先詢問。</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Neither TerraLab nor the AI agent sees them.</source>
+            <translation>在這台電腦上由 QGIS 加密。TerraLab 和 AI 代理都看不到。</translation>
+        </message>
+        <message>
+            <source>No account yet. Access you save when a source asks appears here.</source>
+            <translation>還沒有帳號。資料來源要求時你儲存的存取會顯示在這裡。</translation>
+        </message>
+        <message>
+            <source>QGIS deletes it. Layers using it stop loading, and the AI agent asks again next time {host} needs it.</source>
+            <translation>QGIS 會刪除它。使用它的圖層將停止載入，下次 {host} 需要時 AI 代理會再次詢問。</translation>
+        </message>
     </context>
     <context>
         <name>KeysDialog</name>
@@ -9162,6 +9720,26 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} 拒絕了這些資料。請檢查後再試一次。</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>在這台電腦上由 QGIS 加密。絕不傳送給 TerraLab 或 AI 代理。</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>未儲存。請填寫各欄位並解鎖 QGIS 的保管庫。</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste both keys and unlock QGIS's vault.</source>
+            <translation>未儲存。請貼上兩個金鑰並解鎖 QGIS 的保管庫。</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS 會要求設定主密碼。它會鎖定所有已儲存的登入且無法找回：請妥善保管。</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, add a credential, paste both keys.</source>
+            <translation>用免費帳號登入，新增憑證，貼上兩個金鑰。</translation>
         </message>
     </context>
     <context>
@@ -9309,6 +9887,18 @@ This file is no longer where the run wrote it.</source>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} 拒絕了這些資料。請檢查後再試一次。</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>在這台電腦上由 QGIS 加密。絕不傳送給 TerraLab 或 AI 代理。</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>未儲存。請填寫各欄位並解鎖 QGIS 的保管庫。</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS 會要求設定主密碼。它會鎖定所有已儲存的登入且無法找回：請妥善保管。</translation>
+        </message>
     </context>
     <context>
         <name>TasksPanel</name>
@@ -9454,6 +10044,34 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} 拒絕了這些資料。請檢查後再試一次。</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>在這台電腦上由 QGIS 加密。絕不傳送給 TerraLab 或 AI 代理。</translation>
+        </message>
+        <message>
+            <source>Esri's API key guide</source>
+            <translation>Esri 的 API 金鑰指南</translation>
+        </message>
+        <message>
+            <source>In ArcGIS: Content &gt; New item &gt; Developer credentials &gt; API key, with access to this layer. With SSO or without that privilege, ask your administrator. Sent only to this organization's ArcGIS, never to the AI.</source>
+            <translation>在 ArcGIS 中：內容 &gt; 新增項目 &gt; 開發者憑證 &gt; API 金鑰，並授予對此圖層的存取權限。使用 SSO 或沒有該權限時，請詢問管理員。僅傳送給此組織的 ArcGIS，絕不傳送給 AI。</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>未儲存。請填寫各欄位並解鎖 QGIS 的保管庫。</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste the token and unlock QGIS's vault.</source>
+            <translation>未儲存。請貼上權杖並解鎖 QGIS 的保管庫。</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS 會要求設定主密碼。它會鎖定所有已儲存的登入且無法找回：請妥善保管。</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, choose Generate Token, paste it here.</source>
+            <translation>用免費帳號登入，選擇產生權杖，貼到這裡。</translation>
         </message>
     </context>
     <context>
@@ -9688,6 +10306,42 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>Earth Engine could not be reached ({error}). Check your connection or the proxy in QGIS (Settings &gt; Options &gt; Network).</source>
             <translation>無法連線到 Earth Engine（{error}）。請檢查您的網路連線，或 QGIS 中的代理伺服器設定（「設定」→「選項」→「網路」）。</translation>
+        </message>
+        <message>
+            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
+            <translation>Earth Engine 需要 Google 的 earthengine-api。大約一分鐘裝好，然後用 Google 登入。</translation>
+        </message>
+        <message>
+            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
+            <translation>Earth Engine 拒絕了 {project}（{error}）。請檢查 ID 和你的角色。</translation>
+        </message>
+        <message>
+            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
+            <translation>無法連線 Earth Engine（{error}）。請檢查網路連線或 QGIS 代理伺服器（設定 &gt; 選項 &gt; 網路）。</translation>
+        </message>
+        <message>
+            <source>Next to the project name at the top of console.cloud.google.com.</source>
+            <translation>在 console.cloud.google.com 頂部專案名稱旁邊。</translation>
+        </message>
+        <message>
+            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
+            <translation>未儲存：QGIS 的保管庫仍處於鎖定。請重新連線並設定主密碼。</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS 會要求設定主密碼。它會鎖定所有已儲存的登入且無法找回：請妥善保管。</translation>
+        </message>
+        <message>
+            <source>The Google Cloud project ID Earth Engine runs on.</source>
+            <translation>Earth Engine 所執行的 Google Cloud 專案 ID。</translation>
+        </message>
+        <message>
+            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>你的 Google 登入始終在 QGIS 中加密。絕不傳送給 TerraLab 或 AI 代理。</translation>
+        </message>
+        <message>
+            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
+            <translation>瀏覽器會開啟 Google 登入。之後 Earth Engine 在你自己的 Google Cloud 專案上執行，遵循其條款。</translation>
         </message>
     </context>
     <context>
@@ -9939,6 +10593,30 @@ This file is no longer where the run wrote it.</source>
             <source>{where} refused these keys.</source>
             <translation>{where} 拒絕了這些金鑰。</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>在這台電腦上由 QGIS 加密。絕不傳送給 TerraLab 或 AI 代理。</translation>
+        </message>
+        <message>
+            <source>For {address}. A read-only key is enough.</source>
+            <translation>用於 {address}。唯讀金鑰即可。</translation>
+        </message>
+        <message>
+            <source>Not a service account key. In Google Cloud console: service account &gt; Keys &gt; Add key &gt; JSON.</source>
+            <translation>這不是服務帳號金鑰。在 Google Cloud 控制台：服務帳號 &gt; 金鑰 &gt; 新增金鑰 &gt; JSON。</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>未儲存。請填寫各欄位並解鎖 QGIS 的保管庫。</translation>
+        </message>
+        <message>
+            <source>Opens only with your account key or a SAS token.</source>
+            <translation>只能用你的帳號金鑰或 SAS 權杖開啟。</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS 會要求設定主密碼。它會鎖定所有已儲存的登入且無法找回：請妥善保管。</translation>
+        </message>
     </context>
     <context>
         <name>AccountDrive</name>
@@ -10009,6 +10687,26 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{name} no longer accepts your saved sign-in.</source>
             <translation>{name} 不再接受您儲存的登入資訊。</translation>
+        </message>
+        <message>
+            <source>Read-only: the AI agent can open your files, never change them.</source>
+            <translation>唯讀：AI 代理可以開啟你的檔案，但絕不會修改。</translation>
+        </message>
+        <message>
+            <source>SharePoint needs one more permission, which your admin may have to approve.</source>
+            <translation>SharePoint 還需要一項權限，可能需要管理員核准。</translation>
+        </message>
+        <message>
+            <source>The AI agent sees only the files you pick. Pick this one to open it.</source>
+            <translation>AI 代理只能看到你選擇的檔案。選擇此檔案即可開啟。</translation>
+        </message>
+        <message>
+            <source>You pick the files the AI agent may open. Nothing else.</source>
+            <translation>由你選擇 AI 代理可以開啟的檔案。僅此而已。</translation>
+        </message>
+        <message>
+            <source>Your sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>你的登入始終在 QGIS 中加密。絕不傳送給 TerraLab 或 AI 代理。</translation>
         </message>
     </context>
     <context>
@@ -10286,6 +10984,42 @@ This file is no longer where the run wrote it.</source>
             <source>macOS asked to use the microphone and got no answer. Press the microphone to see the question again.</source>
             <translation>macOS 請求使用麥克風，但沒有得到回應。按一下麥克風即可再次看到該詢問。</translation>
         </message>
+        <message>
+            <source>Microphone is off for "AI Agent for QGIS". Turn it on in System Settings &gt; Privacy &amp; Security &gt; Microphone.</source>
+            <translation>「AI Agent for QGIS」的麥克風已關閉。請在系統設定 &gt; 隱私權與安全性 &gt; 麥克風中開啟。</translation>
+        </message>
+        <message>
+            <source>No microphone found. Plug one in or check sound settings.</source>
+            <translation>找不到麥克風。請接上一個或檢查音效設定。</translation>
+        </message>
+        <message>
+            <source>No sound. In Windows Settings &gt; Privacy &gt; Microphone, let desktop apps use it.</source>
+            <translation>沒有聲音。請在 Windows 設定 &gt; 隱私權 &gt; 麥克風中允許桌面應用程式使用。</translation>
+        </message>
+        <message>
+            <source>Nothing heard. Speak closer and try again.</source>
+            <translation>沒聽到聲音。請靠近一點再試。</translation>
+        </message>
+        <message>
+            <source>Recording too long. Record a shorter one.</source>
+            <translation>錄音太長。請錄短一些。</translation>
+        </message>
+        <message>
+            <source>The microphone could not be opened. Close apps using it, then retry.</source>
+            <translation>無法開啟麥克風。請關閉正在使用它的應用程式，然後重試。</translation>
+        </message>
+        <message>
+            <source>This QGIS cannot record sound: dictation is unavailable.</source>
+            <translation>此 QGIS 無法錄音：聽寫無法使用。</translation>
+        </message>
+        <message>
+            <source>Today's dictation limit is reached. Back tomorrow.</source>
+            <translation>今天的聽寫額度已用完。明天再來。</translation>
+        </message>
+        <message>
+            <source>macOS asked about the microphone and got no answer. Press the microphone to ask again.</source>
+            <translation>macOS 詢問了麥克風權限但沒有得到回應。按一下麥克風再問一次。</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -10340,6 +11074,10 @@ This file is no longer where the run wrote it.</source>
             <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
             <translation>{layer} 透過 {operation} 從 {source} 轉換為 {target}，精確度未知。</translation>
         </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
+            <translation>更精確的（{accuracy}）需要 QGIS 沒有的網格檔案。</translation>
+        </message>
     </context>
     <context>
         <name>SelectionLine</name>
@@ -10358,6 +11096,10 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{layer} · {n} features selected</source>
             <translation>{layer} · 已選取 {n} 個圖徵</translation>
+        </message>
+        <message>
+            <source>The AI agent sees this selection with your message, the map view and the layers.</source>
+            <translation>AI 代理會連同你的訊息、地圖檢視和圖層一起看到此選取。</translation>
         </message>
     </context>
     <context>
@@ -10613,6 +11355,10 @@ This file is no longer where the run wrote it.</source>
             <source>What AI Agent reads there is sent to the AI model. Kept for this project.</source>
             <translation>AI Agent 在那裡讀取的內容會傳送給 AI 模型。僅對此專案有效。</translation>
         </message>
+        <message>
+            <source>What AI Agent reads there goes to the AI model. Kept for this project.</source>
+            <translation>AI Agent 在那裡讀取的內容會傳送給 AI 模型。為此專案保留。</translation>
+        </message>
     </context>
     <context>
         <name>FolderChip</name>
@@ -10642,6 +11388,10 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>The project folder and its layers' folders are always open for reading.</source>
             <translation>專案資料夾及其圖層所在的資料夾一律可供讀取。</translation>
+        </message>
+        <message>
+            <source>The project folder and its layers' folders are always readable.</source>
+            <translation>專案資料夾及其圖層所在的資料夾始終可讀取。</translation>
         </message>
     </context>
     <context>
@@ -10690,11 +11440,19 @@ This file is no longer where the run wrote it.</source>
         </message>
         <message>
             <source>Some unsaved work could not be put back. Its copy is kept in {folder}.</source>
-            <translation>部分尚未儲存的內容無法還原,其副本保存在 {folder}。</translation>
+            <translation>部分尚未儲存的內容無法還原，其副本保存在 {folder}。</translation>
         </message>
         <message>
             <source>{name} (unsaved edits kept)</source>
             <translation>{name}(保留未儲存的編輯)</translation>
+        </message>
+        <message>
+            <source>QGIS closed during a run. {n} layer(s) of unsaved work are back in "{group}". Save them to keep them.</source>
+            <translation>QGIS 在執行期間關閉。{n} 個圖層的未儲存工作已回到「{group}」。請儲存以保留。</translation>
+        </message>
+        <message>
+            <source>Some unsaved work could not be restored. A copy is in {folder}.</source>
+            <translation>部分未儲存的工作無法復原。副本在 {folder}。</translation>
         </message>
     </context>
 </TS>

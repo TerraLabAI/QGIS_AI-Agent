@@ -59,8 +59,18 @@ from .settings_pages import (
     SettingGroup,
 )
 from .shared import get_learn_items, released_on
-from .style import FONT_BASE, FONT_HINT, GREEN, RADIUS_CARD
-from .styles import PANEL_TEXT
+from .style import (
+    CARD_PADDING,
+    FONT_BASE,
+    FONT_HINT,
+    GREEN,
+    PANEL_TEXT,
+    RADIUS_CARD,
+    SPACE_CARD,
+    SPACE_OUTER,
+    SPACE_TIGHT,
+    WEIGHT_MEDIUM,
+)
 from .thumbnail_cache import (
     HTTP_STATUS,
     MAX_THUMBNAIL_BYTES,
@@ -75,7 +85,6 @@ from .thumbnail_cache import (
 
 
 
-_CARD_W = 300
 _CARD_H = 169
 
 
@@ -90,7 +99,7 @@ _CARD_QSS = (
     scale_qss_font_px(f"#learnCard {{ background: transparent; border: none;"
     f" border-radius: {RADIUS_CARD}px; }}"
     f"#learnCard:hover {{ background: {TINT_HOVER}; }}"
-    f"QLabel#learnTitle {{ font-size: {FONT_BASE}px; font-weight: 600; color: {PANEL_TEXT};"
+    f"QLabel#learnTitle {{ font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: {PANEL_TEXT};"
     " background: transparent; }"
     f"QLabel#learnNote {{ font-size: {FONT_HINT}px; color: {MUTED}; background: transparent; }}")
 )
@@ -278,19 +287,19 @@ class LearnCard(PressSurface):
         self.kind = kind
 
         col = QVBoxLayout(self)
-        col.setContentsMargins(10, 10, 10, 12)
+        col.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
         col.setSpacing(0)
         self._thumb = Thumbnail(_KIND_GLYPHS.get(kind, "book"), accent, self)
         self._thumb.play_mark = kind == "video"
         col.addWidget(self._thumb)
-        col.addSpacing(10)
+        col.addSpacing(SPACE_OUTER)
 
         title = QLabel(str(item.get("title") or ""), self)
         title.setObjectName("learnTitle")
         self.setAccessibleName(title.text())
         title.setWordWrap(True)
         col.addWidget(title)
-        col.addSpacing(4)
+        col.addSpacing(SPACE_TIGHT)
         kind_word = self.tr("Video") if kind == "video" else self.tr("Guide")
         line = str(item.get("note") or "")
         note = QLabel(f"{kind_word} · {line}" if line else kind_word, self)
@@ -339,8 +348,8 @@ class SiblingRow(QFrame):
         self.setObjectName("settingsRow")
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         line = QHBoxLayout(self)
-        line.setContentsMargins(14, 10, 14, 10)
-        line.setSpacing(12)
+        line.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
+        line.setSpacing(SPACE_OUTER)
 
 
         logo_path = plugin_logo(str(sibling.get("folder") or ""))
@@ -352,7 +361,7 @@ class SiblingRow(QFrame):
             line.addWidget(mark, 0, Qt.AlignmentFlag.AlignVCenter)
         words = QVBoxLayout()
         words.setContentsMargins(0, 0, 0, 0)
-        words.setSpacing(2)
+        words.setSpacing(SPACE_TIGHT)
         name = QLabel(title, self)
         name.setStyleSheet(ROW_TITLE_QSS)
         words.addWidget(name)
@@ -367,7 +376,7 @@ class SiblingRow(QFrame):
         self._state = QLabel(self.tr("Installed"), self)
         self._state.setStyleSheet(ROW_NOTE_QSS)
         line.addWidget(self._state, 0, Qt.AlignmentFlag.AlignVCenter)
-        line.addSpacing(4)
+        line.addSpacing(SPACE_TIGHT)
         self._action = QPushButton(self)
         self._action.setCursor(Qt.CursorShape.PointingHandCursor)
         self._action.setAutoDefault(False)
@@ -398,11 +407,11 @@ class SiblingsSection(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         col = QVBoxLayout(self)
-        col.setContentsMargins(0, 12, 0, 0)
-        col.setSpacing(8)
+        col.setContentsMargins(0, CARD_PADDING, 0, 0)
+        col.setSpacing(SPACE_CARD)
         head = QLabel(self.tr("Other TerraLab plugins"), self)
         head.setStyleSheet(GROUP_TITLE_QSS)
-        head.setContentsMargins(14, 0, 0, 0)
+        head.setContentsMargins(CARD_PADDING, 0, 0, 0)
         col.addWidget(head)
         group = SettingGroup(self)
         self._rows = [
@@ -467,15 +476,15 @@ class LearnPage(Page):
             empty = QLabel(self.tr("The tutorials arrive when the panel connects."), self)
             empty.setStyleSheet(ROW_NOTE_QSS)
             empty.setWordWrap(True)
-            empty.setContentsMargins(14, 8, 14, 4)
+            empty.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, SPACE_TIGHT)
             self.add(empty)
             self.add(self.siblings)
             return
         row_host = _CardRow(self)
         row = row_host.row
 
-        row.setContentsMargins(4, 0, 4, 0)
-        row.setSpacing(12)
+        row.setContentsMargins(SPACE_TIGHT, 0, SPACE_TIGHT, 0)
+        row.setSpacing(SPACE_OUTER)
         for index, item in enumerate(items[:2]):
             card = LearnCard(item, row_host)
             kind, url = card.kind, card.url()
@@ -491,6 +500,6 @@ class LearnPage(Page):
                 f'{item.get("title")}</a>', self)
             more.setOpenExternalLinks(True)
             more.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_BASE}px; background: transparent;"))
-            more.setContentsMargins(14, 2, 14, 0)
+            more.setContentsMargins(CARD_PADDING, SPACE_TIGHT, CARD_PADDING, 0)
             self.add(more)
         self.add(self.siblings)

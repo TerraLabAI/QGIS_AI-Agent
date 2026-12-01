@@ -197,6 +197,21 @@ def strip_paths(text: str, limit: int = 0) -> str:
     return text if not limit or len(text) <= limit else text[:limit] + "..."
 
 
+
+
+
+_KNOWN: tuple = ()
+
+
+def remember_secrets(values) -> None:
+    global _KNOWN
+
+
+    merged = set(_KNOWN) | {str(v) for v in values if v and not str(v).isalpha()}
+    if len(merged) != len(_KNOWN):
+        _KNOWN = tuple(sorted(merged, key=len, reverse=True))
+
+
 def scrub_secrets(text: str) -> str:
 
     if not text:
@@ -221,6 +236,10 @@ def scrub_secrets(text: str) -> str:
         text = scrub_uri_secrets(text)
     for run in runs:
         text = text.replace(_BASE64_PAYLOAD_MARK, run, 1)
+
+    for value in _KNOWN:
+        if value in text:
+            text = text.replace(value, REDACTED)
     return text
 
 

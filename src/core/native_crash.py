@@ -26,6 +26,7 @@
 
 
 
+
 from __future__ import annotations
 
 import json
@@ -55,23 +56,107 @@ _HANDLER_FRAMES = frozenset({
 })
 _HANDLER_DEPTH = 10
 
-_WIN_FRAME = re.compile(r"^>(\d+): 0x[0-9A-Fa-f]+ (.+)$")
+_WIN_FRAME = re.compile(r"^>(\d+): 0x([0-9A-Fa-f]+) (.+)$")
 
 
-def for_pid(pid: int, started_at: float, crash_info_at: float = 0.0) -> tuple:
+MODULES_PREFIX = "modules-"
+MODULES_SUFFIX = ".json"
+_modules_seen: tuple = ()
+
+
+def modules_path(folder: str, pid: int) -> str:
+    return os.path.join(folder, f"{MODULES_PREFIX}{pid}{MODULES_SUFFIX}")
+
+
+def record_modules(folder: str) -> None:
 
 
 
+
+
+    global _modules_seen
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.K32EnumProcessModulesEx.argtypes = (wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD,
+                                                ctypes.POINTER(wintypes.DWORD), wintypes.DWORD)
+        process = k32.GetCurrentProcess()
+        handles = (ctypes.c_void_p * 4096)()
+        needed = wintypes.DWORD()
+        if not k32.K32EnumProcessModulesEx(process, handles, ctypes.sizeof(handles), ctypes.byref(needed), 3):
+            return
+        count = min(needed.value // ctypes.sizeof(ctypes.c_void_p), len(handles))
+        seen = tuple(handles[:count])
+        if seen == _modules_seen:
+            return
+
+        class _Info(ctypes.Structure):
+            _fields_ = [("base", ctypes.c_void_p), ("size", wintypes.DWORD), ("entry", ctypes.c_void_p)]
+
+        k32.K32GetModuleInformation.argtypes = (wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(_Info), wintypes.DWORD)
+        k32.K32GetModuleBaseNameW.argtypes = (wintypes.HANDLE, ctypes.c_void_p, wintypes.LPWSTR, wintypes.DWORD)
+        name = ctypes.create_unicode_buffer(260)
+        rows = []
+        for handle in seen:
+            info = _Info()
+            if not k32.K32GetModuleInformation(process, handle, ctypes.byref(info), ctypes.sizeof(info)):
+                continue
+            length = k32.K32GetModuleBaseNameW(process, handle, name, 260)
+            rows.append([int(info.base or 0), int(info.size), name.value[:length][:_IMAGE_CHARS]])
+        rows.sort()
+        path = modules_path(folder, os.getpid())
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(rows))
+        os.replace(tmp, path)
+        _modules_seen = seen
+    except Exception as exc:  # noqa: BLE001
+        log_warning(f"Module map not written: {type(exc).__name__}: {exc}")
+
+
+def _load_modules(folder: str, pid: int) -> list:
+    try:
+        with open(modules_path(folder, pid), encoding="utf-8") as handle:
+            rows = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    return [r for r in rows if isinstance(r, list) and len(r) == 3 and isinstance(r[0], int) and isinstance(r[1], int)]
+
+
+def _module_at(modules: list, address: int) -> tuple:
+
+    import bisect
+
+    at = bisect.bisect_right([r[0] for r in modules], address) - 1
+    if at >= 0 and modules[at][0] <= address < modules[at][0] + modules[at][1]:
+        return str(modules[at][2]), address - modules[at][0]
+    return "", 0
+
+
+def for_pid(pid: int, started_at: float, crash_info_at: float = 0.0, modules_folder: str = "") -> tuple:
+
+
+
+
+
+
+    miss = ""
     try:
         if sys.platform == "darwin":
             frames, source = _ips_frames(pid, started_at), "ips"
         elif os.name == "nt" and crash_info_at:
-            frames, source = _crash_folder_frames(crash_info_at), "crash_window"
+            modules = _load_modules(modules_folder, pid) if modules_folder else []
+            (frames, miss), source = _crash_folder_frames(crash_info_at, modules), "crash_window"
         else:
-            return "", ""
+            return "", "", ""
     except Exception as exc:  # noqa: BLE001
         log_warning(f"Native crash report not read: {type(exc).__name__}: {exc}")
-        return "", ""
+        return "", "", "error"
     lines: list = []
     used = 0
     for image, symbol in _past_handler(frames)[:MAX_FRAMES]:
@@ -80,7 +165,7 @@ def for_pid(pid: int, started_at: float, crash_info_at: float = 0.0) -> tuple:
             break
         lines.append(line)
         used += len(line) + 1
-    return ("\n".join(lines), source) if lines else ("", "")
+    return ("\n".join(lines), source, "") if lines else ("", "", miss or "no_frames")
 
 
 def _past_handler(frames: list) -> list:
@@ -176,40 +261,50 @@ def _crash_roots() -> list:
     return unique
 
 
-def _crash_folder_frames(crash_info_at: float) -> list:
+def _crash_folder_frames(crash_info_at: float, modules: list = ()) -> tuple:
+
+
+
+
 
     best = None
+    roots = files = 0
     for root in _crash_roots():
         try:
             names = os.listdir(root)
         except OSError:
             continue
+        roots += 1
         for name in names:
             path = os.path.join(root, name, "stack.txt")
             try:
                 mtime = os.path.getmtime(path)
             except OSError:
                 continue
+            files += 1
             delay = mtime - crash_info_at
 
             rank = (delay < 0, abs(delay))
             if -5.0 <= delay <= _CRASH_FOLDER_WINDOW_S and (best is None or rank < best[0]):
                 best = (rank, path)
     if best is None:
-        return []
+        return [], "out_of_window" if files else "no_file" if roots else "no_folder"
     with open(best[1], encoding="utf-8-sig", errors="replace") as handle:
         text = handle.read(_STACK_TXT_BYTES)
     frames = []
     expected = 0
     for line in text.splitlines():
         found = _WIN_FRAME.match(line.rstrip())
-        if not found or int(found.group(1)) < expected or not _code_name(found.group(2)):
+        if not found or int(found.group(1)) < expected or not _code_name(found.group(3)):
             continue
         expected = int(found.group(1)) + 1
-        symbol = found.group(2).strip()
+        symbol = found.group(3).strip()
+        image, offset = _module_at(modules, int(found.group(2), 16)) if modules else ("", 0)
+        if symbol == "?" and image:
+            symbol = f"+0x{offset:x}"
         if symbol != "?":
-            frames.append(("?", symbol))
-    return frames
+            frames.append((image or "?", symbol))
+    return frames, "" if frames else "no_frames"
 
 
 def _code_name(text: str) -> bool:

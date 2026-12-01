@@ -66,10 +66,14 @@ _STATE_ATTR = "_terralab_code_tripwire"
 class NeedsPermission(BaseException):
 
 
-    def __init__(self, cls: str, reason: str):
+    def __init__(self, cls: str, reason: str, server: bool = False, target: str = ""):
         super().__init__(reason)
         self.cls = cls
         self.reason = reason
+
+        self.server = server
+
+        self.target = target
 
 
 class Refused(BaseException):
@@ -374,7 +378,7 @@ def file_class(path, creating: bool = True, own=(), folder: bool = False) -> tup
     if any(security.path_is_under(spelling, root) for root in security.temp_roots() for spelling in spellings):
         return ce.P, ""
     if os.path.exists(full):
-        if own and any(spelling in own for spelling in spellings):
+        if (own and any(spelling in own for spelling in spellings)) or full in CREATED:
             return ce.FP, f"replaces the file {shown} this conversation wrote"
         return ce.FW, f"replaces the file {shown}"
     if not creating or security.validate_path(full, write=True) is not None:
@@ -595,8 +599,14 @@ def _bytecode_cache_write(event: str, args) -> bool:
 
 
 class _Arm:
-    def __init__(self, granted: str, own=()) -> None:
+    def __init__(self, granted: str, own=(), server_ok=False, keep_project=None) -> None:
         self.granted = granted
+
+        self.keep_project = keep_project
+
+        self.project_kept: dict = {}
+
+        self.server_ok = server_ok
 
         self.own = frozenset(own or ())
         self.trip: BaseException | None = None
@@ -610,6 +620,20 @@ class _Arm:
         if ce.RANK.get(cls, ce.RANK[ce.ASK]) <= ce.RANK.get(self.granted, 0):
             return
         exc = NeedsPermission(cls, reason)
+        if self.trip is None:
+            self.trip = exc
+        raise exc
+
+    def need_server(self, reason: str, target: str = "") -> None:
+
+
+
+
+        target = target or reason
+        allowed = self.server_ok
+        if allowed is True or (target and not isinstance(allowed, bool) and target in allowed):
+            return
+        exc = NeedsPermission(ce.D, reason, server=True, target=target)
         if self.trip is None:
             self.trip = exc
         raise exc
@@ -631,6 +655,8 @@ class _Arm:
         self.no_share(path, "writes to")
         cls, reason = file_class(path, creating, self.own, folder)
         self.need(cls, reason)
+        if not folder:
+            _project_file_kept(self, path)
 
 
         if creating and cls != ce.P and "replaces" not in reason:
@@ -680,6 +706,8 @@ class _Arm:
                 self.need(*delete_class(args[0], self.own))
             elif _from_snippet(3):
                 self.need(ce.D, f"deletes {os.path.basename(str(args[0])) if args else 'a file'}")
+            if args and _from_snippet(3):
+                _project_file_gone(self, args[0], "deletes")
         elif event in _COPY_EVENTS:
             if _from_snippet(3):
                 self.judge_file(args[1] if len(args) > 1 else "")
@@ -687,6 +715,9 @@ class _Arm:
             if _from_snippet(3):
                 shown = os.path.basename(str(args[0])) if args else "a file"
                 self.need(ce.FW, f"moves or changes {shown}")
+                if event in ("os.rename", "shutil.move") and len(args) > 1:
+                    _project_file_gone(self, args[0], "moves away")
+                    _project_file_kept(self, args[1])
         elif event == "shutil.make_archive" or event in _MKDIR_EVENTS:
 
 
@@ -909,8 +940,13 @@ def _holds_memory(layer) -> bool:
 
 
 def _file_of(layer) -> str:
+
+
     try:
-        return os.path.basename(str(layer.source()).split("|", 1)[0]) or _layer_name(layer)
+        from qgis.core import QgsProviderRegistry
+
+        path = QgsProviderRegistry.instance().decodeUri(layer.providerType(), layer.source()).get("path")
+        return os.path.basename(str(path or "")) or _layer_name(layer)
     except Exception:  # noqa: BLE001
         return _layer_name(layer)
 
@@ -927,10 +963,39 @@ def _refuse_kmz(arm, provider: str, source: str) -> None:
         arm.refuse(_KMZ.format(file=os.path.basename(path)), hint="code_kmz_in_place")
 
 
+def _saved_with(layer) -> list:
+
+
+    try:
+        from qgis.core import Qgis, QgsProject
+
+        project = QgsProject.instance()
+        if project.transactionMode() != Qgis.TransactionMode.BufferedGroups:
+            return []
+        return [other for other in project.mapLayers().values()
+                if other is not layer and getattr(other, "isModified", lambda: False)()]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _server_commit(arm, layer, what: str = "saves the edit to") -> bool:
+    from ..core.snapshot_paths import edits_outside_undo
+
+    if not edits_outside_undo(layer):
+        return False
+    arm.need_server(f"{what} '{_layer_name(layer)}' on its server ({layer.providerType()})",
+                    target=server_target(layer.providerType(), layer.source()))
+    return True
+
+
 def _commit(arm, layer, *args, **kwargs):
+    for other in _saved_with(layer):
+        _server_commit(arm, other)
     if layer.providerType() == "memory":
         return
     _refuse_kmz(arm, layer.providerType(), layer.source())
+    if _server_commit(arm, layer):
+        return
     buffer = layer.editBuffer()
     deletes = bool(buffer is not None and (buffer.deletedFeatureIds() or buffer.deletedAttributeIds()))
     if deletes:
@@ -940,6 +1005,187 @@ def _commit(arm, layer, *args, **kwargs):
         arm.need(ce.FP, f"saves the edit to '{_layer_name(layer)}' into {_file_of(layer)}, which it wrote")
         return
     arm.need(ce.FW, f"saves the edit to '{_layer_name(layer)}' into {_file_of(layer)}")
+
+
+def _buffer_commit(arm, buffer, *args, **kwargs):
+
+    from qgis.core import QgsProject
+
+    mine = _address(buffer)
+    for layer in QgsProject.instance().mapLayers().values():
+        held = getattr(layer, "editBuffer", lambda: None)()
+        if held is not None and _address(held) == mine:
+            _commit(arm, layer)
+            return
+
+
+    arm.need_server("saves the edit buffer of a layer outside the project, whose data may be on a server",
+                    target="buffer outside the project")
+
+
+def _project_commit(arm, project, *args, **kwargs):
+
+
+    layer = args[1] if len(args) > 1 else kwargs.get("vectorLayer")
+    if layer is not None:
+        _commit(arm, layer)
+        return
+    for other in _saved_with(None):
+        _commit(arm, other)
+
+
+def _group_commit(arm, group, *args, **kwargs):
+
+    for layer in group.layers():
+        if getattr(layer, "isModified", lambda: False)():
+            _commit(arm, layer)
+
+
+def _transaction_commit(arm, transaction, *args, **kwargs):
+
+
+    connection = str(transaction.connectionString() or "")
+    path = connection.split("|", 1)[0]
+    if path and os.path.isfile(os.path.expanduser(path)):
+        arm.judge_file(path)
+        return
+    arm.need_server("commits a database transaction", target=f"transaction:{_uri_key(connection)}")
+
+
+def _subset(arm, owner, subset="", *args, **kwargs):
+
+
+    from .pg_read import filter_needs_card
+
+    provider = owner.providerType() if hasattr(owner, "providerType") else owner.name()
+    source = owner.source() if hasattr(owner, "providerType") else owner.dataSourceUri()
+    reason = filter_needs_card(provider, source, str(kwargs.get("subset", subset) or ""))
+    if reason:
+        name = _layer_name(owner) if hasattr(owner, "providerType") else provider
+        arm.need_server(f"{reason} ('{name}')", target=f"filter:{_uri_key(source)}")
+
+
+def _registry_style(what: str):
+
+    def judge(arm, registry, *args, **kwargs):
+        provider = args[0] if args else kwargs.get("providerKey", "")
+        uri = args[1] if len(args) > 1 else kwargs.get("uri", "")
+        _writes_source(arm, str(provider or ""), str(uri or ""), what)
+    return judge
+
+
+def _writes_source(arm, provider: str, uri: str, what: str) -> None:
+
+    from ..core.snapshot_paths import names_connection, source_outside_undo
+
+    key = str(provider or "").lower()
+    path = ""
+    try:
+        from qgis.core import QgsProviderRegistry
+
+        path = str(QgsProviderRegistry.instance().decodeUri(key, str(uri or "")).get("path") or "")
+    except Exception:  # noqa: BLE001
+        path = ""
+    if names_connection(path or uri) or (not path and source_outside_undo(key, uri)):
+        arm.need_server(f"{what} on a server ({key or 'database'})", target=f"{key}:{_uri_key(uri)}")
+        return
+    arm.judge_file(path or uri)
+
+
+def server_target(provider: str, source: str) -> str:
+
+
+    return f"{provider}:{_uri_key(source)}"
+
+
+def _uri_key(uri) -> str:
+
+    try:
+        from qgis.core import QgsDataSourceUri
+
+        parsed = QgsDataSourceUri(str(uri or ""))
+        named = ":".join(part for part in (parsed.host(), parsed.database(), parsed.service(),
+                                           parsed.schema(), parsed.table()) if part)
+    except Exception:  # noqa: BLE001
+        named = ""
+    if named:
+        return named
+    import hashlib
+
+    return hashlib.sha256(str(uri or "").encode("utf-8")).hexdigest()[:16]
+
+
+def _writer_target(index: int, keyword: str):
+
+    file_judge = _path_arg(index, keyword)
+
+    def judge(arm, *args, **kwargs):
+        from ..core.snapshot_paths import names_connection
+
+        target = args[index] if len(args) > index and isinstance(args[index], str) else kwargs.get(keyword)
+        if isinstance(target, str) and names_connection(target):
+            arm.need_server("writes into a database", target=f"ogr:{_uri_key(target)}")
+            return
+        file_judge(arm, *args, **kwargs)
+    return judge
+
+
+def _exporter(uri_at: int, provider_at: int):
+
+    def judge(arm, *args, **kwargs):
+        uri = args[uri_at] if len(args) > uri_at else kwargs.get("uri", "")
+        provider = (args[provider_at] if len(args) > provider_at
+                    else kwargs.get("providerKey", kwargs.get("provider", "")))
+        _writes_source(arm, str(provider or ""), str(uri or ""), "writes a table")
+    return judge
+
+
+def _saved_metadata(arm, *args, **kwargs):
+
+    values = [a for a in args if isinstance(a, str)]
+    provider = values[0] if values else kwargs.get("providerKey", "")
+    uri = values[1] if len(values) > 1 else kwargs.get("uri", "")
+    _writes_source(arm, provider, uri, "saves layer metadata")
+
+
+def _into_layer_source(what: str):
+
+    def judge(arm, layer, *args, **kwargs):
+        if _server_commit(arm, layer, f"{what} of"):
+            return
+        arm.need(ce.FW, f"{what} into {_file_of(layer)}")
+    return judge
+
+
+
+
+_CONNECTION_READS = frozenset({
+    "capabilities", "capabilities2", "checkCapability", "createVectorLayerExporterDestinationUri",
+    "defaultGeometryColumnName", "defaultPrimaryKeyColumnName", "execSql", "executeSql", "fieldDomain",
+    "fieldDomainNames", "fields", "geometryColumnCapabilities", "illegalFieldNames", "nativeTypes",
+    "providerKey", "queryBuilder", "relatedTableTypes", "relationships", "schemas", "searchLayerMetadata",
+    "spatialIndexExists", "sqlDictionary", "sqlLayerDefinitionCapabilities", "sqlOptions", "staticMetaObject",
+    "supportedFieldDomainTypes", "supportedRelationshipCapabilities", "supportedRelationshipCardinalities",
+    "supportedRelationshipStrengths", "table", "tableExists", "tableImportCapabilities", "tableUri", "tables",
+})
+
+
+def _connection_write(name: str):
+    def judge(arm, connection, *args, **kwargs):
+        try:
+            provider, uri = connection.providerKey(), connection.uri()
+        except Exception:  # noqa: BLE001
+            provider, uri = "", ""
+        _writes_source(arm, provider, uri, f"changes the database ({name})")
+    return judge
+
+
+def _connection_traps(core) -> list:
+    cls = getattr(core, "QgsAbstractDatabaseProviderConnection", None)
+    if cls is None:
+        return []
+    return [(cls, name, _connection_write(name), False) for name in sorted(cls.__dict__)
+            if name[:1].islower() and name not in _CONNECTION_READS]
 
 
 def _own_file(arm, layer) -> bool:
@@ -958,8 +1204,15 @@ def _provider_write(deletes: bool):
             if provider.name() == "memory":
                 return
             _refuse_kmz(arm, provider.name(), provider.dataSourceUri())
-        except Exception:  # nosec B110
-            pass
+            from ..core.snapshot_paths import source_outside_undo
+
+            server = source_outside_undo(provider.name(), provider.dataSourceUri())
+        except Exception:  # noqa: BLE001
+            server = False
+        if server:
+            arm.need_server(f"writes into its server ({provider.name()})",
+                            target=server_target(provider.name(), provider.dataSourceUri()))
+            return
         try:
             shown = os.path.basename(str(provider.dataSourceUri()).split("|", 1)[0])
         except Exception:  # noqa: BLE001
@@ -1013,7 +1266,80 @@ def _project_write(arm, project, *args, **kwargs):
     path = _written_path(args, kwargs) or project.fileName()
     if not path:
         arm.need(ce.FW, "saves the project")
+    try:
+        from qgis.core import QgsApplication
+
+        storage = QgsApplication.projectStorageRegistry().projectStorageFromUri(path)
+    except Exception:  # noqa: BLE001
+        storage = None
+    if storage is not None:
+
+        inside = str(storage.filePath(path) or "") if hasattr(storage, "filePath") else ""
+        if not inside:
+            arm.need_server(f"saves the project into a database ({storage.type()})", target=f"project:{_uri_key(path)}")
+            return
+        path = inside
     arm.judge_file(path)
+
+
+def _users_project_file(arm, path) -> str:
+
+
+    if arm.keep_project is None:
+        return ""
+    try:
+        full = os.path.abspath(os.path.expanduser(os.fsdecode(path)))
+    except (TypeError, ValueError):
+        return ""
+    if os.path.splitext(full)[1].lower() not in (".qgs", ".qgz") or not os.path.isfile(full):
+        return ""
+    return "" if is_own(full, arm.own) or full in CREATED else full
+
+
+def _project_file_kept(arm, path) -> None:
+
+
+
+
+
+
+    full = _users_project_file(arm, path)
+    if not full or _path_key(full) in arm.project_kept:
+        return
+    open_file = ""
+    if arm.keep_project is not _no_copy:
+        try:
+            from qgis.core import QgsProject
+
+            open_file = QgsProject.instance().fileName() or ""
+        except Exception:  # noqa: BLE001
+            open_file = ""
+    if open_file and _path_key(full) == _path_key(open_file):
+        done = arm.keep_project(full)
+        if done is not None:
+            arm.project_kept[_path_key(full)] = done
+            return
+    arm.need_server(f"replaces the project file {os.path.basename(full)}, which Undo cannot put back")
+
+
+def _no_copy(path) -> None:
+
+
+
+
+    return
+
+
+def _project_file_gone(arm, path, verb: str) -> None:
+
+
+    full = _users_project_file(arm, path)
+    if full:
+        arm.need_server(f"{verb} the project file {os.path.basename(full)}, which Undo cannot put back")
+
+
+def _path_key(value: str) -> str:
+    return os.path.normcase(os.path.normpath(os.path.abspath(value))) if value else ""
 
 
 def _written_path(args, kwargs) -> str:
@@ -1031,11 +1357,17 @@ def _project_copied(original, project, *args, **kwargs):
 
 
     path, current = _written_path(args, kwargs), project.fileName()
+    arm = _current()
+    done = arm.project_kept.pop(_path_key(path or current), None) if arm is not None else None
+    if done is not None:
+
+        written = original(project, *args, **kwargs)
+        if written:
+            done()
+        return written
     if not path or not current or not _open_project(project):
         return AS_WRITTEN
-    def key(value):
-        return os.path.normcase(os.path.normpath(os.path.abspath(value)))
-    if key(path) == key(current):
+    if _path_key(path) == _path_key(current):
         return AS_WRITTEN
     from ..core.snapshot_project import name_kept
 
@@ -1110,8 +1442,25 @@ def _builds_layer(index: int, provider_at: int = 0, provider_keys: tuple = (), p
             reason = _outside_scope(whole, inner_provider)
             if reason and _file_there(_source_file(whole, inner_provider)):
                 arm.refuse(f"builds a layer on a file outside the read scope: {reason}")
+        _uri_filter(arm, named, source)
         return _with_whole_source(source, index, key, args, kwargs, named)
     return judge
+
+
+def _uri_filter(arm, provider, source: str) -> None:
+
+    try:
+        from qgis.core import QgsDataSourceUri
+
+        sql = QgsDataSourceUri(source).sql()
+    except Exception:  # noqa: BLE001
+        return
+    if sql:
+        from .pg_read import filter_needs_card
+
+        reason = filter_needs_card(str(provider or ""), source, sql)
+        if reason:
+            arm.need_server(f"builds a layer that {reason}", target=f"filter:{_uri_key(source)}")
 
 
 def _tables_closed(judge):
@@ -1435,6 +1784,16 @@ def _traps():
     get = lambda name: getattr(core, name, None)  # noqa: E731
     out = [
         (get("QgsVectorLayer"), "commitChanges", _commit, False),
+        (get("QgsVectorLayerEditBuffer"), "commitChanges", _buffer_commit, False),
+        (get("QgsProject"), "commitChanges", _project_commit, False),
+        (get("QgsVectorLayerEditBufferGroup"), "commitChanges", _group_commit, False),
+        (get("QgsVectorLayer"), "setSubsetString", _subset, False),
+        (get("QgsDataProvider"), "setSubsetString", _subset, False),
+        (get("QgsTransaction"), "commit", _transaction_commit, False),
+        (get("QgsMapLayer"), "saveStyleToDatabase", _into_layer_source("saves a style"), False),
+        (get("QgsMapLayer"), "saveStyleToDatabaseV2", _into_layer_source("saves a style"), False),
+        (get("QgsMapLayer"), "deleteStyleFromDatabase", _into_layer_source("deletes a style"), False),
+        (get("QgsMapLayer"), "saveDefaultMetadata", _into_layer_source("saves metadata"), False),
         (get("QgsProject"), "removeMapLayer", _remove, False),
         (get("QgsProject"), "removeMapLayers", _remove, False),
         (get("QgsProject"), "takeMapLayer", _remove, False),
@@ -1560,6 +1919,31 @@ def _stack_index(arm, stack, index=None, *args, **kwargs):
     return (stack, position), {}
 
 
+def _extent_read(arm, layer, *args, **kwargs):
+
+
+
+    from ..core import layer_order
+    from ._layers import SOURCE_GONE_NOTE
+
+    if layer_order.source_gone(layer):
+        raise RuntimeError(f"{layer.name()}: {SOURCE_GONE_NOTE}. Nothing was read by this call.")
+
+
+def _built_without_map(position: int):
+
+
+
+
+    def judge(arm, item, *args, **kwargs):
+        given = args[position] if len(args) > position else kwargs.get("map")
+        if given is None:
+            raise TypeError(f"{type(item).__name__}() needs the map it belongs to. A map already holds "
+                            "its own: map.grids(), map.overviews(), map.atlasClippingSettings(), "
+                            "map.itemClippingSettings().")
+    return judge
+
+
 def _render_wait(arm, job, *args, **kwargs):
     return None
 
@@ -1590,6 +1974,11 @@ def _crash_traps() -> list:
     out += [(renderer, name, _renderer_read, False)
             for name in ("symbolForFeature", "symbolsForFeature", "originalSymbolForFeature",
                          "originalSymbolsForFeature", "legendKeysForFeature", "willRenderFeature")]
+    out += [(get("QgsVectorLayer"), name, _extent_read, False) for name in ("extent", "extent3D", "wgs84Extent")]
+    out += [(get(name), "__init__", _built_without_map(0), False)
+            for name in ("QgsLayoutItemMapAtlasClippingSettings", "QgsLayoutItemMapItemClipPathSettings")]
+    out += [(get(name), "__init__", _built_without_map(1), False)
+            for name in ("QgsLayoutItemMapGrid", "QgsLayoutItemMapOverview")]
     return out
 
 
@@ -1610,7 +1999,7 @@ def _temp_roots_read() -> None:
         pass
 
 
-def guard_child(granted: str = ce.D, own=()) -> _Arm | None:
+def guard_child(granted: str = ce.D, own=(), server_ok=False) -> _Arm | None:
 
 
 
@@ -1631,7 +2020,7 @@ def guard_child(granted: str = ce.D, own=()) -> _Arm | None:
     security.validate_read(os.getcwd())
     _software_roots()
     _temp_roots_read()
-    arm = _Arm(granted if granted in ce.RANK else ce.D, own)
+    arm = _Arm(granted if granted in ce.RANK else ce.D, own, server_ok, _no_copy)
     state.thread = threading.get_ident()
     arm.patch(_read_traps() + _child_write_traps() + _credential_traps() + _crash_traps())
     state.handler = arm.on_event
@@ -1649,9 +2038,15 @@ def _child_write_traps() -> list:
     import qgis.core as core
 
     get = lambda name: getattr(core, name, None)  # noqa: E731
-    out = [(get("QgsVectorFileWriter"), name, _path_arg(index, "fileName"), True)
+    out = [(get("QgsVectorFileWriter"), name, _writer_target(index, "fileName"), True)
            for name, index in (("writeAsVectorFormat", 1), ("writeAsVectorFormatV2", 1),
                                ("writeAsVectorFormatV3", 1), ("create", 0))]
+    out.append((get("QgsVectorLayerExporter"), "exportLayer", _exporter(1, 2), True))
+    out.append((get("QgsVectorLayerExporter"), "__init__", _exporter(1, 2), False))
+    out.append((get("QgsProviderRegistry"), "saveStyle", _registry_style("saves a style"), False))
+    out.append((get("QgsProviderRegistry"), "deleteStyleById", _registry_style("deletes a style"), False))
+    out.append((get("QgsProviderRegistry"), "saveLayerMetadata", _saved_metadata, False))
+    out.extend(_connection_traps(core))
     out.append((get("QgsVectorFileWriter"), "deleteShapeFile", _deletes("deletes a shapefile"), True))
     out.append((get("QgsRasterFileWriter"), "writeRaster", _raster_write, False))
 
@@ -1718,8 +2113,8 @@ class armed:  # noqa: N801
 
 
 
-    def __init__(self, granted: str, own=()) -> None:
-        self.arm = _Arm(granted, own)
+    def __init__(self, granted: str, own=(), server_ok=False, keep_project=None) -> None:
+        self.arm = _Arm(granted, own, server_ok, keep_project)
         self.modules: set = set()
 
     def __enter__(self) -> _Arm:
@@ -1740,6 +2135,14 @@ class armed:  # noqa: N801
             _CURRENT.pop()
         self.arm.unpatch()
         _drop_orphans(self.modules)
+        for done in self.arm.project_kept.values():
+            try:
+                done()
+            except Exception as exc:  # noqa: BLE001
+                from ..core.logger import log_warning
+
+                log_warning(f"code tripwire: a project file's copy was not recorded: {exc}")
+        self.arm.project_kept.clear()
         if self.arm.closed_tables:
             from ..core.attribute_tables import reopen_tables
 

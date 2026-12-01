@@ -32,7 +32,6 @@ from datetime import datetime
 from qgis.PyQt.QtCore import (
     QCoreApplication,
     QDateTime,
-    QEasingCurve,
     QEvent,
     QLocale,
     QPoint,
@@ -66,6 +65,8 @@ from .font_scale import scale_qss_font_px
 from .icons import pixmap_for
 from .shared import keep_on_screen, released_on, screen_area_at
 from .style import (
+    CARD_PADDING,
+    EASE_ENTER,
     FONT_BASE,
     FONT_HINT,
     FONT_MICRO,
@@ -78,6 +79,7 @@ from .style import (
     RADIUS_CARD,
     RADIUS_CHIP,
     RED,
+    SPACE_CARD,
     SURFACE,
     WEIGHT_MEDIUM,
     hover_pill,
@@ -116,14 +118,14 @@ _SHEET_QSS = scale_qss_font_px(
     f"QLabel#historySection {{ font-size: {FONT_MICRO}px; font-weight: {WEIGHT_MEDIUM}; color: {INK_3};"
     f" padding: 5px {_ROW_PAD_X}px 6px {_ROW_PAD_X}px; background: transparent; }}"
     f"QLabel#historyEmpty {{ font-size: {FONT_BASE}px; color: {INK_3};"
-    " padding: 22px 8px; background: transparent; }"
+    " padding: 24px 8px; background: transparent; }"
     f"QLabel#historyTitle {{ font-size: {FONT_BASE}px; color: {INK}; background: transparent; }}"
     f"QLabel#historyMeta {{ font-size: {FONT_HINT}px; color: {INK_3}; background: transparent; }}"
     "QScrollArea#historyScroll { background: transparent; border: none; }"
     "QScrollArea#historyScroll > QWidget > QWidget { background: transparent; }"
     "QScrollBar:vertical { background: transparent; width: 8px; margin: 2px; }"
     f"QScrollBar::handle:vertical {{ background: {LINE_STRONG};"
-    " border-radius: 3px; min-height: 24px; }"
+    f" border-radius: {RADIUS_CHIP}px; min-height: 24px; }}"
     "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
     "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
 )
@@ -317,7 +319,7 @@ class _Row(PressSurface):
         self.setAccessibleName(title)
         row = QHBoxLayout(self)
         row.setContentsMargins(_ROW_PAD_X, 0, _ROW_PAD_X - 4, 0)
-        row.setSpacing(8)
+        row.setSpacing(SPACE_CARD)
         self._title = QLabel(self)
         self._title.setObjectName("historyTitle")
         self._title.setTextFormat(Qt.TextFormat.PlainText)
@@ -476,8 +478,8 @@ class HistoryPopup(QWidget):
         head_host = QWidget(self._frame)
         head_host.setFixedHeight(SEARCH_ROW_PX)
         head = QHBoxLayout(head_host)
-        head.setContentsMargins(12, 0, 12, 0)
-        head.setSpacing(8)
+        head.setContentsMargins(CARD_PADDING, 0, CARD_PADDING, 0)
+        head.setSpacing(SPACE_CARD)
         self._search_glyph = QLabel(head_host)
         self._search_glyph.setFixedSize(_SEARCH_GLYPH, _SEARCH_GLYPH)
         self._search_glyph.setPixmap(pixmap_for(head_host, "search", _SEARCH_GLYPH, qcolor(INK_3)))
@@ -511,7 +513,7 @@ class HistoryPopup(QWidget):
 
         self._pop = QVariantAnimation(self)
         self._pop.setDuration(MOTION_POP_MS)
-        self._pop.setEasingCurve(QEasingCurve.Type.OutQuint)
+        self._pop.setEasingCurve(EASE_ENTER)
         self._pop.valueChanged.connect(self._on_pop)
         self._rise = _POP_RISE
         self._rebuild()

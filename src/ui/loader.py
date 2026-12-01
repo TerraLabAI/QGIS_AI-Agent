@@ -263,7 +263,7 @@ class ElapsedClock(QWidget):
     def __init__(self, started: float | None = None, parent=None):
         super().__init__(parent)
         self._started = float(started) if started is not None else time.monotonic()
-        self._label = _mono_label(self)
+        self._label = mono_label(self)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
@@ -330,7 +330,7 @@ def quiet_label(parent) -> QLabel:
     return label
 
 
-def _mono_label(parent):
+def mono_label(parent):
 
 
     label = QLabel(parent)

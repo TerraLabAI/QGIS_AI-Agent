@@ -12,6 +12,8 @@
 
 from __future__ import annotations
 
+import datetime
+
 from ..core import net, siblings, zone_of_interest
 from ..core.background import run_on_main_thread
 from ..core.logger import log, log_warning
@@ -479,21 +481,70 @@ def _aiseg_add_balance(plugin, status: dict) -> None:
 
 
     try:
-        dock = getattr(plugin, "dock_widget", None)
-        reader = getattr(dock, "_auto_km2_left", None)
-        left = reader() if callable(reader) else None
-        if left is not None:
-            status["auto_km2_left_this_month"] = round(float(left), 1)
-            if float(left) <= 0:
+        month = _aiseg_month(plugin)
+        status.update(month)
+        if _aiseg_spent(month):
 
 
-
-                status["can_run_auto"] = False
-                status["blocker_hint"] = coded_fact(hint="aiseg_auto_area_exhausted")["hint"]
-                if status.get("hint") == _DETECT_READY_HINT:
-                    status.pop("hint")
+            status["can_run_auto"] = False
+            status["blocker_hint"] = coded_fact(hint="aiseg_auto_area_exhausted")["hint"]
+            if status.get("hint") == _DETECT_READY_HINT:
+                status.pop("hint")
     except Exception as exc:  # noqa: BLE001
         log_warning(f"AI Segmentation balance not read: {exc}")
+
+
+def _aiseg_month(plugin) -> dict:
+
+
+    dock = getattr(plugin, "dock_widget", None)
+    reader = getattr(dock, "_auto_km2_left", None)
+    left = reader() if callable(reader) else None
+    if left is None:
+        return {}
+    month = {"auto_km2_left_this_month": round(float(left), 1)}
+    renews = str(getattr(dock, "_auto_reset_date", "") or "")[:10]
+    try:
+        month["auto_area_renews_on"] = datetime.date.fromisoformat(renews).isoformat()
+    except ValueError:
+        pass
+    subscriber = getattr(dock, "_auto_is_subscriber", None)
+    if isinstance(subscriber, bool):
+        month["auto_plan"] = "pro" if subscriber else "free"
+    return month
+
+
+def _aiseg_spent(month: dict) -> bool:
+
+
+    left = month.get("auto_km2_left_this_month")
+    renews = month.get("auto_area_renews_on")
+    return left is not None and left <= 0 and not (renews and renews <= datetime.date.today().isoformat())
+
+
+def _aiseg_month_now() -> dict:
+
+    try:
+        _, plugin = siblings.find(siblings.AI_SEGMENTATION)
+        return _aiseg_month(plugin) if plugin is not None else {}
+    except Exception as exc:  # noqa: BLE001
+        log_warning(f"AI Segmentation balance not read: {exc}")
+        return {}
+
+
+def _aiseg_spent_refusal() -> dict | None:
+
+
+
+
+
+
+    month = _aiseg_month_now()
+    if not _aiseg_spent(month):
+        return None
+    return {"error": "AI Segmentation has no Automatic detection area left on this account this month. "
+                     "Nothing was run or charged.",
+            "suggestion": "", "code": "PLAN_LIMIT", **coded_fact(hint="aiseg_auto_area_exhausted", **month)}
 
 
 def _aiseg_cloud_ready(status: dict) -> dict:
@@ -945,6 +996,9 @@ def aiseg_argument_refusal(args: dict) -> dict | None:
 
     if args.get("action") != "detect_auto":
         return None
+    spent = _aiseg_spent_refusal()
+    if spent is not None:
+        return spent
 
 
     try:
@@ -1138,6 +1192,12 @@ def _aiseg_detect_auto(args: dict) -> dict:
                 result.update(started=True, running=True, keep_review=True)
         else:
             result = fn(**kwargs)
+        if isinstance(result, dict) and result.get("_error") and "credits_remaining" in result:
+
+
+
+            result.update(code="PLAN_LIMIT", suggestion="", **coded_fact(
+                hint="aiseg_auto_area_exhausted", **{**_aiseg_month_now(), "auto_km2_left_this_month": 0.0}))
         if kept and isinstance(result, dict):
             result["earlier_review_saved"] = (
                 f"The earlier detection review was still open, so it was saved as the layer "

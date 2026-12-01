@@ -23,12 +23,11 @@
 from __future__ import annotations
 
 import re
+import time
 
 from qgis.PyQt.QtCore import (
     QAbstractAnimation,
-    QEasingCurve,
     QEvent,
-    QPointF,
     QRectF,
     Qt,
     QVariantAnimation,
@@ -73,6 +72,8 @@ from .style import (
     ACCENT_BORDER,
     ACCENT_INK,
     ACCENT_TINT,
+    CARD_PADDING,
+    EASE_ENTER,
     FIELD,
     FONT_BASE,
     FONT_HINT,
@@ -82,6 +83,7 @@ from .style import (
     INK,
     INK_2,
     INK_3,
+    MOTION_MOVE_MS,
     RADIUS_CHIP,
     RADIUS_CONTROL,
     SPACE_CARD,
@@ -98,7 +100,7 @@ from .widgets import ElidedLabel, placeholder_ink
 
 _FREE_TEXT_QSS = scale_qss_font_px(
     f"QLineEdit {{ background: transparent; border: 1px solid {HAIRLINE};"
-    f" border-radius: {RADIUS_CONTROL}px; padding: 5px 8px 5px 2px;"
+    f" border-radius: {RADIUS_CONTROL}px; padding: 4px 8px 4px 4px;"
     f" color: {INK}; font-size: {FONT_BASE}px; }}"
     f"QLineEdit:focus {{ border-color: {ACCENT}; }}"
 )
@@ -107,7 +109,7 @@ _FREE_TEXT_QSS = scale_qss_font_px(
 
 _RECOMMENDED_QSS = scale_qss_font_px(
     f"QLabel {{ font-size: {FONT_HINT}px; color: {ACCENT_INK}; background: {ACCENT_TINT}; border: none;"
-    f" border-radius: {RADIUS_CHIP}px; padding: 1px 6px; }}"
+    f" border-radius: {RADIUS_CHIP}px; padding: 4px 8px; }}"
 )
 _ROW_STATES_QSS = (
 
@@ -145,7 +147,7 @@ def short_header(text) -> str:
 
 _HEADER_QSS = scale_qss_font_px(
     f"QLabel {{ font-size: {FONT_HINT}px; color: {INK_2}; background: {HOVER}; border: none;"
-    f" border-radius: {RADIUS_CHIP}px; padding: 1px 6px; }}"
+    f" border-radius: {RADIUS_CHIP}px; padding: 4px 8px; }}"
 )
 
 
@@ -170,7 +172,7 @@ def _layer_icon(name: str):
 
 
 _SLIDE_PX = 24
-_SLIDE_MS = 240
+_SLIDE_MS = MOTION_MOVE_MS
 _ADVANCE_MS = 320
 
 
@@ -210,8 +212,8 @@ class _RoundSummary(QWidget):
 
         self._frame.setMinimumHeight(2 * _SUMMARY_RADIUS)
         self._lines = QVBoxLayout(self._frame)
-        self._lines.setContentsMargins(12, 8, 12, 8)
-        self._lines.setSpacing(8)
+        self._lines.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, SPACE_CARD)
+        self._lines.setSpacing(SPACE_CARD)
         row.addWidget(self._frame)
         self._items: list = []
 
@@ -220,7 +222,7 @@ class _RoundSummary(QWidget):
         self._items.append((head, answer))
         block = QVBoxLayout()
         block.setContentsMargins(0, 0, 0, 0)
-        block.setSpacing(1)
+        block.setSpacing(SPACE_TIGHT)
         label = ElidedLabel(head, self._frame)
         label.setObjectName("summaryHead")
         label.setMaximumWidth(scale_px_length(280))
@@ -240,16 +242,6 @@ class _RoundSummary(QWidget):
         super().resizeEvent(event)
         if self.width() >= 60:
             self._frame.setMaximumWidth(int(self.width() * _SUMMARY_SHARE))
-
-
-def _ease_out() -> QEasingCurve:
-
-    try:
-        curve = QEasingCurve(QEasingCurve.Type.BezierSpline)
-        curve.addCubicBezierSegment(QPointF(0.22, 1.0), QPointF(0.36, 1.0), QPointF(1.0, 1.0))
-        return curve
-    except (AttributeError, TypeError):
-        return QEasingCurve(QEasingCurve.Type.OutCubic)
 
 
 def _tr_option(text: str) -> str:
@@ -329,7 +321,7 @@ class _OptionRow(_ClickRow):
         self.setAccessibleDescription(
             _tr_option("Checkbox") if kind == "check" else _tr_option("Radio button"))
         row = QHBoxLayout(self)
-        row.setContentsMargins(10, 8, 10, 8)
+        row.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, SPACE_CARD)
         row.setSpacing(SPACE_CARD)
         self.mark = _Mark(kind, self)
 
@@ -349,7 +341,7 @@ class _OptionRow(_ClickRow):
 
         named = QHBoxLayout()
         named.setContentsMargins(0, 0, 0, 0)
-        named.setSpacing(6)
+        named.setSpacing(SPACE_CARD)
         icon = _layer_icon(text)
         if icon is not None:
             lead = QLabel(self)
@@ -769,6 +761,7 @@ class QuestionCard(_Card, FoldMixin):
         self._slide: QVariantAnimation | None = None
         self._seat_inset = 0
         self._advance = one_shot(self, self._auto_advance, _ADVANCE_MS)
+        self._keyed_at = -1.0
 
         self._body = QWidget(self)
         body = QVBoxLayout(self._body)
@@ -851,9 +844,22 @@ class QuestionCard(_Card, FoldMixin):
         page.head.layout().setContentsMargins(0, 0, self._seat_inset, 0)
         page.seen = len(self._pages) - 1 == self._current
         self._stack.addWidget(page)
+
+
+        for widget in [self, *self.findChildren(QWidget)]:
+            if widget is self or widget.focusPolicy() != Qt.FocusPolicy.NoFocus:
+                widget.installEventFilter(self)
         self._fit_policies()
         self._pager.setVisible(len(self._pages) > 1)
         self._refresh()
+
+    def eventFilter(self, obj, event):  # noqa: N802
+        kind = event.type()
+        if kind == QEvent.Type.KeyPress:
+            self._keyed_at = time.monotonic()
+        elif kind == QEvent.Type.MouseButtonPress:
+            self._keyed_at = -1.0
+        return False
 
     def _page(self, tool_call_id: str = ""):
         for page in self._pages:
@@ -887,14 +893,17 @@ class QuestionCard(_Card, FoldMixin):
             self._slide.stop()
             self._slide_done()
         page = self._current_page()
-        if page is None or before <= 0 or reduced_motion(self):
+
+
+        keyed = time.monotonic() - self._keyed_at < 1.0
+        if page is None or before <= 0 or reduced_motion(self) or keyed:
             return
         width = self._stack.width()
         target = page.heightForWidth(width) if page.hasHeightForWidth() else -1
         target = target if target > 0 else page.sizeHint().height()
         slide = QVariantAnimation(self)
         slide.setDuration(_SLIDE_MS)
-        slide.setEasingCurve(_ease_out())
+        slide.setEasingCurve(EASE_ENTER)
         slide.setStartValue(0.0)
         slide.setEndValue(1.0)
 
@@ -1122,9 +1131,3 @@ class QuestionCard(_Card, FoldMixin):
         head = short_header(header) or (question or "").strip()
         summary.add_line(head, answer or "")
 
-    def to_markdown(self) -> str:
-        lines = []
-        for page in self._pages:
-            answer = self.tr("pending") if page.answer is None else (page.answer or self.tr("skipped"))
-            lines.append(f"- **{self.tr('Question')}:** {page.question} ({answer})")
-        return "\n".join(lines)

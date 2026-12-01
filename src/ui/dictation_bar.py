@@ -39,7 +39,30 @@ from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
 from .settings_pages import PRIMARY_BTN_QSS
 from .shared import available_screen_rect, exec_dialog
-from .style import ACCENT, BTN_PX, FONT_HINT, GREEN_TINT, INK, INK_2, INK_3, accent_ink, qcolor, with_platform_font
+from .style import (
+    ACCENT,
+    BTN_PRIMARY_WIDE_PX,
+    BTN_PX,
+    CARD_PADDING,
+    DIALOG_PADDING,
+    FONT_BASE,
+    FONT_BODY,
+    FONT_HEADING,
+    GREEN_TINT,
+    INK,
+    INK_2,
+    INK_3,
+    RADIUS_CARD,
+    SPACE_CARD,
+    SPACE_OUTER,
+    SPACE_STAGE,
+    SPACE_TIGHT,
+    WEIGHT_MEDIUM,
+    WEIGHT_TITLE,
+    accent_ink,
+    qcolor,
+    with_platform_font,
+)
 from .widgets import IconButton
 
 SHORTCUT = "Ctrl+Shift+D"
@@ -398,34 +421,34 @@ class _Notice(QDialog):
         text_width = width - 2 * pad
 
         column = QVBoxLayout(self)
-        column.setContentsMargins(pad, 26, pad, 18)
+        column.setContentsMargins(pad, 26, pad, SPACE_STAGE)
         column.setSpacing(0)
         column.addWidget(_Voice(self), 0, Qt.AlignmentFlag.AlignHCenter)
-        column.addSpacing(14)
+        column.addSpacing(SPACE_OUTER)
         column.addWidget(self._line(tr("Talk to your AI agent"), text_width,
-                                    f"font-size: 19px; font-weight: 600; color: {INK};"))
-        column.addSpacing(8)
-        column.addWidget(self._line(tr("Speak, and your words become text you can edit before sending."),
-                                    text_width, f"font-size: 13px; color: {INK_2};"))
-        column.addSpacing(20)
+                                    f"font-size: {FONT_HEADING}px; font-weight: {WEIGHT_TITLE}; color: {INK};"))
+        column.addSpacing(SPACE_CARD)
+        column.addWidget(self._line(tr("Speak, then edit the text before sending."),
+                                    text_width, f"font-size: {FONT_BASE}px; color: {INK_2};"))
+        column.addSpacing(DIALOG_PADDING)
         column.addWidget(self._privacy(tr, text_width))
-        column.addSpacing(18)
+        column.addSpacing(SPACE_STAGE)
 
         self.confirm_button = QPushButton(tr("Start dictating"), self)
         self.confirm_button.setObjectName("dictationNoticeConfirm")
         self.confirm_button.setStyleSheet(
-            PRIMARY_BTN_QSS + scale_qss_font_px("QPushButton { padding: 10px 14px; font-size: 13px;"
-                                                " border-radius: 10px; }"))
+            PRIMARY_BTN_QSS + scale_qss_font_px(f"QPushButton {{ font-size: {FONT_BASE}px; }}"))
+        self.confirm_button.setFixedHeight(scale_px_length(BTN_PRIMARY_WIDE_PX))
         self.confirm_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.confirm_button.clicked.connect(self.accept)
         column.addWidget(self.confirm_button)
-        column.addSpacing(4)
+        column.addSpacing(SPACE_TIGHT)
         self.cancel_button = QPushButton(tr("Not now"), self)
         self.cancel_button.setObjectName("dictationNoticeCancel")
         self.cancel_button.setFlat(True)
         self.cancel_button.setStyleSheet(scale_qss_font_px(
-            f"QPushButton {{ background: transparent; border: none; color: {INK_2}; font-size: 12px;"
-            f" padding: 8px 14px; }} QPushButton:hover {{ color: {INK}; }}"))
+            f"QPushButton {{ background: transparent; border: none; color: {INK_2}; font-size: {FONT_BODY}px;"
+            f" padding: 8px 12px; }} QPushButton:hover {{ color: {INK}; }}"))
         self.cancel_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cancel_button.clicked.connect(self.reject)
         column.addWidget(self.cancel_button)
@@ -436,10 +459,11 @@ class _Notice(QDialog):
     def _privacy(self, tr, width: int) -> QFrame:
         box = QFrame(self)
         box.setObjectName("dictationNoticePrivacy")
-        box.setStyleSheet(f"QFrame#dictationNoticePrivacy {{ background: {GREEN_TINT}; border-radius: 10px; }}")
+        box.setStyleSheet(f"QFrame#dictationNoticePrivacy {{ background: {GREEN_TINT}; border-radius: {RADIUS_CARD}px; "
+                          f"}}")
         row = QHBoxLayout(box)
-        row.setContentsMargins(12, 12, 14, 12)
-        row.setSpacing(10)
+        row.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
+        row.setSpacing(SPACE_OUTER)
         glyph = scale_px_length(20)
         shield = QLabel(box)
         shield.setPixmap(pixmap_for(self, "lu.shield-check", glyph, QColor(accent_ink())))
@@ -448,14 +472,15 @@ class _Notice(QDialog):
         row.addWidget(shield, 0, Qt.AlignmentFlag.AlignTop)
         text_width = width - 12 - 14 - 10 - glyph - 2
         words = QVBoxLayout()
-        words.setSpacing(3)
+        words.setSpacing(SPACE_TIGHT)
         words.addWidget(self._line(tr("Your voice stays private"), text_width,
-                                   f"font-size: 13px; font-weight: 600; color: {INK};", centred=False))
+                                   f"font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: "
+                                   f"{INK};", centred=False))
         link = (f'<a href="{html.escape(DICTATION_PRIVACY_URL, quote=True)}" style="color: {accent_ink()};'
                 f' text-decoration: none;">{html.escape(tr("Privacy Policy"))}</a>')
         facts = self._line(html.escape(tr("Recorded only when you press the microphone, transcribed in the EU,"
                                           " never stored by TerraLab and never used to train AI.")) + " " + link,
-                           text_width, f"font-size: 12px; color: {INK_2};", centred=False, rich=True)
+                           text_width, f"font-size: {FONT_BODY}px; color: {INK_2};", centred=False, rich=True)
         facts.setObjectName("dictationNoticePrivacyText")
         facts.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse
                                       | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
@@ -514,7 +539,7 @@ class ComposerDictation(QObject):
         self.bar.hide()
         column.insertWidget(column.indexOf(input_widget) + 1, self.bar)
         self.status = _Status(composer)
-        self.status.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_HINT + 1}px;"))
+        self.status.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_BODY}px;"))
         self.status.hide()
         row.insertWidget(0, self.status, 0, Qt.AlignmentFlag.AlignVCenter)
         self._clock = QTimer(self)
@@ -609,6 +634,8 @@ class ComposerDictation(QObject):
 
     def _start(self) -> None:
         if self._dictation is None or self._composer.dictation_blocked():
+            return
+        if not self._composer.require_privacy_notice(self._start):
             return
         if not self._notice_accepted():
             return
@@ -718,33 +745,32 @@ class ComposerDictation(QObject):
         retry = (self.tr("Try again"), self.RETRY) if can_retry else None
         settings = (self.tr("Open settings"), self.SETTINGS) if _settings_url() else None
         if code == "no_microphone":
-            return self.tr("No microphone found. Plug one in or check your sound settings."), None
+            return self.tr("No microphone found. Plug one in or check sound settings."), None
         if code == "mic_denied":
             if sys.platform == "darwin":
-                return self.tr('The microphone is off for "AI Agent for QGIS". Turn it on in System Settings,'
-                               " Privacy & Security, Microphone."), settings
+                return self.tr('Microphone is off for "AI Agent for QGIS". Turn it on in System Settings > Privacy & '
+                               "Security > Microphone."), settings
             return self.tr("The microphone is blocked for QGIS in your system's privacy settings."), settings
         if code == "mic_unanswered":
-            return self.tr("macOS asked to use the microphone and got no answer. Press the microphone to see"
-                           " the question again."), None
+            return self.tr("macOS asked about the microphone and got no answer. Press the microphone to ask "
+                           "again."), None
         if code == "mic_silent":
             if sys.platform == "win32":
-                return self.tr("No sound came from the microphone. In Windows settings, Privacy, Microphone,"
-                               " let desktop apps use it."), settings
+                return self.tr("No sound. In Windows Settings > Privacy > Microphone, let desktop apps use "
+                               "it."), settings
             return self.tr("No sound came from the microphone. Check that it is not muted."), settings
         if code == "mic_error":
-            return self.tr("The microphone could not be opened. Check that no other app holds it,"
-                           " then try again."), None
+            return self.tr("The microphone could not be opened. Close apps using it, then retry."), None
         if code == "unsupported":
-            return self.tr("This QGIS installation cannot record sound, so dictation is not available here."), None
+            return self.tr("This QGIS cannot record sound: dictation is unavailable."), None
         if code == "nothing_heard":
-            return self.tr("Nothing was heard. Speak closer to the microphone and try again."), None
+            return self.tr("Nothing heard. Speak closer and try again."), None
         if code == "offline":
             return self.tr("No connection to TerraLab, so nothing was transcribed."), retry
         if code == "daily_limit":
-            return self.tr("You reached today's dictation limit. It opens again tomorrow."), None
+            return self.tr("Today's dictation limit is reached. Back tomorrow."), None
         if code == "too_long":
-            return self.tr("That recording is too long to transcribe. Record a shorter one."), None
+            return self.tr("Recording too long. Record a shorter one."), None
         if code == "rate_limited":
             return self.tr("Too many recordings in a minute. Wait a little."), retry
         if code == "busy":

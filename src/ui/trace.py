@@ -41,7 +41,6 @@ from __future__ import annotations
 
 from qgis.PyQt.QtCore import (
     QAbstractAnimation,
-    QEasingCurve,
     QEvent,
     QPoint,
     QSize,
@@ -59,15 +58,18 @@ from .font_scale import scale_qss_font_px
 from .icons import pixmap_for
 from .loader import DotsLoader, ElapsedClock, ShimmerLabel, quiet_label
 from .style import (
+    EASE_ENTER,
     FONT_BASE,
     FONT_BODY,
     GREEN,
     INK_2,
     INK_3,
     LINE,
+    MOTION_FOLD_MS,
     RADIUS_CONTROL,
     RED,
     ROW_PX,
+    SPACE_CARD,
     SPACE_TIGHT,
     qcolor,
 )
@@ -78,7 +80,7 @@ from .widgets import ChatLabel, ElidedLabel
 
 
 
-_FOLD_MS = 300
+_FOLD_MS = MOTION_FOLD_MS
 _UNBOUNDED = 16777215
 _SPARK_PX = 14
 _CHEVRON_PX = 12
@@ -254,7 +256,7 @@ class RunTrace(QWidget):
         self._earlier.setCursor(Qt.CursorShape.PointingHandCursor)
         self._earlier.setFixedHeight(ROW_PX - 4)
         earlier = QHBoxLayout(self._earlier)
-        earlier.setContentsMargins(6, 0, 6, 0)
+        earlier.setContentsMargins(SPACE_CARD, 0, SPACE_CARD, 0)
         self._earlier_label = QLabel(self._earlier)
         self._earlier_label.setStyleSheet(_NOTE_QSS)
         earlier.addWidget(self._earlier_label)
@@ -320,7 +322,7 @@ class RunTrace(QWidget):
 
         row = QWidget(self._rows)
         lay = QHBoxLayout(row)
-        lay.setContentsMargins(6, 2, 6, 2)
+        lay.setContentsMargins(SPACE_CARD, SPACE_TIGHT, SPACE_CARD, SPACE_TIGHT)
         lay.setSpacing(_HEAD_GAP)
         icon = QLabel(row)
         icon.setFixedSize(_SPARK_PX + 2, _SPARK_PX + 2)
@@ -659,7 +661,7 @@ class RunTrace(QWidget):
             self._body.setVisible(True)
         roll = QVariantAnimation(self)
         roll.setDuration(_FOLD_MS)
-        roll.setEasingCurve(QEasingCurve.Type.OutQuint)
+        roll.setEasingCurve(EASE_ENTER)
         roll.setStartValue(float(start))
         roll.setEndValue(float(target if open_it else 0))
 
@@ -726,13 +728,6 @@ class RunTrace(QWidget):
     def is_expanded(self) -> bool:
         return self._expanded
 
-    def to_markdown(self) -> str:
-
-        parts = []
-        for widget in self._lines():
-            if isinstance(widget, (ToolCard, ActivityRow)):
-                parts.append(widget.to_markdown())
-        return "\n".join(parts)
 
 
 class RunFootnote(QLabel):
@@ -741,5 +736,5 @@ class RunFootnote(QLabel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("traceHead")
-        self.setContentsMargins(2, 0, 2, 0)
+        self.setContentsMargins(SPACE_TIGHT, 0, SPACE_TIGHT, 0)
         self.hide()

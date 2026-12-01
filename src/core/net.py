@@ -37,6 +37,7 @@ from .logger import log_warning
 from .net_failure import (
     NETWORK_ERROR,
     NETWORK_SUGGESTION,
+    BodyTooSlow,
     FetchCancelled,
     FetchDeadline,
     FetchDropped,
@@ -147,6 +148,7 @@ __all__ = [
     "describe_failure",
     "fetch",
     "fetch_to_file",
+    "BodyTooSlow",
     "FetchCancelled",
     "FetchDeadline",
     "FetchDropped",
@@ -337,8 +339,9 @@ def read_bounded(response, max_bytes: int, deadline: float | None = None, cancel
                 raise FetchCancelled("The run was stopped.")
             if deadline is not None and time.monotonic() > deadline:
                 allowed = f"{budget:g}" if budget else "allotted"
-                raise FetchDeadline(f"The download took longer than the {allowed}s allowed: "
-                                    f"{_arrived(total, time.monotonic() - reading_from)}.")
+                raise _late(f"The download took longer than the {allowed}s allowed: "
+                            f"{_arrived(total, time.monotonic() - reading_from)}.",
+                            total, time.monotonic() - reading_from)
             block = reader(min(CHUNK, max_bytes + 1 - total))
             if not block:
                 break
@@ -377,6 +380,18 @@ def _span(deadline: float) -> float:
     return max(0.0, deadline - time.monotonic())
 
 
+
+
+
+_TRICKLE_BYTES_PER_S = 1024
+
+
+def _late(message: str, done: int, spent: float) -> FetchDeadline:
+    if spent > 0 and done / spent < _TRICKLE_BYTES_PER_S:
+        return BodyTooSlow(message)
+    return FetchDeadline(message)
+
+
 def _pace_refusal(done: int, promised: int | None, spent: float, deadline: float | None,
                   budget: float | None, host: str = "") -> FetchDeadline | None:
 
@@ -396,10 +411,10 @@ def _pace_refusal(done: int, promised: int | None, spent: float, deadline: float
         return None
     note_transfer(done, spent, host)
     needs = f"{rest / 60:.0f} more minutes" if rest >= 120 else f"{rest:.0f} more seconds"
-    return FetchDeadline(
+    return _late(
         f"{done / (1024 * 1024):.1f} of the {promised / (1024 * 1024):.1f} MB arrived in {spent:.0f} s "
         f"({rate / 1024:.0f} kB/s), so the rest needs about {needs}, over the {budget or allowed:.0f} "
-        "seconds this call has.")
+        "seconds this call has.", done, spent)
 
 
 _INFLIGHT: dict[str, threading.Event] = {}
@@ -1017,8 +1032,9 @@ def _stream_once(request, path: str, part: str, timeout: float, max_bytes: int, 
                         raise FetchCancelled("The run was stopped.")
                     if deadline is not None and time.monotonic() > deadline:
                         allowed = f"{budget:g}" if budget else "allotted"
-                        raise FetchDeadline(f"The download took longer than the {allowed}s allowed: "
-                                            f"{_arrived(wire, time.perf_counter() - reading_from)}.")
+                        raise _late(f"The download took longer than the {allowed}s allowed: "
+                                    f"{_arrived(wire, time.perf_counter() - reading_from)}.",
+                                    wire, time.perf_counter() - reading_from)
                     block = reader(CHUNK)
                     if not block:
                         break

@@ -155,12 +155,11 @@ class PairingPollTask(QgsTask):
                 return False
             if status == "no_plan":
                 self._failure = (
-                    tr("This account has no active AI Agent plan. "
-                       "Activate it on terra-lab.ai, then click Sign in again."),
+                    tr("No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again."),
                     "NO_PLAN")
                 return False
             if status == "cancelled":
-                self._failure = (tr("Sign-in was cancelled in the browser. Click Sign in to try again."),
+                self._failure = (tr("Sign-in cancelled in the browser. Click Sign in to retry."),
                                  "CANCELLED")
                 return False
 
@@ -201,8 +200,7 @@ class PairingPollTask(QgsTask):
         if offline_streak >= self.OFFLINE_STREAK:
 
             self._failure = (
-                tr("Can't reach TerraLab. Check your internet "
-                   "connection, then click Sign in to try again."),
+                tr("Can't reach TerraLab. Check your connection, then click Sign in."),
                 "NO_INTERNET")
             return False
         self._timed_out = True

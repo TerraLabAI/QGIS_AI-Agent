@@ -21,6 +21,7 @@ from ..core.background import on_main_thread, run_on_main_thread
 from ..core.logger import log_debug
 from ..core.security import safe_read_text, validate_path
 from ..core.serialization import carried_code, cut_string
+from ..core.snapshot_paths import fill_bare_pages
 from ..core.tool_registry import coded_fact, tool_error
 from . import (
     code_clock,
@@ -151,8 +152,7 @@ def _run_code_in_qgis(args: dict) -> dict:
     finally:
         chat = code_runtime.current().chat
         for namespace in made:
-            if not code_runtime.runs_in(chat, namespace):
-                namespace.clear()
+            code_runtime.release(chat, namespace)
     created = code_tripwire.take_created()
     if created and isinstance(out, dict):
         out[code_tripwire.CREATED_KEY] = created
@@ -246,7 +246,7 @@ def _run_in_qgis(args: dict, made: list) -> dict:
 
 
     code_guard_runtime.harden_gdal_config()
-    wire = code_tripwire.armed(context.granted, context.own_files)
+    wire = code_tripwire.armed(context.granted, context.own_files, context.server_ok, context.keep_project_file)
     arm = None
     error = None
     edits = code_namespace.EditWatch(project)
@@ -271,13 +271,16 @@ def _run_in_qgis(args: dict, made: list) -> dict:
         edits.close()
         code_runtime.keep(context.chat, namespace, bound)
 
+        fill_bare_pages(project)
+
         code_guard_runtime.restore_gdal_config()
     trip = getattr(arm, "trip", None)
     if isinstance(trip, code_tripwire.NeedsPermission):
         return tool_error(
             f"The snippet {trip.reason}, which needs the user's permission. Nothing after that call ran.",
             "NEEDS_PERMISSION", hint="code_needs_permission", executed=False,
-            needs_permission={"class": trip.cls, "reason": trip.reason},
+            needs_permission={"class": trip.cls, "reason": trip.reason, "server": trip.server,
+                              "target": getattr(trip, "target", "")},
             stdout=_cap(stdout_capture.getvalue()),
         )
     if isinstance(trip, code_tripwire.Refused):

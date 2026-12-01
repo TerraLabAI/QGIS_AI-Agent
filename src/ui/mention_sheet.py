@@ -25,7 +25,7 @@
 
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QEasingCurve, QPoint, QRectF, QSize, Qt, QTimer, QVariantAnimation, pyqtSignal
+from qgis.PyQt.QtCore import QPoint, QRectF, QSize, Qt, QTimer, QVariantAnimation, pyqtSignal
 from qgis.PyQt.QtGui import (
     QFont,
     QFontMetrics,
@@ -55,6 +55,7 @@ from .mention_search import FILES, SOURCE
 from .shared import event_pos, keep_on_screen, screen_area_at
 from .style import (
     _COMPLETER_POPUP_QSS,
+    EASE_ENTER,
     FONT_BASE,
     FONT_BODY,
     FONT_HINT,
@@ -108,7 +109,7 @@ _SHEET_QSS = scale_qss_font_px(
     f" border-radius: {RADIUS_CARD}px; }}"
     f"QFrame#mentionRule {{ background: {LINE}; border: none; max-height: 1px; min-height: 1px; }}"
     f"QLabel#mentionFooter {{ font-size: {FONT_HINT}px; color: {INK_3};"
-    " background: transparent; border: none; padding: 6px 8px 2px 8px; }"
+    " background: transparent; border: none; padding: 8px 8px 4px 8px; }"
 ) + _COMPLETER_POPUP_QSS + (
 
     "QListView#qt_rubberband { background: transparent; border: none; padding: 0; }"
@@ -314,7 +315,7 @@ class MentionSheet(QWidget):
         col.addWidget(self._footer)
         self._pop = QVariantAnimation(self)
         self._pop.setDuration(MOTION_POP_MS)
-        self._pop.setEasingCurve(QEasingCurve.Type.OutQuint)
+        self._pop.setEasingCurve(EASE_ENTER)
         self._pop.valueChanged.connect(self._on_pop)
         self._final = QPoint()
         self._rise = _POP_RISE

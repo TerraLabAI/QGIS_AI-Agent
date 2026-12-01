@@ -218,6 +218,7 @@ def _spatial_criterion(layer, expression: str, expr, exact: bool, count_other=No
 
 
 _SCAN_WHOLE_BYTES = 16 * int(PERSISTENT_OPTIONS["CPL_VSIL_CURL_CHUNK_SIZE"])
+_SCAN_ON_WORKER_BYTES = 64 * 1048576
 
 
 def _get_features_off_main(layer_args: dict) -> bool:
@@ -266,6 +267,19 @@ def _features_plan(args: dict, for_worker: bool = False) -> dict:
             if text in available:
                 columns.append((text, None))
                 continue
+            named = layer.fields().lookupField(text)
+            if named >= 0:
+
+
+                real = layer.fields().at(named).name()
+                if (real, None) not in columns:
+                    columns.append((real, None))
+                continue
+            if text.strip() == "*":
+
+
+                columns.extend((name, None) for name in names if (name, None) not in columns)
+                continue
             parsed = None if text.isidentifier() else QgsExpression(text)
             if parsed is not None and parsed.hasParserError():
                 not_parsed[text] = parsed.parserErrorString()
@@ -273,7 +287,7 @@ def _features_plan(args: dict, for_worker: bool = False) -> dict:
                                             or layer.fields().lookupField(column) >= 0
                                             for column in parsed.referencedColumns()):
                 columns.append((text, parsed))
-                computed.update(_measurement(parsed, layer).get("measurement") or {})
+                computed.update(ground.expression_measurement(parsed, layer).get("measurement") or {})
                 continue
             missing.append(text)
         if not columns:
@@ -290,8 +304,13 @@ def _features_plan(args: dict, for_worker: bool = False) -> dict:
 
 
 
+
+
+
     streamed = streamed_size(layer) if expression and streamed_in_place(layer) else None
-    if expression and streamed_in_place(layer) and (streamed is None or streamed > _SCAN_WHOLE_BYTES):
+    scanned_on_worker = for_worker and streamed is not None and streamed <= _SCAN_ON_WORKER_BYTES
+    if expression and streamed_in_place(layer) and (streamed is None or streamed > _SCAN_WHOLE_BYTES) \
+            and not scanned_on_worker:
         size = f" ({streamed / 1048576:.1f} MB)" if streamed else ""
         return tool_error(
             f"'{layer.name()}' is read over HTTP where it is published{size}, so filtering it "
@@ -320,6 +339,11 @@ def _features_plan(args: dict, for_worker: bool = False) -> dict:
         return tool_error("descending sorts by order_by, and the call gives none.", "INVALID_ARGS",
                           hint="query_descending_needs_order_by")
     if order_by:
+        named = layer.fields().lookupField(order_by)
+        if named >= 0:
+
+
+            order_by = QgsExpression.quotedColumnRef(layer.fields().at(named).name())
         order_expr = QgsExpression(order_by)
         if order_expr.hasParserError():
             return tool_error(f"Invalid order_by: {order_expr.parserErrorString()}", "INVALID_ARGS")
@@ -574,53 +598,6 @@ def _count_source(source, request, halted) -> tuple:
     return counted, True
 
 
-
-
-
-
-_MEASURE_FUNCTIONS = frozenset({"$area", "$perimeter", "$length"})
-
-
-def _measurement(expr, layer) -> dict:
-
-
-
-
-
-
-    try:
-        used = _MEASURE_FUNCTIONS.intersection(expr.referencedFunctions())
-    except Exception:  # noqa: BLE001
-        return {}
-    if not used or layer is None:
-        return {}
-    measured_on = ground.measure_on_ellipsoid(expr, layer)
-    out: dict = {}
-
-    bare = expr.expression().strip() in _MEASURE_FUNCTIONS
-    if measured_on:
-        out["ellipsoid"] = measured_on
-        out["corrected"] = ("This project measures planar (ellipsoid NONE), so the expression was measured on "
-                            "the WGS84 ellipsoid here and the value below is ground measure.")
-        if "$area" in used:
-            out["area_units" if bare else "$area_units"] = "square metres of ground"
-        if used - {"$area"}:
-            out["length_units" if bare else "$length_units"] = "metres of ground"
-        return {"measurement": out}
-    try:
-        from qgis.core import QgsUnitTypes
-
-        project = QgsProject.instance()
-        out["ellipsoid"] = str(project.ellipsoid() or "")
-        if "$area" in used:
-            out["area_units" if bare else "$area_units"] = QgsUnitTypes.toString(project.areaUnits())
-        if used - {"$area"}:
-            out["length_units" if bare else "$length_units"] = QgsUnitTypes.toString(project.distanceUnits())
-    except Exception:  # noqa: BLE001
-        return {}
-    return {"measurement": out} if out else {}
-
-
 def _evaluate_expression(args: dict) -> dict:
     from qgis.core import QgsExpressionContext, QgsExpressionContextUtils
 
@@ -642,7 +619,7 @@ def _evaluate_expression(args: dict) -> dict:
     else:
         ctx.appendScopes(QgsExpressionContextUtils.globalProjectLayerScopes(None))
 
-    measurement = _measurement(expr, layer)
+    measurement = ground.expression_measurement(expr, layer)
     expr.prepare(ctx)
     feature_id = args.get("feature_id")
     is_vector = isinstance(layer, QgsVectorLayer)
@@ -891,7 +868,7 @@ def _stats_expression(layer, text: str, what: str):
     for column in sorted(expr.referencedColumns()):
         if column != QgsFeatureRequest.ALL_ATTRIBUTES and fields.lookupField(column) < 0:
             return None, None, _field_not_found_error(layer, column)
-    return expr, _measurement(expr, layer), None
+    return expr, ground.expression_measurement(expr, layer), None
 
 
 def _stats_open(layer_name: str, field: str, args: dict = None) -> dict:
@@ -1274,6 +1251,11 @@ def _symbol_info(symbol, budget: dict, depth: int = 0):
 
 
 def _get_renderer_info(args: dict) -> dict:
+
+
+    found = resolve_layer(str(args.get("layer_name") or ""))
+    if isinstance(found, QgsRasterLayer):
+        return {"layer": found.name(), "renderer": _raster_renderer_info(found, args)}
     layer, error = require_vector(args["layer_name"])
     if error:
         return error
@@ -1322,6 +1304,55 @@ def _get_renderer_info(args: dict) -> dict:
     except Exception as e:
         info["_warning"] = f"Partial renderer introspection: {e}"
     return {"layer": layer.name(), "renderer": info}
+
+
+def _raster_renderer_info(layer, args: dict) -> dict | None:
+
+
+    from .symbology_tools import _band_ranges
+
+    renderer = layer.renderer()
+    if renderer is None:
+        return None
+    rtype = str(renderer.type())
+    info: dict = {"type": rtype, "opacity": renderer.opacity(), "band_count": layer.bandCount()}
+    try:
+        if rtype in ("singlebandgray", "singlebandpseudocolor", "multibandcolor"):
+            info["bands"] = _band_ranges(renderer)
+        classes = None
+        if rtype == "singlebandpseudocolor":
+            function = renderer.shader().rasterShaderFunction()
+            kind = function.colorRampType()
+            info["interpolation"] = getattr(kind, "name", str(kind))
+            classes = [{"value": _jsonable_value(item.value), "color": item.color.name(), "label": item.label}
+                       for item in function.colorRampItemList()]
+        elif rtype == "paletted":
+            classes = [{"value": _jsonable_value(item.value), "color": item.color.name(), "label": item.label}
+                       for item in renderer.classes()]
+        elif rtype == "hillshade":
+            info.update(azimuth=renderer.azimuth(), altitude=renderer.altitude(), z_factor=renderer.zFactor(),
+                        multidirectional=renderer.multiDirectional())
+        elif rtype != "singlebandgray" and rtype != "multibandcolor":
+            info["inspection_note"] = "This renderer has no complete property inspector here."
+            info["inspection_note_hint"] = "renderer_not_inspectable"
+        if classes is not None:
+            info["class_count"] = len(classes)
+            wanted = str(args.get("filter") or "").strip().lower()
+            if wanted:
+                classes = [row for row in classes if wanted in f"{row['value']} {row['label']}".lower()]
+                info["filter"], info["classes_matched"] = wanted, len(classes)
+            try:
+                offset = max(0, int(args.get("offset") or 0))
+                limit = max(1, int(args.get("limit") or _CLASS_PAGE))
+            except (TypeError, ValueError):
+                offset, limit = 0, _CLASS_PAGE
+            info["classes"] = classes[offset:offset + limit]
+            if offset + limit < len(classes):
+                info["next_offset"] = offset + limit
+                info["classes_not_listed"] = len(classes) - len(info["classes"])
+    except Exception as e:
+        info["_warning"] = f"Partial renderer introspection: {e}"
+    return info
 
 
 
@@ -1421,45 +1452,53 @@ def _gdal_sample(plan: dict):
     if dataset is None:
         return None
     try:
-        origin_x, width_x, rot_x, origin_y, rot_y, height_y = dataset.GetGeoTransform()
-        if rot_x or rot_y or not width_x or not height_y:
+        grid = pixel_grid(dataset)
+        if grid is None:
             return None
-        col = int(math.floor((plan["px"] - origin_x) / width_x))
-        row = int(math.floor((plan["py"] - origin_y) / height_y))
-        if not (0 <= col < dataset.RasterXSize and 0 <= row < dataset.RasterYSize):
-            return False
-        band = dataset.GetRasterBand(plan["band"])
-        cell = band.ReadAsArray(col, row, 1, 1) if _has_numpy() else None
-        raw = float(cell[0][0]) if cell is not None else _read_one(band, col, row)
-        if raw is None:
-            return None
-        if raw != raw or (plan["use_nodata"] and plan["nodata"] is not None and raw == plan["nodata"]):
-            return False
-        if any(low <= raw <= high for low, high in plan["user_nodata"]):
-            return False
-        scale, offset = band.GetScale(), band.GetOffset()
-        if (scale not in (None, 1.0)) or (offset not in (None, 0.0)):
-            raw = raw * (scale if scale is not None else 1.0) + (offset or 0.0)
-        return raw
+        return pixel_value(grid, dataset.GetRasterBand(plan["band"]), plan["px"], plan["py"], plan)
     except RuntimeError:
         return None
     finally:
         dataset = None
 
 
-def _has_numpy() -> bool:
-    try:
-        import numpy  # noqa: F401
-    except ImportError:
-        return False
-    return True
+def pixel_grid(dataset):
 
 
-def _read_one(band, col: int, row: int):
+
+    transform = dataset.GetGeoTransform(can_return_null=True)
+    if transform is None or dataset.GetGCPCount() or dataset.GetMetadata("RPC"):
+        return None
+    origin_x, width_x, rot_x, origin_y, rot_y, height_y = transform
+    if rot_x or rot_y or not width_x or not height_y:
+        return None
+    return origin_x, width_x, origin_y, height_y, dataset.RasterXSize, dataset.RasterYSize
+
+
+def pixel_value(grid, band, x: float, y: float, rules: dict):
+
+
+
+
     import struct
 
+    origin_x, width_x, origin_y, height_y, columns, rows = grid
+    col = int(math.floor((x - origin_x) / width_x))
+    row = int(math.floor((y - origin_y) / height_y))
+    if not (0 <= col < columns and 0 <= row < rows):
+        return False
     data = band.ReadRaster(col, row, 1, 1, buf_type=7)
-    return struct.unpack("d", data)[0] if data else None
+    if not data:
+        return None
+    raw = struct.unpack("d", data)[0]
+    if raw != raw or (rules["use_nodata"] and rules["nodata"] is not None and raw == rules["nodata"]):
+        return False
+    if any(low <= raw <= high for low, high in rules["user_nodata"]):
+        return False
+    scale, offset = band.GetScale(), band.GetOffset()
+    if (scale not in (None, 1.0)) or (offset not in (None, 0.0)):
+        raw = raw * (scale if scale is not None else 1.0) + (offset or 0.0)
+    return raw
 
 
 def _point_plan(args: dict, read) -> dict:
@@ -1747,7 +1786,9 @@ def _band_quantiles(read: dict, cancelled) -> dict:
             nodata = raster_band.GetNoDataValue() if read.get("source_nodata", True) else None
             scale, offset = raster_band.GetScale(), raster_band.GetOffset()
             transform = dataset.GetGeoTransform()
-        except (RuntimeError, TypeError, ValueError, AttributeError):
+        except (RuntimeError, TypeError, ValueError, AttributeError, ImportError):
+
+
             return {}
         finally:
             dataset = None
@@ -1860,11 +1901,14 @@ def _get_raster_band_stats(args: dict) -> dict:
         measured = _sampled_band_stats(sampled, cancelled)
         if cancelled is not None and cancelled():
             return tool_error("The run was stopped.", "CANCELLED")
-        if measured is not None:
-            out.update(measured)
-            return out
+        if measured is None:
 
-        out = run_on_main_thread(_band_stats_on_main, args, False, timeout=limits.current("CALL_MAX_SECONDS_MAIN"))
+            out = run_on_main_thread(_band_stats_on_main, args, False,
+                                     timeout=limits.current("CALL_MAX_SECONDS_MAIN"))
+        else:
+            out.update(measured)
+            if not out.get("_exact_source"):
+                return out
     source = out.pop("_exact_source", None) if isinstance(out, dict) else None
     quantile_read = out.pop("_quantile_read", None) if isinstance(out, dict) else None
     if quantile_read:
@@ -1920,7 +1964,7 @@ def _sampled_band_stats(read: dict, cancelled) -> dict | None:
             nodata = raster_band.GetNoDataValue() if read.get("source_nodata", True) else None
             scale, offset = raster_band.GetScale(), raster_band.GetOffset()
             transform = dataset.GetGeoTransform()
-        except (RuntimeError, TypeError, ValueError, AttributeError):
+        except (RuntimeError, TypeError, ValueError, AttributeError, ImportError):
             return None
         finally:
             dataset = None
@@ -1993,6 +2037,11 @@ def _sample_plan(args: dict, layer, provider, band: int, window, why: str) -> di
     grid = ground.pixel_facts(layer)
     if grid:
         out["grid"] = grid
+    full = int(layer.width() or 0) * int(layer.height() or 0)
+    if (window is None and not is_remote_raster(layer) and full <= _EXACT_STATS_PIXELS_MAX
+            and not provider.userNoDataValues(band)
+            and (provider.useSourceNoDataValue(band) or not provider.sourceHasNoDataValue(band))):
+        out["_exact_source"] = str(layer.source() or "")
     out["_sampled_read"] = {
         "source": str(provider.dataSourceUri() or ""), "band": band,
         "window": (None if window is None else
@@ -2006,6 +2055,29 @@ def _sample_plan(args: dict, layer, provider, band: int, window, why: str) -> di
         "geographic": bool(layer.crs().isGeographic()),
     }
     return out
+
+
+
+
+_LOCAL_SAMPLE_ON_MAIN_MAX = 16_000_000
+
+
+def _slow_to_sample_here(layer, provider) -> bool:
+
+
+
+
+
+
+    try:
+        pyramids = provider.hasPyramids()
+    except Exception:  # noqa: BLE001
+        pyramids = False
+    if pyramids:
+        return False
+    source = str(provider.dataSourceUri() or "").split("|", 1)[0].lower()
+    full = int(layer.width() or 0) * int(layer.height() or 0)
+    return source.endswith(".vrt") or full > _LOCAL_SAMPLE_ON_MAIN_MAX
 
 
 def _band_stats_on_main(args: dict, sample_in_worker: bool = False) -> dict:
@@ -2025,7 +2097,8 @@ def _band_stats_on_main(args: dict, sample_in_worker: bool = False) -> dict:
                           "INVALID_ARGS", hint="raster_band_numbering")
     provider = layer.dataProvider()
     window, why = _measured_window(layer)
-    if sample_in_worker and str(layer.providerType() or "") == "gdal" and is_remote_raster(layer):
+    if sample_in_worker and str(layer.providerType() or "") == "gdal" and (
+            is_remote_raster(layer) or _slow_to_sample_here(layer, provider)):
         return _sample_plan(args, layer, provider, band, window, why)
     try:
         from qgis.core import QgsRectangle

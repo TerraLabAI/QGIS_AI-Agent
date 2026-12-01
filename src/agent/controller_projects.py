@@ -16,7 +16,7 @@ from ..core.protocol import CANCEL_PROJECT_CLOSED, RunStatus
 from ..core.qt_compat import qt_deleted
 from ..core.security import warm_layer_roots
 from ..core.snapshot import changed_layer_items
-from .controller_shared import tr
+from .controller_shared import later, tr
 
 
 class _ControllerProjects:
@@ -84,9 +84,8 @@ class _ControllerProjects:
         self._on_project_opened(*_args)
         if self._executor.history.interrupted_restore() is not None:
             self.notice.emit("warning", tr(
-                "QGIS closed while going back to an earlier step: some files are at that step and others "
-                "are not. Open Map history and go back to that step again to finish. It may list those "
-                "files as your own changes: they are the unfinished step."))
+                "QGIS closed mid-restore: some files are at that step, others not. Go back to it again in Map history "
+                "to finish; those files may show as your changes."))
 
     def _on_project_cleared(self, *_args) -> None:
 
@@ -168,7 +167,7 @@ class _ControllerProjects:
             self._executor.durable_after_run = True
             return
 
-        QTimer.singleShot(0, self._store_agent_layers)
+        later(self, 0, self._store_agent_layers)
 
     def _store_agent_layers(self, save: bool = True) -> None:
 
@@ -200,7 +199,7 @@ class _ControllerProjects:
 
         timer = getattr(self, "_marks_timer", None)
         if timer is None:
-            timer = self._marks_timer = QTimer()
+            timer = self._marks_timer = QTimer(self)
             timer.setSingleShot(True)
             timer.setInterval(200)
             timer.timeout.connect(self._refresh_scratch_marks)
@@ -209,9 +208,12 @@ class _ControllerProjects:
     def _clear_scratch_marks(self) -> None:
         view = _layer_tree_view()
         for node, indicator in getattr(self, "_scratch_marks", []):
+
+
+            if view is None or qt_deleted(node) or qt_deleted(indicator):
+                continue
             try:
-                if view is not None:
-                    view.removeIndicator(node, indicator)
+                view.removeIndicator(node, indicator)
             except (RuntimeError, TypeError):
                 pass
         self._scratch_marks = []

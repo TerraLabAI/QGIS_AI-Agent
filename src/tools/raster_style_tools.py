@@ -5,12 +5,6 @@ from __future__ import annotations
 import math
 
 from qgis.core import QgsPalettedRasterRenderer, QgsRasterLayer
-
-try:
-
-    from qgis.core import QgsRasterAttributeTable
-except ImportError:  # pragma: no cover
-    QgsRasterAttributeTable = None
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 
 from ..core.numbers import as_int

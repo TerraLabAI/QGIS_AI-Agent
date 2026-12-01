@@ -21,7 +21,7 @@ import uuid
 
 from qgis.PyQt.QtCore import QSize
 
-from ..core import limits
+from ..core import limits, output_paths
 from ..core.numbers import as_int
 from ..core.qt_compat import enum_member
 from ..core.security import validate_path
@@ -33,7 +33,9 @@ from . import layout_child, layout_ready
 
 _DEFAULT_LONGEST_PX = 1200
 
-_PIXMAP_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"})
+
+
+_PIXMAP_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".jfif", ".jpe", ".webp", ".gif", ".bmp", ".tif", ".tiff"})
 
 _PDF_OPEN_DPI = 150.0
 
@@ -266,6 +268,7 @@ def _page_job(layout, plan: dict) -> dict | None:
     return {"project_path": copy, "layout_name": layout.name(), "format": "png", "dpi": plan["dpi"],
             "output_path": os.path.join(os.path.dirname(copy), "page.png"),
             "page_image": [plan["page"] - 1, plan["width"], plan["height"]], "settings": layout_child.settings(),
+            "keep_layers": layout_child.keep_layers(layout),
 
             "simplify_for_print": False}
 
@@ -284,14 +287,77 @@ def layout_page_draw(started: dict) -> dict:
         return tool_error(f"Layout not found: {started['layout_name']}", "INVALID_ARGS",
                           hint="render_layout_list")
     page, size = started["page"], QSize(started["width"], started["height"])
+    held = _three_d_maps(layout, page - 1)
     began = time.monotonic()
-    image = layout_ready.drawn(layout, started["ready"],
-                               lambda: QgsLayoutExporter(layout).renderPageToImage(page - 1, size, 0))
+    try:
+        for item in held:
+            item.setVisible(False)
+        image = layout_ready.drawn(layout, started["ready"],
+                                   lambda: QgsLayoutExporter(layout).renderPageToImage(page - 1, size, 0))
+    finally:
+        for item in held:
+            item.setVisible(True)
     note_page_seconds(started.get("page_key"), time.monotonic() - began)
     if image is None or image.isNull():
         return tool_error(f"QGIS could not draw page {page} of '{layout.name()}'.", "EXECUTION_FAILED",
                           hint="render_page_not_drawn")
-    return {"image": image, "facts": started["facts"]}
+    facts = started["facts"]
+    if held:
+        names = _mark_left_out(image, layout, page - 1, held)
+        facts = {**facts, "three_d_maps_left_out": names,
+                 "three_d_note": ("A 3D map is left as a grey frame in this look: QGIS draws a 3D scene on its "
+                                  "main thread until every terrain and tile has loaded, which held QGIS past "
+                                  "this call's limit on 12 of 51 such looks. Exporting the layout draws it.")}
+    return {"image": image, "facts": facts}
+
+
+def _three_d_maps(layout, page_index: int) -> list:
+
+
+
+
+    from qgis.core import QgsLayoutItemRegistry
+
+    kind = getattr(QgsLayoutItemRegistry, "Layout3DMap", None)
+    if kind is None:
+        return []
+    found = []
+    for item in layout.items():
+        try:
+            if item.type() == kind and item.isVisible() and item.page() == page_index:
+                found.append(item)
+        except (AttributeError, RuntimeError):
+            continue
+    return found
+
+
+def _mark_left_out(image, layout, page_index: int, items: list) -> list:
+
+    from qgis.PyQt.QtCore import QRectF, Qt
+    from qgis.PyQt.QtGui import QColor, QPainter, QPen
+
+    page = layout.pageCollection().page(page_index)
+    origin = page.pos()
+    rect = page.rect()
+    sx = image.width() / (rect.width() or 1.0)
+    sy = image.height() / (rect.height() or 1.0)
+    names = []
+    painter = QPainter(image)
+    try:
+        painter.setPen(QPen(QColor(150, 150, 150), max(1.0, sx * 0.3)))
+        for item in items:
+            box = item.sceneBoundingRect()
+            target = QRectF((box.x() - origin.x()) * sx, (box.y() - origin.y()) * sy, box.width() * sx,
+                            box.height() * sy)
+            painter.fillRect(target, QColor(235, 235, 235))
+            painter.drawRect(target)
+            name = item.displayName() or "3D map"
+            painter.drawText(target, int(enum_member(Qt, "AlignmentFlag", "AlignCenter")),
+                             f"3D map: {name}\n(not drawn in this look)")
+            names.append(name)
+    finally:
+        painter.end()
+    return names
 
 
 def _svg_image(path: str, args: dict):
@@ -498,6 +564,7 @@ def file_image(args: dict) -> dict:
     if not path:
         return tool_error("render_map with target file needs path, the file to look at.", "INVALID_ARGS",
                           hint="render_file_path")
+    path = output_paths.resolve_read(path)
     path_error = validate_path(path)
     if path_error:
         return tool_error(path_error, "INVALID_ARGS")

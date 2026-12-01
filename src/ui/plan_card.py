@@ -45,6 +45,7 @@ from .icons import pixmap_for
 from .style import (
     ACCENT_BORDER,
     ACCENT_TINT_ON,
+    CARD_PADDING,
     FONT_BASE,
     FONT_BODY,
     FONT_HINT,
@@ -58,6 +59,8 @@ from .style import (
     MOTION_FOLD_MS,
     RADIUS_CARD,
     RADIUS_CONTROL,
+    SPACE_CARD,
+    SPACE_TIGHT,
     WEIGHT_MEDIUM,
     accent_color,
     medium_font_weight,
@@ -237,17 +240,17 @@ class _StepRow(QWidget):
         self.state = "pending"
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(8)
+        row.setSpacing(SPACE_CARD)
         self.mark = _StepMark(number, self)
         row.addWidget(self.mark)
         self._label = ChatLabel(label, self, wrap=True)
         self._label.setObjectName("planStep")
-        self._label.setContentsMargins(0, 2, 0, 12)
+        self._label.setContentsMargins(0, SPACE_TIGHT, 0, CARD_PADDING)
         row.addWidget(self._label, 1, Qt.AlignmentFlag.AlignTop)
         self._count = QLabel(count or "", self)
         self._count.setObjectName("planStepCount")
         self._count.setStyleSheet(_HINT_QSS)
-        self._count.setContentsMargins(0, 3, 0, 0)
+        self._count.setContentsMargins(0, SPACE_TIGHT, 0, 0)
         self._count.setVisible(bool(count))
         row.addWidget(self._count, 0, Qt.AlignmentFlag.AlignTop)
         self.set_state("pending")
@@ -286,7 +289,7 @@ class PlanCard(QWidget):
         self._manual: bool | None = None
         self.setObjectName("planCard")
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 2, 0, 2)
+        outer.setContentsMargins(0, SPACE_TIGHT, 0, SPACE_TIGHT)
         outer.setSpacing(0)
         frame = QFrame(self)
         frame.setObjectName("planBox")
@@ -294,13 +297,13 @@ class PlanCard(QWidget):
         frame.setStyleSheet(_BOX_QSS)
         outer.addWidget(frame)
         col = QVBoxLayout(frame)
-        col.setContentsMargins(4, 4, 4, 2)
+        col.setContentsMargins(SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
         col.setSpacing(0)
 
         self._head = HoverRow(frame, radius=RADIUS_CONTROL)
         head = QHBoxLayout(self._head)
-        head.setContentsMargins(6, 4, 6, 4)
-        head.setSpacing(8)
+        head.setContentsMargins(SPACE_CARD, SPACE_TIGHT, SPACE_CARD, SPACE_TIGHT)
+        head.setSpacing(SPACE_CARD)
         icon = QLabel(self._head)
         icon.setFixedSize(16, 16)
         icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -330,7 +333,7 @@ class PlanCard(QWidget):
 
         self._body = QWidget(frame)
         self._steps = QVBoxLayout(self._body)
-        self._steps.setContentsMargins(8, 6, 8, 0)
+        self._steps.setContentsMargins(SPACE_CARD, SPACE_CARD, SPACE_CARD, 0)
         self._steps.setSpacing(0)
         col.addWidget(self._body)
         self._chevron.set_open(True)
@@ -453,14 +456,6 @@ class PlanCard(QWidget):
         for row in self._rows.values():
             row.cleanup()
 
-    def to_markdown(self) -> str:
-        lines = [f"**{self.tr('Plan')}**"]
-        for row in self._rows.values():
-            state = row.state
-            mark = "x" if state in ("done", "failed", "skipped") else " "
-            suffix = f" ({state})" if state in ("failed", "skipped", "active") else ""
-            lines.append(f"- [{mark}] {row.label()}{suffix}")
-        return "\n".join(lines)
 
 
 __all__ = ["PlanCard"]

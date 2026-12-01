@@ -63,6 +63,7 @@ from qgis.PyQt.QtWidgets import (
 from ..core import drafts, limits, telemetry, trace
 from ..core import telemetry_events as ev
 from ..core.layer_mime import ChipRow, layer_chip, layer_ids_from_mime, live_layer_chips, mime_has_layers
+from ..core.privacy_notice import has_accepted_privacy_notice
 from ..core.prompt_quality import NOT_A_TASK, TOO_SHORT, check_prompt
 from ..core.qt_compat import one_shot
 from ..core.settings import account_tag
@@ -111,18 +112,19 @@ from .style import (
     INSET,
     LINE,
     ON_ACCENT,
+    ON_ACCENT_DISABLED,
     RADIUS_CONTROL,
     RED,
     SPACE_CARD,
     SPACE_OUTER,
     SPACE_TIGHT,
     TAGS,
+    WARNING_TEXT,
     WEIGHT_MEDIUM,
     keyboard_ring,
     qcolor,
     repolish,
 )
-from .styles import WARNING_TEXT
 from .widgets import ElidedLabel, FlowLayout, IconButton
 
 _SEND_SIZE = BTN_PX
@@ -353,8 +355,7 @@ class Composer(QFrame):
 
         self._attach_btn = _AttachButton(
             self,
-            self.tr("Add files or one of this project's layers. A layer can also be"
-                    " dragged from the Layers panel; Ctrl+V pastes a picture."))
+            self.tr("Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture."))
 
 
 
@@ -428,7 +429,7 @@ class Composer(QFrame):
         self._hint = QLabel(self)
         self._hint.setStyleSheet(_HINT_QSS)
         self._hint.setWordWrap(True)
-        self._hint.setContentsMargins(2, 0, 0, 0)
+        self._hint.setContentsMargins(SPACE_TIGHT, 0, 0, 0)
         self._hint.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
         self._hint.setOpenExternalLinks(False)
         self._hint.linkActivated.connect(self._on_hint_link)
@@ -516,9 +517,9 @@ class Composer(QFrame):
         box.setStyleSheet(f"#composerStale {{ background: {INSET}; border: 1px solid {LINE};"
                           f" border-radius: {RADIUS_CONTROL}px; }}")
         self._stale_rows = QVBoxLayout(box)
-        self._stale_rows.setContentsMargins(SPACE_OUTER, 3, 3, 3)
+        self._stale_rows.setContentsMargins(SPACE_OUTER, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
         self._stale_rows.setSpacing(0)
-        box.setToolTip(self.tr("Sent as plain words: the AI agent gets no link to the layer."))
+        box.setToolTip(self.tr("Sent as plain words, without a link to the layer."))
         box.hide()
         return box
 
@@ -718,8 +719,6 @@ class Composer(QFrame):
         self._empty_gap.setVisible(self._empty_chat)
         self._sync_controls()
 
-    def set_mentions(self, items) -> None:
-        self._input.set_mentions(items)
 
     def set_mention_provider(self, provider) -> None:
 
@@ -1460,7 +1459,12 @@ class Composer(QFrame):
         QTimer.singleShot(0, self._pick_files)
 
     def _pick_files(self) -> None:
-        paths, _filter = QFileDialog.getOpenFileNames(self, self.tr("Add files from your computer"), "", any_filter())
+
+
+        extra = {"options": QFileDialog.Option.DontUseNativeDialog} if sys.platform == "win32" else {}
+        paths, _filter = QFileDialog.getOpenFileNames(
+            self, self.tr("Add files from your computer"), "", any_filter(), **extra
+        )
         self._attach_picked(paths)
 
     def _attach_picked(self, paths) -> None:
@@ -1600,14 +1604,13 @@ class Composer(QFrame):
     def _offline_line(self) -> str:
 
         if self._in_offline_grace():
-            return self.tr("Connecting to TerraLab. Your message goes out as soon as the connection is up.")
+            return self.tr("Connecting to TerraLab. Your message goes out once connected.")
         if self._offline_cause:
             if not self._pending_send:
                 return self._offline_cause
             return self._offline_cause + " " + self.tr(
-                "Your message stays here and goes out as soon as the connection is back.")
-        return self.tr("Can't reach TerraLab. Retrying. Your message stays here and goes "
-                       "out as soon as the connection is back.")
+                "Your message is kept and goes out once the connection is back.")
+        return self.tr("Can't reach TerraLab. Retrying; your message is kept.")
 
     def _flush_pending_send(self) -> None:
 
@@ -1647,6 +1650,18 @@ class Composer(QFrame):
 
     def dictation_blocked(self) -> bool:
         return self._blocked
+
+    def set_privacy_gate(self, gate) -> None:
+
+        self._privacy_gate = gate
+
+    def require_privacy_notice(self, on_accept) -> bool:
+
+
+        gate = getattr(self, "_privacy_gate", None)
+        if gate is not None:
+            return bool(gate(on_accept))
+        return has_accepted_privacy_notice()
 
     def dictation_clear_hint(self) -> None:
         self._clear_hint()
@@ -1696,7 +1711,7 @@ class Composer(QFrame):
             self._send_btn.setIcon(icon_for(self._send_btn, "lu.corner-down-left", _DISC_GLYPH, qcolor(INK)))
             self._send_btn.setToolTip(
                 self.tr("The queue holds 5 messages. Send or remove one first.") if self._queue_full else
-                self.tr("Queue it: the AI agent reads it at its next step (Enter)"))
+                self.tr("Queue it for the next step (Enter)"))
             self._send_btn.setAccessibleName(self.tr("Queue"))
         elif self._running:
 
@@ -1716,9 +1731,9 @@ class Composer(QFrame):
 
 
             self._send_btn.setIcon(
-                icon_for(self._send_btn, "lu.refresh-cw", _DISC_GLYPH, QColor(ON_ACCENT), disabled))
+                icon_for(self._send_btn, "lu.refresh-cw", _DISC_GLYPH, QColor(ON_ACCENT_DISABLED), disabled))
             self._send_btn.setToolTip(
-                self.tr("Can't reach TerraLab. Press to retry now; your message is kept."))
+                self.tr("Can't reach TerraLab. Press to retry; your message is kept."))
             self._send_btn.setAccessibleName(self.tr("Retry the connection"))
         else:
             self._send_btn.setIcon(
@@ -1898,12 +1913,12 @@ class Composer(QFrame):
         cap = int(limits.current("PROMPT_MAX_CHARS"))
         length = len(self.text().strip())
         if length > cap:
-            return self.tr("This message is {n} characters long, over the {cap} one message can carry. "
-                           "Shorten it.").format(n=QLocale().toString(length), cap=QLocale().toString(cap))
+            return self.tr("This message is {n} characters, over the {cap} limit. Shorten it.").format(
+                n=QLocale().toString(length), cap=QLocale().toString(cap))
         heaviest = self.attachments_over_budget()
         if heaviest is not None:
-            return self.tr("These attachments are too large to send in one message. Remove {name} "
-                           "or another one.").format(name=heaviest.get("name") or self.tr("the largest one"))
+            return self.tr("Attachments too large for one message. Remove {name} or another.").format(
+                name=heaviest.get("name") or self.tr("the largest one"))
         return ""
 
     def _refusal(self, reason: str) -> str:

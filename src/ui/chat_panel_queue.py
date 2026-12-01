@@ -19,10 +19,11 @@ from __future__ import annotations
 import itertools
 import uuid
 
-from qgis.PyQt.QtCore import QEasingCurve, QLocale, QPropertyAnimation, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import QLocale, QPropertyAnimation, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QFontMetrics
 from qgis.PyQt.QtWidgets import QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QVBoxLayout
 
+from ..core.host_platform import prefers_reduced_motion
 from ..core.layer_mime import live_layer_chips
 from .bubbles import UserBubble
 from .cards_click import LabelButton
@@ -34,6 +35,7 @@ from .layer_icons import layer_name
 from .selection_line import selection_key, selection_words
 from .style import (
     CANVAS,
+    EASE_ENTER,
     FONT_BODY,
     FONT_HINT,
     HIT_PX,
@@ -42,8 +44,12 @@ from .style import (
     INK_2,
     INK_3,
     LINE,
+    MOTION_EXIT_MS,
+    MOTION_FADE_MS,
     RADIUS_COMPOSER,
     RADIUS_CONTROL,
+    SPACE_CARD,
+    SPACE_TIGHT,
     qcolor,
     repolish,
 )
@@ -51,7 +57,7 @@ from .widgets import ElidedLabel, IconButton, plain_tip
 
 QUEUE_MAX = 5
 _FOLDED = 3
-_MOTION_MS = 150
+_MOTION_MS = MOTION_FADE_MS
 
 _UNDO_MS = 5000
 _QWIDGETSIZE_MAX = 16777215
@@ -176,8 +182,8 @@ class _QueueRow(QFrame):
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self._pointer = False
         line = QHBoxLayout(self)
-        line.setContentsMargins(8, 2, 4, 2)
-        line.setSpacing(8)
+        line.setContentsMargins(SPACE_CARD, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
+        line.setSpacing(SPACE_CARD)
         glyph = QLabel(self)
         glyph.setPixmap(pixmap_for(glyph, "lu.corner-down-left", 12, qcolor(INK_3)))
         glyph.setFixedSize(14, 18)
@@ -231,11 +237,11 @@ class _QueueRow(QFrame):
         self.setGraphicsEffect(self._fade)
         self._grow = QPropertyAnimation(self, b"maximumHeight", self)
         self._grow.setDuration(_MOTION_MS)
-        self._grow.setEasingCurve(QEasingCurve.Type.OutQuint)
+        self._grow.setEasingCurve(EASE_ENTER)
         self._grow.finished.connect(self._settled)
         self._alpha = QPropertyAnimation(self._fade, b"opacity", self)
         self._alpha.setDuration(_MOTION_MS)
-        self._alpha.setEasingCurve(QEasingCurve.Type.OutQuint)
+        self._alpha.setEasingCurve(EASE_ENTER)
         self._on_gone = None
 
     def _paint(self, active: bool) -> None:
@@ -294,8 +300,9 @@ class _QueueRow(QFrame):
 
     def appear(self) -> None:
 
+
         target = max(1, self.sizeHint().height())
-        self._run(0, target, 0.0, 1.0)
+        self._run(target, target, 0.0, 1.0)
 
     def leave(self, animate: bool, done) -> None:
 
@@ -307,11 +314,18 @@ class _QueueRow(QFrame):
             self._alpha.stop()
             done(self)
             return
-        self._run(self.height(), 0, 1.0, 0.0)
 
-    def _run(self, start: int, end: int, alpha_from: float, alpha_to: float) -> None:
+        alpha = self._fade.opacity() if self._fade.isEnabled() else 1.0
+        self._run(self.height(), 0, alpha, 0.0, MOTION_EXIT_MS)
+
+    def _run(self, start: int, end: int, alpha_from: float, alpha_to: float, ms: int = _MOTION_MS) -> None:
+        if prefers_reduced_motion():
+
+            start = end = max(start, end)
         self._grow.stop()
         self._alpha.stop()
+        self._grow.setDuration(ms)
+        self._alpha.setDuration(ms)
         self.setMaximumHeight(start)
         self._fade.setEnabled(True)
         self._fade.setOpacity(alpha_from)
@@ -378,21 +392,21 @@ class QueueStrip(QFrame):
         self._leaving: list = []
         col = QVBoxLayout(tray)
 
-        col.setContentsMargins(6, 8, 6, 6 + TRAY_TUCK)
-        col.setSpacing(4)
+        col.setContentsMargins(SPACE_CARD, SPACE_CARD, SPACE_CARD, 6 + TRAY_TUCK)
+        col.setSpacing(SPACE_TIGHT)
 
 
         self._header = ElidedLabel("", self)
         self._header.setObjectName("queueHeader")
-        self._header.setContentsMargins(8, 0, 8, 0)
+        self._header.setContentsMargins(SPACE_CARD, 0, SPACE_CARD, 0)
         col.addWidget(self._header)
         self._list = QVBoxLayout()
         self._list.setContentsMargins(0, 0, 0, 0)
-        self._list.setSpacing(2)
+        self._list.setSpacing(SPACE_TIGHT)
         col.addLayout(self._list)
         self._more = _MoreLine(self)
         self._more.label.setObjectName("queueMore")
-        self._more.label.setContentsMargins(30, 2, 0, 2)
+        self._more.label.setContentsMargins(30, SPACE_TIGHT, 0, SPACE_TIGHT)
         self._more.clicked.connect(self._expand)
         self._more.hide()
         col.addWidget(self._more)
@@ -547,7 +561,7 @@ class _ChatPanelQueue:
                     entry["items"].remove(item)
         if self._live_run(run_id) is not None:
             self._add(UserBubble(text, [], []), animate=False)
-            QTimer.singleShot(0, self.message_list.scroll_to_bottom)
+            QTimer.singleShot(0, lambda: self.message_list.scroll_to_bottom(animate=False))
         self.composer.remember_sent(text, [])
         self._sync_queue()
 
@@ -752,12 +766,35 @@ class _ChatPanelQueue:
             return False
         before = self._last_run
         chips = live_layer_chips(item["chips"], layer_name)
+
+        self._queue_waiting = None
         self.queue_send_requested.emit(item["text"], chips, list(item["attachments"]), item.get("selection"))
         if self._last_run == before:
+
+            self._queue_waiting = item
             return False
+        self._item_left(item)
+        return True
+
+    def _item_left(self, item: dict) -> None:
         self._run_selection = (self._last_run, selection_key(item.get("selection")))
         self.composer.remember_sent(item["text"], item["attachments"], item.get("marks"))
-        return True
+
+    def _queue_row_opened(self, text: str) -> None:
+
+
+
+        item, self._queue_waiting = self.__dict__.get("_queue_waiting"), None
+        if item is None or self._queue_key is None:
+            return
+        entry = self._queue()
+        if not any(i is item for i in entry["items"]) or item["text"].strip() != str(text or "").strip():
+            return
+        self._withdraw(item)
+        entry["items"].remove(item)
+        entry["paused"] = False
+        self._item_left(item)
+        self._sync_queue()
 
     def _queue_after_run(self, status: str) -> None:
 

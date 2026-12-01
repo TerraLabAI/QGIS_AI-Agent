@@ -32,6 +32,7 @@ from .style import (
     ACCENT_BORDER_SOFT,
     ACCENT_INK,
     ACCENT_TINT,
+    CARD_PADDING,
     FONT_BODY,
     HIT_PX,
     INK,
@@ -121,13 +122,13 @@ class NoticeBar(QWidget):
 
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(12, SPACE_CARD, 12, 0)
+        outer.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, 0)
         outer.setSpacing(0)
         self._bar = QWidget(self)
         self._bar.setObjectName("noticeBar")
         self._bar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         row = QHBoxLayout(self._bar)
-        row.setContentsMargins(12, 8, 8, 8)
+        row.setContentsMargins(CARD_PADDING, SPACE_CARD, SPACE_CARD, SPACE_CARD)
         row.setSpacing(SPACE_CARD + 2)
         self._text = QLabel(self._bar)
         self._text.setWordWrap(True)

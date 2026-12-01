@@ -66,6 +66,9 @@ def register_harvest_view_tools(registry: ToolRegistry):
             "required": ["layer_name", "filter"],
         },
         handler=_set_layer_filter,
+
+
+        always_confirm=_filter_may_write,
     ))
 
     registry.register(Tool(
@@ -166,6 +169,14 @@ def _extent_dict(extent) -> dict:
         "xmax": extent.xMaximum(),
         "ymax": extent.yMaximum(),
     }
+
+
+def _filter_may_write(args: dict) -> bool:
+    from . import pg_read
+
+    layer, error = require_vector(str(args.get("layer_name") or ""))
+    return error is None and bool(pg_read.filter_needs_card(layer.providerType(), layer.source(),
+                                                            str(args.get("filter") or "")))
 
 
 def _set_layer_filter(args: dict) -> dict:

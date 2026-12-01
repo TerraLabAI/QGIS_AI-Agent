@@ -366,6 +366,11 @@ def _annotations_3d() -> bool:
     return True
 
 
+_OPENGL_WORKER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "workers",
+                              "opengl_probe_worker.py")
+_OPENGL_CHILD_S = 20.0
+
+
 def _opengl_refusal() -> str | None:
 
 
@@ -374,30 +379,106 @@ def _opengl_refusal() -> str | None:
 
 
 
-    from qgis.core import QgsSettings
-    from qgis.PyQt.QtGui import QOpenGLContext, QSurfaceFormat
 
+
+
+    from qgis.core import QgsSettings
+    from qgis.PyQt.QtGui import QSurfaceFormat
+
+    from ..core.host_platform import IS_WINDOWS
     from ..core.settings import GROUP
 
-    key = f"{GROUP}/openglProbeDiedOn"
+    died_key = f"{GROUP}/openglProbeDiedOn"
     settings = QgsSettings()
-    if settings.value(key, "", type=str) == Qgis.version():
-        return ("Checking OpenGL closed this QGIS version on this machine before, so no 3D view is opened: one "
-                "would close it the same way. Another QGIS version is checked again.")
-    settings.setValue(key, Qgis.version())
-    settings.sync()
-    context = QOpenGLContext()
-    context.setFormat(QSurfaceFormat.defaultFormat())
-    created = context.create()
-    settings.remove(key)
-    if not created:
+    if settings.value(died_key, "", type=str) == Qgis.version():
+        return ("Checking OpenGL closed QGIS or its check process on this machine before, so no 3D view is "
+                "opened: one would close QGIS the same way. Another QGIS version is checked again.")
+    wanted = QSurfaceFormat.defaultFormat()
+    answer = _opengl_in_child(wanted) if IS_WINDOWS else None
+    if answer is None:
+        settings.setValue(died_key, Qgis.version())
+        settings.sync()
+        answer = _opengl_here(wanted)
+        settings.remove(died_key)
+    elif answer.get("died"):
+        settings.setValue(died_key, Qgis.version())
+        return (f"Creating an OpenGL context closed a separate check process ({answer['died']}), so no 3D view "
+                "is opened: one would close QGIS the same way. Another QGIS version is checked again.")
+    if not answer.get("created"):
         return "This machine gives QGIS no OpenGL context, and a 3D view draws through one."
-    found = context.format()
-    version = (found.majorVersion(), found.minorVersion())
+    version = (answer.get("major", 0), answer.get("minor", 0))
     if version < (3, 3):
         return (f"This machine's OpenGL is {version[0]}.{version[1]}; QGIS's 3D views need 3.3 or newer, and a "
                 "view opened on less crashes QGIS.")
     return None
+
+
+def _opengl_here(wanted) -> dict:
+    from qgis.PyQt.QtGui import QOpenGLContext
+
+    context = QOpenGLContext()
+    context.setFormat(wanted)
+    created = context.create()
+    found = context.format()
+    return {"created": created, "major": found.majorVersion(), "minor": found.minorVersion()}
+
+
+def _opengl_in_child(wanted) -> dict | None:
+
+
+    import json
+    import subprocess  # nosec B404
+    import time
+
+    from ..core.host_platform import remove_tree
+    from ..core.policy import create_managed_temp_dir
+    from .child_python import environment, exit_name, python_for_child, start_refused
+
+    python = python_for_child()
+    if not python or not os.path.isfile(_OPENGL_WORKER):
+        return None
+    numbers = [wanted.majorVersion(), wanted.minorVersion(), wanted.profile(), wanted.renderableType(),
+               wanted.depthBufferSize(), wanted.stencilBufferSize(), wanted.samples()]
+    argv = [str(int(getattr(value, "value", value))) for value in numbers]
+    work = create_managed_temp_dir("opengl-")
+    log_path = os.path.join(work, "probe.log")
+    try:
+        with open(log_path, "wb") as log_handle:
+            try:
+                process = subprocess.Popen(  # nosec B603
+                    [python, "-s", _OPENGL_WORKER, *argv], cwd=work, env=environment(python, work),
+                    stdin=subprocess.DEVNULL, stdout=log_handle, stderr=subprocess.STDOUT,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except OSError as exc:
+                start_refused(exc)
+                return None
+            started, hung = time.monotonic(), False
+            while process.poll() is None:
+                if time.monotonic() - started > _OPENGL_CHILD_S:
+                    process.kill()
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+
+                        process.wait(timeout=5)
+                    hung = True
+                    break
+                time.sleep(0.05)
+        with open(log_path, encoding="utf-8", errors="replace") as handle:
+            lines = handle.read().splitlines()
+        if "creating" not in lines:
+
+            return None
+        if hung:
+            return {"died": f"no answer in {int(_OPENGL_CHILD_S)} s"}
+        name = exit_name(process.returncode)
+        if name:
+            return {"died": name}
+        line = next((row for row in reversed(lines) if row.startswith("{")), "")
+        try:
+            return json.loads(line)
+        except ValueError:
+            return None
+    finally:
+        remove_tree(work)
 
 
 def _terrain_in_project_crs(dem):

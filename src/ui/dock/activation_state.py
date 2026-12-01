@@ -35,29 +35,36 @@ from ..style import (
     _BTN_PRIMARY_WIDE,
     BTN_PILL_PX,
     BTN_PRIMARY_WIDE_PX,
+    CARD_PADDING,
     FONT_BASE,
+    FONT_BODY,
     FONT_HINT,
+    FONT_TITLE,
     INK_2,
     INK_3,
     LINE,
     MUTED,
+    PANEL_TEXT,
+    RADIUS_CARD,
     SPACE_CARD,
     SPACE_OUTER,
+    SPACE_STAGE,
     SURFACE,
+    WEIGHT_TITLE,
+    _msg_label_qss,
     keyboard_ring,
     qcolor,
 )
-from ..styles import PANEL_TEXT, _msg_label_qss
 from ..widgets import Spinner, placeholder_ink
 
-_TITLE_QSS = scale_qss_font_px(f"font-weight: 650; font-size: {FONT_BASE + 7}px; color: {PANEL_TEXT};"
+_TITLE_QSS = scale_qss_font_px(f"font-weight: {WEIGHT_TITLE}; font-size: {FONT_TITLE}px; color: {PANEL_TEXT};"
                                " background: transparent; border: none;")
 _PITCH_QSS = scale_qss_font_px(
     f"font-size: {FONT_BASE}px; color: {INK_2}; background: transparent; border: none;")
 _HINT_QSS = scale_qss_font_px(f"font-size: {FONT_HINT}px; color: {MUTED}; background: transparent; border: none;")
-_CARD_QSS = f"#signInCard {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 16px; }}"
+_CARD_QSS = f"#signInCard {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: {RADIUS_CARD}px; }}"
 
-_SIGN_IN_PX = BTN_PRIMARY_WIDE_PX + 10
+_SIGN_IN_PX = BTN_PRIMARY_WIDE_PX + SPACE_OUTER
 
 
 _SIGN_IN_SIZES = (FONT_BASE + 2, FONT_BASE, FONT_BASE - 1, FONT_BASE - 2)
@@ -111,7 +118,7 @@ class ActivationCard(QWidget):
         self.state = "signed_out"
         self.pairing_code = ""
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(12, 16, 12, 16)
+        outer.setContentsMargins(CARD_PADDING, SPACE_STAGE, CARD_PADDING, SPACE_STAGE)
         outer.setSpacing(0)
 
         card = QWidget(self)
@@ -119,7 +126,7 @@ class ActivationCard(QWidget):
         card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         card.setStyleSheet(_CARD_QSS)
         col = QVBoxLayout(card)
-        col.setContentsMargins(16, 26, 16, 18)
+        col.setContentsMargins(SPACE_STAGE, 26, SPACE_STAGE, SPACE_STAGE)
         col.setSpacing(SPACE_OUTER)
         outer.addStretch(1)
         outer.addWidget(card)
@@ -127,14 +134,14 @@ class ActivationCard(QWidget):
 
         self._pair = _Pair(self)
         col.addWidget(self._pair)
-        col.addSpacing(10)
+        col.addSpacing(SPACE_OUTER)
         title = QLabel(self.tr("Your AI agent inside QGIS"), self)
         title.setStyleSheet(_TITLE_QSS)
         title.setWordWrap(True)
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         col.addWidget(title)
         self._pitch = QLabel(
-            self.tr("The AI agent loads data, styles layers, runs analyses and edits features for you."), self)
+            self.tr("Loads data, styles layers, runs analyses and edits features for you."), self)
         self._pitch.setStyleSheet(_PITCH_QSS)
         self._pitch.setWordWrap(True)
         self._pitch.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -145,12 +152,12 @@ class ActivationCard(QWidget):
         self._subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._subtitle.hide()
         col.addWidget(self._subtitle)
-        col.addSpacing(14)
+        col.addSpacing(SPACE_OUTER)
 
         self._connect_section = QWidget(self)
         connect_col = QVBoxLayout(self._connect_section)
         connect_col.setContentsMargins(0, 0, 0, 0)
-        connect_col.setSpacing(6)
+        connect_col.setSpacing(SPACE_CARD)
 
 
         self._reason = QLabel(self._connect_section)
@@ -178,7 +185,7 @@ class ActivationCard(QWidget):
         self._spinner = Spinner(16, parent=self._wait_section)
         wait_col.addWidget(self._spinner, 0, Qt.AlignmentFlag.AlignHCenter)
         self._wait_status = QLabel(self.tr("Waiting for your browser sign-in..."), self._wait_section)
-        self._wait_status.setStyleSheet(scale_qss_font_px("font-size: 12px; color: " + PANEL_TEXT + ";"))
+        self._wait_status.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_BODY}px; color: " + PANEL_TEXT + ";"))
         self._wait_status.setWordWrap(True)
         self._wait_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         wait_col.addWidget(self._wait_status)
@@ -207,11 +214,11 @@ class ActivationCard(QWidget):
         self._code_section = QWidget(self._wait_section)
         code_col = QVBoxLayout(self._code_section)
         code_col.setContentsMargins(0, 0, 0, 0)
-        code_col.setSpacing(6)
+        code_col.setSpacing(SPACE_CARD)
         code_label = QLabel(self.tr("Type the code shown in your browser:"), self._code_section)
         code_label.setWordWrap(True)
         code_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        code_label.setStyleSheet(scale_qss_font_px("font-size: 12px; color: " + PANEL_TEXT + ";"))
+        code_label.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_BODY}px; color: " + PANEL_TEXT + ";"))
         code_col.addWidget(code_label)
         code_row = QHBoxLayout()
         code_row.setSpacing(SPACE_CARD)
@@ -232,8 +239,8 @@ class ActivationCard(QWidget):
         self._code_btn.clicked.connect(self._submit_code)
         code_row.addWidget(self._code_btn)
         code_col.addLayout(code_row)
-        code_hint = QLabel(self.tr("Only type a code you see on terra-lab.ai, on a page you opened "
-                                   "from this QGIS."), self._code_section)
+        code_hint = QLabel(self.tr("Only type a code shown on terra-lab.ai, in a page opened from this "
+                                   "QGIS."), self._code_section)
         code_hint.setWordWrap(True)
         code_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         code_hint.setStyleSheet(_HINT_QSS)

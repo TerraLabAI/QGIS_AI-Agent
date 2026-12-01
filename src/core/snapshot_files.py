@@ -419,7 +419,14 @@ def restore_group(pairs: list) -> None:
 _HOLD_WAIT_S = 1.5
 
 
-def _write_refusal(pairs: list):
+def _write_refusal(pairs: list, layer_reads: bool = False):
+
+
+
+
+
+
+
 
 
 
@@ -457,15 +464,21 @@ def _write_refusal(pairs: list):
                 refusal = OSError(errno.EACCES, str(exc), original, 32)
         else:
             continue
-
-
-        others = [name for name in file_holders([original]) if name != THIS_PROCESS]
+        holders = file_holders([original])
+        others = [name for name in holders if name != THIS_PROCESS]
         if others:
             return refusal, others
+        if layer_reads:
+            continue
+        return refusal, [THIS_PROCESS] if THIS_PROCESS in holders else []
     return None, []
 
 
-def write_blockers(groups: list) -> list[tuple[list, BaseException, list]]:
+def write_blockers(groups: list, freed=frozenset(), wait: bool = True) -> list[tuple[list, BaseException, list]]:
+
+
+
+
 
 
 
@@ -478,13 +491,17 @@ def write_blockers(groups: list) -> list[tuple[list, BaseException, list]]:
         blocked = []
         for pairs in groups:
             changed = [(original, copy) for original, copy in pairs if not _same_content(copy, original)]
-            error, programs = _write_refusal(changed)
+            reads = any(os.path.normcase(os.path.abspath(original)) in freed
+                        or os.path.normcase(resolved(original)) in freed for original, _copy in pairs)
+            error, programs = _write_refusal(changed, reads)
             if error is not None:
                 blocked.append((pairs, error, programs))
         return blocked
 
     blocked = ask()
-    if any(programs for _pairs, _error, programs in blocked):
+    if wait and any(programs != [THIS_PROCESS]
+                    and (isinstance(error, sqlite3.Error) or getattr(error, "winerror", None) == 32)
+                    for _pairs, error, programs in blocked):
         time.sleep(_HOLD_WAIT_S)
         blocked = ask()
     return blocked

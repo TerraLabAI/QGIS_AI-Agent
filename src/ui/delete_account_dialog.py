@@ -22,7 +22,7 @@ from qgis.PyQt.QtWidgets import (
 from .font_scale import scale_px_length, scale_qss_font_px
 from .settings_pages import DANGER_GHOST_BTN_QSS, GHOST_BTN_QSS, INPUT_QSS, MUTED
 from .shared import exec_dialog, tr
-from .style import with_platform_font
+from .style import FONT_HINT, FONT_PROSE, SPACE_CARD, SPACE_OUTER, SPACE_STAGE, WEIGHT_MEDIUM, with_platform_font
 from .widgets import ChatLabel, placeholder_ink
 
 
@@ -37,11 +37,11 @@ class DeleteAccountDialog(QDialog):
         self.setModal(True)
         self.setMinimumWidth(scale_px_length(420))
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 18, 18, 18)
-        layout.setSpacing(12)
+        layout.setContentsMargins(SPACE_STAGE, SPACE_STAGE, SPACE_STAGE, SPACE_STAGE)
+        layout.setSpacing(SPACE_OUTER)
 
         title = QLabel(tr("Delete your TerraLab account"), self)
-        title.setStyleSheet(scale_qss_font_px("font-size: 14px; font-weight: 600;"))
+        title.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_PROSE}px; font-weight: {WEIGHT_MEDIUM};"))
         title.setWordWrap(True)
         layout.addWidget(title)
 
@@ -57,12 +57,12 @@ class DeleteAccountDialog(QDialog):
 
         who = ChatLabel(tr("Signed in as {email}").format(email=self._email), self, wrap=True,
                         selectable=True)
-        who.setStyleSheet("font-weight: 600;")
+        who.setStyleSheet(f"font-weight: {WEIGHT_MEDIUM};")
         layout.addWidget(who)
 
         ask = QLabel(tr("Type that address to confirm."), self)
         ask.setWordWrap(True)
-        ask.setStyleSheet(scale_qss_font_px(f"font-size: 11px; color: {MUTED};"))
+        ask.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_HINT}px; color: {MUTED};"))
         layout.addWidget(ask)
 
         self._line = QLineEdit(self)
@@ -73,7 +73,7 @@ class DeleteAccountDialog(QDialog):
         layout.addWidget(self._line)
 
         buttons = QHBoxLayout()
-        buttons.setSpacing(8)
+        buttons.setSpacing(SPACE_CARD)
         buttons.addStretch(1)
         cancel = QPushButton(tr("Cancel"), self)
         cancel.setStyleSheet(GHOST_BTN_QSS)

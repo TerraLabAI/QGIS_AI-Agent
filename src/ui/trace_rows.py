@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from qgis.PyQt.QtCore import (
     QAbstractAnimation,
-    QEasingCurve,
     QRectF,
     Qt,
     QVariantAnimation,
@@ -30,6 +29,7 @@ from .font_scale import scale_qss_font_px
 from .icons import render_pixmap
 from .style import (
     ACCENT_INK,
+    EASE_ENTER,
     FONT_BODY,
     FONT_HINT,
     HOVER,
@@ -81,7 +81,7 @@ def fade_up(widget: QWidget, owner) -> None:
         widget.setGraphicsEffect(effect)
         fade = QVariantAnimation(widget)
         fade.setDuration(MOTION_FADE_MS)
-        fade.setEasingCurve(QEasingCurve.Type.OutQuint)
+        fade.setEasingCurve(EASE_ENTER)
         fade.setStartValue(0.0)
         fade.setEndValue(1.0)
 
@@ -228,7 +228,7 @@ class Chevron(QWidget):
             return
         turn = QVariantAnimation(self)
         turn.setDuration(duration_ms)
-        turn.setEasingCurve(QEasingCurve.Type.OutQuint)
+        turn.setEasingCurve(EASE_ENTER)
         turn.setStartValue(self._angle)
         turn.setEndValue(target)
         turn.valueChanged.connect(self._on_turn)

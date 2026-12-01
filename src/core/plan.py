@@ -16,6 +16,7 @@
 
 
 
+
 from __future__ import annotations
 
 
@@ -168,3 +169,18 @@ def stated(key: str) -> bool:
 
 def efforts_stated() -> bool:
     return stated("efforts")
+
+
+
+
+_org_code_cards = False
+
+
+def set_org_policy(raw) -> None:
+    global _org_code_cards
+    _org_code_cards = isinstance(raw, dict) and raw.get("code_confirm_every_snippet") is True
+
+
+def org_confirms_every_snippet() -> bool:
+
+    return _org_code_cards

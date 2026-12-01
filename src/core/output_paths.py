@@ -342,6 +342,27 @@ def _default_name(name: str, args: dict) -> str:
     return safe_file_name(str(args.get(source) or "")) + ext
 
 
+def resolve_read(path):
+
+
+
+
+
+
+
+
+    if not isinstance(path, str) or _is_absolute(os.path.expanduser(path.strip())):
+        return path
+    first = resolve(path)[0]
+    if not isinstance(first, str) or first == path:
+        return path
+    folders = (exports_folder(make=False), *legacy_folders())
+    for candidate in (first, *(os.path.join(folder, path) for folder in folders if folder)):
+        if os.path.isfile(candidate):
+            return candidate
+    return first
+
+
 def resolve_write_paths(name: str, args: dict, keys: tuple[str, ...]) -> list[dict]:
 
     changes: list[dict] = []

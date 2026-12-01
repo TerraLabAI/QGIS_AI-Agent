@@ -58,7 +58,7 @@ def sent_selection_row(parent, shown: dict) -> QWidget:
 
     row = QWidget(parent)
     line = QHBoxLayout(row)
-    line.setContentsMargins(0, 0, 2, 0)
+    line.setContentsMargins(0, 0, SPACE_TIGHT, 0)
     line.setSpacing(SPACE_TIGHT + 2)
     line.addStretch(1)
     line.addWidget(_glyph_label(row), 0, Qt.AlignmentFlag.AlignVCenter)
@@ -82,7 +82,7 @@ class SelectionLine(QWidget):
 
         self._left_out = None
         row = QHBoxLayout(self)
-        row.setContentsMargins(2, 0, 0, 0)
+        row.setContentsMargins(SPACE_TIGHT, 0, 0, 0)
         row.setSpacing(SPACE_TIGHT + 2)
         self._glyph = _glyph_label(self)
         row.addWidget(self._glyph, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -97,8 +97,7 @@ class SelectionLine(QWidget):
         self._close.installEventFilter(self)
         self._show_close(False)
         row.addWidget(self._close, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.setToolTip(self.tr("The AI agent sees this selection with your message, along with the map"
-                                " view and the project's layers."))
+        self.setToolTip(self.tr("The AI agent sees this selection with your message, the map view and the layers."))
         self.hide()
         iface = qgis_iface()
         if iface is not None:

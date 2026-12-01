@@ -38,10 +38,12 @@
 
 
 
+from __future__ import annotations
 
 import glob
 import math
 import os
+import uuid
 
 from qgis.core import (
     QgsApplication,
@@ -79,7 +81,7 @@ from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 from qgis.PyQt.QtGui import QFont, QFontInfo
 from qgis.utils import iface
 
-from ..core import security, tuning
+from ..core import layer_order, security
 from ..core.layer_order import source_gone
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
@@ -87,24 +89,22 @@ from . import raster_overviews
 from ._layers import layer_not_found, resolve_layer_note, source_gone_error
 from .colour_text import hex_from_qcolor, qcolor_from_text
 from .layout_facts import _apply_scale, _layout_credits, _page_summary
+from .layout_legend import (
+    curate_legend,
+    default_curation,
+    heading_hidden,
+    is_tile_basemap,
+    layout_rules,
+    legend_sync,
+    legend_title,
+)
 from .layout_reads import layout_reads, legend_auto_updates
 from .report_read import report_summary
 
 
-def _layout_rules(section: str) -> dict:
-
-
-
-
-
-
-    value = (tuning.service_doc("layout_rules") or {}).get(section)
-    return value if isinstance(value, dict) else {}
-
-
 def _placement(name: str, neutral: float) -> float:
 
-    return float(_layout_rules("placement").get(name, neutral))
+    return float(layout_rules("placement").get(name, neutral))
 
 
 
@@ -571,6 +571,29 @@ def _first_map_item(layout):
     return max(maps, key=lambda item: item.sceneBoundingRect().width() * item.sceneBoundingRect().height())
 
 
+def _match_ref(items, ref, name_of=None):
+
+
+
+
+
+
+    wanted = str(ref or "").strip()
+    bare = wanted.strip("{}").casefold()
+    if not bare:
+        return None
+    for item in items:
+        if item.uuid().strip("{}").casefold() == bare or (item.id() and item.id().casefold() == bare):
+            return item
+    name_of = name_of or _item_name
+    named = [item for item in items if str(name_of(item) or "").strip().casefold() == wanted.casefold()]
+    return named[0] if len(named) == 1 else None
+
+
+def _maps_listing(maps) -> list:
+    return [{"uuid": item.uuid(), "name": _item_name(item)} for item in maps]
+
+
 def _map_for(layout, map_id):
 
 
@@ -581,33 +604,13 @@ def _map_for(layout, map_id):
     wanted = str(map_id or "").strip()
     if not wanted:
         return _first_map_item(layout), None
-    bare = wanted.strip("{}").casefold()
     maps = [item for item in layout.items() if isinstance(item, QgsLayoutItemMap)]
-    for item in maps:
-        if item.uuid().strip("{}").casefold() == bare or (item.id() and item.id().casefold() == bare):
-            return item, None
-    return None, tool_error(f"No map {wanted!r} on layout {layout.name()!r}.", "INVALID_ARGS",
-                            hint="layout_map_not_found", variant="" if maps else "none",
+    found = _match_ref(maps, wanted)
+    if found is not None:
+        return found, None
+    return None, tool_error(f"No map {wanted!r} on layout {layout.name()!r}. Maps there: {_maps_listing(maps)}",
+                            "INVALID_ARGS", hint="layout_map_not_found", variant="" if maps else "none",
                             map_items=[item.uuid() for item in maps])
-
-
-def _is_tile_basemap(layer) -> bool:
-
-
-
-
-
-    if layer is None:
-        return False
-    try:
-        if type(layer).__name__ == "QgsVectorTileLayer":
-            return True
-        if (layer.providerType() or "").lower() != "wms":
-            return False
-        source = (layer.source() or "").lower()
-    except (AttributeError, RuntimeError):
-        return False
-    return "type=xyz" in source or "tilematrixset=" in source
 
 
 def _page_scale(layout) -> float:
@@ -689,10 +692,10 @@ def _legend_entries(legend) -> list:
                 if text:
                     classes.append(str(text))
             entry = {"layer": name, "classes": classes[:40]}
-            printed = _legend_title(node)
+            printed = legend_title(node)
             if printed != name:
                 entry["label"] = printed
-            if _heading_hidden(node):
+            if heading_hidden(node):
                 entry["heading_hidden"] = True
             entries.append(entry)
     except Exception:  # noqa: BLE001
@@ -701,473 +704,17 @@ def _legend_entries(legend) -> list:
 
 
 
-
-
-
-_TITLE_LABEL = "legend/title-label"
-
 _GRID_NAME = "Coordinate grid"
 _GRID_ID_PROPERTY = "terralab/coordinate_grid_id"
-
-
-def _legend_title(node) -> str:
-
-    layer = node.layer() if hasattr(node, "layer") else None
-    if layer is None:
-        return node.name() or ""
-    label = node.customProperty(_TITLE_LABEL) if hasattr(node, "customProperty") else None
-    return str(label) if label else (layer.name() or "")
-
-
-def _hidden_style():
-    from qgis.core import QgsLegendStyle
-
-    return enum_member(QgsLegendStyle, "Style", "Hidden")
-
-
-def _heading_hidden(node) -> bool:
-
-    try:
-        return str(node.customProperty("legend/title-style") or "") == "hidden"
-    except (AttributeError, RuntimeError):
-        return False
-
-
-def _legend_sync(legend, auto: bool) -> None:
-
-
-
-
-
-
-
-
-    modes = getattr(Qgis, "LegendSyncMode", None) if Qgis is not None else None
-    if modes is not None and hasattr(legend, "setSyncMode"):
-        legend.setSyncMode(modes.AllProjectLayers if auto else modes.Manual)
-    else:
-        legend.setAutoUpdateModel(auto)
-
-
-def _node_keys(node) -> set:
-
-    keys = {_legend_title(node).strip().casefold()}
-    layer = node.layer() if hasattr(node, "layer") else None
-    keys.add(((layer.name() if layer is not None else node.name()) or "").strip().casefold())
-    keys.discard("")
-    return keys
-
-
-def _legend_nodes(root) -> list:
-
-    from qgis.core import QgsLayerTreeGroup
-
-    found = []
-    for child in root.children():
-        found.append(child)
-        if isinstance(child, QgsLayerTreeGroup):
-            found.extend(_legend_nodes(child))
-    return found
-
-
-def _legend_order(root, names) -> list:
-
-
-
-
-
-
-
-    from qgis.core import QgsLayerTreeGroup
-
-    rank = {}
-    for index, name in enumerate(names or ()):
-        rank.setdefault(str(name).strip().casefold(), index)
-    rank.pop("", None)
-    seen = set()
-
-    def node_rank(node):
-        hits = [rank[key] for key in _node_keys(node) if key in rank]
-        seen.update(key for key in _node_keys(node) if key in rank)
-        if isinstance(node, QgsLayerTreeGroup):
-            hits.extend(r for r in (node_rank(child) for child in node.children()) if r is not None)
-        return min(hits) if hits else None
-
-    def walk(group):
-        children = list(group.children())
-        ranks = [node_rank(child) for child in children]
-        ordered = sorted(range(len(children)),
-                         key=lambda i: (ranks[i] is None, ranks[i] if ranks[i] is not None else 0, i))
-        if ordered != list(range(len(children))):
-            clones = [children[i].clone() for i in ordered]
-            group.removeAllChildren()
-            group.insertChildNodes(0, clones)
-            children = clones
-        for child in children:
-            if isinstance(child, QgsLayerTreeGroup):
-                walk(child)
-
-    walk(root)
-    return [name for name in names or () if str(name).strip().casefold() not in seen]
-
-
-def _legend_labels(legend, specs) -> tuple:
-
-
-
-
-
-
-
-    from qgis.core import QgsLayerTreeGroup, QgsLayerTreeLayer, QgsLegendRenderer, QgsMapLayerLegendUtils
-    from qgis.PyQt.QtCore import Qt
-
-    display = enum_member(Qt, "ItemDataRole", "DisplayRole")
-    model = legend.model()
-    applied, warnings = [], []
-    for spec in specs or ():
-        target = str(spec.get("layer") or "").strip()
-        class_name = str(spec.get("class") or "").strip()
-        label = str(spec.get("label") if spec.get("label") is not None else "")
-        nodes = [node for node in _legend_nodes(model.rootGroup()) if target.casefold() in _node_keys(node)]
-        if not nodes:
-            warnings.append(f"{target!r} is not in the legend.")
-            continue
-        done = False
-        for node in nodes:
-            if not class_name:
-                if label.strip() and isinstance(node, QgsLayerTreeGroup):
-
-
-                    node.setName(label)
-                    node.removeCustomProperty(_TITLE_LABEL)
-                elif label.strip():
-                    node.setCustomProperty(_TITLE_LABEL, label)
-                else:
-                    QgsLegendRenderer.setNodeLegendStyle(node, _hidden_style())
-                if isinstance(node, QgsLayerTreeLayer):
-                    model.refreshLayerLegend(node)
-                done = True
-                continue
-            if not isinstance(node, QgsLayerTreeLayer):
-                continue
-            originals = list(model.layerOriginalLegendNodes(node))
-            texts = [str(item.data(display) or "").strip().casefold() for item in originals]
-            if class_name.casefold() not in texts:
-                continue
-            index = texts.index(class_name.casefold())
-            if label.strip():
-                QgsMapLayerLegendUtils.setLegendNodeUserLabel(node, index, label)
-            else:
-                order = list(QgsMapLayerLegendUtils.legendNodeOrder(node)) \
-                    if QgsMapLayerLegendUtils.hasLegendNodeOrder(node) else list(range(len(originals)))
-                QgsMapLayerLegendUtils.setLegendNodeOrder(node, [i for i in order if i != index])
-            model.refreshLayerLegend(node)
-            done = True
-        if done:
-            applied.append({key: spec.get(key) for key in ("layer", "class", "label") if spec.get(key) is not None})
-        else:
-            warnings.append(f"{target!r} has no legend class {class_name!r}.")
-    return applied, warnings
-
-
-def _hide_headings(legend) -> int:
-
-
-
-
-    from qgis.core import QgsLayerTreeGroup, QgsLegendRenderer
-
-    model = legend.model()
-    hidden = 0
-    for node in _legend_nodes(model.rootGroup()):
-        if isinstance(node, QgsLayerTreeGroup) or len(list(model.layerLegendNodes(node))) > 1:
-            QgsLegendRenderer.setNodeLegendStyle(node, _hidden_style())
-            hidden += 1
-    return hidden
-
-
-def _curate_legend(legend, args: dict) -> dict:
-
-    order, labels, hide = args.get("order"), args.get("labels"), args.get("hide_headers")
-    if not (order or labels or hide):
-        return {}
-    _legend_sync(legend, False)
-    out, warnings = {}, []
-
-
-    if labels:
-        applied, label_warnings = _legend_labels(legend, labels)
-        out["labels"] = applied
-        warnings.extend(label_warnings)
-    if order:
-        missing = _legend_order(legend.model().rootGroup(), order)
-        out["order"] = [entry for entry in order if entry not in missing]
-        warnings.extend(f"{name!r} is not in the legend, so it was not ordered." for name in missing)
-    if hide:
-        out["headings_hidden"] = _hide_headings(legend)
-    if warnings:
-        out["warnings"] = warnings
-    return out
-
-
-def _readable_name(name: str) -> tuple[str, bool]:
-
-
-
-
-
-    text = " ".join(str(name or "").replace("_", " ").split())
-    if not text:
-        return "", False
-    raw = text != name
-    if text == text.lower():
-        text = text[0].upper() + text[1:]
-    return (text, raw) if text != name else ("", False)
-
-
-
-
-
-_EMPTY_CLASS_MAX_FEATURES = 100_000
-_EMPTY_CLASS_MAX_VALUES = 5_000
-
-
-def _is_null(value) -> bool:
-    return value is None or (hasattr(value, "isNull") and value.isNull())
-
-
-def _empty_catch_all(layer) -> list:
-
-
-
-
-
-
-    try:
-        renderer = layer.renderer() if hasattr(layer, "renderer") else None
-        if renderer is None or type(renderer).__name__ != "QgsCategorizedSymbolRenderer":
-            return []
-        index = layer.fields().indexFromName(renderer.classAttribute())
-        count = layer.featureCount()
-        if index < 0 or count < 0 or count > _EMPTY_CLASS_MAX_FEATURES:
-            return []
-        categories = list(renderer.categories())
-        catch_all, named = [], set()
-        for position, category in enumerate(categories):
-            value = category.value()
-            values = value if isinstance(value, list) else [value]
-            if all(_is_null(v) or str(v) == "" for v in values):
-                catch_all.append(position)
-            else:
-                named.update(str(v) for v in values if not _is_null(v))
-        if not catch_all:
-            return []
-        present = list(layer.uniqueValues(index, _EMPTY_CLASS_MAX_VALUES + 1))
-        if len(present) > _EMPTY_CLASS_MAX_VALUES:
-            return []
-
-
-        if any(_is_null(v) or str(v) not in named for v in present):
-            return []
-        return catch_all
-    except Exception:  # noqa: BLE001
-        return []
-
-
-def _drop_empty_classes(legend, empty: dict) -> list:
-
-    from qgis.core import QgsMapLayerLegendUtils
-    from qgis.PyQt.QtCore import Qt
-
-    display = enum_member(Qt, "ItemDataRole", "DisplayRole")
-    model = legend.model()
-    dropped = []
-    for node in list(model.rootGroup().findLayers()):
-        layer = node.layer()
-        positions = empty.get(node.layerId())
-        if not positions or layer is None:
-            continue
-        categories = list(layer.renderer().categories())
-        originals = list(model.layerOriginalLegendNodes(node))
-        if len(originals) < len(categories):
-            continue
-        texts = [str(item.data(display) or "") for item in originals]
-
-
-        gone = [i for i in positions if texts[i] == str(categories[i].label() or "")]
-        if not gone:
-            continue
-        order = list(QgsMapLayerLegendUtils.legendNodeOrder(node)) \
-            if QgsMapLayerLegendUtils.hasLegendNodeOrder(node) else list(range(len(originals)))
-        QgsMapLayerLegendUtils.setLegendNodeOrder(node, [i for i in order if i not in gone])
-        model.refreshLayerLegend(node)
-        dropped.extend({"layer": layer.name(), "class": texts[i] or "(empty)"} for i in gone)
-    return dropped
-
-
-def _band_heading(model, node) -> bool:
-
-
-
-
-
-
-    layer = node.layer()
-    try:
-        if not isinstance(layer, QgsRasterLayer) or layer.bandCount() != 1:
-            return False
-        originals = list(model.layerOriginalLegendNodes(node))
-        if len(originals) < 2 or type(originals[0]).__name__ != "QgsSimpleLegendNode":
-            return False
-        from qgis.PyQt.QtCore import Qt
-        text = str(originals[0].data(enum_member(Qt, "ItemDataRole", "DisplayRole")) or "")
-        return bool(layer.bandName(1)) and text.startswith(layer.bandName(1))
-    except (AttributeError, RuntimeError):
-        return False
-
-
-def _round_ramp_labels(layer) -> bool:
-
-
-
-
-
-
-    import math
-
-    try:
-        renderer = layer.renderer() if isinstance(layer, QgsRasterLayer) else None
-        if renderer is None or not hasattr(renderer, "shader") or renderer.shader() is None:
-            return False
-        from qgis.core import QgsColorRampShader
-        ramp = renderer.shader().rasterShaderFunction()
-        if ramp.colorRampType() != enum_member(QgsColorRampShader, "Type", "Interpolated"):
-            return False
-        settings = ramp.legendSettings()
-        number = settings.numericFormat() if settings is not None else None
-
-        if number is None or number.id() != "basic" or number.numberDecimalPlaces() != 6:
-            return False
-        span = abs(ramp.maximumValue() - ramp.minimumValue())
-        if not math.isfinite(span) or span <= 0:
-            return False
-        from qgis.core import QgsBasicNumericFormat, QgsColorRampLegendNodeSettings
-        number = QgsBasicNumericFormat()
-        number.setNumberDecimalPlaces(max(0, min(6, 2 - math.floor(math.log10(span)))))
-        number.setShowTrailingZeros(False)
-        rounded = QgsColorRampLegendNodeSettings(settings)
-        rounded.setNumericFormat(number)
-        ramp.setLegendSettings(rounded)
-        return True
-    except (AttributeError, RuntimeError, TypeError, ValueError):
-        return False
-
-
-def _default_curation(legend, args: dict) -> dict:
-
-
-
-
-
-
-
-
-
-
-
-
-    rules = _layout_rules("legend")
-    if not any(rules.get(flag) for flag in ("leave_out_basemaps", "readable_names", "drop_empty_catch_all",
-                                            "drop_band_heading", "round_ramp_labels")):
-        return {}
-    model = legend.model()
-    keep = {str(name).strip().casefold() for name in args.get("layers") or () if str(name).strip()}
-    named = {str(spec.get("layer") or "").strip().casefold() for spec in args.get("labels") or ()
-             if isinstance(spec, dict)}
-    basemaps, renames, capitals = [], [], []
-    for node in list(model.rootGroup().findLayers()):
-        layer = node.layer()
-        name = (layer.name() if layer is not None else node.name()) or ""
-        if _is_tile_basemap(layer):
-            if rules.get("leave_out_basemaps") and name.strip().casefold() not in keep:
-                basemaps.append(node)
-        elif (rules.get("readable_names") and name.strip().casefold() not in named
-              and not node.customProperty(_TITLE_LABEL)):
-            readable, raw = _readable_name(name)
-            if readable:
-                (renames if raw else capitals).append((node, name, readable))
-    empty = {}
-    band_heads = set()
-    rounded = []
-    for node in model.rootGroup().findLayers():
-        positions = _empty_catch_all(node.layer()) if rules.get("drop_empty_catch_all") else []
-        if positions:
-            empty[node.layerId()] = positions
-        if rules.get("drop_band_heading") and _band_heading(model, node):
-            band_heads.add(node.layerId())
-        if rules.get("round_ramp_labels") and _round_ramp_labels(node.layer()):
-            rounded.append(node.layer().name())
-            model.refreshLayerLegend(node)
-
-
-    manual_anyway = not legend_auto_updates(legend) or any(args.get(key) for key in ("order", "labels", "hide_headers"))
-    if not (basemaps or renames or empty or band_heads or (capitals and manual_anyway)):
-        return {"ramp_labels_rounded": rounded} if rounded else {}
-    renames += capitals
-    _legend_sync(legend, False)
-
-    root = legend.model().rootGroup()
-    out = {}
-    left_out = []
-    base_ids = {node.layerId() for node in basemaps}
-    for node in list(root.findLayers()):
-        if node.layerId() in base_ids:
-            left_out.append(node.name() or "")
-            (node.parent() or root).removeChildNode(node)
-    if left_out:
-        out["basemaps_left_out"] = left_out
-    renamed = {}
-    rename_ids = {node.layerId(): (old, new) for node, old, new in renames}
-    for node in root.findLayers():
-        if node.layerId() in rename_ids:
-            old, new = rename_ids[node.layerId()]
-            node.setCustomProperty(_TITLE_LABEL, new)
-            legend.model().refreshLayerLegend(node)
-            renamed[old] = new
-    if renamed:
-        out["renamed"] = renamed
-    dropped = _drop_empty_classes(legend, empty)
-    if dropped:
-        out["empty_classes_dropped"] = dropped
-    from qgis.core import QgsMapLayerLegendUtils
-    for node in root.findLayers():
-        if node.layerId() in band_heads:
-            count = len(list(legend.model().layerOriginalLegendNodes(node)))
-            order = list(QgsMapLayerLegendUtils.legendNodeOrder(node)) \
-                if QgsMapLayerLegendUtils.hasLegendNodeOrder(node) else list(range(count))
-            QgsMapLayerLegendUtils.setLegendNodeOrder(node, [i for i in order if i != 0])
-            legend.model().refreshLayerLegend(node)
-            out.setdefault("band_name_rows_dropped", []).append(node.name() or "")
-    if rounded:
-        out["ramp_labels_rounded"] = rounded
-    if out:
-        out["note"] = "Done on the legend only."
-        out["note_hint"] = "layout_legend_labels"
-    return out
 
 
 def _find_legend(layout, ref: str):
 
     wanted = str(ref or "").strip()
-    bare = wanted.strip("{}").casefold()
     legends = [item for item in layout.items() if isinstance(item, QgsLayoutItemLegend)]
-    for legend in legends:
-        if legend.uuid().strip("{}").casefold() == bare or (legend.id() and legend.id().casefold() == bare):
-            return legend, None
-    titled = [legend for legend in legends if (legend.title() or "").strip().casefold() == wanted.casefold()]
-    if len(titled) == 1:
-        return titled[0], None
+    found = _match_ref(legends, wanted, lambda legend: legend.title())
+    if found is not None:
+        return found, None
     listing = [{"uuid": legend.uuid(), "title": legend.title()} for legend in legends]
     return None, tool_error(f"No legend {wanted!r} on layout {layout.name()!r}. Legends there: {listing}",
                             "INVALID_ARGS", hint="layout_legend_not_found")
@@ -1181,7 +728,7 @@ def _legend_pick_layers(legend, keep, drop) -> list:
         return []
     removed = []
     try:
-        _legend_sync(legend, False)
+        legend_sync(legend, False)
         root = legend.model().rootGroup()
         for node in list(root.findLayers()):
             layer = node.layer()
@@ -1262,16 +809,37 @@ def _layout_summary(layout) -> dict:
     return summary
 
 
-def _with_new_item(layout, item) -> dict:
+def _with_new_item(layout, item, args: dict | None = None) -> dict:
+    name = str((args or {}).get("item_id") or "").strip()
+    if name:
+        item.setId(name)
     summary = _layout_summary(layout)
     summary["new_item_uuid"] = item.uuid()
     summary["new_item_type"] = type(item).__name__
     return summary
 
 
-def _editing(args: dict) -> bool:
+def _editing(args: dict, layout=None) -> bool:
 
-    return bool(str(args.get("item_id") or "").strip())
+
+
+
+
+
+    ref = str(args.get("item_id") or "").strip()
+    if not ref:
+        return False
+    if layout is None or _is_uuid(ref):
+        return True
+    return _find_item(layout, ref, None, "item")[0] is not None
+
+
+def _is_uuid(ref: str) -> bool:
+    try:
+        uuid.UUID(ref.strip("{}"))
+    except ValueError:
+        return False
+    return True
 
 
 def _missing(args: dict, keys, noun: str):
@@ -1289,16 +857,9 @@ def _find_item(layout, ref, kind, noun: str):
 
 
     wanted = str(ref or "").strip()
-    bare = wanted.strip("{}").casefold()
     items = [item for item in layout.items()
              if isinstance(item, QgsLayoutItem) and not isinstance(item, QgsLayoutItemPage)]
-    found = next((item for item in items if item.uuid().strip("{}").casefold() == bare
-                  or (item.id() and item.id().casefold() == bare)), None)
-    if found is None:
-
-        named = [item for item in items if (kind is None or isinstance(item, kind))
-                 and str(_item_name(item) or "").casefold() == bare]
-        found = named[0] if len(named) == 1 else None
+    found = _match_ref(items, wanted, lambda item: _item_name(item) if kind is None or isinstance(item, kind) else "")
     if found is not None and (kind is None or isinstance(found, kind)):
         return found, None
     same = [{"uuid": item.uuid(), "name": _item_name(item)} for item in items
@@ -1843,6 +1404,7 @@ def _subject(args: dict):
 
 
 
+
     extent = args.get("extent")
     layer_name = None if extent else args.get("layer")
     if layer_name:
@@ -1871,7 +1433,12 @@ def _subject(args: dict):
         source = "the extent given"
     else:
         rect, error = _canvas_extent()
-        return rect, "", error
+        if error or rect is None:
+            return rect, "", error
+        data = _data_in_view(rect)
+        if data is None:
+            return rect, "", None
+        return data, "the data in the map view", None
     if rect.width() <= 0 or rect.height() <= 0:
 
         side = max(rect.width(), rect.height()) or (0.01 if QgsProject.instance().crs().isGeographic() else 500.0)
@@ -1883,6 +1450,51 @@ def _subject(args: dict):
 
         rect.grow(_placement("subject_margin", 0.0) * max(rect.width(), rect.height()))
     return rect, source, None
+
+
+def _data_in_view(view):
+
+
+
+    rules = layout_rules("placement")
+    min_fill, margin = rules.get("min_fill"), rules.get("subject_margin")
+    if min_fill is None or margin is None or view.width() <= 0 or view.height() <= 0:
+        return None
+    project = QgsProject.instance()
+    root = project.layerTreeRoot()
+    covered = QgsRectangle()
+    covered.setNull()
+    for layer in root.layerOrder():
+        node = root.findLayer(layer.id())
+        if node is None or not node.isVisible() or is_tile_basemap(layer):
+            continue
+        if not isinstance(layer, (QgsVectorLayer, QgsRasterLayer)):
+            continue
+        if layer_order.is_remote_vector(layer):
+            return None
+        known = layer_order.extent_known(layer)
+        if known is None:
+            continue
+        try:
+            extent = QgsRectangle(known)
+            if layer.crs().isValid() and project.crs().isValid() and layer.crs() != project.crs():
+                extent = QgsCoordinateTransform(layer.crs(), project.crs(), project.transformContext()) \
+                    .transformBoundingBox(extent)
+        except Exception:  # noqa: BLE001  # nosec B112
+            continue
+        if extent.isNull() or extent.isEmpty():
+            continue
+        if covered.isNull():
+            covered = extent
+        else:
+            covered.combineExtentWith(extent)
+    if covered.isNull():
+        return None
+    shown = covered.intersect(view)
+    if shown.isEmpty() or shown.width() * shown.height() >= min_fill * view.width() * view.height():
+        return None
+    shown.grow(margin * max(shown.width(), shown.height()))
+    return shown.intersect(view)
 
 
 def _create_print_layout(args: dict) -> dict:
@@ -2027,6 +1639,32 @@ def _layout_from_template(name: str, args: dict) -> dict:
     return result
 
 
+def _area_into(rect, map_crs, args: dict):
+
+
+
+
+
+
+    project = QgsProject.instance()
+    try:
+        return QgsCoordinateTransform(project.crs(), map_crs, project.transformContext()) \
+            .transformBoundingBox(rect), False, None
+    except Exception as exc:
+        failure = exc
+    if not args.get("extent") or args.get("layer"):
+        return None, False, failure
+    try:
+        area = map_crs.bounds()
+        seen = QgsCoordinateTransform(map_crs, QgsCoordinateReferenceSystem("EPSG:4326"),
+                                      project.transformContext()).transformBoundingBox(rect)
+    except Exception:
+        return None, False, failure
+    if area.isEmpty() or not area.contains(seen.center()):
+        return None, False, failure
+    return QgsRectangle(rect), True, None
+
+
 def _add_layout_map(args: dict) -> dict:
     layout, error = _resolve_layout(args["layout_name"])
     if error:
@@ -2035,7 +1673,7 @@ def _add_layout_map(args: dict) -> dict:
 
 
 def _add_layout_map_in(layout, args: dict) -> dict:
-    if _editing(args):
+    if _editing(args, layout):
         return _edit_layout_map(layout, args)
     error = _missing(args, ("x", "y", "width", "height"), "map")
     if error:
@@ -2071,11 +1709,10 @@ def _add_layout_map_in(layout, args: dict) -> dict:
                               hint="layout_crs_invalid", crs=crs_text)
         project = QgsProject.instance()
         if project.crs().isValid() and map_crs != project.crs():
-            try:
-                rect = QgsCoordinateTransform(project.crs(), map_crs, project.transformContext()) \
-                    .transformBoundingBox(rect)
-            except Exception as exc:
-
+            rect, in_map_crs, exc = _area_into(rect, map_crs, args)
+            if in_map_crs:
+                source = f"the extent given, read in {map_crs.authid()}: it is no area in {project.crs().authid()}"
+            if exc is not None:
                 return tool_error(f"Could not bring the map's area from the project CRS {project.crs().authid()}, "
                                   f"which extent, layer and view are read in, into {map_crs.authid()}: {exc}. "
                                   "Nothing was added.", "INVALID_EXTENT",
@@ -2102,7 +1739,8 @@ def _add_layout_map_in(layout, args: dict) -> dict:
 
 
 
-    if args.get("layer") and not args.get("extent") and main_map is None and args.get("scale") is None:
+    if ((args.get("layer") or source == "the data in the map view") and not args.get("extent")
+            and main_map is None and args.get("scale") is None):
         fitted = _fit_frame_to(map_item, rect)
         if fitted:
             adjustment = placement.setdefault("placement_adjustment", {
@@ -2145,7 +1783,7 @@ def _add_layout_map_in(layout, args: dict) -> dict:
         if locked.get("_error"):
             layout.removeLayoutItem(map_item)
             return locked
-    result = _with_new_item(layout, map_item)
+    result = _with_new_item(layout, map_item, args)
     result.update(placement)
     result.update(style)
     if source:
@@ -2226,7 +1864,7 @@ def _edit_layout_map(layout, args: dict) -> dict:
     map_item, error = _find_item(layout, args["item_id"], QgsLayoutItemMap, "map")
     if error:
         return error
-    subject = None
+    subject, extent_read_in = None, None
     if args.get("layer") or args.get("extent"):
         rect, _source, error = _subject(args)
         if error:
@@ -2234,11 +1872,12 @@ def _edit_layout_map(layout, args: dict) -> dict:
         project = QgsProject.instance()
         crs = map_item.crs()
         if crs.isValid() and project.crs().isValid() and crs != project.crs():
-            try:
-                rect = QgsCoordinateTransform(project.crs(), crs, project.transformContext()).transformBoundingBox(rect)
-            except Exception as exc:
+            rect, in_map_crs, exc = _area_into(rect, crs, args)
+            if exc is not None:
                 return tool_error(f"Could not bring the map's area into {crs.authid()}: {exc}. "
                                   "Nothing was changed.", "INVALID_EXTENT")
+            if in_map_crs:
+                extent_read_in = crs.authid()
         subject = rect
     shown = QgsRectangle(map_item.extent())
     style, error = _apply_box_style(map_item, args)
@@ -2271,6 +1910,8 @@ def _edit_layout_map(layout, args: dict) -> dict:
                               round(shown.xMaximum(), 6), round(shown.yMaximum(), 6)]
     result.update(_frame_crs_facts(map_item))
     result["scale"] = int(round(map_item.scale()))
+    if extent_read_in:
+        result["extent_read_in"] = extent_read_in
     if scale_note:
         result["scale_note"] = scale_note
     if locked is not None:
@@ -2287,7 +1928,7 @@ def _covered_layers() -> list:
 
 
 
-    covered_share = _layout_rules("placement").get("covered_share")
+    covered_share = layout_rules("placement").get("covered_share")
     if covered_share is None:
         return []
     project = QgsProject.instance()
@@ -2425,7 +2066,7 @@ def _add_layout_label(args: dict) -> dict:
     layout, error = _resolve_layout(args["layout_name"])
     if error:
         return error
-    if _editing(args):
+    if _editing(args, layout):
         return _edit_layout_label(layout, args)
     error = _missing(args, ("text", "x", "y", "width", "height"), "label")
     if error:
@@ -2466,7 +2107,7 @@ def _add_layout_label(args: dict) -> dict:
     placement = place_item(layout, label,
                            {"x": args["x"], "y": args["y"], "width": args["width"], "height": args["height"]},
                            resizable=True)
-    result = _with_new_item(layout, label)
+    result = _with_new_item(layout, label, args)
     result.update(placement)
     result.update(style)
     return result
@@ -2687,7 +2328,7 @@ def _add_layout_legend(args: dict) -> dict:
                 legend.setLegendFilterByMapEnabled(True)
             except (AttributeError, RuntimeError):
                 pass
-        _legend_sync(legend, True)
+        legend_sync(legend, True)
 
 
 
@@ -2707,8 +2348,8 @@ def _add_layout_legend(args: dict) -> dict:
         layout.addLayoutItem(legend)
     style, _ = _apply_box_style(legend, args)
     removed = _legend_pick_layers(legend, args.get("layers"), args.get("hide_layers"))
-    defaults = {} if editing else _default_curation(legend, args)
-    curation = _curate_legend(legend, args)
+    defaults = {} if editing else default_curation(legend, args)
+    curation = curate_legend(legend, args)
     columns = args.get("columns")
     if columns is not None:
         legend.setColumnCount(max(1, int(columns)))
@@ -2787,7 +2428,7 @@ def _add_layout_scalebar(args: dict) -> dict:
     if error:
         return error
 
-    editing = _editing(args)
+    editing = _editing(args, layout)
     if editing:
         scalebar, error = _find_item(layout, args["item_id"], QgsLayoutItemScaleBar, "scale bar")
         if error:
@@ -2908,7 +2549,7 @@ def _add_layout_scalebar(args: dict) -> dict:
         scalebar.attemptMove(_mm_point(args["x"], args["y"]))
         layout.addLayoutItem(scalebar)
         placement = place_item(layout, scalebar, {"x": args["x"], "y": args["y"]})
-        result = _with_new_item(layout, scalebar)
+        result = _with_new_item(layout, scalebar, args)
         result["actual_geometry"] = _item_geometry(scalebar)
         result.update(placement)
     if map_item is None:
@@ -2967,7 +2608,7 @@ def _add_layout_north_arrow(args: dict) -> dict:
     layout, error = _resolve_layout(args["layout_name"])
     if error:
         return error
-    if _editing(args):
+    if _editing(args, layout):
         return _edit_layout_north_arrow(layout, args)
     error = _missing(args, ("x", "y"), "north arrow")
     if error:
@@ -2995,7 +2636,7 @@ def _add_layout_north_arrow(args: dict) -> dict:
     layout.addLayoutItem(picture)
     placement = place_item(layout, picture, {"x": args["x"], "y": args["y"], "width": args.get("width", 15),
                                              "height": args.get("height", 15)}, resizable=True)
-    result = _with_new_item(layout, picture)
+    result = _with_new_item(layout, picture, args)
     result.update(placement)
     result["svg_path"] = svg_path
     if map_item:
@@ -3012,9 +2653,10 @@ def _add_layout_coordinate_grid(args: dict) -> dict:
     maps = [item for item in layout.items() if isinstance(item, QgsLayoutItemMap)]
     map_id = args.get("map_id")
     if map_id:
-        map_item = next((item for item in maps if item.uuid() == map_id), None)
+        map_item = _match_ref(maps, map_id)
         if map_item is None:
-            return tool_error(f"Map item not found: {map_id}", "INVALID_ARGS", hint="layout_grid_map_not_found",
+            return tool_error(f"Map item not found: {map_id}. Maps there: {_maps_listing(maps)}", "INVALID_ARGS",
+                              hint="layout_grid_map_not_found",
                               variant="" if maps else "none", map_items=[item.uuid() for item in maps])
     elif maps:
         map_item = max(maps, key=lambda item: item.rect().width() * item.rect().height())
@@ -3191,7 +2833,7 @@ def furniture_check(layout):
 
 
     try:
-        rules = _layout_rules("furniture")
+        rules = layout_rules("furniture")
         items = [item for item in layout.items()
                  if isinstance(item, QgsLayoutItem) and not isinstance(item, QgsLayoutItemPage) and _exported(item)]
         maps = [item for item in items if isinstance(item, QgsLayoutItemMap)]
@@ -3258,7 +2900,7 @@ def furniture_check(layout):
         basemaps = []
         for legend in legends:
             for node in legend.model().rootGroup().findLayers():
-                if _is_tile_basemap(node.layer()) and not _heading_hidden(node):
+                if is_tile_basemap(node.layer()) and not heading_hidden(node):
                     basemaps.append(node.layer().name())
         if basemaps:
             out["legend_basemaps"] = sorted(set(basemaps))

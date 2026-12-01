@@ -16,7 +16,7 @@ from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizeP
 from .bubbles import AgentBubble
 from .font_scale import scale_qss_font_px
 from .shared import TURN_DIVIDER_OBJECT, tr
-from .style import FONT_HINT, INK, INK_3
+from .style import CARD_PADDING, FONT_HINT, INK, INK_3, SPACE_CARD, SPACE_OUTER
 from .trace import RunTrace
 
 
@@ -39,7 +39,8 @@ class _Run:
 
 
     __slots__ = ("run_id", "bubble", "trace", "plan", "tools", "permissions", "started",
-                 "segment_break", "produced", "handed_back", "wrote_page", "report_wait", "offer_source")
+                 "segment_break", "produced", "handed_back", "wrote_page", "report_wait", "offer_source",
+                 "compacted")
 
     def __init__(self, run_id: str):
         self.run_id = run_id
@@ -64,6 +65,8 @@ class _Run:
         self.report_wait = ""
 
         self.offer_source = ""
+
+        self.compacted = False
 
 
 def _wrap(widget: QWidget, margins: tuple, parent=None) -> QWidget:
@@ -96,8 +99,8 @@ class CompactionDivider(QWidget):
         self.setObjectName("compactionDivider")
         self.setToolTip(tip)
         row = QHBoxLayout(self)
-        row.setContentsMargins(0, 12, 0, 12)
-        row.setSpacing(10)
+        row.setContentsMargins(0, CARD_PADDING, 0, CARD_PADDING)
+        row.setSpacing(SPACE_OUTER)
         self.label = QLabel(label, self)
         self.label.setObjectName("compactionLabel")
         self.label.setToolTip(tip)
@@ -153,7 +156,7 @@ class RestoreDivider(CompactionDivider):
         at = row.indexOf(label)
         row.insertWidget(at + 1, self._dot, 0)
         row.insertWidget(at + 2, self._link, 0)
-        row.setSpacing(6)
+        row.setSpacing(SPACE_CARD)
         self.set_text(text, link)
 
     def set_text(self, text: str, link: str = "") -> None:

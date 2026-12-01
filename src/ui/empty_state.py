@@ -31,12 +31,15 @@ from .style import (
     ACCENT_INK,
     ACCENT_TINT,
     ACCENT_TINT_ON,
-    FONT_BASE,
     FONT_BODY,
     FONT_HINT,
+    FONT_TITLE,
     INK,
     MUTED,
+    RADIUS_CHIP,
+    RADIUS_SHEET,
     SPACE_OUTER,
+    SPACE_STAGE,
     SPACE_TIGHT,
     WEIGHT_MEDIUM,
     _focus_ring,
@@ -48,20 +51,20 @@ from .widgets import FlowLayout
 
 _DISCLOSURE_QSS = scale_qss_font_px(
     f"font-size: {FONT_HINT}px; color: {MUTED}; background: transparent;"
-    " border: none; padding: 0 2px;")
+    " border: none; padding: 0 4px;")
 
 
 
 
 
 _QUESTION_QSS = scale_qss_font_px(
-    f"font-size: {FONT_BASE + 8}px; font-weight: {WEIGHT_MEDIUM}; color: {INK};"
+    f"font-size: {FONT_TITLE}px; font-weight: {WEIGHT_MEDIUM}; color: {INK};"
     " background: transparent; border: none;")
 
 
 _ROW_QSS = scale_qss_font_px(
     f"QPushButton {{ background: transparent; color: {MUTED}; border: none;"
-    f" border-radius: 14px; padding: 6px 12px; font-size: {FONT_BODY}px; text-align: left; }}"
+    f" border-radius: {RADIUS_SHEET}px; padding: 8px 12px; font-size: {FONT_BODY}px; text-align: left; }}"
     f"QPushButton:hover {{ background: {ACCENT_TINT}; color: {INK}; }}"
     f"QPushButton:pressed {{ background: {ACCENT_TINT_ON}; }}"
     + _focus_ring(ACCENT_INK, "4px 10px")
@@ -74,7 +77,7 @@ _MARK_GAP = 14
 
 _FOOT_QSS = scale_qss_font_px(
     f"QPushButton {{ background: transparent; color: {MUTED}; border: none;"
-    f" border-radius: 6px; padding: 4px 8px; font-size: {FONT_HINT}px; text-align: left; }}"
+    f" border-radius: {RADIUS_CHIP}px; padding: 4px 8px; font-size: {FONT_HINT}px; text-align: left; }}"
     f"QPushButton:hover {{ background: {ACCENT_TINT}; color: {INK}; }}"
     f"QPushButton:pressed {{ background: {ACCENT_TINT_ON}; }}"
     + _focus_ring(ACCENT_INK, "2px 6px")
@@ -137,7 +140,7 @@ class EmptyState(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(16, SPACE_OUTER, 16, SPACE_OUTER)
+        outer.setContentsMargins(SPACE_STAGE, SPACE_OUTER, SPACE_STAGE, SPACE_OUTER)
         outer.setSpacing(SPACE_OUTER)
         outer.addStretch(3)
 

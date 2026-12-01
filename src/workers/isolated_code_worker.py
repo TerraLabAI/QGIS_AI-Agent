@@ -571,7 +571,8 @@ def _run(job: dict, status_path: str) -> int:
 
 
 
-    arm = _tripwire().guard_child(str(job.get("granted") or "D"), job.get("own_files") or ())
+    arm = _tripwire().guard_child(str(job.get("granted") or "D"), job.get("own_files") or (),
+                                  job.get("server_ok") or False)
 
     def _keep(exc: BaseException) -> None:
 
@@ -594,7 +595,9 @@ def _run(job: dict, status_path: str) -> int:
 
         if type(trip).__name__ == "NeedsPermission":
             status.update({"ok": False, "needs_permission": {"class": str(getattr(trip, "cls", "") or ""),
-                                                             "reason": str(getattr(trip, "reason", "") or "")}})
+                                                             "reason": str(getattr(trip, "reason", "") or ""),
+                                                             "server": bool(getattr(trip, "server", False)),
+                                                             "target": str(getattr(trip, "target", "") or "")}})
         else:
             status.update({"ok": False, "refused": str(getattr(trip, "reason", "") or trip)})
         made = guard.take_written()
@@ -617,6 +620,9 @@ def _run(job: dict, status_path: str) -> int:
         })
         if isinstance(exception, NameError) and getattr(exception, "name", None):
             status["name"] = str(exception.name)
+        coded = importlib.import_module("_ai_agent_plugin.src.core.serialization").carried_code(exception)
+        if coded is not None:
+            status["coded"] = {"hint": coded.hint, "facts": {k: str(v) for k, v in coded.facts.items()}}
 
 
         made = guard.take_written()

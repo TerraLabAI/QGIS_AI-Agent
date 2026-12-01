@@ -907,11 +907,14 @@ def _rule_renderer(layer, rules, allowed, top_layers=None) -> tuple:
 
 
 
-    from qgis.core import QgsRuleBasedRenderer, QgsSymbol
-    from qgis.PyQt.QtGui import QColor
+    from qgis.core import QgsRuleBasedRenderer, QgsSymbol, QgsWkbTypes
+
+    from .style_defaults import category_colors
 
     root = QgsRuleBasedRenderer.Rule(None)
     summaries = []
+    scheme = category_colors(len(rules), areas=layer.geometryType() == enum_member(
+        QgsWkbTypes, "GeometryType", "PolygonGeometry"))
     for i, spec in enumerate(rules, start=1):
         if not isinstance(spec, dict):
             return None, None, tool_error(f"rule {i} must be an object with filter and symbol_layers.", "INVALID_ARGS")
@@ -922,7 +925,7 @@ def _rule_renderer(layer, rules, allowed, top_layers=None) -> tuple:
             bad = _expression_error(layer, text, f"{where} filter")
             if bad:
                 return None, None, bad
-        colour = QColor.fromHsl((i - 1) * 37 % 360, 178, 128)
+        colour = scheme[i - 1]
         own_specs = spec.get("symbol_layers")
         if own_specs:
             layers, pieces, error = _build_layers(layer, own_specs, allowed, where)
@@ -954,6 +957,20 @@ def _rule_renderer(layer, rules, allowed, top_layers=None) -> tuple:
     return QgsRuleBasedRenderer(root), summaries, None
 
 
+def _renderer_by_stem(wanted: str, compatible: list) -> str:
+
+
+
+
+
+    asked = _norm(wanted)
+    stems = {re.sub(r"(symbol|renderer)$", "", _norm(n)): n for n in compatible}
+    if asked in stems:
+        return stems[asked]
+    found = {n for stem, n in stems.items() if stem and (asked.startswith(stem) or stem.startswith(asked))}
+    return found.pop() if len(found) == 1 else ""
+
+
 def _vector_renderer(layer, args: dict, result: dict) -> tuple:
 
     from qgis.core import QgsSingleSymbolRenderer
@@ -977,6 +994,8 @@ def _vector_renderer(layer, args: dict, result: dict) -> tuple:
                 metadata = registry.rendererMetadata(candidate)
                 if metadata is not None and _norm(metadata.visibleName()) == _norm(wanted):
                     name = candidate
+        if not name:
+            name = _renderer_by_stem(wanted, compatible)
         if not name:
             return None, tool_error(
                 f"{wanted!r} is not a renderer for {layer.name()!r} (a {_geometry_word(symbol_type)} layer). "

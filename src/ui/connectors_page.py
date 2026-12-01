@@ -72,6 +72,7 @@ from .library.parts import Breadcrumb, EmptyState, PageHeader, SectionHead, edge
 from .library.pictures import watch_scroll, wear_square_mark
 from .library.pressable import Pressable, labels_through, mouse_through
 from .mention_search import fold
+from .style import SPACE_TIGHT
 
 POPULAR_KEY = "__popular__"
 NATIONAL_KEY = "national"
@@ -340,7 +341,7 @@ class SourceCard(Pressable):
         line.addWidget(mark_box(self, row, _BOX_PX), 0, Qt.AlignmentFlag.AlignVCenter)
         text = QVBoxLayout()
         text.setContentsMargins(0, 0, 0, 0)
-        text.setSpacing(2)
+        text.setSpacing(SPACE_TIGHT)
         text.addStretch(1)
         self._name = label(self, self._name_text, C.NAME_PX, C.T.text, C.MEDIUM)
         self._note = label(self, self._note_text, C.BODY_PX, C.T.text_2)
@@ -685,8 +686,7 @@ class ConnectorsPage(QWidget):
         if self.receivers(self.ask_requested) > 0:
             actions.append((self.tr("Try in chat"), lambda q=query: self.ask_requested.emit(q)))
         self._list_col.addWidget(EmptyState(
-            self._list, query, self.tr("No data source matches these words. The AI agent may "
-                                       "still find the data."), actions))
+            self._list, query, self.tr("No source matches. The AI agent may still find the data."), actions))
 
     def _clear_and_focus(self) -> None:
         self.clear_search()

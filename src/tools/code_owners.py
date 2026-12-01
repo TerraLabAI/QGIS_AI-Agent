@@ -37,6 +37,10 @@
 
 
 
+
+
+
+
 from __future__ import annotations
 
 import ast
@@ -49,6 +53,7 @@ from .code_guard import OWNED_CALL as HELPER
 
 OWNER_ATTR = "_terralab_owner"
 HANDED_ATTR = "_terralab_handed"
+BUILT_ATTR = "_terralab_built"
 _HELPER_FILE = "<snippet-owner>"
 
 
@@ -96,7 +101,10 @@ def _native(func) -> bool:
             and isinstance(getattr(func, "__self__", None), (sip.simplewrapper, sip.wrappertype)))
 
 
-def handed(arg, keeper, clones):
+def handed(arg, keeper, clones, built=False):
+
+
+
 
 
 
@@ -106,7 +114,7 @@ def handed(arg, keeper, clones):
         return arg
     try:
         lender = arg.__dict__.get(OWNER_ATTR)
-        if lender is None or lender is keeper or sip.ispyowned(arg) or not hasattr(arg, "clone"):
+        if sip.ispyowned(arg) or not hasattr(arg, "clone") or (not built and (lender is None or lender is keeper)):
             return arg
         clone = arg.clone()
     except Exception:  # noqa: BLE001
@@ -157,14 +165,35 @@ def kept(value, clones):
     return value
 
 
+def holds_args(value, args, kwargs):
+
+
+
+
+
+    if not isinstance(value, sip.simplewrapper):
+        return value
+    try:
+        parent = QObject.parent(value) if isinstance(value, QObject) else None
+        held = [arg for arg in (*args, *kwargs.values())
+                if isinstance(arg, sip.simplewrapper) and arg is not parent and sip.ispyowned(arg)]
+        if held:
+            setattr(value, BUILT_ATTR, held)
+    except (AttributeError, TypeError, RuntimeError):
+        pass
+    return value
+
+
 _SOURCE = f"""
 def {HELPER}(owner, name, /, *args, **kwargs):
     if name is None:
         if native(owner):
             clones = []
-            args = tuple([handed(arg, None, clones) for arg in args])
-            kwargs = {{key: handed(arg, None, clones) for key, arg in kwargs.items()}}
-            return kept(owner(*args, **kwargs), clones)
+            built = isinstance(owner, sip.wrappertype)
+            args = tuple([handed(arg, None, clones, built) for arg in args])
+            kwargs = {{key: handed(arg, None, clones, built) for key, arg in kwargs.items()}}
+            value = kept(owner(*args, **kwargs), clones)
+            return holds_args(value, args, kwargs) if built else value
         return aliased(owner(*args, **kwargs), args)
     func = getattr(owner, name)
     if not (args or kwargs):
@@ -181,8 +210,8 @@ def {HELPER}(owner, name, /, *args, **kwargs):
         tie(owner, value)
     return value
 """
-_scope: dict = {"tie": tie, "handed": handed, "kept": kept, "aliased": aliased, "native": _native,
-                "keeper_of": _keeper,
+_scope: dict = {"tie": tie, "handed": handed, "kept": kept, "holds_args": holds_args, "aliased": aliased,
+                "native": _native, "keeper_of": _keeper, "sip": sip,
                 "getattr": getattr, "tuple": tuple, "isinstance": isinstance,
                 "lendable": (sip.simplewrapper, list, tuple)}
 exec(compile(_SOURCE, _HELPER_FILE, "exec"), _scope)  # nosec B102

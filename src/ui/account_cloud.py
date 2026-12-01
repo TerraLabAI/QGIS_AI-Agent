@@ -48,7 +48,7 @@ def card_texts(need: dict) -> tuple[str, str]:
     if need.get("kind") == "retry":
         return tr("Keys refused"), tr("{store} refused your saved keys.").format(store=shown)
     reason = {S3: tr("This bucket opens only with your access keys."),
-              AZURE: tr("This container opens only with your account key or a SAS token."),
+              AZURE: tr("Opens only with your account key or a SAS token."),
               GCS: tr("This bucket opens only with a service account key.")}.get(store, "")
     return tr("Connect {store}").format(store=shown), reason
 
@@ -96,7 +96,7 @@ class CloudKeysDialog(SignInDialog):
         self.setWindowTitle(tr("Connect {label}").format(label=label))
         self._heading.setText(tr("Connect {label}").format(label=label))
         where = str(self.need.get("address") or self.need.get("bucket") or "")
-        self._set_where(tr("For {address}. A read-only key is enough: the AI agent only reads from it.")
+        self._set_where(tr("For {address}. A read-only key is enough.")
                         .format(address=where))
         page = _KEY_PAGES.get(self.store) if not self.need.get("endpoint") else None
         if page:
@@ -183,8 +183,8 @@ class CloudKeysDialog(SignInDialog):
         except (OSError, ValueError, AttributeError):
             self._key_file.setText(tr("Service account key (JSON file)"))
             self._sync_save()
-            self._error.setText(tr("This file is not a service account key. In the Google Cloud console, "
-                                   "open the service account, then Keys, Add key, JSON."))
+            self._error.setText(tr("Not a service account key. In Google Cloud console: service account > Keys > Add "
+                                   "key > JSON."))
             self._error.show()
             return
         self._service_account = {"username": str(data["client_email"]), "password": str(data["private_key"])}
@@ -297,8 +297,7 @@ class CloudKeysDialog(SignInDialog):
         self._service_account = {}
         if not key:
             self._sync_save()
-            self._error.setText(tr("Not saved. Fill in the fields, and unlock QGIS's vault "
-                                   "with its master password when QGIS asks."))
+            self._error.setText(tr("Not saved. Fill in the fields and unlock QGIS's vault."))
             self._error.show()
             return
         self._succeed(typed)

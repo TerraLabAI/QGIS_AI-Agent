@@ -414,7 +414,13 @@ class WsConnection:
             self.report["upgrade_ms"] = _ms_since(started)
         except WsError as exc:
             self._close_socket()
-            if self.report.get("dialed_early") and not self._stop.is_set():
+            reached_last_good = bool(self.last_good) and self.report.get("peer") == self.last_good
+            if (self.report.get("dialed_early") or (reached_last_good and not self.report.get("used_last_good"))) \
+                    and not self._stop.is_set():
+
+
+
+
 
 
                 self.last_good = ""

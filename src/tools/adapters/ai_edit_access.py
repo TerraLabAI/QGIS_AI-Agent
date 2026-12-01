@@ -516,8 +516,6 @@ class AiEditAccess:
 
 
 
-
-
         if self.is_busy(inst):
             return tool_error("AI Edit is already generating.", hint="ai_edit_busy", busy=True)
 

@@ -21,27 +21,22 @@
 
 
 
-
-
-
-
-
-
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QT_VERSION_STR
+from qgis.PyQt.QtCore import QT_VERSION_STR, QEasingCurve
 
 from ..core.host_platform import IS_WINDOWS
 from . import tokens
 from .font_scale import scale_qss_font_px
 from .shared import CHAT_PANEL_OBJECT, TURN_DIVIDER_OBJECT
-from .styles import BTN_GREEN, BTN_GREEN_HOVER, DARK_UI
 
 
 
 
 
-WEIGHT_MEDIUM = 600 if IS_WINDOWS and not QT_VERSION_STR.startswith("5.") else 500
+WEIGHT_MEDIUM = (tokens.WEIGHT_MEDIUM_WINDOWS_QT6 if IS_WINDOWS and not QT_VERSION_STR.startswith("5.")
+                 else tokens.WEIGHT_MEDIUM)
+WEIGHT_TITLE = tokens.WEIGHT_TITLE
 
 
 def medium_font_weight():
@@ -51,12 +46,24 @@ def medium_font_weight():
     return QFont.Weight.DemiBold if WEIGHT_MEDIUM == 600 else QFont.Weight.Medium
 
 
+def _dark_ui() -> bool:
+
+    try:
+        from qgis.PyQt.QtGui import QPalette
+        from qgis.PyQt.QtWidgets import QApplication
+
+        app = QApplication.instance()
+        palette = app.palette() if app is not None else QPalette()
+        return palette.color(QPalette.ColorRole.Window).lightness() < 128
+    except Exception:  # noqa: BLE001
+        return False
+
+
+
+DARK_UI = _dark_ui()
+
+
 def is_dark() -> bool:
-
-
-
-
-
 
     return DARK_UI
 
@@ -80,6 +87,7 @@ _SITE_NAMES = {
     "tooltip_bg": "tooltip_bg", "tooltip_fg": "tooltip_text", "tooltip_muted": "tooltip_muted",
     "tooltip_border": "tooltip_border", "accent_ink": "accent_text", "accent_tint": "accent_tint",
     "accent_tint_on": "accent_tint_on", "shadow_alpha": "shadow_alpha",
+    "line_input": "border_input", "on_accent_disabled": "on_accent_disabled",
 }
 _LIGHT = {name: tokens.LIGHT[role] for name, role in _SITE_NAMES.items()}
 _DARK = {name: tokens.DARK[role] for name, role in _SITE_NAMES.items()}
@@ -103,6 +111,8 @@ INK_HOVER = T["ink_hover"]
 LINE = T["line"]
 LINE_STRONG = T["line_strong"]
 LINE_SOFT = T["line_soft"]
+
+LINE_INPUT = T["line_input"]
 GREEN = T["green"]
 GREEN_TINT = T["green_tint"]
 ORANGE = T["orange"]
@@ -162,7 +172,16 @@ SPACE_OUTER = tokens.SPACE_OUTER
 SPACE_CARD = tokens.SPACE_CARD
 SPACE_TIGHT = tokens.SPACE_TIGHT
 SPACE_STAGE = tokens.SPACE_STAGE
-
+CARD_PADDING = tokens.CARD_PADDING
+DIALOG_PADDING = tokens.DIALOG_PADDING
+DOCK_MARGIN = tokens.DOCK_MARGIN
+DOCK_MARGIN_EMPTY = tokens.DOCK_MARGIN_EMPTY
+FONT_HEADING = tokens.FONT_HEADING
+FONT_TITLE = tokens.FONT_TITLE
+FONT_FIGURE = tokens.FONT_FIGURE
+GLYPH = tokens.GLYPH
+GLYPH_ROW = tokens.GLYPH_ROW
+GLYPH_SMALL = tokens.GLYPH_SMALL
 
 
 
@@ -170,17 +189,19 @@ RADIUS_CHIP = tokens.RADIUS_CHIP
 RADIUS_CONTROL = tokens.RADIUS_CONTROL
 RADIUS_ROW = RADIUS_CONTROL
 RADIUS_CARD = tokens.RADIUS_CARD
-RADIUS_PANEL = tokens.RADIUS_SHEET
-RADIUS_COMPOSER = 14
+RADIUS_PANEL = RADIUS_SHEET = tokens.RADIUS_SHEET
+RADIUS_COMPOSER = tokens.RADIUS_SHEET
+RADIUS_PILL = tokens.RADIUS_PILL
 
 
 
-BTN_PX = 32
-BTN_SMALL_PX = 28
-ROW_PX = 28
-CHIP_PX = 22
-
-HIT_PX = 24
+BTN_PX = tokens.HEIGHT_BUTTON
+BTN_SMALL_PX = tokens.HEIGHT_BUTTON_SMALL
+ROW_PX = tokens.HEIGHT_ROW
+CHIP_PX = tokens.HEIGHT_CHIP
+HIT_PX = tokens.HEIGHT_HIT
+ICON_BTN_PX = tokens.HEIGHT_ICON_BUTTON
+HEADER_PX = tokens.HEIGHT_HEADER
 
 
 
@@ -191,8 +212,10 @@ MOTION_FADE_MS = tokens.MOTION_FADE_MS
 MOTION_POP_MS = tokens.MOTION_POP_MS
 MOTION_EXIT_MS = tokens.MOTION_EXIT_MS
 MOTION_MOVE_MS = tokens.MOTION_MOVE_MS
+EASE_ENTER = getattr(QEasingCurve.Type, tokens.EASE_ENTER)
+EASE_MOVE = getattr(QEasingCurve.Type, tokens.EASE_MOVE)
 
-MIN_PANEL_WIDTH = 320
+MIN_PANEL_WIDTH = tokens.DOCK_MIN_WIDTH
 
 
 
@@ -209,27 +232,30 @@ TINT_ON = HOVER_ON
 
 
 
-ACCENT = BTN_GREEN
+_THEME = tokens.DARK if DARK else tokens.LIGHT
+ACCENT = _THEME["accent"]
 
 
 
-ACCENT_HOVER = "#388e3c"
-ACCENT_DARK = BTN_GREEN_HOVER
-ACCENT_TINT = "rgba(67, 160, 71, 0.10)"
-ACCENT_TINT_ON = "rgba(67, 160, 71, 0.20)"
-ACCENT_BORDER_SOFT = "rgba(67, 160, 71, 0.24)"
-ACCENT_BORDER = "rgba(67, 160, 71, 0.45)"
+ACCENT_HOVER = _THEME["accent_fill_hover"]
+ACCENT_DARK = _THEME["accent_fill_pressed"]
+ACCENT_TINT = _THEME["accent_tint"]
+ACCENT_TINT_ON = _THEME["accent_tint_on"]
+ACCENT_BORDER_SOFT = _THEME["accent_border_soft"]
+ACCENT_BORDER = _THEME["accent_border"]
 
 
 
 ACCENT_INK = T["accent_ink"]
 
 
-ON_ACCENT = tokens.LIGHT["on_accent"]
+ON_ACCENT = _THEME["on_accent"]
+
+ON_ACCENT_DISABLED = _THEME["on_accent_disabled"]
 
 
 
-MONO_FAMILY = "Consolas, 'DejaVu Sans Mono', Menlo, monospace"
+MONO_FAMILY = tokens.MONO_FAMILY
 
 
 
@@ -295,7 +321,7 @@ def with_platform_font(widget) -> None:
 
 
 
-USER_PILL_LINE = LINE_STRONG if not DARK else "rgba(255, 255, 255, 0.05)"
+USER_PILL_LINE = LINE_STRONG if not DARK else LINE
 
 
 
@@ -306,7 +332,7 @@ USER_PILL_LINE = LINE_STRONG if not DARK else "rgba(255, 255, 255, 0.05)"
 
 
 _BTN_ICON = (
-    "QToolButton { background: transparent; border: none; padding: 3px;"
+    f"QToolButton {{ background: transparent; border: none; padding: {SPACE_TIGHT}px;"
     f" border-radius: {RADIUS_CONTROL}px; }}"
     f"QToolButton:hover {{ background: {HOVER}; }}"
     f"QToolButton:pressed {{ background: {HOVER_ON}; }}"
@@ -352,7 +378,7 @@ _BTN_SEND = (
 
 _BTN_MODE = (
     f"QToolButton {{ background: transparent; border: 1px solid {LINE};"
-    f" border-radius: {RADIUS_CONTROL}px; padding: 3px 8px; font-size: {FONT_BODY}px;"
+    f" border-radius: {RADIUS_CONTROL}px; padding: {SPACE_TIGHT}px {SPACE_CARD}px; font-size: {FONT_BODY}px;"
     f" font-weight: {WEIGHT_MEDIUM}; color: {INK}; }}"
     f"QToolButton:hover {{ background: {HOVER}; border-color: {LINE_STRONG}; }}"
     f'QToolButton:pressed, QToolButton[active="true"] {{ background: {HOVER_ON};'
@@ -365,14 +391,14 @@ _BTN_MODE = (
 
 _BTN_SCROLL_PILL = (
     f"QToolButton#scrollPill {{ background: {SURFACE}; border: 1px solid {LINE_STRONG};"
-    " border-radius: 14px; padding: 0; }"
+    f" border-radius: {ICON_BTN_PX // 2}px; padding: 0; }}"
     f"QToolButton#scrollPill:hover {{ background: {HOVER}; border-color: {INK_3}; }}"
     f"QToolButton#scrollPill:pressed {{ background: {HOVER_ON}; }}"
 )
 
 _BTN_CHIP_CLOSE = (
     "QToolButton { background: transparent; border: none; padding: 0;"
-    " border-radius: 7px; }"
+    f" border-radius: {RADIUS_CHIP}px; }}"
     f"QToolButton:hover {{ background: {HOVER_ON}; }}"
     f"QToolButton:pressed {{ background: {LINE_STRONG}; }}"
 )
@@ -391,7 +417,7 @@ _BTN_THUMB_CLOSE = (
 
 
 BTN_PILL_PX = BTN_PX
-BTN_PRIMARY_WIDE_PX = 36
+BTN_PRIMARY_WIDE_PX = tokens.HEIGHT_BUTTON_WIDE
 
 
 
@@ -416,69 +442,68 @@ _BTN_PRIMARY = (
     f" font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; }}"
     f"QPushButton:hover {{ background: {ACCENT_HOVER}; }}"
     f"QPushButton:pressed {{ background: {ACCENT_DARK}; }}"
-    f"QPushButton:disabled {{ background: {ACCENT_BORDER}; color: {ON_ACCENT}; }}"
+    f"QPushButton:disabled {{ background: {ACCENT_BORDER}; color: {ON_ACCENT_DISABLED}; }}"
     + _focus_ring(INK, "0 10px")
 )
 
 
-OFFER_FILL = BTN_GREEN_HOVER
-OFFER_FILL_HOVER = "#1b5e20"
+OFFER_FILL = _THEME["offer_fill"]
+OFFER_FILL_HOVER = _THEME["offer_fill_hover"]
 
-OFFER_FILL_PRESSED = "#0f3d13"
-ON_OFFER = "#ffffff"
+OFFER_FILL_PRESSED = _THEME["offer_fill_pressed"]
+ON_OFFER = _THEME["on_offer"]
 _BTN_PRIMARY_WIDE = (
     f"QPushButton {{ background: {OFFER_FILL}; color: {ON_OFFER};"
     f" border: none; border-radius: {RADIUS_CONTROL}px;"
-    f" padding: 0 18px; font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; }}"
+    f" padding: 0 16px; font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; }}"
     f"QPushButton:hover {{ background: {OFFER_FILL_HOVER}; }}"
     f"QPushButton:pressed {{ background: {OFFER_FILL_PRESSED}; }}"
-    f"QPushButton:disabled {{ background: {ACCENT_BORDER}; color: {ON_ACCENT}; }}"
-    + _focus_ring(INK, "0 16px")
+    f"QPushButton:disabled {{ background: {ACCENT_BORDER}; color: {ON_ACCENT_DISABLED}; }}"
+    + _focus_ring(INK, "0 14px")
 )
 _BTN_GHOST = (
     f"QPushButton {{ background: {SURFACE}; color: {INK};"
     f" border: 1px solid {LINE_STRONG}; border-radius: {RADIUS_CONTROL}px;"
-    f" padding: 0 10px; font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; }}"
+    f" padding: 0 12px; font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; }}"
     f"QPushButton:hover {{ background: {HOVER}; }}"
     f"QPushButton:pressed {{ background: {HOVER_ON}; }}"
     f"QPushButton:disabled {{ color: {INK_3}; border-color: {LINE}; }}"
-    + _focus_ring(ACCENT_INK, "0 9px")
+    + _focus_ring(ACCENT_INK, "0 11px")
 )
 _BTN_DANGER_GHOST = (
     f"QPushButton {{ background: {SURFACE}; color: {RED};"
     f" border: 1px solid {LINE_STRONG}; border-radius: {RADIUS_CONTROL}px;"
-    f" padding: 0 10px; font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; }}"
+    f" padding: 0 12px; font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; }}"
     f"QPushButton:hover {{ background: {RED_TINT}; }}"
     f"QPushButton:pressed {{ background: {RED_TINT}; border-color: {RED}; }}"
     f"QPushButton:disabled {{ color: {INK_3}; border-color: {LINE}; }}"
-    + _focus_ring(RED, "0 9px")
+    + _focus_ring(RED, "0 11px")
 )
 _BTN_QUIET = (
     "QPushButton { background: transparent; border: none;"
-    f" color: {INK_2}; font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; padding: 4px 6px;"
+    f" color: {INK_2}; font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; padding: 4px 8px;"
     f" border-radius: {RADIUS_CONTROL}px; }}"
     f"QPushButton:hover {{ color: {INK}; background: {HOVER}; }}"
     f"QPushButton:pressed {{ color: {INK}; background: {HOVER_ON}; }}"
     f"QPushButton:disabled {{ color: {INK_3}; }}"
-    + _focus_ring(ACCENT_INK, "2px 4px")
+    + _focus_ring(ACCENT_INK, "2px 6px")
 )
 
 
-OFFER_SOFT = "rgba(67, 160, 71, 0.22)" if DARK else "rgba(67, 160, 71, 0.16)"
-OFFER_SOFT_HOVER = "rgba(67, 160, 71, 0.32)" if DARK else "rgba(67, 160, 71, 0.26)"
+OFFER_SOFT = ACCENT_TINT_ON
 OFFER_SOFT_INK = ACCENT_INK if DARK else OFFER_FILL_HOVER
 
-OFFER_PILL_PX = 32
+OFFER_PILL_PX = BTN_PX
 _BTN_OFFER_PILL = (
     f"QPushButton {{ background: {OFFER_FILL}; color: {ON_OFFER}; border: none;"
-    f" border-radius: {OFFER_PILL_PX // 2}px; padding: 0 16px;"
-    f" font-size: {FONT_BASE}px; font-weight: 600; }}"
+    f" border-radius: {RADIUS_CONTROL}px; padding: 0 16px;"
+    f" font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; }}"
     f"QPushButton:hover {{ background: {OFFER_FILL_HOVER}; }}"
     f"QPushButton:pressed {{ background: {OFFER_FILL_PRESSED}; }}"
     + _focus_ring(INK, "0 14px")
 )
 
-PRO_PILL_PX = 26
+PRO_PILL_PX = ICON_BTN_PX
 
 
 
@@ -486,13 +511,69 @@ PRO_PILL_PX = 26
 _BTN_PRO_PILL = (
     f"QPushButton#hdrProPill {{ background: {OFFER_FILL};"
     f" color: {ON_OFFER}; border: none;"
-    f" padding: 0 12px; font-size: {FONT_BODY}px; font-weight: 600; }}"
+    f" border-radius: {RADIUS_CONTROL}px; padding: 0 12px; font-size: {FONT_BODY}px;"
+    f" font-weight: {WEIGHT_MEDIUM}; }}"
     f"QPushButton#hdrProPill:hover {{ background: {OFFER_FILL_HOVER}; }}"
     f"QPushButton#hdrProPill:pressed {{ background: {OFFER_FILL_PRESSED}; }}"
     f"QPushButton#hdrProPill:focus {{ border: 2px solid {INK}; padding: 0 10px; }}"
     f'QPushButton#hdrProPill[compact="true"] {{ padding: 0 8px; font-size: {FONT_HINT}px; }}'
     f'QPushButton#hdrProPill[compact="true"]:focus {{ padding: 0 6px; }}'
 )
+
+
+
+PANEL_TEXT = INK
+PANEL_BASE = SURFACE
+MUTED_TEXT = INK_2
+ERROR_TEXT = RED
+WARNING_TEXT = ORANGE
+
+
+
+
+_CARD_QSS = (
+    "QWidget#{name} {{ background-color: " + SURFACE + ";"
+    " border: 1px solid " + LINE + ";"
+    " border-radius: " + str(RADIUS_CARD) + "px; }}"
+)
+
+_CARD_MARGINS = (CARD_PADDING,) * 4
+
+_CARD_CHILD_BTN_RESET_QSS = "QPushButton { border: none; }"
+
+
+def _msg_card_qss(name: str, kind: str) -> str:
+
+
+    return (
+        _CARD_QSS.format(name=name)
+        + "QLabel { background: transparent; border: none; color: " + INK + "; }"
+    )
+
+
+
+_MSG_TINTS = {
+    "neutral": FIELD, "info": FIELD, "armed": FIELD, "premium": FIELD,
+    "success": GREEN_TINT, "warning": ORANGE_TINT, "error": RED_TINT, "error_transient": RED_TINT,
+}
+
+
+def _msg_label_qss(kind: str) -> str:
+
+    text = RED if kind.startswith("error") else INK
+    return scale_qss_font_px(
+        f"QLabel {{ background-color: {_MSG_TINTS[kind]}; border: none;"
+        f" border-radius: {RADIUS_CARD}px; padding: {SPACE_CARD}px {CARD_PADDING}px;"
+        f" font-size: {FONT_BODY}px; color: {text}; }}"
+    )
+
+
+
+_UPDATE_CARD_STYLE = _CARD_QSS.format(name="updateCard") + "QLabel { background: transparent; border: none; }"
+_UPDATE_TITLE_STYLE = scale_qss_font_px(
+    f"font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: {INK}; background: transparent;")
+_UPDATE_NOTE_STYLE = scale_qss_font_px(f"font-size: {FONT_HINT}px; color: {INK_2}; background: transparent;")
+_UPDATE_LATER_STYLE = scale_qss_font_px(_BTN_QUIET)
 
 
 
@@ -508,8 +589,9 @@ del _qss_name
 
 _MENU_QSS = (
     f"QMenu {{ background: {SURFACE}; border: 1px solid {LINE_STRONG};"
-    f" border-radius: {RADIUS_CARD}px; padding: 6px; }}"
-    "QMenu::item { background: transparent; padding: 7px 8px;"
+    f" border-radius: {RADIUS_CARD}px; padding: {tokens.MENU_PADDING}px; }}"
+    f"QMenu::item {{ background: transparent; padding: {tokens.MENU_ITEM_PADDING[0]}px {tokens.MENU_ITEM_PADDING[1]}px;"
+    f" min-height: {ROW_PX - 2 * tokens.MENU_ITEM_PADDING[0]}px;"
     f" border-radius: {RADIUS_CHIP}px; color: {INK_2}; font-size: {FONT_BODY}px; }}"
     f"QMenu::item:selected {{ background: {HOVER}; color: {INK}; }}"
     f"QMenu::item:disabled {{ color: {INK_3}; }}"
@@ -549,7 +631,7 @@ def panel_qss() -> str:
 
 
         f"QFrame#userBubble {{ background: {FIELD};"
-        f" border: 1px solid {USER_PILL_LINE}; border-radius: 18px; }}"
+        f" border: 1px solid {USER_PILL_LINE}; border-radius: {RADIUS_PILL}px; }}"
         f"QFrame#userBubble QLabel#tag {{ background: {HOVER_ON}; border: none;"
         f" border-radius: {RADIUS_CHIP}px; padding: 1px 6px; font-size: {FONT_HINT}px; color: {INK}; }}"
     )
@@ -590,7 +672,7 @@ def panel_qss() -> str:
         f'QFrame#attachCard[clickable="true"]:hover {{ border-color: {LINE_STRONG};'
         f" background: {HOVER}; }}"
         f"QLabel#attachGlyph {{ background: {FIELD}; border: none; border-radius: {RADIUS_CONTROL}px; }}"
-        f"QLabel#attachName {{ font-size: {FONT_BASE + 1}px; font-weight: {WEIGHT_MEDIUM};"
+        f"QLabel#attachName {{ font-size: {FONT_PROSE}px; font-weight: {WEIGHT_MEDIUM};"
         f" color: {INK}; background: transparent; border: none; }}"
         f"QLabel#attachKind {{ font-size: {FONT_BASE}px; color: {INK_2};"
         " background: transparent; border: none; }"
@@ -673,9 +755,9 @@ _CARD_QSS = (
 _SCROLL_AREA_QSS = (
     "QScrollArea { background: transparent; border: none; }"
     "QScrollBar:vertical { background: transparent; width: 8px;"
-    " margin: 2px 2px 2px 0; border: none; }"
+    " margin: 0; border: none; }"
     f"QScrollBar::handle:vertical {{ background: {LINE_STRONG};"
-    " border-radius: 3px; min-height: 24px; }"
+    " border-radius: 4px; min-height: 24px; }"
     f"QScrollBar::handle:vertical:hover {{ background: {INK_3}; }}"
     "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {"
     " height: 0px; width: 0px; border: none; background: none; }"
@@ -701,9 +783,9 @@ _COMPLETER_POPUP_QSS = scale_qss_font_px(
     "QListView#qt_rubberband::item { border: none; background: transparent; }"
     "QListView#qt_rubberband::item:selected { background: transparent; }"
     "QListView#qt_rubberband QScrollBar:vertical { background: transparent;"
-    " width: 8px; margin: 2px 2px 2px 0; border: none; }"
+    " width: 8px; margin: 0; border: none; }"
     "QListView#qt_rubberband QScrollBar::handle:vertical {"
-    f" background: {LINE_STRONG}; border-radius: 3px; min-height: 24px; }}"
+    f" background: {LINE_STRONG}; border-radius: 4px; min-height: 24px; }}"
     "QListView#qt_rubberband QScrollBar::handle:vertical:hover {"
     f" background: {INK_3}; }}"
     "QListView#qt_rubberband QScrollBar::add-line:vertical,"
@@ -953,6 +1035,8 @@ __all__ = [
     "LINE_STRONG",
     "MIN_PANEL_WIDTH",
     "MONO_FAMILY",
+    "EASE_ENTER",
+    "EASE_MOVE",
     "MOTION_FADE_MS",
     "MOTION_FOLD_MS",
     "MOTION_EXIT_MS",

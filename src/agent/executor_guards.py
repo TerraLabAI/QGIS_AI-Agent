@@ -122,6 +122,11 @@ class _ExecutorGuards:
             declared = spec(name)
             changes = _split_table_paths(name, args, declared.table_at) if declared is not None else []
             changes += output_paths.resolve_write_paths(name, args, guards.writes_at(name))
+            for key in declared.reads_at if declared is not None else ():
+                found = output_paths.resolve_read(args.get(key))
+                if found != args.get(key):
+                    changes.append({"arg": key, "to": found, "how": "read"})
+                    args[key] = found
             if declared is not None and declared.processing is not None:
                 algorithm, parameter_sets = declared.processing(args)
                 keys = processing_output_params(algorithm)

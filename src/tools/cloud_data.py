@@ -56,7 +56,8 @@ def _is_vsi(ref: Ref) -> bool:
     return ref.address.startswith("/vsi")
 
 
-def add(ref: Ref, args: dict) -> tuple[str, dict] | None:
+def add(ref: Ref, args: dict, load_local) -> tuple[str, dict] | None:
+
 
 
     key, entry = accounts_cloud.find(ref)
@@ -73,7 +74,7 @@ def add(ref: Ref, args: dict) -> tuple[str, dict] | None:
                               host=ref.shown)
     ext = os.path.splitext(ref.key.lower())[1]
     kind, result = _streamed(ref, key, args) if ext in vsi.VSICURL_ALLOWED_EXTENSIONS else \
-        _downloaded(ref, key, args, ext)
+        _downloaded(ref, key, args, ext, load_local)
     if isinstance(result, dict) and result.get("_error") is None and accounts.MARK not in result:
         accounts.worked(key)
     return kind, result
@@ -173,7 +174,7 @@ def _streamed(ref: Ref, key: str, args: dict) -> tuple[str, dict]:
     return ("vector", result) if not result.get("_error") else ("", _refused(ref, key, result, said))
 
 
-def _downloaded(ref: Ref, key: str, args: dict, ext: str) -> tuple[str, dict]:
+def _downloaded(ref: Ref, key: str, args: dict, ext: str, load_local) -> tuple[str, dict]:
 
 
     from osgeo import gdal
@@ -212,9 +213,7 @@ def _downloaded(ref: Ref, key: str, args: dict, ext: str) -> tuple[str, dict]:
         remove_tree(folder)
         failure = tool_error(f"{ref.address} was not downloaded.", "NETWORK_ERROR", url=ref.address)
         return "", _refused(ref, key, failure, said)
-    from .facade import _dispatch_add, deduce_kind
-    kind = deduce_kind(local, args.get("kind"))
-    result = _dispatch_add(kind, dict(args, source=local))
+    kind, result = load_local(local)
     if isinstance(result, dict) and result.get("_error") is None:
         result.update({"url": ref.address, "read_with": "own_account", "path": local})
     return kind, result

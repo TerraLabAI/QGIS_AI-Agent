@@ -39,8 +39,25 @@ from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import icon_for
 from .settings_pages import GHOST_BTN_QSS
 from .shared import available_screen_rect
-from .style import INK, INK_2
-from .styles import PANEL_TEXT
+from .style import (
+    DIALOG_PADDING,
+    FONT_BASE,
+    FONT_BODY,
+    FONT_HEADING,
+    FONT_HINT,
+    INK,
+    INK_2,
+    ON_OFFER,
+    PANEL_TEXT,
+    RADIUS_CONTROL,
+    SPACE_CARD,
+    SPACE_OUTER,
+    SPACE_STAGE,
+    SPACE_TIGHT,
+    WEIGHT_MEDIUM,
+    WEIGHT_TITLE,
+    qcolor,
+)
 
 _SIGN_IN_WAIT_S = 300
 _CONSOLE_URL = "https://console.cloud.google.com/"
@@ -124,21 +141,23 @@ class ConnectDialog(QDialog):
         self.setFixedWidth(max(300, min(scale_px_length(420), cap_w)))
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(SIDE_PAD, scale_px_length(24), SIDE_PAD, scale_px_length(18))
+        layout.setContentsMargins(SIDE_PAD, scale_px_length(DIALOG_PADDING), SIDE_PAD, scale_px_length(SPACE_STAGE))
         layout.setSpacing(0)
         layout.addWidget(AccountMark(self, account.KEY, "", 44, "globe"), 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addSpacing(scale_px_length(14))
-        self._heading = self._label("earthEngineTitle", f"font-size: 17px; font-weight: 600; color: {INK};")
+        layout.addSpacing(scale_px_length(SPACE_OUTER))
+        self._heading = self._label("earthEngineTitle", f"font-size: {FONT_HEADING}px; font-weight: {WEIGHT_TITLE}; "
+                                                        f"color: {INK};")
         layout.addWidget(self._heading)
-        layout.addSpacing(scale_px_length(4))
-        self._text = self._label("earthEngineText", f"font-size: 12px; color: {INK_2};")
+        layout.addSpacing(scale_px_length(SPACE_TIGHT))
+        self._text = self._label("earthEngineText", f"font-size: {FONT_BODY}px; color: {INK_2};")
         layout.addWidget(self._text)
-        layout.addSpacing(scale_px_length(12))
+        layout.addSpacing(scale_px_length(SPACE_OUTER))
         self._project_box = QWidget(self)
         box = QVBoxLayout(self._project_box)
         box.setContentsMargins(0, 0, 0, 0)
-        box.setSpacing(scale_px_length(6))
-        name = self._label("earthEngineProjectLabel", f"font-size: 12px; font-weight: 600; color: {INK};")
+        box.setSpacing(scale_px_length(SPACE_CARD))
+        name = self._label("earthEngineProjectLabel", f"font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; color: "
+                                                      f"{INK};")
         name.setText(tr("Cloud project ID"))
         box.addWidget(name)
         self._project = QLineEdit(self._project_box)
@@ -146,16 +165,17 @@ class ConnectDialog(QDialog):
         self._project.setPlaceholderText("my-project-123")
         self._project.setAccessibleName(tr("Cloud project ID"))
         self._project.setStyleSheet(scale_qss_font_px(
-            f"QLineEdit {{ border: 1px solid {S.LINE}; border-radius: 8px; padding: 7px 10px; font-size: 13px;"
+            f"QLineEdit {{ border: 1px solid {S.LINE}; border-radius: {RADIUS_CONTROL}px; padding: 8px 8px; font-size: "
+            f"{FONT_BASE}px;"
             f" background: transparent; color: {PANEL_TEXT}; }} QLineEdit:focus {{ border-color: {S.ACCENT}; }}"))
         self._project.textChanged.connect(self._sync)
         self._project.returnPressed.connect(self._primary_clicked)
         box.addWidget(self._project)
-        hint = self._label("earthEngineProjectHint", f"font-size: 11px; color: {INK_2};")
-        hint.setText(tr("Shown next to the project name at the top of console.cloud.google.com."))
+        hint = self._label("earthEngineProjectHint", f"font-size: {FONT_HINT}px; color: {INK_2};")
+        hint.setText(tr("Next to the project name at the top of console.cloud.google.com."))
         box.addWidget(hint)
         layout.addWidget(self._project_box)
-        layout.addSpacing(scale_px_length(6))
+        layout.addSpacing(scale_px_length(SPACE_CARD))
         self._link_url = ""
         self._link = QPushButton(self)
         self._link.setObjectName("earthEngineLink")
@@ -164,16 +184,15 @@ class ConnectDialog(QDialog):
         self._link.setIcon(icon_for(self._link, "external", scale_px_length(12), QColor(INK_2)))
         self._link.clicked.connect(self._link_clicked)
         layout.addWidget(self._link, 0, Qt.AlignmentFlag.AlignLeft)
-        self._error = self._label("earthEngineError", f"font-size: 12px; color: {msg_kind_colour('error')};")
+        self._error = self._label("earthEngineError", f"font-size: {FONT_BODY}px; color: {msg_kind_colour('error')};")
         layout.addWidget(self._error)
-        layout.addSpacing(scale_px_length(14))
+        layout.addSpacing(scale_px_length(SPACE_OUTER))
         layout.addWidget(_privacy_row(self, tr(
-            "Your Google sign-in stays in QGIS's encrypted vault on this computer. "
-            "Never sent to TerraLab or the AI agent.")))
-        layout.addSpacing(scale_px_length(20))
+            "Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.")))
+        layout.addSpacing(scale_px_length(DIALOG_PADDING))
         footer = QHBoxLayout()
         footer.setContentsMargins(0, 0, 0, 0)
-        footer.setSpacing(scale_px_length(8))
+        footer.setSpacing(scale_px_length(SPACE_CARD))
         footer.addStretch(1)
         cancel = QPushButton(tr("Cancel"), self)
         cancel.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -237,15 +256,15 @@ class ConnectDialog(QDialog):
 
     def _show_install(self) -> None:
         self._show("install", tr("Connect Earth Engine"),
-                   tr("Earth Engine needs Google's earthengine-api package. It installs into QGIS in about "
-                      "a minute, then you sign in with Google."), tr("Install"))
+                   tr("Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in "
+                      "with Google."), tr("Install"))
 
     def _show_sign_in(self) -> None:
-        text = tr("Your browser opens Google's sign-in. Earth Engine then runs on your own Google Cloud "
-                  "project, under that project's terms.")
+        text = tr("Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under "
+                  "its terms.")
         if not accounts.vault_has_master():
-            text += "\n\n" + tr("QGIS will ask you to choose a master password. It locks every sign-in saved "
-                                 "in QGIS and cannot be recovered, so keep it somewhere safe.")
+            text += "\n\n" + tr("QGIS asks for a master password. It locks every saved sign-in and cannot be "
+                                "recovered: keep it safe.")
         self._show("sign_in", tr("Sign in with Google"), text, tr("Sign in with Google"))
 
     def _sign_in_failed(self, text: str) -> None:
@@ -255,7 +274,7 @@ class ConnectDialog(QDialog):
 
     def _show_project(self) -> None:
         cause = account.refusal()[0]
-        text = tr("Type the ID of the Google Cloud project Earth Engine runs on.")
+        text = tr("The Google Cloud project ID Earth Engine runs on.")
         if cause:
             text = f"{_refusal_text(account.project())} {text}"
         terms = tr("A non-commercial Earth Engine project is not for commercial work.")
@@ -382,7 +401,7 @@ class ConnectDialog(QDialog):
                 return
             if not account.save_sign_in(answer.pop("refresh_token")):
                 self._sign_in_failed(tr("Not saved: QGIS's vault stayed locked. Connect again and set the master "
-                                        "password when QGIS asks."))
+                                        "password."))
                 return
             self._show_project()
         elif kind == "check":
@@ -404,11 +423,11 @@ class ConnectDialog(QDialog):
                 text = tr("The Earth Engine API is off in your project {project}.").format(project=chosen)
                 self._link.setText(tr("Turn on the Earth Engine API"))
             elif cause == "network":
-                text = tr("Earth Engine could not be reached ({error}). Check your connection or the proxy "
-                          "in QGIS (Settings > Options > Network).").format(error=answer.get("error") or "")
+                text = tr("Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings > "
+                          "Options > Network).").format(error=answer.get("error") or "")
             else:
-                text = tr("Earth Engine refused the project {project} ({error}). Check the ID and your role "
-                          "on the project.").format(project=chosen, error=answer.get("error") or "")
+                text = tr("Earth Engine refused {project} ({error}). Check the ID and your role.").format(
+                    project=chosen, error=answer.get("error") or "")
             self._link_url = answer.get("url") or _CONSOLE_URL
             self._fail(text)
 
@@ -417,7 +436,7 @@ class ConnectDialog(QDialog):
         self._primary.setEnabled(False)
         self._primary.setStyleSheet(_SAVED_QSS)
         self._primary.setText(tr("Connected"))
-        self._primary.setIcon(icon_for(self._primary, "check", scale_px_length(14), QColor("#ffffff")))
+        self._primary.setIcon(icon_for(self._primary, "check", scale_px_length(14), qcolor(ON_OFFER)))
         QTimer.singleShot(450, self.accept)
 
     def _close_loop(self) -> None:

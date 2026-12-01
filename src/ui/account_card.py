@@ -18,7 +18,7 @@ from __future__ import annotations
 import base64
 import time
 
-from qgis.PyQt.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QPropertyAnimation, Qt, QTimer, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QIcon
 from qgis.PyQt.QtNetwork import QNetworkRequest
 from qgis.PyQt.QtWidgets import (
@@ -62,24 +62,43 @@ from .shared import (
     popup_menu,
     resolve_qt_enum,
 )
-from .style import _BTN_PRIMARY, _MENU_QSS, FONT_BASE, INK, INK_2, INK_3, MOTION_POP_MS, SPACE_CARD
-from .styles import PANEL_BASE, PANEL_TEXT
+from .style import (
+    _BTN_PRIMARY,
+    _MENU_QSS,
+    DIALOG_PADDING,
+    EASE_ENTER,
+    FONT_BASE,
+    FONT_BODY,
+    FONT_HEADING,
+    FONT_HINT,
+    INK,
+    INK_2,
+    INK_3,
+    MOTION_POP_MS,
+    SPACE_CARD,
+    SPACE_OUTER,
+    SPACE_STAGE,
+    SPACE_TIGHT,
+    WEIGHT_TITLE,
+    qcolor,
+)
 from .widgets import ChatLabel, placeholder_ink
 
-_SPLIT_LEFT = (_BTN_PRIMARY.replace("padding: 0 12px", "padding: 0 12px 0 14px")
+_SPLIT_LEFT = (_BTN_PRIMARY.replace("padding: 0 12px", "padding: 0 12px 0 16px")
                + "QPushButton { border-top-right-radius: 0px; border-bottom-right-radius: 0px; }")
 _SPLIT_RIGHT = (_BTN_PRIMARY.replace("padding: 0 12px", "padding: 0px")
                 + "QPushButton { border-top-left-radius: 0px; border-bottom-left-radius: 0px; }")
 _TITLE_QSS = scale_qss_font_px(
-    f"QLabel {{ font-size: {FONT_BASE}px; font-weight: 600; color: {INK}; background: transparent; border: none; }}")
+    f"QLabel {{ font-size: {FONT_BASE}px; font-weight: {S.WEIGHT_MEDIUM}; color: {INK}; background: transparent; "
+    f"border: none; }}")
 _SUB_QSS = scale_qss_font_px(
-    f"QLabel {{ font-size: 12px; color: {INK_2}; background: transparent; border: none; }}")
+    f"QLabel {{ font-size: {S.FONT_BODY}px; color: {INK_2}; background: transparent; border: none; }}")
 
 _SAVE_QSS = PRIMARY_BTN_QSS + f"QPushButton:disabled {{ background: {S.HOVER}; color: {INK_3}; }}"
-_SAVED_QSS = PRIMARY_BTN_QSS.replace("background: " + PANEL_TEXT, f"background: {S.GREEN}").replace(
-    "color: " + PANEL_BASE, "color: #ffffff") + f"QPushButton:disabled {{ background: {S.GREEN}; color: #ffffff; }}"
+_SAVED_QSS = PRIMARY_BTN_QSS + (f"QPushButton, QPushButton:disabled {{ background: {S.OFFER_FILL};"
+                                f" color: {S.ON_OFFER}; }}")
 _PRIVACY_QSS = scale_qss_font_px(
-    f"QLabel {{ font-size: 11px; color: {INK_3}; background: transparent; border: none; }}")
+    f"QLabel {{ font-size: {FONT_HINT}px; color: {INK_3}; background: transparent; border: none; }}")
 _STATUS_ATTR = resolve_qt_enum(QNetworkRequest, "Attribute", "HttpStatusCodeAttribute")
 _REDIRECT_ATTR = resolve_qt_enum(QNetworkRequest, "Attribute", "RedirectPolicyAttribute")
 _MANUAL_REDIRECT = resolve_qt_enum(QNetworkRequest, "RedirectPolicy", "ManualRedirectPolicy")
@@ -145,12 +164,12 @@ def _privacy_row(parent: QWidget, text: str, glyph: str = "lock") -> QWidget:
     row = QWidget(parent)
     line = QHBoxLayout(row)
     line.setContentsMargins(0, 0, 0, 0)
-    line.setSpacing(6)
+    line.setSpacing(SPACE_CARD)
     lock = QLabel(row)
     lock.setPixmap(pixmap_for(row, glyph, scale_px_length(13), QColor(INK_3)))
     lock.setFixedWidth(scale_px_length(14))
 
-    lock.setContentsMargins(0, scale_px_length(2), 0, 0)
+    lock.setContentsMargins(0, scale_px_length(SPACE_TIGHT), 0, 0)
     line.addWidget(lock, 0, Qt.AlignmentFlag.AlignTop)
     label = ChatLabel(text, row, wrap=True, selectable=False)
     label.setObjectName("accountPrivacy")
@@ -259,17 +278,17 @@ class AccountCard(_Card, FoldMixin):
         body_widget = QWidget(self)
         body = QVBoxLayout(body_widget)
         body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(scale_px_length(12))
+        body.setSpacing(scale_px_length(SPACE_OUTER))
         title, sub = self._texts()
         head = QHBoxLayout()
         head.setContentsMargins(0, 0, 0, 0)
-        head.setSpacing(scale_px_length(12))
+        head.setSpacing(scale_px_length(SPACE_OUTER))
         glyph = "lock" if self.kind == "consent" else "server"
         cid = _connector_id(self.provider, str(self.need.get("connector") or ""))
         head.addWidget(AccountMark(body_widget, cid, self.host, 32, glyph), 0, Qt.AlignmentFlag.AlignTop)
         texts = QVBoxLayout()
         texts.setContentsMargins(0, 0, 0, 0)
-        texts.setSpacing(2)
+        texts.setSpacing(SPACE_TIGHT)
         heading = ChatLabel(title, body_widget, wrap=True, selectable=True)
         heading.setObjectName("askText")
         heading.setStyleSheet(_TITLE_QSS)
@@ -297,7 +316,7 @@ class AccountCard(_Card, FoldMixin):
             yes = self._allow_yes
         else:
             body.addWidget(_privacy_row(body_widget, self.tr(
-                "Stored encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.")))
+                "Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.")))
             no = _pill(self._button(self.tr("Skip"), _BTN_GHOST_PILL, lambda: self._answer("")))
             no.setObjectName("accountSkip")
             retry = self.kind == "retry"
@@ -352,7 +371,7 @@ class AccountCard(_Card, FoldMixin):
         pair = QWidget(parent)
         line = QHBoxLayout(pair)
         line.setContentsMargins(0, 0, 0, 0)
-        line.setSpacing(1)
+        line.setSpacing(SPACE_TIGHT)
         line.addWidget(yes)
         line.addWidget(more)
         self._allow_yes, self._allow_more = yes, more
@@ -380,7 +399,7 @@ class AccountCard(_Card, FoldMixin):
         box = QWidget(parent)
         lay = QVBoxLayout(box)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(scale_px_length(4))
+        lay.setSpacing(scale_px_length(SPACE_TIGHT))
         toggle = QPushButton(self.tr("Details"), box)
         toggle.setObjectName("accountDetails")
         toggle.setStyleSheet(_BTN_QUIET_LINK + "QPushButton { padding-left: 0px; }")
@@ -404,7 +423,7 @@ class AccountCard(_Card, FoldMixin):
         row = QWidget(self)
         lay = QHBoxLayout(row)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(scale_px_length(8))
+        lay.setSpacing(scale_px_length(SPACE_CARD))
         self._done_icon = QLabel(row)
         self._done_icon.setFixedSize(scale_px_length(14), scale_px_length(14))
         lay.addWidget(self._done_icon, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -451,8 +470,11 @@ class AccountCard(_Card, FoldMixin):
         if self.answer is not None:
             return
         header = str(self.need.get("token_header") or "")
-        origin = str(self.need.get("key") or "")
         url = str(self.need.get("url") or "")
+
+        origin = str(self.need.get("key") or "")
+        if "://" not in origin and url:
+            origin = url
         if self.provider == "earthengine":
             from .earthengine_connect import ConnectDialog
             dialog = ConnectDialog(self.window(), sign_in=self.kind == "retry" and self.need.get("reason") != "project")
@@ -513,8 +535,6 @@ class AccountCard(_Card, FoldMixin):
             self._wait.cancel()
         self.stop_fold()
 
-    def to_markdown(self) -> str:
-        return f"> {self._done_text.text()}" if self.answer is not None else ""
 
 
 class SignInDialog(QDialog):
@@ -542,23 +562,24 @@ class SignInDialog(QDialog):
         self.setFixedWidth(max(300, min(scale_px_length(400), cap_w)))
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(SIDE_PAD, scale_px_length(24), SIDE_PAD, scale_px_length(18))
+        layout.setContentsMargins(SIDE_PAD, scale_px_length(DIALOG_PADDING), SIDE_PAD, scale_px_length(SPACE_STAGE))
         layout.setSpacing(0)
         layout.addWidget(AccountMark(self, cid, host, 44), 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addSpacing(scale_px_length(14))
+        layout.addSpacing(scale_px_length(SPACE_OUTER))
         self._heading = QLabel(self.tr("Sign in to {host}").format(host=host), self)
         self._heading.setObjectName("accountSignInTitle")
         self._heading.setTextFormat(Qt.TextFormat.PlainText)
         self._heading.setWordWrap(True)
         self._heading.setStyleSheet(scale_qss_font_px(
-            f"font-size: 17px; font-weight: 600; color: {INK}; background: transparent;"))
+            f"font-size: {FONT_HEADING}px; font-weight: {WEIGHT_TITLE}; color: {INK}; background: transparent;"))
         layout.addWidget(self._heading)
-        layout.addSpacing(scale_px_length(4))
+        layout.addSpacing(scale_px_length(SPACE_TIGHT))
         self._where = QLabel(self)
         self._where.setObjectName("accountTokenWhere")
         self._where.setWordWrap(True)
         self._where.setTextFormat(Qt.TextFormat.PlainText)
-        self._where.setStyleSheet(scale_qss_font_px(f"font-size: 12px; color: {INK_2}; background: transparent;"))
+        self._where.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_BODY}px; color: {INK_2}; background: "
+                                                    "transparent;"))
         self._where.hide()
         layout.addWidget(self._where)
         self._open = QPushButton(self)
@@ -567,11 +588,11 @@ class SignInDialog(QDialog):
         self._open.setCursor(Qt.CursorShape.PointingHandCursor)
         self._open.hide()
         layout.addWidget(self._open, 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addSpacing(scale_px_length(14))
+        layout.addSpacing(scale_px_length(SPACE_OUTER))
 
         fields = QVBoxLayout()
         fields.setContentsMargins(0, 0, 0, 0)
-        fields.setSpacing(scale_px_length(8))
+        fields.setSpacing(scale_px_length(SPACE_CARD))
         self._fields = fields
         self._user = self._field(self.tr("Username"), fields)
         self._password = self._field(self.tr("Password"), fields, secret=True)
@@ -585,31 +606,30 @@ class SignInDialog(QDialog):
         self._toggle.setStyleSheet(_BTN_QUIET_LINK)
         self._toggle.setCursor(Qt.CursorShape.PointingHandCursor)
         self._toggle.clicked.connect(self._switch)
-        layout.addSpacing(scale_px_length(6))
+        layout.addSpacing(scale_px_length(SPACE_CARD))
         layout.addWidget(self._toggle, 0, Qt.AlignmentFlag.AlignLeft)
         self._error = QLabel("", self)
         self._error.setObjectName("accountSignInError")
         self._error.setWordWrap(True)
         self._error.setStyleSheet(scale_qss_font_px(
-            f"font-size: 12px; color: {msg_kind_colour('error')}; background: transparent;"))
+            f"font-size: {FONT_BODY}px; color: {msg_kind_colour('error')}; background: transparent;"))
         self._error.hide()
         layout.addWidget(self._error)
-        layout.addSpacing(scale_px_length(14))
+        layout.addSpacing(scale_px_length(SPACE_OUTER))
         layout.addWidget(_privacy_row(self, self.tr(
-            "Stored encrypted in QGIS on this computer, behind your QGIS master password. "
-            "Never sent to TerraLab or the AI agent.")))
+            "Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.")))
         if not accounts.vault_has_master():
-            layout.addSpacing(scale_px_length(6))
+            layout.addSpacing(scale_px_length(SPACE_CARD))
             first = _privacy_row(self, self.tr(
-                "QGIS will ask you to choose a master password. It locks every sign-in saved in QGIS "
-                "and cannot be recovered, so keep it somewhere safe."), "shield")
+                "QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it "
+                "safe."), "shield")
             first.setObjectName("accountMasterNote")
             layout.addWidget(first)
-        layout.addSpacing(scale_px_length(20))
+        layout.addSpacing(scale_px_length(DIALOG_PADDING))
 
         footer = QHBoxLayout()
         footer.setContentsMargins(0, 0, 0, 0)
-        footer.setSpacing(scale_px_length(8))
+        footer.setSpacing(scale_px_length(SPACE_CARD))
         footer.addStretch(1)
         cancel = QPushButton(self.tr("Cancel"), self)
         cancel.setObjectName("accountSignInCancel")
@@ -625,7 +645,7 @@ class SignInDialog(QDialog):
         self._save.setText(self.tr("Checking…"))
         widest = self._save.sizeHint().width()
         self._save.setText(self.tr("Connected"))
-        self._save.setIcon(icon_for(self._save, "check", scale_px_length(14), QColor("#ffffff")))
+        self._save.setIcon(icon_for(self._save, "check", scale_px_length(14), qcolor(S.ON_OFFER)))
         self._save.setMinimumWidth(max(widest, self._save.sizeHint().width()))
         self._save.setIcon(QIcon())
         self._save.setText(self.tr("Connect"))
@@ -644,7 +664,7 @@ class SignInDialog(QDialog):
         fade.setDuration(MOTION_POP_MS)
         fade.setStartValue(0.0)
         fade.setEndValue(1.0)
-        fade.setEasingCurve(QEasingCurve.Type.OutQuint)
+        fade.setEasingCurve(EASE_ENTER)
         fade.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
 
     def done(self, result) -> None:  # noqa: D401
@@ -770,7 +790,7 @@ class SignInDialog(QDialog):
         self._save.setEnabled(False)
         self._save.setStyleSheet(_SAVED_QSS)
         self._save.setText(self.tr("Connected"))
-        self._save.setIcon(icon_for(self._save, "check", scale_px_length(14), QColor("#ffffff")))
+        self._save.setIcon(icon_for(self._save, "check", scale_px_length(14), qcolor(S.ON_OFFER)))
 
 
         if on_screen(self):
@@ -840,12 +860,14 @@ class SignInDialog(QDialog):
         self._password.clear()
         self._value.clear()
         if not key:
-            self._error.setText(self.tr("Not saved. Fill in the fields, and unlock QGIS's vault "
-                                        "with its master password when QGIS asks."))
+            self._error.setText(self.tr("Not saved. Fill in the fields and unlock QGIS's vault."))
             self._error.show()
             self.adjustSize()
             return
         self._succeed(typed)
+
+
+ESRI_KEY_PAGE = "https://developers.arcgis.com/documentation/security-and-authentication/api-key-authentication/"
 
 
 class TokenDialog(SignInDialog):
@@ -857,7 +879,7 @@ class TokenDialog(SignInDialog):
     def __init__(self, provider: str = "", host: str = "", header: str = "", service: str = "", parent=None,
                  connector: str = "", origin: str = "", check_url: str = ""):
         self.provider = provider
-        self.token_host, self.token_header = host, header or "Authorization"
+        self.token_header = header or "Authorization"
         info = accounts.PROVIDERS.get(provider) or {"label": host, "host": host, "token_page": ""}  # nosec B105
         super().__init__(info["label"] if provider else host, parent, _connector_id(provider, connector), origin,
                          check_url)
@@ -871,8 +893,14 @@ class TokenDialog(SignInDialog):
         placeholder_ink(self._value)
         self._value.setAccessibleName(self.tr("Token"))
         page = info["token_page"]
-        if page:
-            self._set_where(self.tr("Sign in with a free account, choose Generate Token, copy it and paste it here."))
+        if connector == "esri" and not provider:
+            self._set_where(self.tr(
+                "In ArcGIS: Content > New item > Developer credentials > API key, with access to this layer. With SSO "
+                "or without that privilege, ask your administrator. Sent only to this organization's ArcGIS, never to "
+                "the AI."))
+            self._set_page(ESRI_KEY_PAGE, self.tr("Esri's API key guide"))
+        elif page:
+            self._set_where(self.tr("Sign in with a free account, choose Generate Token, paste it here."))
             self._set_page(page, info["host"])
         else:
             self._set_where(self.tr("A token or an API key from your {service} account. Sent to {host} only.")
@@ -894,8 +922,7 @@ class TokenDialog(SignInDialog):
         key = accounts.store_token(self.provider, self._value.text(), self.origin, self.token_header)
         if not key:
             self._value.clear()
-            self._error.setText(self.tr("Not saved. Paste the token, and unlock QGIS's vault "
-                                        "with its master password when QGIS asks."))
+            self._error.setText(self.tr("Not saved. Paste the token and unlock QGIS's vault."))
             self._error.show()
             self.adjustSize()
             return
@@ -920,7 +947,7 @@ class KeysDialog(SignInDialog):
         self._password.setPlaceholderText(self.tr("Secret key"))
         placeholder_ink(self._password)
         self._password.setAccessibleName(self.tr("Secret key"))
-        self._set_where(self.tr("Sign in with a free account, add a credential and paste both keys here."))
+        self._set_where(self.tr("Sign in with a free account, add a credential, paste both keys."))
         self._set_page(info["token_page"], self.tr("the S3 keys manager"))
         self.adjustSize()
         self._user.setFocus()
@@ -933,8 +960,7 @@ class KeysDialog(SignInDialog):
         key = accounts.store_s3_keys(self.provider, self._user.text(), self._password.text())
         if not key:
             self._password.clear()
-            self._error.setText(self.tr("Not saved. Paste both keys, and unlock QGIS's vault "
-                                        "with its master password when QGIS asks."))
+            self._error.setText(self.tr("Not saved. Paste both keys and unlock QGIS's vault."))
             self._error.show()
             self.adjustSize()
             return

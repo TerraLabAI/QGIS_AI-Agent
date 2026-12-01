@@ -12,11 +12,11 @@ import builtins as py_builtins
 import errno
 import os
 
-from ..core.security import anchor, note_own_paths, validate_path
+from ..core.security import anchor, note_own_paths, refused_share, validate_path
 from ..core.text_encoding import detect_encoding, python_codec
 
-_NO_FILE_CHANGE = ("a snippet removes only a file this conversation wrote (os.remove), never renames or overwrites"
-                   " a file, and writes a new file name instead.")
+_NO_FILE_CHANGE = ("a snippet removes only a file this conversation wrote (os.remove), overwrites only a file it"
+                   " created itself, never renames a file, and writes a new file name instead.")
 
 
 
@@ -61,6 +61,21 @@ def read_refusal(path, error: str) -> OSError:
     return PermissionError(error)
 
 
+def replaceable(path) -> bool:
+
+
+
+
+
+    from . import code_tripwire
+
+    try:
+        full = os.path.abspath(os.path.expanduser(os.fsdecode(os.fspath(path))))
+    except (TypeError, ValueError):
+        return False
+    return not refused_share(full) and full in code_tripwire.CREATED and os.path.isfile(full)
+
+
 def _read_encoding(file) -> str:
 
 
@@ -85,8 +100,9 @@ def _guarded_open(file, mode="r", *args, **kwargs):
 
 
     remedy = "This call has no overwrite option; a new file name avoids it." if writing else None
+    overwrite = (None if replaceable(file) else False) if writing else None
 
-    error = validate_path(os.fspath(file), write=writing, overwrite=False if writing else None,
+    error = validate_path(os.fspath(file), write=writing, overwrite=overwrite,
                            overwrite_remedy=remedy, scoped=not writing)
     if error:
         raise PermissionError(error) if writing else read_refusal(file, error)

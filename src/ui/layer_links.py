@@ -425,9 +425,9 @@ class _LayerChip(_Chip):
             return self.tr("This layer is no longer in the project.")
         if self.what == "added":
             if self.features == 1:
-                return self.tr("New layer, 1 feature. Click to select it in the Layers panel.")
+                return self.tr("New layer, 1 feature. Click to select it.")
             if self.features is not None:
-                return self.tr("New layer, %n features. Click to select it in the Layers panel.", "",
+                return self.tr("New layer, %n features. Click to select it.", "",
                                int(self.features))
             return self.tr("New layer. Click to select it in the Layers panel.")
         if self.added or self.removed:
@@ -437,7 +437,7 @@ class _LayerChip(_Chip):
         if self.what == "crs":
             return self.tr("Its CRS changed. Click to select it in the Layers panel.")
         if self.what == "file":
-            return self.tr("Its file was written on disk. Click to select it in the Layers panel.")
+            return self.tr("Written to disk. Click to select it in the Layers panel.")
         return self.tr("Click to select it in the Layers panel.")
 
     def _chip_layer(self):
@@ -674,8 +674,6 @@ class RunChangesRow(QWidget):
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return QSize(0, _CHIP_PX)
 
-    def to_markdown(self) -> str:
-        return ""
 
 
 LAYER_URL = "qgis-layer:"

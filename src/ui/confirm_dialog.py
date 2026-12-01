@@ -36,6 +36,18 @@ from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
 from .settings_pages import GHOST_BTN_QSS, PRIMARY_BTN_QSS
 from .shared import available_screen_rect, exec_dialog, tr
+from .style import (
+    CARD_PADDING,
+    DIALOG_PADDING,
+    FONT_BASE,
+    FONT_BODY,
+    FONT_HEADING,
+    SPACE_CARD,
+    SPACE_STAGE,
+    SPACE_TIGHT,
+    WEIGHT_MEDIUM,
+    WEIGHT_TITLE,
+)
 from .widgets import break_anywhere
 
 DIALOG_W = 420
@@ -85,12 +97,12 @@ class ConfirmDialog(QDialog):
         layout.addLayout(self._build_header(title, glyph, accent))
 
         body = QVBoxLayout()
-        body.setContentsMargins(SIDE_PAD, 10, SIDE_PAD, 20)
-        body.setSpacing(16)
+        body.setContentsMargins(SIDE_PAD, CARD_PADDING, SIDE_PAD, DIALOG_PADDING)
+        body.setSpacing(SPACE_STAGE)
         for point in points:
             body.addWidget(self._build_row(*point))
         if note:
-            body.addSpacing(4)
+            body.addSpacing(SPACE_TIGHT)
             body.addWidget(self._build_note(note))
         layout.addLayout(body)
 
@@ -101,8 +113,8 @@ class ConfirmDialog(QDialog):
         layout.addWidget(rule)
 
         footer = QHBoxLayout()
-        footer.setContentsMargins(SIDE_PAD, 13, SIDE_PAD, 15)
-        footer.setSpacing(8)
+        footer.setContentsMargins(SIDE_PAD, CARD_PADDING, SIDE_PAD, SPACE_STAGE)
+        footer.setSpacing(SPACE_CARD)
         footer.addStretch(1)
         self.cancel_button = QPushButton(cancel_text or tr("Cancel"), self)
         self.cancel_button.setObjectName(f"{object_name}Cancel")
@@ -126,7 +138,7 @@ class ConfirmDialog(QDialog):
 
     def _build_header(self, title: str, glyph: str, accent: str) -> QHBoxLayout:
         header = QHBoxLayout()
-        header.setContentsMargins(SIDE_PAD, 22, SIDE_PAD, 12)
+        header.setContentsMargins(SIDE_PAD, DIALOG_PADDING, SIDE_PAD, CARD_PADDING)
         header.setSpacing(ROW_SPACING + 2)
         if glyph:
             tile = _tile(self, glyph, accent or S.accent_ink(),
@@ -138,7 +150,7 @@ class ConfirmDialog(QDialog):
         heading.setTextFormat(Qt.TextFormat.PlainText)
         heading.setWordWrap(True)
         heading.setStyleSheet(scale_qss_font_px(
-            f"font-size: 17px; font-weight: 600; color: {S.INK}; background: transparent;"))
+            f"font-size: {FONT_HEADING}px; font-weight: {WEIGHT_TITLE}; color: {S.INK}; background: transparent;"))
         header.addWidget(heading, 1, Qt.AlignmentFlag.AlignVCenter)
         return header
 
@@ -156,10 +168,10 @@ class ConfirmDialog(QDialog):
         lead, _, detail = text.partition("\n")
         words = QVBoxLayout()
         words.setContentsMargins(0, 0, 0, 0)
-        words.setSpacing(2)
-        styles = ([f"font-size: 13px; font-weight: 600; color: {S.INK};",
-                   f"font-size: 13px; color: {S.INK_2};"] if detail
-                  else [f"font-size: 13px; color: {S.INK};"])
+        words.setSpacing(SPACE_TIGHT)
+        styles = ([f"font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: {S.INK};",
+                   f"font-size: {FONT_BASE}px; color: {S.INK_2};"] if detail
+                  else [f"font-size: {FONT_BASE}px; color: {S.INK};"])
         for part, style in zip([lead, detail] if detail else [lead], styles):
 
             label = QLabel(break_anywhere(part), row)
@@ -185,7 +197,7 @@ class ConfirmDialog(QDialog):
 
         indent = scale_px_length(BADGE_PX) + ROW_SPACING
         label.setStyleSheet(scale_qss_font_px(
-            f"font-size: 12px; color: {S.INK_3}; background: transparent;"
+            f"font-size: {FONT_BODY}px; color: {S.INK_3}; background: transparent;"
             f" margin-left: {indent}px;"))
         label.setFixedWidth(self._text_width + indent)
         label.ensurePolished()

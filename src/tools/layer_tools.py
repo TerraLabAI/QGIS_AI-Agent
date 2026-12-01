@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 
 from qgis.core import (
     QgsCoordinateReferenceSystem,
@@ -19,7 +20,7 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 from qgis.utils import iface
 
-from ..core import canvas_glide, designer_guard, ground, layer_order, output_paths
+from ..core import canvas_glide, designer_guard, ground, layer_order, output_paths, security
 from ..core.context_layers import layer_kind, view_area_km2
 from ..core.follow import hold_view
 from ..core.host_platform import remove_quietly
@@ -1181,6 +1182,32 @@ def _new_project_path() -> str:
     return path
 
 
+def _new_project_folder(path: str) -> list:
+
+
+
+
+
+
+
+    folder = os.path.dirname(os.path.abspath(path))
+    if not folder or os.path.isdir(folder) or security.refused_share(folder) \
+            or output_paths.near_existing_folder(folder):
+        return []
+    made, current = [], folder
+    while current and not os.path.isdir(current):
+        made.append(current)
+        parent = os.path.dirname(current)
+        if parent == current:
+            return []
+        current = parent
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError:
+        return []
+    return made
+
+
 def _save_project(args: dict) -> dict:
     from ..core.security import validate_path
     project = QgsProject.instance()
@@ -1195,7 +1222,13 @@ def _save_project(args: dict) -> dict:
         if path_error:
             return tool_error(path_error, "INVALID_ARGS")
         output_paths.make_exports_folder(path)
+        made = _new_project_folder(path)
         ok = project.write(path)
+        for folder in made if not ok else ():
+            try:
+                os.rmdir(folder)
+            except OSError:
+                break
     elif not project.fileName():
         chosen = _new_project_path()
         path_error = validate_path(chosen, write=True)

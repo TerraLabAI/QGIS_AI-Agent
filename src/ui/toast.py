@@ -11,22 +11,39 @@
 
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QEasingCurve, QEvent, QPropertyAnimation, Qt
+from qgis.PyQt.QtCore import QEvent, QPropertyAnimation, Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QPushButton
 
+from ..core.host_platform import prefers_reduced_motion
 from ..core.qt_compat import disconnect_quietly, one_shot
 from .font_scale import scale_qss_font_px
 from .icons import pixmap_for
-from .style import FONT_BODY, ORANGE, RADIUS_CARD, TOOLTIP_BG, TOOLTIP_BORDER, TOOLTIP_FG, TOOLTIP_MUTED
+from .style import (
+    CARD_PADDING,
+    EASE_ENTER,
+    FONT_BODY,
+    MOTION_EXIT_MS,
+    MOTION_FADE_MS,
+    ORANGE,
+    RADIUS_CARD,
+    SPACE_CARD,
+    TOOLTIP_BG,
+    TOOLTIP_BORDER,
+    TOOLTIP_FG,
+    TOOLTIP_MUTED,
+    WEIGHT_MEDIUM,
+)
 from .widgets import ElidedLabel
 
 TOAST_MS = 3000
 WARN_MS = 6000
 
-_FADE_IN_MS = 180
-_FADE_OUT_MS = 120
+_FADE_IN_MS = MOTION_FADE_MS
+_FADE_OUT_MS = MOTION_EXIT_MS
 _BOTTOM_GAP = 12
+
+_RISE_PX = 8
 
 _QSS = scale_qss_font_px(
     f"QFrame#restoreToast {{ background: {TOOLTIP_BG}; border: 1px solid {TOOLTIP_BORDER};"
@@ -34,7 +51,7 @@ _QSS = scale_qss_font_px(
     f"QLabel#toastText {{ color: {TOOLTIP_FG}; font-size: {FONT_BODY}px; background: transparent; }}"
     f"QLabel#toastDot {{ color: {TOOLTIP_MUTED}; font-size: {FONT_BODY}px; background: transparent; }}"
     "QPushButton#toastLink { background: transparent; border: none; padding: 0;"
-    f" color: {TOOLTIP_FG}; font-size: {FONT_BODY}px; font-weight: 600; }}"
+    f" color: {TOOLTIP_FG}; font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; }}"
     "QPushButton#toastLink:hover { text-decoration: underline; }"
     f"QPushButton#toastLink:disabled {{ color: {TOOLTIP_MUTED}; text-decoration: none; }}"
 )
@@ -49,8 +66,8 @@ class Toast(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(_QSS)
         row = QHBoxLayout(self)
-        row.setContentsMargins(12, 7, 12, 7)
-        row.setSpacing(6)
+        row.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, SPACE_CARD)
+        row.setSpacing(SPACE_CARD)
         self._glyph = QLabel(self)
         self._glyph.setFixedSize(14, 14)
         row.addWidget(self._glyph, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -76,6 +93,7 @@ class Toast(QFrame):
 
         self._fade = None
         self._fading_out = False
+        self._rise = 0
         self._timer = one_shot(self, self.dismiss)
         host.installEventFilter(self)
         self.hide()
@@ -123,7 +141,10 @@ class Toast(QFrame):
     def dismiss(self) -> None:
         if self.isHidden() or self._fading_out:
             return
-        self._start_fade(1.0, 0.0)
+        if self._opacity() <= 0.0:
+            self.hide()
+            return
+        self._start_fade(self._opacity(), 0.0)
 
     def _opacity(self) -> float:
         effect = self.graphicsEffect()
@@ -137,12 +158,18 @@ class Toast(QFrame):
         self.setGraphicsEffect(effect)
         fade = QPropertyAnimation(effect, b"opacity", self)
         fade.setDuration(_FADE_OUT_MS if self._fading_out else _FADE_IN_MS)
-        fade.setEasingCurve(QEasingCurve.Type.OutQuint)
+        fade.setEasingCurve(EASE_ENTER)
         fade.setStartValue(start)
         fade.setEndValue(end)
         fade.finished.connect(self._fade_done)
+        if not self._fading_out and not prefers_reduced_motion():
+            fade.valueChanged.connect(self._on_rise)
         self._fade = fade
         fade.start()
+
+    def _on_rise(self, opacity) -> None:
+        self._rise = round(_RISE_PX * (1.0 - float(opacity)))
+        self._place()
 
     def _stop_fade(self) -> None:
         fade, self._fade = self._fade, None
@@ -151,6 +178,9 @@ class Toast(QFrame):
             fade.stop()
             fade.deleteLater()
         self.setGraphicsEffect(None)
+        if self._rise:
+            self._rise = 0
+            self._place()
 
     def _fade_done(self) -> None:
         out = self._fading_out
@@ -174,7 +204,7 @@ class Toast(QFrame):
             return
         width = min(self.sizeHint().width(), max(120, host.width() - 24))
         self.resize(width, self.sizeHint().height())
-        self.move(max(0, (host.width() - width) // 2), max(0, host.height() - self.height() - _BOTTOM_GAP))
+        self.move(max(0, (host.width() - width) // 2), max(0, host.height() - self.height() - _BOTTOM_GAP + self._rise))
 
     def enterEvent(self, event):  # noqa: N802
         self._timer.stop()

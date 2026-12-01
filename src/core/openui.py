@@ -460,15 +460,3 @@ def split(text: str) -> list:
     return parts
 
 
-def readable(text: str) -> str:
-
-    if FENCE_TAG not in str(text or ""):
-        return text
-    out = []
-    for part in split(text):
-        if part[0] == "md":
-            out.append(part[1])
-            continue
-        block = parse(part[1])
-        out.append(to_text(block) if block is not None else part[1])
-    return "\n".join(out)

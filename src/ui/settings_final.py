@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from qgis.PyQt.QtCore import QEasingCurve, QEvent, QObject, QPoint, QRectF, Qt, QTimer, QVariantAnimation
+from qgis.PyQt.QtCore import QEvent, QObject, QPoint, QRectF, Qt, QTimer, QVariantAnimation
 from qgis.PyQt.QtGui import QColor, QPainter, QPen
 from qgis.PyQt.QtWidgets import (
     QAbstractButton,
@@ -34,17 +34,33 @@ from .settings_pages import (  # noqa: F401
     RADIUS_CARD_PX,
     RADIUS_CONTROL_PX,
 )
-from .style import OFFER_FILL_PRESSED, lay_shadow, paint_shadow
-from .styles import DARK_UI
+from .style import (
+    CARD_PADDING,
+    DARK_UI,
+    EASE_ENTER,
+    FONT_BODY,
+    MOTION_MOVE_MS,
+    OFFER_FILL,
+    OFFER_FILL_HOVER,
+    OFFER_FILL_PRESSED,
+    ON_OFFER,
+    SPACE_CARD,
+    WEIGHT_MEDIUM,
+    lay_shadow,
+    paint_shadow,
+)
 
 T = tokens.DARK if DARK_UI else tokens.LIGHT
 
-UPGRADE_FILL, UPGRADE_DEEP = T["accent_hover"], "#1b5e20"
+
+
+UPGRADE_FILL = OFFER_FILL
 UPGRADE_QSS = (
-    f"QPushButton {{ background: {UPGRADE_FILL}; color: #ffffff; border: 1px solid transparent;"
-    f" border-radius: {RADIUS_CONTROL_PX}px; padding: 7px 16px; font-size: 12px; font-weight: 600; }}"
-    f"QPushButton:hover {{ background: {UPGRADE_DEEP}; }}"
-    f"QPushButton:pressed {{ background: {OFFER_FILL_PRESSED}; padding: 8px 16px 6px 16px; }}"
+    f"QPushButton {{ background: {OFFER_FILL}; color: {ON_OFFER}; border: 1px solid transparent;"
+    f" border-radius: {RADIUS_CONTROL_PX}px; padding: 8px 16px; font-size: {FONT_BODY}px; font-weight: "
+    f"{WEIGHT_MEDIUM}; }}"
+    f"QPushButton:hover {{ background: {OFFER_FILL_HOVER}; }}"
+    f"QPushButton:pressed {{ background: {OFFER_FILL_PRESSED}; }}"
 )
 
 CARD_LINE = EDGE
@@ -122,16 +138,16 @@ class InfoPopover(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(12, 8, 12, 14)
+        outer.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, CARD_PADDING)
         card = self._card = QFrame(self)
         card.setObjectName("infoCard")
         card.setStyleSheet(f"QFrame#infoCard {{ background: {T['surface_raised']}; border: 1px solid {CARD_LINE};"
                            f" border-radius: {RADIUS_CONTROL_PX + 2}px; }}")
         col = QVBoxLayout(card)
-        col.setContentsMargins(12, 10, 12, 10)
+        col.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
         words = QLabel(text, card)
         words.setWordWrap(True)
-        words.setStyleSheet(f"font-size: 12px; color: {T['text_primary']}; background: transparent;")
+        words.setStyleSheet(f"font-size: {FONT_BODY}px; color: {T['text_primary']}; background: transparent;")
         words.setMaximumWidth(scale_px_length(260))
         words.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         col.addWidget(words)
@@ -190,8 +206,6 @@ class InfoButton(QAbstractButton):
         self.setToolTip(text)
         self.setAccessibleDescription(text)
 
-    def text_shown(self) -> str:
-        return self._text
 
     def open(self) -> InfoPopover:
         popover = InfoPopover(self, self._text)
@@ -277,8 +291,8 @@ class Peek(Companion):
         self._far_since = None
         super().__init__(host, settings, size_px, beside=card)
         self._anim = QVariantAnimation(self)
-        self._anim.setDuration(200)
-        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.setDuration(MOTION_MOVE_MS)
+        self._anim.setEasingCurve(EASE_ENTER)
         self._anim.valueChanged.connect(self._set_sink)
         self.mascot.on_tick = self._watch
 

@@ -634,12 +634,14 @@ def _drawn_in_separate_qgis(layout_name, fmt, output_path, dpi, args, held):
     staged = os.path.join(os.path.dirname(copy), "page." + fmt)
     job = {"project_path": copy, "layout_name": layout_name, "format": fmt, "output_path": staged,
            "dpi": dpi, "appendGeoreference": bool(args.get("georeference")),
-           "forceVectorOutput": bool(args.get("force_vector")), "settings": layout_child.settings()}
+           "forceVectorOutput": bool(args.get("force_vector")), "settings": layout_child.settings(),
+           "keep_layers": layout_child.keep_layers(QgsProject.instance().layoutManager().layoutByName(layout_name))}
     copy_s = round(time.monotonic() - started, 2)
     report = yield job
     report = report if isinstance(report, dict) else {}
     facts = {"copy_s": copy_s, **{key: report[key] for key in ("init_s", "read_s", "simplify_s", "export_s",
-                                                                 "wall_s", "simplified", "pdf") if report.get(key)}}
+                                                                 "wall_s", "simplified", "pdf", "layers_left_out")
+                                                                 if report.get(key)}}
     if report.get("stopped"):
         return facts, enum_member(QgsLayoutExporter, "ExportResult", "Canceled")
     success = enum_member(QgsLayoutExporter, "ExportResult", "Success")

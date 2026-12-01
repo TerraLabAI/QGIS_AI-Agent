@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import os
 
-from qgis.PyQt.QtCore import QCoreApplication
+from qgis.PyQt.QtCore import QCoreApplication, QTimer
 
 from ..core.dev_env import dev_env
 from ..core.logger import log, log_warning
@@ -77,6 +77,13 @@ def _dump_context(context: dict, run_id: str) -> None:
         log(f"Context dumped to {path}")
     except Exception as exc:  # noqa: BLE001
         log_warning(f"Context dump failed: {exc}")
+
+
+def later(owner, ms: int, slot) -> None:
+
+
+
+    QTimer.singleShot(ms, lambda: None if getattr(owner, "_shut_down", False) else slot())
 
 
 def tr(text: str) -> str:

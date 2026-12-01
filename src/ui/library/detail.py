@@ -28,10 +28,8 @@
 
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QEvent, QSize, Qt, QTimer, pyqtSignal
-from qgis.PyQt.QtGui import QColor
+from qgis.PyQt.QtCore import QEvent, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import (
-    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -41,7 +39,6 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from ..icons import icon_for
 from ..shared import tr
 from ..widgets import FlowLayout
 from . import common as C
@@ -77,7 +74,6 @@ _CARD_SOURCES = 3
 _ATTACH_W = 120
 
 _HERO_RATIO = 0.5
-_COPIED_MS = 1500
 
 
 class PromptCard(QFrame):
@@ -113,20 +109,7 @@ class PromptCard(QFrame):
                 chip.clicked.connect(lambda _c=False, k=chip.key: self.connector_requested.emit(k))
                 row.addWidget(chip, 0, Qt.AlignmentFlag.AlignVCenter)
         row.addStretch(1)
-        self._copy = QPushButton(tr("Copy"), self)
-        self._copy.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._copy.setAutoDefault(False)
-        self._copy.setIconSize(QSize(16, 16))
-        self._copy.setStyleSheet(C.qss(
-            f"QPushButton {{ background: transparent; border: none; border-radius: {C.px(8)}px;"
-            f" padding: 6px 10px; font-size: {C.BODY_PX}px; color: {C.T.text_2}; }}"
-            f"QPushButton:hover {{ background: {C.T.hover}; color: {C.T.text}; }}"
-            "QPushButton:focus { outline: none; }"))
-        self._copy.clicked.connect(self._on_copy)
-        self._set_copy_look(False)
-        row.addWidget(self._copy, 0, Qt.AlignmentFlag.AlignVCenter)
         use.setParent(self)
-        row.addSpacing(C.px(4))
         row.addWidget(use, 0, Qt.AlignmentFlag.AlignVCenter)
         col.addLayout(row)
 
@@ -149,28 +132,6 @@ class PromptCard(QFrame):
             lay.addWidget(item, 0, Qt.AlignmentFlag.AlignTop)
         lay.addStretch(1)
         return host
-
-    def _set_copy_look(self, copied: bool) -> None:
-
-        self._copy.setText(tr("Copied") if copied else tr("Copy"))
-        self._copy.setIcon(icon_for(self._copy, C.line_glyph("check" if copied else "copy"), 16, QColor(C.T.text_2)))
-
-    def _on_copy(self) -> None:
-        QApplication.clipboard().setText(self._prompt)
-        self._set_copy_look(True)
-
-        timer = getattr(self, "_copied_timer", None)
-        if timer is None:
-            timer = self._copied_timer = QTimer(self)
-            timer.setSingleShot(True)
-            timer.timeout.connect(self._reset_copy)
-        timer.start(_COPIED_MS)
-
-    def _reset_copy(self) -> None:
-        try:
-            self._set_copy_look(False)
-        except RuntimeError:
-            pass
 
 
 class ExampleDetail(QWidget):

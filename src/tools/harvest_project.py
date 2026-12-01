@@ -32,6 +32,7 @@ from ..core.crs_ref import crs_ref
 from ..core.numbers import as_int
 from ..core.quiet_credentials import no_login_prompt
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
+from . import pg_read
 from ._compat import enum_value
 from ._layers import error_summary
 from .layer_lookup import _jsonable_value
@@ -128,13 +129,18 @@ def register_harvest_project_tools(registry: ToolRegistry):
         },
         handler=_add_layer_from_connection,
         destructive_when=_runs_own_sql,
+
+        always_confirm=_runs_own_sql,
     ))
 
     registry.register(Tool(
         name="execute_connection_sql",
 
 
+
+
         danger="destructive",
+        reads_first=True,
         label=QT_TRANSLATE_NOOP("AIAgent", "Run SQL on {connection}"),
         input_schema={
             "type": "object",
@@ -596,6 +602,7 @@ def _execute_connection_sql(args: dict) -> dict:
 
 
 
+
     provider, connection, sql = args["provider"], args["connection"], str(args.get("sql") or "").strip()
     if not sql:
         return tool_error("sql is empty", "INVALID_ARGS")
@@ -607,6 +614,10 @@ def _execute_connection_sql(args: dict) -> dict:
     if execute_cap is not None and not _has_flag(conn.capabilities(), execute_cap):
         return tool_error(f"Provider {provider!r} cannot run SQL on its connections", "INVALID_ARGS",
                           hint="connection_no_execute_sql")
+    from .code_runtime import current
+
+    if not current().card_allowed:
+        return _read_only(conn, provider, connection, sql, limit)
 
     columns: list[str] = []
     try:
@@ -640,6 +651,49 @@ def _execute_connection_sql(args: dict) -> dict:
     if refreshed:
         response["refreshed_layers"] = refreshed
     return response
+
+
+def _read_only(conn, provider: str, connection: str, sql: str, limit: int) -> dict:
+
+
+    if conn.providerKey() != "postgres" or not hasattr(conn, "execSql"):
+        return _sql_needs_card(f"a {conn.providerKey()} connection cannot prove that SQL only reads")
+    text, nonce = pg_read.message(sql, limit + 1)
+    try:
+        with no_login_prompt():
+            result = conn.execSql(text)
+            columns = [str(c) for c in result.columns()]
+            rows, truncated = _first_rows(result, limit)
+    except Exception as e:
+        kind, code, detail = pg_read.verdict(str(e), nonce)
+        detail = _redact_uri(detail)
+        if kind == pg_read.ERROR:
+            slow = code == "57014"
+            return tool_error(
+                (f"The query ran past {pg_read.READ_TIMEOUT_MS // 1000} s and was stopped; nothing changed."
+                 if slow else f"The database refused the SQL: {detail}"),
+                "EXECUTION_FAILED", hint="connection_sql_timeout" if slow else "connection_sql_refused",
+                sqlstate=code)
+        if kind == pg_read.WRITE and code == "calls":
+            reason = f"calls {detail}, which the database does not declare free of side effects"
+        elif kind == pg_read.WRITE:
+            reason = f"is not a plain read for the database ({code}: {detail})"
+        else:
+            reason = "could not be run as a proven read"
+        return _sql_needs_card(reason)
+    response = {"provider": provider, "connection": connection, "columns": columns,
+                "rows": [[_sql_cell(v) for v in row] for row in rows], "count": len(rows),
+                "truncated": truncated, "read_only": True}
+    if truncated:
+        response["message"] = (f"Only the first {limit} rows are shown; add a WHERE, an aggregate or a "
+                               f"LIMIT, or raise limit up to {_CONNECTION_SQL_MAX_ROWS}.")
+    return response
+
+
+def _sql_needs_card(reason: str) -> dict:
+    return tool_error(f"The SQL {reason}, so it needs the user's permission. Nothing ran.",
+                      "NEEDS_PERMISSION", hint="sql_needs_permission", executed=False,
+                      needs_permission={"reason": reason, "server": True})
 
 
 def _first_rows(result, limit: int):

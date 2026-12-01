@@ -17,16 +17,27 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 
 from qgis.PyQt.QtCore import QEasingCurve, QEvent, QObject, QPoint, QPointF, Qt, QTimer
-from qgis.PyQt.QtWidgets import QApplication
+from qgis.PyQt.QtWidgets import QApplication, QWidget
 
 from ..core import mascot as table_of
 from ..core.host_platform import prefers_reduced_motion
 from ..core.qt_compat import qt_deleted
 from .font_scale import scale_px_length
 from .mascot import BOX_H, BOX_W, GAZE, LIVE, STILL, Mascot
+from .style import SPACE_OUTER
+
+
+def _map_canvas():
+    try:
+        from qgis.utils import iface
+    except ImportError:
+        return None
+    return iface.mapCanvas() if iface is not None else None
+
 
 HEAD, HOME, SIGNIN, CARD, QUESTION, OFFER = "head", "home", "signin", "card", "question", "offer"
 _PEEK = 0.27
@@ -56,8 +67,10 @@ class _Watch(QObject):
         if kind == QEvent.Type.Enter and watched in self._events:
             name, when = self._events[watched]
             if when is None or when():
-                self._stage.mascot.fire(name, watched)
-        elif kind in (QEvent.Type.Leave, QEvent.Type.Hide):
+                self._stage.mascot.fire(name, watched, intent=True)
+        elif kind == QEvent.Type.Leave:
+            self._stage.mascot.hover(None, intent=True)
+        elif kind == QEvent.Type.Hide:
             self._stage.mascot.hover(None)
         return False
 
@@ -96,7 +109,10 @@ class MascotStage(QObject):
         self._perch_over.setSingleShot(True)
         self._perch_over.timeout.connect(self._leave_perch)
         self._waiting = []
+        self._rooms = []
         self._running = False
+        self._run_t0 = 0.0
+        self._party = -1e9
         self._shown_once = False
         self._hidden_at = None
         self._ease = QEasingCurve(QEasingCurve.Type.BezierSpline)
@@ -166,6 +182,8 @@ class MascotStage(QObject):
         if self._waiting and event.startswith(("step.", "run.think", "run.write")):
             self.mascot.stir()
             return
+        if look is None and event in ("step.map", "step.style"):
+            look = _map_canvas()
         self.mascot.fire(event, look)
 
     def watch(self, widget, event: str, when=None) -> None:
@@ -293,6 +311,7 @@ class MascotStage(QObject):
 
     def run_began(self) -> None:
         self._running = True
+        self._run_t0 = time.monotonic()
         self.mascot.set_lively(True)
         self.fire("run.start")
         self.sync()
@@ -303,7 +322,14 @@ class MascotStage(QObject):
         self._waiting = []
         self.rest()
         if not self._panel.quota_walled():
-            self.mascot.fire({"done": "run.done", "failed": "run.failed"}.get(status, "run.stopped"))
+            event = {"done": "run.done", "failed": "run.failed"}.get(status, "run.stopped")
+            if event == "run.done":
+                party, now = self.mascot.table()["params"]["party"], time.monotonic()
+                if now - self._run_t0 >= party["min_run_s"] or now - self._party >= party["every_s"]:
+                    self._party = now
+                else:
+                    event = "run.done.quick"
+            self.mascot.fire(event)
         self.sync()
 
     def troubled(self) -> None:
@@ -361,15 +387,48 @@ class MascotStage(QObject):
                 and hasattr(card, "set_seat_inset"):
             width = scale_px_length(self.mascot.table()["sizes"][QUESTION]) * BOX_W / BOX_H
             card.set_seat_inset(round(width) + 6)
+        if place == CARD and self.mascot.table()["places"].get(CARD) and self.mascot.mode() != STILL:
+            self._make_room(card)
         card.destroyed.connect(self._card_destroyed)
         self.mascot.fire(event, card)
         self.sync()
+
+    def _make_room(self, card) -> None:
+
+
+        size = scale_px_length(self.mascot.table()["sizes"][CARD])
+        height = max(0, math.ceil(size * (1.0 - _PEEK)) + 4 - 2 * SPACE_OUTER)
+        if not height:
+            return
+        room = QWidget()
+        room.setFixedHeight(height)
+        room.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._panel.message_list.add_widget(room, before=card, animate=False)
+        self._rooms.append((card, room))
+        card.installEventFilter(self)
+        self._drop_rooms()
+
+    def _drop_rooms(self) -> None:
+
+        if qt_deleted(self) or qt_deleted(self._panel):
+            return
+
+        last = next((c for p, c in reversed(self._waiting) if p == CARD and not qt_deleted(c)), None)
+        shown = self._panel.message_list.widgets()
+        kept = []
+        for card, room in self._rooms:
+            if not qt_deleted(card) and card is last and card in shown:
+                kept.append((card, room))
+            elif not qt_deleted(room):
+                self._panel.message_list.remove_widget(room)
+        self._rooms = kept
 
     def cards_changed(self) -> None:
 
         before = len(self._waiting)
         self._waiting = [(p, c) for p, c in self._waiting
                          if not qt_deleted(c) and (not callable(getattr(c, "is_open", None)) or c.is_open())]
+        self._drop_rooms()
         if len(self._waiting) == before:
             return
         if self._waiting:
@@ -382,6 +441,7 @@ class MascotStage(QObject):
 
     def _card_destroyed(self, *_args) -> None:
         self._waiting = [(p, c) for p, c in self._waiting if not qt_deleted(c)]
+        QTimer.singleShot(0, self._drop_rooms)
         self._later.start()
 
     def sync(self) -> None:
@@ -393,6 +453,10 @@ class MascotStage(QObject):
 
     def eventFilter(self, watched, event):  # noqa: N802
         kind = event.type()
+        if kind in (QEvent.Type.Hide, QEvent.Type.ParentChange) and watched is not self._host \
+                and any(card is watched for card, _room in self._rooms):
+            QTimer.singleShot(0, self._drop_rooms)
+            return False
         if kind in (QEvent.Type.Resize, QEvent.Type.Show, QEvent.Type.LayoutRequest):
             self._later.start()
         if kind == QEvent.Type.Show and watched is self._host:

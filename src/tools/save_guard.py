@@ -456,9 +456,8 @@ class SaveGuard(QObject):
             unsaved_aux_edits = 0
             self._iface.messageBar().pushWarning(
                 tr("Label positions not saved"),
-                tr("QGIS's temporary folder was deleted while the project was open: labels or diagrams "
-                   "moved since the previous save could not be saved. The positions saved before are "
-                   "kept. Move them again, then save."))
+                tr("QGIS's temporary folder was deleted: labels or diagrams moved since the last save were not saved. "
+                   "Move them again, then save."))
         if error:
             log_warning(f"QGIS could not save the project: {error}")
         elif temporary and not pending["during_run"] and not pending["while_quitting"]:
@@ -484,8 +483,8 @@ class SaveGuard(QObject):
 
     def _name_temporary(self, layers: list) -> None:
         names = ", ".join(layer.name() for layer in layers[:3]) + ("..." if len(layers) > 3 else "")
-        text = tr("{n} temporary layer(s) ({names}) are not saved to disk: their contents will be "
-                  "lost when the project closes.").format(n=len(layers), names=names)
+        text = tr("{n} temporary layer(s) ({names}) are not on disk: they are lost when the project "
+                  "closes.").format(n=len(layers), names=names)
         bar = self._iface.messageBar()
         try:
             from qgis.core import Qgis
@@ -533,7 +532,7 @@ class SaveGuard(QObject):
 
             answer = QMessageBox.question(
                 self._iface.mainWindow(), tr("AI Agent is still working"),
-                tr("The AI agent has not finished your request. Quit QGIS and stop it?"),
+                tr("Your request is not finished. Quit QGIS and stop it?"),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)
             decision = "quit" if answer == QMessageBox.StandardButton.Yes else "stay"
@@ -544,8 +543,8 @@ class SaveGuard(QObject):
 
             answer = QMessageBox.question(
                 self._iface.mainWindow(), tr("AI Agent is still saving layers"),
-                tr("{n} layer(s) are still being written to the GeoPackage beside the project. If QGIS "
-                   "quits now, they are lost. Quit anyway?").format(n=self._writing()),
+                tr("{n} layer(s) are still being written beside the project. Quitting now loses them. Quit "
+                   "anyway?").format(n=self._writing()),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)
             decision = "quit" if answer == QMessageBox.StandardButton.Yes else "stay"

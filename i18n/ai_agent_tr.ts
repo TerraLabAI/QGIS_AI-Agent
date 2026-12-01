@@ -1954,6 +1954,106 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <source>Kept until you delete it</source>
             <translation>Siz silene kadar saklanır</translation>
         </message>
+        <message>
+            <source>A lighter request (smaller area, fewer layers, lower resolution) is more likely to finish.</source>
+            <translation>Daha hafif bir istek (daha küçük alan, daha az katman, daha düşük çözünürlük) tamamlanmaya daha yatkındır.</translation>
+        </message>
+        <message>
+            <source>Address copied: paste it into a browser to continue.</source>
+            <translation>Adres kopyalandı: devam etmek için tarayıcıya yapıştırın.</translation>
+        </message>
+        <message>
+            <source>Could not send. Check your connection, or write to {email}.</source>
+            <translation>Gönderilemedi. Bağlantınızı kontrol edin veya {email} adresine yazın.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. A lighter request (smaller area, lower resolution) is more likely to finish.</source>
+            <translation>Önceki adımlar korundu. Daha hafif bir istek (daha küçük alan, daha düşük çözünürlük) tamamlanmaya daha yatkındır.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Rephrase or add a detail (a layer, a place, a value), then send again.</source>
+            <translation>Önceki adımlar korundu. Yeniden ifade edin veya bir ayrıntı ekleyin (bir katman, bir yer, bir değer), sonra tekrar gönderin.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Report sends us the details.</source>
+            <translation>Önceki adımlar korundu. Bildir bize ayrıntıları gönderir.</translation>
+        </message>
+        <message>
+            <source>Folder copied: paste it into your file manager.</source>
+            <translation>Klasör kopyalandı: dosya yöneticinize yapıştırın.</translation>
+        </message>
+        <message>
+            <source>It may still be busy. Once QGIS responds, try a lighter request (smaller area, fewer layers).</source>
+            <translation>Hâlâ meşgul olabilir. QGIS yanıt verince daha hafif bir istek deneyin (daha küçük alan, daha az katman).</translation>
+        </message>
+        <message>
+            <source>No example matches. The AI agent may still do it.</source>
+            <translation>Hiçbir örnek uymuyor. Yapay zeka ajanı yine de yapabilir.</translation>
+        </message>
+        <message>
+            <source>No output of its own: it changes its input in place.</source>
+            <translation>Kendi çıktısı yok: girdisini yerinde değiştirir.</translation>
+        </message>
+        <message>
+            <source>Not a web page link, so it was not opened.</source>
+            <translation>Web sayfası bağlantısı değil, bu yüzden açılmadı.</translation>
+        </message>
+        <message>
+            <source>Real tasks done from one sentence.</source>
+            <translation>Tek cümleyle yapılan gerçek işler.</translation>
+        </message>
+        <message>
+            <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
+            <translation>Eklenti, QGIS ve sistem sürümleriyle gönderilir; günlük ve bu sohbet olmadan.</translation>
+        </message>
+        <message>
+            <source>Several reports in a short time. Try again in a few minutes.</source>
+            <translation>Kısa sürede çok sayıda bildirim. Birkaç dakika sonra tekrar deneyin.</translation>
+        </message>
+        <message>
+            <source>Sign in to send feedback here, or write to {email}.</source>
+            <translation>Geri bildirimi buradan göndermek için oturum açın veya {email} adresine yazın.</translation>
+        </message>
+        <message>
+            <source>Speak, then edit the text before sending.</source>
+            <translation>Konuşun, sonra göndermeden önce metni düzenleyin.</translation>
+        </message>
+        <message>
+            <source>Support address copied: paste it into your email app.</source>
+            <translation>Destek adresi kopyalandı: e-posta uygulamanıza yapıştırın.</translation>
+        </message>
+        <message>
+            <source>That card's step has not run. Earlier steps are kept; send the message again to bring it back.</source>
+            <translation>Bu kartın adımı çalışmadı. Önceki adımlar korundu; geri getirmek için mesajı tekrar gönderin.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may close QGIS again: try a smaller area or fewer layers.</source>
+            <translation>Bu adım tamamlanmadı. Yazılan dosyalar diskte kalır; kaydedilmemiş ve geçici katmanlar gitti. QGIS'i yine kapatabilir: daha küçük bir alan veya daha az katman deneyin.</translation>
+        </message>
+        <message>
+            <source>The connection to QGIS dropped mid-step. Files written stay on disk; unsaved layers may be gone. Reopen QGIS if needed, then Retry.</source>
+            <translation>QGIS bağlantısı adımın ortasında koptu. Yazılan dosyalar diskte kalır; kaydedilmemiş katmanlar gitmiş olabilir. Gerekirse QGIS'i yeniden açın, sonra Yeniden dene.</translation>
+        </message>
+        <message>
+            <source>The model kept sending an unreadable step. Earlier steps are kept.</source>
+            <translation>Model okunamayan bir adım göndermeye devam etti. Önceki adımlar korundu.</translation>
+        </message>
+        <message>
+            <source>The project then uses the saved copy; the original stays unchanged.</source>
+            <translation>Proje bu durumda kaydedilen kopyayı kullanır; özgün dosya değişmez.</translation>
+        </message>
+        <message>
+            <source>To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI model, hosted in the EU.</source>
+            <translation>Yanıt vermek için yapay zeka ajanı gereken öznitelikleri, geometriyi ve harita görüntülerini okur ve AB'de barındırılan yapay zeka modeline gönderir.</translation>
+        </message>
+        <message>
+            <source>We read a chat only if Help improve is on</source>
+            <translation>Sohbeti yalnızca Geliştirmeye yardım et açıksa okuruz</translation>
+        </message>
+        <message>
+            <source>What happened, and what did you expect? E.g. the buffer came out in degrees, not metres.</source>
+            <translation>Ne oldu ve ne bekliyordunuz? Örn. tampon metre değil derece çıktı.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentContext</name>
@@ -2132,6 +2232,14 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <source>Open the panel with {key}, or type "ai" followed by a question in the locator bar ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
             <translation>Paneli {key} ile açın veya konum çubuğuna "ai" yazıp ardından bir soru yazın ({locator}). Bir katmana, bir nesneye veya haritaya sağ tıklayarak onun hakkında sorun.</translation>
         </message>
+        <message>
+            <source>Open the panel with {key}, or type "ai" and a question in the locator ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
+            <translation>Paneli {key} ile açın veya bulucuya ({locator}) "ai" ve bir soru yazın. Hakkında sormak için bir katmana, bir öğeye veya haritaya sağ tıklayın.</translation>
+        </message>
+        <message>
+            <source>Your AI agent inside QGIS: it loads data, styles layers, runs analyses and builds layouts. It asks before risky changes; every run can be undone.</source>
+            <translation>QGIS içindeki yapay zeka ajanınız: veri yükler, katmanları biçimlendirir, analiz çalıştırır, düzen hazırlar. Riskli değişikliklerden önce sorar; her çalıştırma geri alınabilir.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentPlugin</name>
@@ -2173,7 +2281,7 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
         </message>
         <message>
             <source>The AI agent finished.</source>
-            <translation>Asistan bitirdi.</translation>
+            <translation>Yapay zeka ajanı bitirdi.</translation>
         </message>
         <message>
             <source>The AI agent is waiting for your answer.</source>
@@ -2194,6 +2302,22 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
         <message>
             <source>This layer's file can no longer be read, so the map cannot zoom to it.</source>
             <translation>Bu katmanın dosyası artık okunamıyor, bu yüzden harita katmana yakınlaştırılamıyor.</translation>
+        </message>
+        <message>
+            <source>AI Agent was updated. Restart QGIS to open its settings.</source>
+            <translation>AI Agent güncellendi. Ayarlarını açmak için QGIS'i yeniden başlatın.</translation>
+        </message>
+        <message>
+            <source>Can't zoom: this layer's file can no longer be read.</source>
+            <translation>Yakınlaştırılamıyor: bu katmanın dosyası artık okunamıyor.</translation>
+        </message>
+        <message>
+            <source>Open AI Agent: ask, and it does the work in QGIS.</source>
+            <translation>AI Agent'ı açın: isteyin, işi QGIS'te o yapsın.</translation>
+        </message>
+        <message>
+            <source>QGIS changed theme. Reload AI Agent to follow it.</source>
+            <translation>QGIS temayı değiştirdi. Takip etmesi için AI Agent'ı yeniden yükleyin.</translation>
         </message>
     </context>
     <context>
@@ -2363,6 +2487,60 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <source>QGIS could not save your sign-in on this computer. Click Sign in to try again.</source>
             <translation>QGIS bu bilgisayarda oturum açma bilgilerinizi kaydedemedi. Tekrar denemek için Oturum aç'a tıklayın.</translation>
         </message>
+        <message>
+            <source>Already scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai to cancel.</source>
+            <translation>Silme zaten planlandı: her şey {date} tarihinde silinecek. İptal etmek için terra-lab.ai'de oturum açın.</translation>
+        </message>
+        <message>
+            <source>Could not check your account. If this lasts, sign out and in again.</source>
+            <translation>Hesabınız kontrol edilemedi. Sürerse oturumu kapatıp yeniden açın.</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. Open this address to sign in, then come back. It works once:
+{}</source>
+            <translation>QGIS bir tarayıcı açamadı. Oturum açmak için bu adresi açın, sonra geri dönün. Bir kez çalışır:
+{}</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. The sign-in link is copied: paste it into a browser, then come back. It works once.</source>
+            <translation>QGIS bir tarayıcı açamadı. Oturum açma bağlantısı kopyalandı: tarayıcıya yapıştırın, sonra geri dönün. Bir kez çalışır.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save your sign-in. Click Sign in to retry.</source>
+            <translation>QGIS oturumunuzu kaydedemedi. Yeniden denemek için Oturum aç'a tıklayın.</translation>
+        </message>
+        <message>
+            <source>Signed in, but QGIS needs its master password to read your sign-in. Click Sign in to enter it.</source>
+            <translation>Oturum açıldı, ancak QGIS'in oturumunuzu okumak için ana parolaya ihtiyacı var. Girmek için Oturum aç'a tıklayın.</translation>
+        </message>
+        <message>
+            <source>Still waiting for the sign-in page. No browser? Open browser also copies the link.</source>
+            <translation>Oturum açma sayfası hâlâ bekleniyor. Tarayıcı yok mu? Tarayıcıyı aç bağlantıyı da kopyalar.</translation>
+        </message>
+        <message>
+            <source>Subscription problem. Update your payment method in your TerraLab dashboard.</source>
+            <translation>Abonelik sorunu. Ödeme yönteminizi TerraLab panonuzda güncelleyin.</translation>
+        </message>
+        <message>
+            <source>This code expired. Cancel, then Sign in for a new one.</source>
+            <translation>Bu kodun süresi doldu. İptal edin, sonra yenisi için Oturum aç'a tıklayın.</translation>
+        </message>
+        <message>
+            <source>This computer is not signed in to that account. Sign in, then delete it.</source>
+            <translation>Bu bilgisayar o hesapta oturum açmış değil. Oturum açın, sonra silin.</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion. Sign in on terra-lab.ai before the grace period ends to cancel.</source>
+            <translation>Hesabınızın silinmesi planlandı. İptal etmek için ek süre bitmeden terra-lab.ai'de oturum açın.</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai before then to cancel.</source>
+            <translation>Hesabınızın silinmesi planlandı: her şey {date} tarihinde silinecek. İptal etmek için ondan önce terra-lab.ai'de oturum açın.</translation>
+        </message>
+        <message>
+            <source>Your plan is in use on its maximum number of computers. Close AI Agent on one, then retry.</source>
+            <translation>Planınız izin verilen en fazla bilgisayarda kullanılıyor. Birinde AI Agent'ı kapatın, sonra yeniden deneyin.</translation>
+        </message>
     </context>
     <context>
         <name>ActivationCard</name>
@@ -2445,6 +2623,14 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
         <message>
             <source>The AI agent loads data, styles layers, runs analyses and edits features for you.</source>
             <translation>AI ajanı sizin için veri yükler, katmanları biçimlendirir, analiz çalıştırır ve objeleri düzenler.</translation>
+        </message>
+        <message>
+            <source>Loads data, styles layers, runs analyses and edits features for you.</source>
+            <translation>Sizin için veri yükler, katmanları biçimlendirir, analiz çalıştırır ve öğeleri düzenler.</translation>
+        </message>
+        <message>
+            <source>Only type a code shown on terra-lab.ai, in a page opened from this QGIS.</source>
+            <translation>Yalnızca terra-lab.ai'de gösterilen kodu, bu QGIS'ten açılan bir sayfada yazın.</translation>
         </message>
     </context>
     <context>
@@ -2649,7 +2835,7 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
         </message>
         <message>
             <source>Imperial</source>
-            <translation>Emperyal</translation>
+            <translation>İngiliz ölçüleri</translation>
         </message>
         <message>
             <source>Intermediate</source>
@@ -3003,6 +3189,78 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <source>Your note was sent.</source>
             <translation>Notunuz gönderildi.</translation>
         </message>
+        <message>
+            <source>Lost the connection to TerraLab. The run ended; retry once you are online.</source>
+            <translation>TerraLab bağlantısı koptu. Çalıştırma sona erdi; çevrimiçi olunca yeniden deneyin.</translation>
+        </message>
+        <message>
+            <source>Message not sent. Retry, or reload the plugin if it keeps failing.</source>
+            <translation>Mesaj gönderilmedi. Yeniden deneyin; sürekli başarısız olursa eklentiyi yeniden yükleyin.</translation>
+        </message>
+        <message>
+            <source>Message not sent: the connection to TerraLab is down.</source>
+            <translation>Mesaj gönderilmedi: TerraLab bağlantısı kapalı.</translation>
+        </message>
+        <message>
+            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
+            <translation>TerraLab'a bağlı değil, hiçbir şey gönderilmedi. Yeniden bağlanıyor; Yeniden dene, bağlantı gelince saklanan mesajınızı gönderir.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
+            <translation>Hiçbir şey değişmedi: QGIS {layer} katmanının dosyasını hâlâ tutuyor. Bir dakika bekleyip yeniden deneyin veya QGIS'i yeniden başlatın.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: the file of {layer} is read-only. Make it writable, then retry.</source>
+            <translation>Hiçbir şey değişmedi: {layer} katmanının dosyası salt okunur. Yazılabilir yapın, sonra yeniden deneyin.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is in use by another program. Close it there, then retry.</source>
+            <translation>Hiçbir şey değişmedi: {layer} başka bir program tarafından kullanılıyor. Orada kapatın, sonra yeniden deneyin.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is open in {program}. Close it there, then retry.</source>
+            <translation>Hiçbir şey değişmedi: {layer}, {program} içinde açık. Orada kapatın, sonra yeniden deneyin.</translation>
+        </message>
+        <message>
+            <source>QGIS closed mid-restore: some files are at that step, others not. Go back to it again in Map history to finish; those files may show as your changes.</source>
+            <translation>QGIS geri yükleme sırasında kapandı: bazı dosyalar o adımda, bazıları değil. Bitirmek için Harita geçmişi'nde ona yeniden dönün; bu dosyalar sizin değişikliğiniz gibi görünebilir.</translation>
+        </message>
+        <message>
+            <source>Still saving {layers}. Nothing changed: retry in a few seconds.</source>
+            <translation>{layers} hâlâ kaydediliyor. Hiçbir şey değişmedi: birkaç saniye sonra yeniden deneyin.</translation>
+        </message>
+        <message>
+            <source>Stopped. The version before this request is gone, so nothing was undone.</source>
+            <translation>Durduruldu. Bu istekten önceki sürüm yok, bu yüzden hiçbir şey geri alınmadı.</translation>
+        </message>
+        <message>
+            <source>TerraLab stopped answering. The run ended; you can retry it.</source>
+            <translation>TerraLab yanıt vermeyi bıraktı. Çalıştırma sona erdi; yeniden deneyebilirsiniz.</translation>
+        </message>
+        <message>
+            <source>The connection dropped and the run was lost. You can retry it.</source>
+            <translation>Bağlantı koptu ve çalıştırma kayboldu. Yeniden deneyebilirsiniz.</translation>
+        </message>
+        <message>
+            <source>This point belongs to a closed unsaved project: it cannot be restored here.</source>
+            <translation>Bu nokta kapatılmış, kaydedilmemiş bir projeye ait: burada geri yüklenemez.</translation>
+        </message>
+        <message>
+            <source>Your changes since this point could not be saved, so nothing was restored. Save the project and retry.</source>
+            <translation>Bu noktadan sonraki değişiklikleriniz kaydedilemedi, bu yüzden hiçbir şey geri yüklenmedi. Projeyi kaydedin ve yeniden deneyin.</translation>
+        </message>
+        <message>
+            <source>Your unsaved edits on {layer} could not be saved, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>{layer} üzerindeki kaydedilmemiş düzenlemeleriniz kaydedilemedi, bu yüzden hiçbir şey geri yüklenmedi. Kaydedin veya atın, sonra yeniden deneyin.</translation>
+        </message>
+        <message>
+            <source>{layer} could not be copied before saving its edits, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>{layer}, düzenlemeleri kaydedilmeden önce kopyalanamadı, bu yüzden hiçbir şey geri yüklenmedi. Kaydedin veya atın, sonra yeniden deneyin.</translation>
+        </message>
+        <message>
+            <source>{layer} lost its file, and saving would close QGIS, so nothing was restored. Remove {layer}, or put its file back and toggle its editing once, then retry.</source>
+            <translation>{layer} dosyasını kaybetti ve kaydetmek QGIS'i kapatırdı, bu yüzden hiçbir şey geri yüklenmedi. {layer} katmanını kaldırın veya dosyasını geri koyup düzenlemesini bir kez açıp kapatın, sonra yeniden deneyin.</translation>
+        </message>
     </context>
     <context>
         <name>AgentSession</name>
@@ -3061,6 +3319,34 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
         <message>
             <source>This version of AI Agent is no longer supported. Update the plugin to continue.</source>
             <translation>AI Agent'ın bu sürümü artık desteklenmiyor. Devam etmek için eklentiyi güncelleyin.</translation>
+        </message>
+        <message>
+            <source>A gateway blocked the connection (HTTP {code}). If this network has a sign-in page, open it in your browser first.</source>
+            <translation>Bir ağ geçidi bağlantıyı engelledi (HTTP {code}). Bu ağda bir oturum açma sayfası varsa önce tarayıcınızda açın.</translation>
+        </message>
+        <message>
+            <source>Server certificate not verified. If your network inspects traffic, add its certificate in QGIS (Settings &gt; Options &gt; Authentication).</source>
+            <translation>Sunucu sertifikası doğrulanmadı. Ağınız trafiği denetliyorsa sertifikasını QGIS'e ekleyin (Ayarlar &gt; Seçenekler &gt; Kimlik Doğrulama).</translation>
+        </message>
+        <message>
+            <source>Server name not found. Check your internet connection.</source>
+            <translation>Sunucu adı bulunamadı. İnternet bağlantınızı kontrol edin.</translation>
+        </message>
+        <message>
+            <source>The QGIS proxy (Settings &gt; Options &gt; Network) cannot be reached.</source>
+            <translation>QGIS proxy'sine (Ayarlar &gt; Seçenekler &gt; Ağ) ulaşılamıyor.</translation>
+        </message>
+        <message>
+            <source>The proxy needs a login. Set it in QGIS (Settings &gt; Options &gt; Network).</source>
+            <translation>Proxy giriş istiyor. QGIS'te ayarlayın (Ayarlar &gt; Seçenekler &gt; Ağ).</translation>
+        </message>
+        <message>
+            <source>The server redirected (HTTP {code}). Check the server URL in settings.</source>
+            <translation>Sunucu yönlendirdi (HTTP {code}). Ayarlardaki sunucu URL'sini kontrol edin.</translation>
+        </message>
+        <message>
+            <source>This AI Agent version is no longer supported. Update the plugin.</source>
+            <translation>Bu AI Agent sürümü artık desteklenmiyor. Eklentiyi güncelleyin.</translation>
         </message>
     </context>
     <context>
@@ -3421,6 +3707,14 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <source>Queue a message for after this run</source>
             <translation>Bu çalışmadan sonrası için mesajı sıraya al</translation>
         </message>
+        <message>
+            <source>Earlier exchanges are now a shorter record that keeps your requests and results.</source>
+            <translation>Önceki konuşmalar artık isteklerinizi ve sonuçlarınızı koruyan daha kısa bir kayıt.</translation>
+        </message>
+        <message>
+            <source>Undo would put the AI agent's version over your changes. Yours stays in Map history as Your edits.</source>
+            <translation>Geri alma, yapay zeka ajanının sürümünü değişikliklerinizin üstüne koyar. Sizinki Harita geçmişi'nde Düzenlemeleriniz olarak kalır.</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3682,7 +3976,7 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
         </message>
         <message>
             <source>Your message stays here and goes out as soon as the connection is back.</source>
-            <translation>Mesajınız burada kalır ve bağlantı gelir gelmez gönderilir.</translation>
+            <translation>Mesajınız burada kalır ve bağlantı geri gelir gelmez gönderilir.</translation>
         </message>
         <message>
             <source>a folder cannot be added, drop its files: {names}</source>
@@ -3789,6 +4083,42 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
         <message>
             <source>{n} layers</source>
             <translation>{n} katman</translation>
+        </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
+            <translation>Dosya veya katman ekleyin. Katmanlar panelinden bir katman sürükleyin; Ctrl+V bir resim yapıştırır.</translation>
+        </message>
+        <message>
+            <source>Attachments too large for one message. Remove {name} or another.</source>
+            <translation>Ekler tek mesaj için fazla büyük. {name} veya başka birini kaldırın.</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Press to retry; your message is kept.</source>
+            <translation>TerraLab'a ulaşılamıyor. Yeniden denemek için basın; mesajınız saklandı.</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Retrying; your message is kept.</source>
+            <translation>TerraLab'a ulaşılamıyor. Yeniden deniyor; mesajınız saklandı.</translation>
+        </message>
+        <message>
+            <source>Connecting to TerraLab. Your message goes out once connected.</source>
+            <translation>TerraLab'a bağlanıyor. Mesajınız bağlanınca gider.</translation>
+        </message>
+        <message>
+            <source>Queue it for the next step (Enter)</source>
+            <translation>Sonraki adım için sıraya al (Enter)</translation>
+        </message>
+        <message>
+            <source>Sent as plain words, without a link to the layer.</source>
+            <translation>Katmana bağlantı olmadan, düz sözcüklerle gönderildi.</translation>
+        </message>
+        <message>
+            <source>This message is {n} characters, over the {cap} limit. Shorten it.</source>
+            <translation>Bu mesaj {n} karakter, {cap} sınırını aşıyor. Kısaltın.</translation>
+        </message>
+        <message>
+            <source>Your message is kept and goes out once the connection is back.</source>
+            <translation>Mesajınız saklandı ve bağlantı gelince gider.</translation>
         </message>
     </context>
     <context>
@@ -3928,6 +4258,10 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <source>Use in chat</source>
             <translation>Sohbette kullan</translation>
         </message>
+        <message>
+            <source>Free, but run by volunteers: expect it slower or stricter on limits.</source>
+            <translation>Ücretsiz, ama gönüllülerce işletiliyor: daha yavaş veya sınırları daha sıkı olabilir.</translation>
+        </message>
     </context>
     <context>
         <name>ConnectorsPage</name>
@@ -4002,6 +4336,10 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
         <message>
             <source>Africa and Middle East</source>
             <translation>Afrika ve Orta Doğu</translation>
+        </message>
+        <message>
+            <source>No source matches. The AI agent may still find the data.</source>
+            <translation>Hiçbir kaynak uymuyor. Yapay zeka ajanı veriyi yine de bulabilir.</translation>
         </message>
     </context>
     <context>
@@ -4257,6 +4595,10 @@ Bu dosya artık çalıştırmanın yazdığı yerde değil.</translation>
         <message>
             <source>{count} pages</source>
             <translation>{count} sayfa</translation>
+        </message>
+        <message>
+            <source>First {shown} of {total} pages. Open the file for the rest.</source>
+            <translation>{total} sayfanın ilk {shown} tanesi. Gerisi için dosyayı açın.</translation>
         </message>
     </context>
     <context>
@@ -4682,6 +5024,18 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <source>Unexpected response from the server. Please try again.</source>
             <translation>Sunucudan beklenmedik bir yanıt geldi. Lütfen tekrar deneyin.</translation>
         </message>
+        <message>
+            <source>Can't reach TerraLab. Check your connection, then click Sign in.</source>
+            <translation>TerraLab'a ulaşılamıyor. Bağlantınızı kontrol edin, sonra Oturum aç'a tıklayın.</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>Bu hesapta etkin AI Agent planı yok. terra-lab.ai'de etkinleştirin, sonra yeniden oturum açın.</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>Oturum açma tarayıcıda iptal edildi. Yeniden denemek için Oturum aç'a tıklayın.</translation>
+        </message>
     </context>
     <context>
         <name>PairingV2</name>
@@ -4720,6 +5074,18 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
         <message>
             <source>Wrong code. Check it and try again.</source>
             <translation>Yanlış kod. Kontrol edip tekrar deneyin.</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>Bu hesapta etkin AI Agent planı yok. terra-lab.ai'de etkinleştirin, sonra yeniden oturum açın.</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>Oturum açma tarayıcıda iptal edildi. Yeniden denemek için Oturum aç'a tıklayın.</translation>
+        </message>
+        <message>
+            <source>Too many wrong codes. Click Sign in to start again.</source>
+            <translation>Çok fazla yanlış kod. Baştan başlamak için Oturum aç'a tıklayın.</translation>
         </message>
     </context>
     <context>
@@ -4952,6 +5318,22 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <source>Allow lets AI Agent read and write in {folder} for this project.</source>
             <translation>İzin verirseniz AI Agent bu proje için {folder} içinde okuyup yazabilir.</translation>
         </message>
+        <message>
+            <source>Also covers this tool on the same layers in this answer</source>
+            <translation>Bu yanıtta aynı katmanlarda bu aracı da kapsar</translation>
+        </message>
+        <message>
+            <source>Changes the data on its server; Undo cannot bring it back</source>
+            <translation>Verileri kendi sunucusunda değiştirir; Geri al onları getirmez</translation>
+        </message>
+        <message>
+            <source>Hatched in red. Its data source stays; nothing removed yet.</source>
+            <translation>Kırmızı taramalı. Veri kaynağı kalır; henüz hiçbir şey kaldırılmadı.</translation>
+        </message>
+        <message>
+            <source>Its features live only in this project. Hatched in red; nothing removed yet.</source>
+            <translation>Öğeleri yalnızca bu projede bulunur. Kırmızı taramalı; henüz hiçbir şey kaldırılmadı.</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5074,6 +5456,10 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
         <message>
             <source>Works on its own and rarely asks.</source>
             <translation>Kendi başına çalışır ve nadiren sorar.</translation>
+        </message>
+        <message>
+            <source>Every step runs without asking, even deleting a layer or running code.</source>
+            <translation>Her adım sormadan çalışır, bir katmanı silmek veya kod çalıştırmak dahil.</translation>
         </message>
     </context>
     <context>
@@ -5628,6 +6014,10 @@ Teşekkürler</translation>
             <source>{price}/month excl. VAT. Cancel anytime.</source>
             <translation>Ayda {price} (KDV hariç). İstediğiniz zaman iptal edin.</translation>
         </message>
+        <message>
+            <source>Upgrade to Pro to keep going. Shared computer or a mistake? Write to {email}.</source>
+            <translation>Devam etmek için Pro'ya geçin. Ortak bilgisayar veya bir hata mı? {email} adresine yazın.</translation>
+        </message>
     </context>
     <context>
         <name>QuotaPauseCard</name>
@@ -5780,6 +6170,18 @@ Teşekkürler</translation>
         <message>
             <source>1 day</source>
             <translation>1 gün</translation>
+        </message>
+        <message>
+            <source>Nothing is written. Chats stay on this computer.</source>
+            <translation>Hiçbir şey yazılmaz. Sohbetler bu bilgisayarda kalır.</translation>
+        </message>
+        <message>
+            <source>Older history, files included, is deleted for good within two days.</source>
+            <translation>Daha eski geçmiş, dosyalar dahil, iki gün içinde kalıcı olarak silinir.</translation>
+        </message>
+        <message>
+            <source>Zero data retention: nothing kept beyond your contract.</source>
+            <translation>Sıfır veri saklama: sözleşmenizin ötesinde hiçbir şey saklanmaz.</translation>
         </message>
     </context>
     <context>
@@ -6903,8 +7305,8 @@ Teşekkürler</translation>
             <translation>Kullanım istatistikleri: yalnızca uygulamayı kullandığınız ve ne zaman kullandığınız. Bir konuşma güncellemeden sonra da kalsın diye sohbetler Geçmişin saklanma süresi ayarınızın belirttiği süre boyunca saklanır; hataları düzeltmek için birini okuyabilir veya bir modele puanlatabiliriz, yapay zekâyı eğitmek için asla. Geçmiş 0 gün ise hiçbir şey saklanmaz.</translation>
         </message>
         <message>
-            <source>Grey text in the message box. Tab takes it.</source>
-            <translation>Mesaj kutusunda gri metin. Tab ile kabul edilir.</translation>
+            <source>Tab takes the grey text. To write it, what you type and your layer names go to TerraLab's server, which does not keep them.</source>
+            <translation>Tab tuşu gri metni kabul eder. Metni yazmak için yazdıklarınız ve katman adlarınız TerraLab sunucusuna gider, sunucu bunları saklamaz.</translation>
         </message>
         <message>
             <source>Typing suggestions</source>
@@ -6917,6 +7319,70 @@ Teşekkürler</translation>
         <message>
             <source>Reset settings</source>
             <translation>Ayarları sıfırla</translation>
+        </message>
+        <message>
+            <source>Added by the AI agent</source>
+            <translation>Yapay zeka ajanı ekledi</translation>
+        </message>
+        <message>
+            <source>Delete all {n} notes? They will not be added back.</source>
+            <translation>Tüm {n} not silinsin mi? Geri eklenmeyecekler.</translation>
+        </message>
+        <message>
+            <source>Delete this note? It will not be added back.</source>
+            <translation>Bu not silinsin mi? Geri eklenmeyecek.</translation>
+        </message>
+        <message>
+            <source>Detect objects on imagery and turn them into polygons you can edit.</source>
+            <translation>Görüntülerdeki nesneleri algılayın ve düzenleyebileceğiniz çokgenlere dönüştürün.</translation>
+        </message>
+        <message>
+            <source>Edit your imagery with one sentence.</source>
+            <translation>Görüntülerinizi tek cümleyle düzenleyin.</translation>
+        </message>
+        <message>
+            <source>How it looks, what it knows about you, how it reaches you.</source>
+            <translation>Nasıl göründüğü, sizin hakkınızda ne bildiği, size nasıl ulaştığı.</translation>
+        </message>
+        <message>
+            <source>More plugins</source>
+            <translation>Daha fazla eklenti</translation>
+        </message>
+        <message>
+            <source>Off on Pro until you turn it on. Usage stats: only that you used the app and when. Chats are kept as your History retention says, so a conversation survives an update; with this on we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
+            <translation>Siz açana kadar Pro'da kapalı. Kullanım istatistikleri: yalnızca uygulamayı kullandığınız ve ne zaman. Sohbetler Geçmiş saklama ayarınıza göre tutulur, böylece bir konuşma güncellemeden sağ çıkar; bu açıkken hataları düzeltmek için birini okuyabilir veya bir modele puanlatabiliriz, yapay zekayı eğitmek için asla. 0 gün geçmiş hiçbir şey saklamaz.</translation>
+        </message>
+        <message>
+            <source>One task is one message, however many steps it takes. Tasks that fail on our side are given back.</source>
+            <translation>Bir görev, kaç adım sürerse sürsün bir mesajdır. Bizim tarafımızda başarısız olan görevler iade edilir.</translation>
+        </message>
+        <message>
+            <source>Opens the plugin manager on it. Free to install.</source>
+            <translation>Eklenti yöneticisini onun üzerinde açar. Kurulum ücretsiz.</translation>
+        </message>
+        <message>
+            <source>Saves notes on its own</source>
+            <translation>Notları kendiliğinden kaydeder</translation>
+        </message>
+        <message>
+            <source>Tab accepts the suggestion. Your text and layer names are sent, never stored.</source>
+            <translation>Tab öneriyi kabul eder. Metniniz ve katman adlarınız gönderilir, asla saklanmaz.</translation>
+        </message>
+        <message>
+            <source>Two more plugins for QGIS, from the makers of AI Agent.</source>
+            <translation>QGIS için iki eklenti daha, AI Agent'ın yapımcılarından.</translation>
+        </message>
+        <message>
+            <source>Usage stats: errors, versions and features used, never your prompts, layers or files. We may read a chat, or have a model score it, to fix bugs, never to train AI.</source>
+            <translation>Kullanım istatistikleri: hatalar, sürümler ve kullanılan özellikler; istemleriniz, katmanlarınız veya dosyalarınız asla. Hataları düzeltmek için bir sohbeti okuyabilir veya bir modele puanlatabiliriz, yapay zekayı eğitmek için asla.</translation>
+        </message>
+        <message>
+            <source>What the AI agent remembers between chats, on this computer.</source>
+            <translation>Yapay zeka ajanının sohbetler arasında bu bilgisayarda hatırladıkları.</translation>
+        </message>
+        <message>
+            <source>Who you are and the rules the AI agent follows. Included in Pro.</source>
+            <translation>Kim olduğunuz ve yapay zeka ajanının uyduğu kurallar. Pro'ya dahil.</translation>
         </message>
     </context>
     <context>
@@ -7076,6 +7542,26 @@ Teşekkürler</translation>
             <source>The service is temporarily unavailable (server error). Your connection is fine, please try again in a few minutes.</source>
             <translation>Hizmet geçici olarak kullanılamıyor (sunucu hatası). Bağlantınızda sorun yok, lütfen birkaç dakika sonra yeniden deneyin.</translation>
         </message>
+        <message>
+            <source>Certificate error. Your network may block secure connections.</source>
+            <translation>Sertifika hatası. Ağınız güvenli bağlantıları engelliyor olabilir.</translation>
+        </message>
+        <message>
+            <source>Connection interrupted. Try again.</source>
+            <translation>Bağlantı kesildi. Tekrar deneyin.</translation>
+        </message>
+        <message>
+            <source>The reply did not come from the service. If this network has a sign-in page, open it in your browser, then retry.</source>
+            <translation>Yanıt hizmetten gelmedi. Bu ağda bir oturum açma sayfası varsa tarayıcınızda açın, sonra yeniden deneyin.</translation>
+        </message>
+        <message>
+            <source>The service is down for now. Your connection is fine: try again in a few minutes.</source>
+            <translation>Hizmet şimdilik kapalı. Bağlantınız sorunsuz: birkaç dakika sonra tekrar deneyin.</translation>
+        </message>
+        <message>
+            <source>Unexpected server response. Try again.</source>
+            <translation>Beklenmeyen sunucu yanıtı. Tekrar deneyin.</translation>
+        </message>
     </context>
     <context>
         <name>Toast</name>
@@ -7173,6 +7659,14 @@ Teşekkürler</translation>
         <message>
             <source>{what} in the area</source>
             <translation>alandaki {what}</translation>
+        </message>
+        <message>
+            <source>Copy the code with its setup lines, ready for the console.</source>
+            <translation>Kodu kurulum satırlarıyla birlikte, konsol için hazır kopyalayın.</translation>
+        </message>
+        <message>
+            <source>Show that plugin's panel again. Nothing runs or is spent.</source>
+            <translation>O eklentinin panelini yeniden göster. Hiçbir şey çalışmaz veya harcanmaz.</translation>
         </message>
     </context>
     <context>
@@ -7325,6 +7819,14 @@ Teşekkürler</translation>
             <source>Allow AI Agent to write in {folder}?</source>
             <translation>AI Agent'ın {folder} içine yazmasına izin verilsin mi?</translation>
         </message>
+        <message>
+            <source>QGIS restarted during this request, so this step was not rerun. The project may already hold its changes.</source>
+            <translation>QGIS bu istek sırasında yeniden başladı, bu yüzden bu adım yeniden çalıştırılmadı. Proje değişikliklerini zaten içeriyor olabilir.</translation>
+        </message>
+        <message>
+            <source>saves the edit to '{layer}' on its server ({provider})</source>
+            <translation>'{layer}' düzenlemesini sunucusuna kaydeder ({provider})</translation>
+        </message>
     </context>
     <context>
         <name>UpdateBanner</name>
@@ -7351,6 +7853,10 @@ Teşekkürler</translation>
         <message>
             <source>This QGIS has no plugin repository turned on. Download the ZIP, then use Install from ZIP in Plugins &gt; Manage and Install Plugins.</source>
             <translation>Bu QGIS'te etkinleştirilmiş bir eklenti deposu yok. ZIP dosyasını indirin, ardından Eklentiler &gt; Eklentileri Yönet ve Kur bölümündeki ZIP'ten Yükle seçeneğini kullanın.</translation>
+        </message>
+        <message>
+            <source>No plugin repository is on in this QGIS. Download the ZIP, then Plugins &gt; Manage and Install Plugins &gt; Install from ZIP.</source>
+            <translation>Bu QGIS'te hiçbir eklenti deposu açık değil. ZIP'i indirin, sonra Eklentiler &gt; Eklentileri Yönet ve Yükle &gt; ZIP'ten yükle.</translation>
         </message>
     </context>
     <context>
@@ -7382,6 +7888,10 @@ Teşekkürler</translation>
         <message>
             <source>Update {product} to continue</source>
             <translation>Devam etmek için {product} eklentisini güncelleyin</translation>
+        </message>
+        <message>
+            <source>Update to keep using {product}. One click; the plugin reloads itself.</source>
+            <translation>{product} ürününü kullanmaya devam etmek için güncelleyin. Tek tık; eklenti kendini yeniden yükler.</translation>
         </message>
     </context>
     <context>
@@ -7537,6 +8047,18 @@ Teşekkürler</translation>
         <message>
             <source>{n:+d} features. Click to select it in the Layers panel.</source>
             <translation>{n:+d} nesne. Katmanlar panelinde seçmek için tıklayın.</translation>
+        </message>
+        <message>
+            <source>New layer, %n features. Click to select it.</source>
+            <translation>Yeni katman, %n öğe. Seçmek için tıklayın.</translation>
+        </message>
+        <message>
+            <source>New layer, 1 feature. Click to select it.</source>
+            <translation>Yeni katman, 1 öğe. Seçmek için tıklayın.</translation>
+        </message>
+        <message>
+            <source>Written to disk. Click to select it in the Layers panel.</source>
+            <translation>Diske yazıldı. Katmanlar panelinde seçmek için tıklayın.</translation>
         </message>
     </context>
     <context>
@@ -7712,6 +8234,22 @@ Teşekkürler</translation>
             <source>{n} layer(s) are still being written to the GeoPackage beside the project. If QGIS quits now, they are lost. Quit anyway?</source>
             <translation>{n} katman hâlâ projenin yanındaki GeoPackage dosyasına yazılıyor. QGIS şimdi kapanırsa bu katmanlar kaybolur. Yine de çıkılsın mı?</translation>
         </message>
+        <message>
+            <source>QGIS's temporary folder was deleted: labels or diagrams moved since the last save were not saved. Move them again, then save.</source>
+            <translation>QGIS'in geçici klasörü silindi: son kayıttan beri taşınan etiketler veya diyagramlar kaydedilmedi. Yeniden taşıyın, sonra kaydedin.</translation>
+        </message>
+        <message>
+            <source>Your request is not finished. Quit QGIS and stop it?</source>
+            <translation>İsteğiniz bitmedi. QGIS'ten çıkıp durdurulsun mu?</translation>
+        </message>
+        <message>
+            <source>{n} layer(s) are still being written beside the project. Quitting now loses them. Quit anyway?</source>
+            <translation>{n} katman hâlâ projenin yanına yazılıyor. Şimdi çıkmak onları kaybettirir. Yine de çıkılsın mı?</translation>
+        </message>
+        <message>
+            <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
+            <translation>{n} geçici katman ({names}) diskte değil: proje kapanınca kaybolur.</translation>
+        </message>
     </context>
     <context>
         <name>RatingWords</name>
@@ -7777,6 +8315,10 @@ Teşekkürler</translation>
         <message>
             <source>Yes</source>
             <translation>Evet</translation>
+        </message>
+        <message>
+            <source>Open this algorithm's dialog with the same settings. The output goes to a new temporary layer.</source>
+            <translation>Bu algoritmanın iletişim kutusunu aynı ayarlarla açın. Çıktı yeni bir geçici katmana gider.</translation>
         </message>
     </context>
     <context>
@@ -8005,6 +8547,10 @@ Teşekkürler</translation>
             <source>Always allowed</source>
             <translation>Her zaman izinli</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Bu bilgisayarda QGIS içinde şifrelenir. TerraLab'a veya yapay zeka ajanına asla gönderilmez.</translation>
+        </message>
     </context>
     <context>
         <name>ConnectedAccountsPage</name>
@@ -8082,7 +8628,7 @@ Teşekkürler</translation>
         </message>
         <message>
             <source>QGIS deletes it from its vault. Layers loaded with it stop loading, and the AI agent asks you to sign in again the next time {host} needs it.</source>
-            <translation>QGIS onu kimlik doğrulama veritabanından siler. Onunla yüklenen katmanlar yüklenmez olur ve yapay zeka ajanı, {host} ona bir sonraki ihtiyaç duyduğunda yeniden oturum açmanı ister.</translation>
+            <translation>QGIS onu kimlik doğrulama veritabanından siler. Onunla yüklenen katmanlar yüklenmeyi bırakır ve yapay zeka ajanı, {host} ona bir sonraki ihtiyaç duyduğunda yeniden oturum açmanı ister.</translation>
         </message>
         <message>
             <source>Refused at its last use</source>
@@ -8123,6 +8669,18 @@ Teşekkürler</translation>
         <message>
             <source>Used with no card each time. Off: the AI agent asks first.</source>
             <translation>Her seferinde kart göstermeden kullanılır. Kapalıyken yapay zekâ ajanı önce sorar.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Neither TerraLab nor the AI agent sees them.</source>
+            <translation>Bu bilgisayarda QGIS içinde şifrelenir. Ne TerraLab ne de yapay zeka ajanı bunları görür.</translation>
+        </message>
+        <message>
+            <source>No account yet. Access you save when a source asks appears here.</source>
+            <translation>Henüz hesap yok. Bir kaynak istediğinde kaydettiğiniz erişim burada görünür.</translation>
+        </message>
+        <message>
+            <source>QGIS deletes it. Layers using it stop loading, and the AI agent asks again next time {host} needs it.</source>
+            <translation>QGIS bunu siler. Onu kullanan katmanlar yüklenmez olur ve {host} bir sonraki sefer ona ihtiyaç duyduğunda yapay zeka ajanı yeniden sorar.</translation>
         </message>
     </context>
     <context>
@@ -8197,7 +8755,7 @@ Teşekkürler</translation>
         </message>
         <message>
             <source>Stored encrypted in QGIS on this computer, behind your QGIS master password. Never sent to TerraLab or the AI agent.</source>
-            <translation>Bu bilgisayarda QGIS içinde, QGIS ana parolanın arkasında şifreli olarak saklanır. TerraLab'a veya yapay zeka ajanına asla gönderilmez.</translation>
+            <translation>Bu bilgisayarda QGIS içinde, QGIS ana parolanızın arkasında şifreli olarak saklanır. TerraLab'a veya yapay zeka ajanına asla gönderilmez.</translation>
         </message>
         <message>
             <source>Use a username and password instead</source>
@@ -8226,6 +8784,26 @@ Teşekkürler</translation>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} bu bilgileri reddetti. Kontrol edip tekrar dene.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Bu bilgisayarda QGIS içinde şifrelenir. TerraLab'a veya yapay zeka ajanına asla gönderilmez.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Kaydedilmedi. Alanları doldurun ve QGIS'in kasasının kilidini açın.</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste both keys and unlock QGIS's vault.</source>
+            <translation>Kaydedilmedi. İki anahtarı da yapıştırın ve QGIS'in kasasının kilidini açın.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS bir ana parola istiyor. Kayıtlı tüm oturumları kilitler ve kurtarılamaz: güvenle saklayın.</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, add a credential, paste both keys.</source>
+            <translation>Ücretsiz bir hesapla oturum açın, bir kimlik bilgisi ekleyin, iki anahtarı da yapıştırın.</translation>
         </message>
     </context>
     <context>
@@ -8373,6 +8951,18 @@ Teşekkürler</translation>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} bu bilgileri reddetti. Kontrol edip tekrar dene.</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Bu bilgisayarda QGIS içinde şifrelenir. TerraLab'a veya yapay zeka ajanına asla gönderilmez.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Kaydedilmedi. Alanları doldurun ve QGIS'in kasasının kilidini açın.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS bir ana parola istiyor. Kayıtlı tüm oturumları kilitler ve kurtarılamaz: güvenle saklayın.</translation>
+        </message>
     </context>
     <context>
         <name>TasksPanel</name>
@@ -8485,7 +9075,7 @@ Teşekkürler</translation>
         </message>
         <message>
             <source>Stored encrypted in QGIS on this computer, behind your QGIS master password. Never sent to TerraLab or the AI agent.</source>
-            <translation>Bu bilgisayarda QGIS içinde, QGIS ana parolanın arkasında şifreli olarak saklanır. TerraLab'a veya yapay zeka ajanına asla gönderilmez.</translation>
+            <translation>Bu bilgisayarda QGIS içinde, QGIS ana parolanızın arkasında şifreli olarak saklanır. TerraLab'a veya yapay zeka ajanına asla gönderilmez.</translation>
         </message>
         <message>
             <source>Token</source>
@@ -8518,6 +9108,34 @@ Teşekkürler</translation>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} bu bilgileri reddetti. Kontrol edip tekrar dene.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Bu bilgisayarda QGIS içinde şifrelenir. TerraLab'a veya yapay zeka ajanına asla gönderilmez.</translation>
+        </message>
+        <message>
+            <source>Esri's API key guide</source>
+            <translation>Esri'nin API anahtarı kılavuzu</translation>
+        </message>
+        <message>
+            <source>In ArcGIS: Content &gt; New item &gt; Developer credentials &gt; API key, with access to this layer. With SSO or without that privilege, ask your administrator. Sent only to this organization's ArcGIS, never to the AI.</source>
+            <translation>ArcGIS'te: İçerik &gt; Yeni öğe &gt; Geliştirici kimlik bilgileri &gt; API anahtarı, bu katmana erişimle. SSO ile veya bu yetki olmadan yöneticinize sorun. Yalnızca bu kuruluşun ArcGIS'ine gönderilir, yapay zekaya asla.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Kaydedilmedi. Alanları doldurun ve QGIS'in kasasının kilidini açın.</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste the token and unlock QGIS's vault.</source>
+            <translation>Kaydedilmedi. Belirteci yapıştırın ve QGIS'in kasasının kilidini açın.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS bir ana parola istiyor. Kayıtlı tüm oturumları kilitler ve kurtarılamaz: güvenle saklayın.</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, choose Generate Token, paste it here.</source>
+            <translation>Ücretsiz bir hesapla oturum açın, Belirteç Oluştur'u seçin, buraya yapıştırın.</translation>
         </message>
     </context>
     <context>
@@ -8752,6 +9370,42 @@ Teşekkürler</translation>
         <message>
             <source>Earth Engine could not be reached ({error}). Check your connection or the proxy in QGIS (Settings &gt; Options &gt; Network).</source>
             <translation>Earth Engine'e ulaşılamadı ({error}). Bağlantınızı veya QGIS'teki proxy ayarını kontrol edin (Ayarlar &gt; Seçenekler &gt; Ağ).</translation>
+        </message>
+        <message>
+            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
+            <translation>Earth Engine, Google'ın earthengine-api paketine ihtiyaç duyar. Yaklaşık bir dakikada kurulur, sonra Google ile oturum açarsınız.</translation>
+        </message>
+        <message>
+            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
+            <translation>Earth Engine {project} projesini reddetti ({error}). Kimliği ve rolünüzü kontrol edin.</translation>
+        </message>
+        <message>
+            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
+            <translation>Earth Engine'e ulaşılamıyor ({error}). Bağlantınızı veya QGIS proxy'sini kontrol edin (Ayarlar &gt; Seçenekler &gt; Ağ).</translation>
+        </message>
+        <message>
+            <source>Next to the project name at the top of console.cloud.google.com.</source>
+            <translation>console.cloud.google.com sayfasının üstünde, proje adının yanında.</translation>
+        </message>
+        <message>
+            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
+            <translation>Kaydedilmedi: QGIS'in kasası kilitli kaldı. Yeniden bağlanın ve ana parolayı belirleyin.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS bir ana parola istiyor. Kayıtlı tüm oturumları kilitler ve kurtarılamaz: güvenle saklayın.</translation>
+        </message>
+        <message>
+            <source>The Google Cloud project ID Earth Engine runs on.</source>
+            <translation>Earth Engine'in çalıştığı Google Cloud proje kimliği.</translation>
+        </message>
+        <message>
+            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>Google oturumunuz QGIS içinde şifreli kalır. TerraLab'a veya yapay zeka ajanına asla gönderilmez.</translation>
+        </message>
+        <message>
+            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
+            <translation>Tarayıcınız Google oturum açmayı açar. Earth Engine sonra kendi Google Cloud projenizde, onun koşullarıyla çalışır.</translation>
         </message>
     </context>
     <context>
@@ -9003,6 +9657,30 @@ Teşekkürler</translation>
             <source>{where} refused these keys.</source>
             <translation>{where} bu anahtarları reddetti.</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Bu bilgisayarda QGIS içinde şifrelenir. TerraLab'a veya yapay zeka ajanına asla gönderilmez.</translation>
+        </message>
+        <message>
+            <source>For {address}. A read-only key is enough.</source>
+            <translation>{address} için. Salt okunur bir anahtar yeterli.</translation>
+        </message>
+        <message>
+            <source>Not a service account key. In Google Cloud console: service account &gt; Keys &gt; Add key &gt; JSON.</source>
+            <translation>Hizmet hesabı anahtarı değil. Google Cloud konsolunda: hizmet hesabı &gt; Anahtarlar &gt; Anahtar ekle &gt; JSON.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Kaydedilmedi. Alanları doldurun ve QGIS'in kasasının kilidini açın.</translation>
+        </message>
+        <message>
+            <source>Opens only with your account key or a SAS token.</source>
+            <translation>Yalnızca hesap anahtarınız veya bir SAS belirteci ile açılır.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS bir ana parola istiyor. Kayıtlı tüm oturumları kilitler ve kurtarılamaz: güvenle saklayın.</translation>
+        </message>
     </context>
     <context>
         <name>AccountDrive</name>
@@ -9073,6 +9751,26 @@ Teşekkürler</translation>
         <message>
             <source>{name} no longer accepts your saved sign-in.</source>
             <translation>{name} kayıtlı oturumunuzu artık kabul etmiyor.</translation>
+        </message>
+        <message>
+            <source>Read-only: the AI agent can open your files, never change them.</source>
+            <translation>Salt okunur: yapay zeka ajanı dosyalarınızı açabilir, asla değiştiremez.</translation>
+        </message>
+        <message>
+            <source>SharePoint needs one more permission, which your admin may have to approve.</source>
+            <translation>SharePoint bir izne daha ihtiyaç duyuyor; yöneticinizin onaylaması gerekebilir.</translation>
+        </message>
+        <message>
+            <source>The AI agent sees only the files you pick. Pick this one to open it.</source>
+            <translation>Yapay zeka ajanı yalnızca seçtiğiniz dosyaları görür. Açmak için bunu seçin.</translation>
+        </message>
+        <message>
+            <source>You pick the files the AI agent may open. Nothing else.</source>
+            <translation>Yapay zeka ajanının açabileceği dosyaları siz seçersiniz. Başka hiçbir şey değil.</translation>
+        </message>
+        <message>
+            <source>Your sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>Oturumunuz QGIS içinde şifreli kalır. TerraLab'a veya yapay zeka ajanına asla gönderilmez.</translation>
         </message>
     </context>
     <context>
@@ -9350,6 +10048,42 @@ Teşekkürler</translation>
             <source>macOS asked to use the microphone and got no answer. Press the microphone to see the question again.</source>
             <translation>macOS mikrofon kullanımı için izin istedi ve yanıt alamadı. Soruyu tekrar görmek için mikrofona basın.</translation>
         </message>
+        <message>
+            <source>Microphone is off for "AI Agent for QGIS". Turn it on in System Settings &gt; Privacy &amp; Security &gt; Microphone.</source>
+            <translation>"AI Agent for QGIS" için mikrofon kapalı. Sistem Ayarları &gt; Gizlilik ve Güvenlik &gt; Mikrofon bölümünden açın.</translation>
+        </message>
+        <message>
+            <source>No microphone found. Plug one in or check sound settings.</source>
+            <translation>Mikrofon bulunamadı. Bir mikrofon takın veya ses ayarlarını kontrol edin.</translation>
+        </message>
+        <message>
+            <source>No sound. In Windows Settings &gt; Privacy &gt; Microphone, let desktop apps use it.</source>
+            <translation>Ses yok. Windows Ayarları &gt; Gizlilik &gt; Mikrofon bölümünde masaüstü uygulamalarının kullanmasına izin verin.</translation>
+        </message>
+        <message>
+            <source>Nothing heard. Speak closer and try again.</source>
+            <translation>Hiçbir şey duyulmadı. Daha yakından konuşup tekrar deneyin.</translation>
+        </message>
+        <message>
+            <source>Recording too long. Record a shorter one.</source>
+            <translation>Kayıt çok uzun. Daha kısa bir kayıt yapın.</translation>
+        </message>
+        <message>
+            <source>The microphone could not be opened. Close apps using it, then retry.</source>
+            <translation>Mikrofon açılamadı. Onu kullanan uygulamaları kapatın, sonra yeniden deneyin.</translation>
+        </message>
+        <message>
+            <source>This QGIS cannot record sound: dictation is unavailable.</source>
+            <translation>Bu QGIS ses kaydedemiyor: dikte kullanılamıyor.</translation>
+        </message>
+        <message>
+            <source>Today's dictation limit is reached. Back tomorrow.</source>
+            <translation>Bugünkü dikte sınırına ulaşıldı. Yarın tekrar gelin.</translation>
+        </message>
+        <message>
+            <source>macOS asked about the microphone and got no answer. Press the microphone to ask again.</source>
+            <translation>macOS mikrofon hakkında sordu ve yanıt alamadı. Yeniden sormak için mikrofona basın.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -9404,6 +10138,10 @@ Teşekkürler</translation>
             <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
             <translation>{layer} katmanı {source} sisteminden {target} sistemine {operation} ile dönüştürülür, hassasiyeti bilinmiyor.</translation>
         </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
+            <translation>Daha doğru olan ({accuracy}) QGIS'te bulunmayan bir ızgara dosyası gerektirir.</translation>
+        </message>
     </context>
     <context>
         <name>SelectionLine</name>
@@ -9422,6 +10160,10 @@ Teşekkürler</translation>
         <message>
             <source>{layer} · {n} features selected</source>
             <translation>{layer} · {n} obje seçili</translation>
+        </message>
+        <message>
+            <source>The AI agent sees this selection with your message, the map view and the layers.</source>
+            <translation>Yapay zeka ajanı bu seçimi mesajınız, harita görünümü ve katmanlarla birlikte görür.</translation>
         </message>
     </context>
     <context>
@@ -9677,6 +10419,10 @@ Teşekkürler</translation>
             <source>What AI Agent reads there is sent to the AI model. Kept for this project.</source>
             <translation>AI Agent'ın oradan okuduğu veriler yapay zeka modeline gönderilir. Bu proje için saklanır.</translation>
         </message>
+        <message>
+            <source>What AI Agent reads there goes to the AI model. Kept for this project.</source>
+            <translation>AI Agent'ın orada okuduğu yapay zeka modeline gider. Bu proje için saklanır.</translation>
+        </message>
     </context>
     <context>
         <name>FolderChip</name>
@@ -9707,6 +10453,10 @@ Teşekkürler</translation>
             <source>The project folder and its layers' folders are always open for reading.</source>
             <translation>Proje klasörü ve katmanlarının klasörleri okumaya her zaman açıktır.</translation>
         </message>
+        <message>
+            <source>The project folder and its layers' folders are always readable.</source>
+            <translation>Proje klasörü ve katmanlarının klasörleri her zaman okunabilir.</translation>
+        </message>
     </context>
     <context>
         <name>_FolderRow</name>
@@ -9736,6 +10486,14 @@ Teşekkürler</translation>
         <message>
             <source>{name} (unsaved edits kept)</source>
             <translation>{name} (kaydedilmemiş düzenlemeler korundu)</translation>
+        </message>
+        <message>
+            <source>QGIS closed during a run. {n} layer(s) of unsaved work are back in "{group}". Save them to keep them.</source>
+            <translation>QGIS bir çalıştırma sırasında kapandı. Kaydedilmemiş çalışmanın {n} katmanı "{group}" içine geri döndü. Korumak için kaydedin.</translation>
+        </message>
+        <message>
+            <source>Some unsaved work could not be restored. A copy is in {folder}.</source>
+            <translation>Kaydedilmemiş çalışmanın bir kısmı geri yüklenemedi. Bir kopya {folder} içinde.</translation>
         </message>
     </context>
 </TS>

@@ -820,7 +820,7 @@
         </message>
         <message>
             <source>Open the attribute table[ of {layer_name}]</source>
-            <translation>Відкрити таблицю атрибутів[ {layer_name}]</translation>
+            <translation>Відкрити таблицю атрибутів[ шару {layer_name}]</translation>
         </message>
         <message>
             <source>Open the project {path}</source>
@@ -924,7 +924,7 @@
         </message>
         <message>
             <source>Read features of {layer_name}</source>
-            <translation>Прочитати об'єкти {layer_name}</translation>
+            <translation>Прочитати об'єкти шару {layer_name}</translation>
         </message>
         <message>
             <source>Read the CRS of {layer_name}</source>
@@ -964,7 +964,7 @@
         </message>
         <message>
             <source>Read the selection[ of {layer_name}]</source>
-            <translation>Прочитати виділення[ {layer_name}]</translation>
+            <translation>Прочитати виділення[ шару {layer_name}]</translation>
         </message>
         <message>
             <source>Read the style of {layer_name}</source>
@@ -1412,7 +1412,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>Zoom to the selection[ of {layer_name}]</source>
-            <translation>Наблизити до вибраного[ в {layer_name}]</translation>
+            <translation>Наблизити до вибраного[ шару {layer_name}]</translation>
         </message>
         <message>
             <source>Zoom to {layer_name}</source>
@@ -1954,6 +1954,106 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Kept until you delete it</source>
             <translation>Зберігається, доки ви не видалите</translation>
         </message>
+        <message>
+            <source>A lighter request (smaller area, fewer layers, lower resolution) is more likely to finish.</source>
+            <translation>Легший запит (менша область, менше шарів, нижча роздільність) швидше завершиться.</translation>
+        </message>
+        <message>
+            <source>Address copied: paste it into a browser to continue.</source>
+            <translation>Адресу скопійовано: вставте її в браузер, щоб продовжити.</translation>
+        </message>
+        <message>
+            <source>Could not send. Check your connection, or write to {email}.</source>
+            <translation>Не вдалося надіслати. Перевірте з'єднання або напишіть на {email}.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. A lighter request (smaller area, lower resolution) is more likely to finish.</source>
+            <translation>Попередні кроки збережено. Легший запит (менша область, нижча роздільність) швидше завершиться.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Rephrase or add a detail (a layer, a place, a value), then send again.</source>
+            <translation>Попередні кроки збережено. Переформулюйте або додайте деталь (шар, місце, значення) і надішліть знову.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Report sends us the details.</source>
+            <translation>Попередні кроки збережено. Звіт надішле нам подробиці.</translation>
+        </message>
+        <message>
+            <source>Folder copied: paste it into your file manager.</source>
+            <translation>Теку скопійовано: вставте її у файловий менеджер.</translation>
+        </message>
+        <message>
+            <source>It may still be busy. Once QGIS responds, try a lighter request (smaller area, fewer layers).</source>
+            <translation>Можливо, він ще зайнятий. Коли QGIS відповість, спробуйте легший запит (менша область, менше шарів).</translation>
+        </message>
+        <message>
+            <source>No example matches. The AI agent may still do it.</source>
+            <translation>Жоден приклад не підходить. ШІ-агент усе одно може це зробити.</translation>
+        </message>
+        <message>
+            <source>No output of its own: it changes its input in place.</source>
+            <translation>Власного результату немає: він змінює вхідні дані на місці.</translation>
+        </message>
+        <message>
+            <source>Not a web page link, so it was not opened.</source>
+            <translation>Це не посилання на вебсторінку, тому його не відкрито.</translation>
+        </message>
+        <message>
+            <source>Real tasks done from one sentence.</source>
+            <translation>Справжні завдання одним реченням.</translation>
+        </message>
+        <message>
+            <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
+            <translation>Надсилається з версіями плагіна, QGIS і системи, без журналу та цього чату.</translation>
+        </message>
+        <message>
+            <source>Several reports in a short time. Try again in a few minutes.</source>
+            <translation>Кілька звітів за короткий час. Повторіть за кілька хвилин.</translation>
+        </message>
+        <message>
+            <source>Sign in to send feedback here, or write to {email}.</source>
+            <translation>Увійдіть, щоб надіслати відгук тут, або напишіть на {email}.</translation>
+        </message>
+        <message>
+            <source>Speak, then edit the text before sending.</source>
+            <translation>Скажіть, потім відредагуйте текст перед надсиланням.</translation>
+        </message>
+        <message>
+            <source>Support address copied: paste it into your email app.</source>
+            <translation>Адресу підтримки скопійовано: вставте її в поштовий застосунок.</translation>
+        </message>
+        <message>
+            <source>That card's step has not run. Earlier steps are kept; send the message again to bring it back.</source>
+            <translation>Крок цієї картки не виконувався. Попередні кроки збережено; надішліть повідомлення знову, щоб повернути його.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may close QGIS again: try a smaller area or fewer layers.</source>
+            <translation>Цей крок не завершився. Записані файли залишаються на диску; незбережені й тимчасові шари втрачено. QGIS може закритися знову: спробуйте меншу область або менше шарів.</translation>
+        </message>
+        <message>
+            <source>The connection to QGIS dropped mid-step. Files written stay on disk; unsaved layers may be gone. Reopen QGIS if needed, then Retry.</source>
+            <translation>З'єднання з QGIS обірвалося посеред кроку. Записані файли залишаються на диску; незбережені шари могли зникнути. За потреби відкрийте QGIS знову, потім Повторити.</translation>
+        </message>
+        <message>
+            <source>The model kept sending an unreadable step. Earlier steps are kept.</source>
+            <translation>Модель і далі надсилала нечитабельний крок. Попередні кроки збережено.</translation>
+        </message>
+        <message>
+            <source>The project then uses the saved copy; the original stays unchanged.</source>
+            <translation>Тоді проєкт використовує збережену копію; оригінал не змінюється.</translation>
+        </message>
+        <message>
+            <source>To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI model, hosted in the EU.</source>
+            <translation>Щоб відповісти, ШІ-агент зчитує потрібні атрибути, геометрію та зображення карти й надсилає їх ШІ-моделі, розміщеній у ЄС.</translation>
+        </message>
+        <message>
+            <source>We read a chat only if Help improve is on</source>
+            <translation>Ми читаємо чат, лише якщо ввімкнено Допомогти покращити</translation>
+        </message>
+        <message>
+            <source>What happened, and what did you expect? E.g. the buffer came out in degrees, not metres.</source>
+            <translation>Що сталося і чого ви очікували? Наприклад, буфер вийшов у градусах, а не в метрах.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentContext</name>
@@ -2132,6 +2232,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Open the panel with {key}, or type "ai" followed by a question in the locator bar ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
             <translation>Відкрийте панель за допомогою {key} або введіть «ai» і запитання в рядку локатора ({locator}). Клацніть правою кнопкою на шарі, об'єкті чи карті, щоб запитати про нього.</translation>
         </message>
+        <message>
+            <source>Open the panel with {key}, or type "ai" and a question in the locator ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
+            <translation>Відкрийте панель за {key} або введіть «ai» і запитання в локаторі ({locator}). Клацніть правою кнопкою на шарі, об'єкті чи карті, щоб запитати про нього.</translation>
+        </message>
+        <message>
+            <source>Your AI agent inside QGIS: it loads data, styles layers, runs analyses and builds layouts. It asks before risky changes; every run can be undone.</source>
+            <translation>Ваш ШІ-агент у QGIS: завантажує дані, оформлює шари, запускає аналіз і складає макети. Питає перед ризикованими змінами; кожен запуск можна скасувати.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentPlugin</name>
@@ -2194,6 +2302,22 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>This layer's file can no longer be read, so the map cannot zoom to it.</source>
             <translation>Файл цього шару більше не вдається прочитати, тому карта не може наблизитися до нього.</translation>
+        </message>
+        <message>
+            <source>AI Agent was updated. Restart QGIS to open its settings.</source>
+            <translation>AI Agent оновлено. Перезапустіть QGIS, щоб відкрити його налаштування.</translation>
+        </message>
+        <message>
+            <source>Can't zoom: this layer's file can no longer be read.</source>
+            <translation>Не вдається наблизити: файл цього шару більше не можна прочитати.</translation>
+        </message>
+        <message>
+            <source>Open AI Agent: ask, and it does the work in QGIS.</source>
+            <translation>Відкрийте AI Agent: попросіть, і він зробить роботу в QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS changed theme. Reload AI Agent to follow it.</source>
+            <translation>QGIS змінив тему. Перезавантажте AI Agent, щоб він її врахував.</translation>
         </message>
     </context>
     <context>
@@ -2363,6 +2487,60 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>QGIS could not save your sign-in on this computer. Click Sign in to try again.</source>
             <translation>QGIS не вдалося зберегти ваші дані для входу на цьому комп’ютері. Натисніть «Увійти», щоб спробувати ще раз.</translation>
         </message>
+        <message>
+            <source>Already scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai to cancel.</source>
+            <translation>Видалення вже заплановано: усе буде стерто {date}. Увійдіть на terra-lab.ai, щоб скасувати.</translation>
+        </message>
+        <message>
+            <source>Could not check your account. If this lasts, sign out and in again.</source>
+            <translation>Не вдалося перевірити обліковий запис. Якщо це триває, вийдіть і увійдіть знову.</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. Open this address to sign in, then come back. It works once:
+{}</source>
+            <translation>QGIS не зміг відкрити браузер. Відкрийте цю адресу, щоб увійти, і поверніться. Працює один раз:
+{}</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. The sign-in link is copied: paste it into a browser, then come back. It works once.</source>
+            <translation>QGIS не зміг відкрити браузер. Посилання для входу скопійовано: вставте його в браузер і поверніться. Працює один раз.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save your sign-in. Click Sign in to retry.</source>
+            <translation>QGIS не зміг зберегти ваш вхід. Натисніть Увійти, щоб повторити.</translation>
+        </message>
+        <message>
+            <source>Signed in, but QGIS needs its master password to read your sign-in. Click Sign in to enter it.</source>
+            <translation>Вхід виконано, але QGIS потрібен майстер-пароль, щоб прочитати ваш вхід. Натисніть Увійти, щоб ввести його.</translation>
+        </message>
+        <message>
+            <source>Still waiting for the sign-in page. No browser? Open browser also copies the link.</source>
+            <translation>Досі чекаємо на сторінку входу. Немає браузера? Відкрити браузер також копіює посилання.</translation>
+        </message>
+        <message>
+            <source>Subscription problem. Update your payment method in your TerraLab dashboard.</source>
+            <translation>Проблема з підпискою. Оновіть спосіб оплати в панелі TerraLab.</translation>
+        </message>
+        <message>
+            <source>This code expired. Cancel, then Sign in for a new one.</source>
+            <translation>Цей код закінчився. Скасуйте, потім натисніть Увійти, щоб отримати новий.</translation>
+        </message>
+        <message>
+            <source>This computer is not signed in to that account. Sign in, then delete it.</source>
+            <translation>Цей комп'ютер не ввійшов у цей обліковий запис. Увійдіть, потім видаліть його.</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion. Sign in on terra-lab.ai before the grace period ends to cancel.</source>
+            <translation>Ваш обліковий запис заплановано до видалення. Увійдіть на terra-lab.ai до кінця пільгового періоду, щоб скасувати.</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai before then to cancel.</source>
+            <translation>Ваш обліковий запис заплановано до видалення: усе буде стерто {date}. Увійдіть на terra-lab.ai до цього, щоб скасувати.</translation>
+        </message>
+        <message>
+            <source>Your plan is in use on its maximum number of computers. Close AI Agent on one, then retry.</source>
+            <translation>Ваш план використовується на максимальній кількості комп'ютерів. Закрийте AI Agent на одному з них і повторіть.</translation>
+        </message>
     </context>
     <context>
         <name>ActivationCard</name>
@@ -2445,6 +2623,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>The AI agent loads data, styles layers, runs analyses and edits features for you.</source>
             <translation>AI-агент завантажує дані, стилізує шари, виконує аналіз і редагує об'єкти за тебе.</translation>
+        </message>
+        <message>
+            <source>Loads data, styles layers, runs analyses and edits features for you.</source>
+            <translation>Завантажує дані, оформлює шари, запускає аналіз і редагує об'єкти за вас.</translation>
+        </message>
+        <message>
+            <source>Only type a code shown on terra-lab.ai, in a page opened from this QGIS.</source>
+            <translation>Вводьте лише код, показаний на terra-lab.ai, на сторінці, відкритій із цього QGIS.</translation>
         </message>
     </context>
     <context>
@@ -3003,6 +3189,78 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Your note was sent.</source>
             <translation>Ваш коментар надіслано.</translation>
         </message>
+        <message>
+            <source>Lost the connection to TerraLab. The run ended; retry once you are online.</source>
+            <translation>З'єднання з TerraLab втрачено. Запуск завершено; повторіть, коли будете онлайн.</translation>
+        </message>
+        <message>
+            <source>Message not sent. Retry, or reload the plugin if it keeps failing.</source>
+            <translation>Повідомлення не надіслано. Повторіть або перезавантажте плагін, якщо помилка не зникає.</translation>
+        </message>
+        <message>
+            <source>Message not sent: the connection to TerraLab is down.</source>
+            <translation>Повідомлення не надіслано: немає з'єднання з TerraLab.</translation>
+        </message>
+        <message>
+            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
+            <translation>Немає з'єднання з TerraLab, нічого не надіслано. Перепідключення; Повторити надішле збережене повідомлення, коли зв'язок повернеться.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
+            <translation>Нічого не змінилося: QGIS досі тримає файл шару {layer}. Зачекайте хвилину й повторіть або перезапустіть QGIS.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: the file of {layer} is read-only. Make it writable, then retry.</source>
+            <translation>Нічого не змінилося: файл шару {layer} лише для читання. Зробіть його придатним до запису й повторіть.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is in use by another program. Close it there, then retry.</source>
+            <translation>Нічого не змінилося: шар {layer} використовує інша програма. Закрийте його там і повторіть.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is open in {program}. Close it there, then retry.</source>
+            <translation>Нічого не змінилося: шар {layer} відкрито в {program}. Закрийте його там і повторіть.</translation>
+        </message>
+        <message>
+            <source>QGIS closed mid-restore: some files are at that step, others not. Go back to it again in Map history to finish; those files may show as your changes.</source>
+            <translation>QGIS закрився посеред відновлення: частина файлів на цьому кроці, частина ні. Поверніться до нього знову в Історії карти, щоб завершити; ці файли можуть виглядати як ваші зміни.</translation>
+        </message>
+        <message>
+            <source>Still saving {layers}. Nothing changed: retry in a few seconds.</source>
+            <translation>Ще зберігається {layers}. Нічого не змінилося: повторіть за кілька секунд.</translation>
+        </message>
+        <message>
+            <source>Stopped. The version before this request is gone, so nothing was undone.</source>
+            <translation>Зупинено. Версії до цього запиту вже немає, тому нічого не скасовано.</translation>
+        </message>
+        <message>
+            <source>TerraLab stopped answering. The run ended; you can retry it.</source>
+            <translation>TerraLab перестав відповідати. Запуск завершено; ви можете повторити його.</translation>
+        </message>
+        <message>
+            <source>The connection dropped and the run was lost. You can retry it.</source>
+            <translation>З'єднання обірвалося, і запуск втрачено. Ви можете повторити його.</translation>
+        </message>
+        <message>
+            <source>This point belongs to a closed unsaved project: it cannot be restored here.</source>
+            <translation>Ця точка належить закритому незбереженому проєкту: відновити її тут не можна.</translation>
+        </message>
+        <message>
+            <source>Your changes since this point could not be saved, so nothing was restored. Save the project and retry.</source>
+            <translation>Ваші зміни від цієї точки не вдалося зберегти, тому нічого не відновлено. Збережіть проєкт і повторіть.</translation>
+        </message>
+        <message>
+            <source>Your unsaved edits on {layer} could not be saved, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>Ваші незбережені правки в {layer} не вдалося зберегти, тому нічого не відновлено. Збережіть або відкиньте їх і повторіть.</translation>
+        </message>
+        <message>
+            <source>{layer} could not be copied before saving its edits, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>Шар {layer} не вдалося скопіювати перед збереженням правок, тому нічого не відновлено. Збережіть або відкиньте їх і повторіть.</translation>
+        </message>
+        <message>
+            <source>{layer} lost its file, and saving would close QGIS, so nothing was restored. Remove {layer}, or put its file back and toggle its editing once, then retry.</source>
+            <translation>Шар {layer} втратив файл, а збереження закрило б QGIS, тому нічого не відновлено. Видаліть {layer} або поверніть його файл і один раз перемкніть його редагування, потім повторіть.</translation>
+        </message>
     </context>
     <context>
         <name>AgentSession</name>
@@ -3061,6 +3319,34 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>This version of AI Agent is no longer supported. Update the plugin to continue.</source>
             <translation>Цю версію AI Agent більше не підтримують. Оновіть плагін, щоб продовжити.</translation>
+        </message>
+        <message>
+            <source>A gateway blocked the connection (HTTP {code}). If this network has a sign-in page, open it in your browser first.</source>
+            <translation>Шлюз заблокував з'єднання (HTTP {code}). Якщо в цій мережі є сторінка входу, спершу відкрийте її в браузері.</translation>
+        </message>
+        <message>
+            <source>Server certificate not verified. If your network inspects traffic, add its certificate in QGIS (Settings &gt; Options &gt; Authentication).</source>
+            <translation>Сертифікат сервера не перевірено. Якщо ваша мережа перевіряє трафік, додайте її сертифікат у QGIS (Налаштування &gt; Параметри &gt; Автентифікація).</translation>
+        </message>
+        <message>
+            <source>Server name not found. Check your internet connection.</source>
+            <translation>Ім'я сервера не знайдено. Перевірте підключення до інтернету.</translation>
+        </message>
+        <message>
+            <source>The QGIS proxy (Settings &gt; Options &gt; Network) cannot be reached.</source>
+            <translation>Проксі QGIS (Налаштування &gt; Параметри &gt; Мережа) недоступний.</translation>
+        </message>
+        <message>
+            <source>The proxy needs a login. Set it in QGIS (Settings &gt; Options &gt; Network).</source>
+            <translation>Проксі потребує логіна. Вкажіть його в QGIS (Налаштування &gt; Параметри &gt; Мережа).</translation>
+        </message>
+        <message>
+            <source>The server redirected (HTTP {code}). Check the server URL in settings.</source>
+            <translation>Сервер перенаправив запит (HTTP {code}). Перевірте URL сервера в налаштуваннях.</translation>
+        </message>
+        <message>
+            <source>This AI Agent version is no longer supported. Update the plugin.</source>
+            <translation>Цю версію AI Agent більше не підтримують. Оновіть плагін.</translation>
         </message>
     </context>
     <context>
@@ -3420,6 +3706,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Queue a message for after this run</source>
             <translation>Поставте повідомлення в чергу після цього запуску</translation>
+        </message>
+        <message>
+            <source>Earlier exchanges are now a shorter record that keeps your requests and results.</source>
+            <translation>Попередні обміни тепер коротший запис, що зберігає ваші запити та результати.</translation>
+        </message>
+        <message>
+            <source>Undo would put the AI agent's version over your changes. Yours stays in Map history as Your edits.</source>
+            <translation>Скасування поставить версію ШІ-агента поверх ваших змін. Ваша лишиться в Історії карти як Ваші правки.</translation>
         </message>
     </context>
     <context>
@@ -3790,6 +4084,42 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>{n} layers</source>
             <translation>Шарів: {n}</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
+            <translation>Додайте файли чи шари. Перетягніть шар із панелі «Шари»; Ctrl+V вставляє зображення.</translation>
+        </message>
+        <message>
+            <source>Attachments too large for one message. Remove {name} or another.</source>
+            <translation>Вкладення завеликі для одного повідомлення. Приберіть {name} або інше.</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Press to retry; your message is kept.</source>
+            <translation>Немає зв'язку з TerraLab. Натисніть, щоб повторити; ваше повідомлення збережено.</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Retrying; your message is kept.</source>
+            <translation>Немає зв'язку з TerraLab. Повторюємо; ваше повідомлення збережено.</translation>
+        </message>
+        <message>
+            <source>Connecting to TerraLab. Your message goes out once connected.</source>
+            <translation>Підключення до TerraLab. Ваше повідомлення піде після підключення.</translation>
+        </message>
+        <message>
+            <source>Queue it for the next step (Enter)</source>
+            <translation>Поставити в чергу на наступний крок (Enter)</translation>
+        </message>
+        <message>
+            <source>Sent as plain words, without a link to the layer.</source>
+            <translation>Надіслано простим текстом, без посилання на шар.</translation>
+        </message>
+        <message>
+            <source>This message is {n} characters, over the {cap} limit. Shorten it.</source>
+            <translation>У цьому повідомленні {n} символів, більше за ліміт {cap}. Скоротіть його.</translation>
+        </message>
+        <message>
+            <source>Your message is kept and goes out once the connection is back.</source>
+            <translation>Ваше повідомлення збережено й піде, коли повернеться зв'язок.</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -3928,6 +4258,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Use in chat</source>
             <translation>Використати в чаті</translation>
         </message>
+        <message>
+            <source>Free, but run by volunteers: expect it slower or stricter on limits.</source>
+            <translation>Безкоштовно, але підтримується волонтерами: можлива повільна робота або суворіші ліміти.</translation>
+        </message>
     </context>
     <context>
         <name>ConnectorsPage</name>
@@ -4002,6 +4336,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Africa and Middle East</source>
             <translation>Африка і Близький Схід</translation>
+        </message>
+        <message>
+            <source>No source matches. The AI agent may still find the data.</source>
+            <translation>Жодне джерело не підходить. ШІ-агент усе одно може знайти дані.</translation>
         </message>
     </context>
     <context>
@@ -4257,6 +4595,10 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{count} pages</source>
             <translation>{count} сторінок</translation>
+        </message>
+        <message>
+            <source>First {shown} of {total} pages. Open the file for the rest.</source>
+            <translation>Перші {shown} із {total} сторінок. Відкрийте файл, щоб побачити решту.</translation>
         </message>
     </context>
     <context>
@@ -4682,6 +5024,18 @@ Click to show it in the Layers panel.</source>
             <source>Unexpected response from the server. Please try again.</source>
             <translation>Неочікувана відповідь від сервера. Спробуйте ще раз.</translation>
         </message>
+        <message>
+            <source>Can't reach TerraLab. Check your connection, then click Sign in.</source>
+            <translation>Немає зв'язку з TerraLab. Перевірте з'єднання, потім натисніть Увійти.</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>У цього облікового запису немає активного плану AI Agent. Активуйте його на terra-lab.ai і увійдіть знову.</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>Вхід скасовано в браузері. Натисніть Увійти, щоб повторити.</translation>
+        </message>
     </context>
     <context>
         <name>PairingV2</name>
@@ -4720,6 +5074,18 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Wrong code. Check it and try again.</source>
             <translation>Неправильний код. Перевірте його й спробуйте ще раз.</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>У цього облікового запису немає активного плану AI Agent. Активуйте його на terra-lab.ai і увійдіть знову.</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>Вхід скасовано в браузері. Натисніть Увійти, щоб повторити.</translation>
+        </message>
+        <message>
+            <source>Too many wrong codes. Click Sign in to start again.</source>
+            <translation>Забагато невірних кодів. Натисніть Увійти, щоб почати заново.</translation>
         </message>
     </context>
     <context>
@@ -4790,11 +5156,11 @@ Click to show it in the Layers panel.</source>
         </message>
         <message>
             <source>The page links to sites the AI agent does not know: {hosts}.</source>
-            <translation>Сторінка посилається на невідомі асистентові сайти: {hosts}.</translation>
+            <translation>Сторінка посилається на сайти, яких асистент не знає: {hosts}.</translation>
         </message>
         <message>
             <source>The page links to {hosts}, a site the AI agent does not know.</source>
-            <translation>Сторінка посилається на {hosts}, невідомий асистентові сайт.</translation>
+            <translation>Сторінка посилається на {hosts}, сайт, якого асистент не знає.</translation>
         </message>
         <message>
             <source>View the code ({n} lines)</source>
@@ -4952,6 +5318,22 @@ Click to show it in the Layers panel.</source>
             <source>Allow lets AI Agent read and write in {folder} for this project.</source>
             <translation>«Дозволити» дає AI Agent право читати й записувати в {folder} для цього проєкту.</translation>
         </message>
+        <message>
+            <source>Also covers this tool on the same layers in this answer</source>
+            <translation>Також діє для цього інструмента на тих самих шарах у цій відповіді</translation>
+        </message>
+        <message>
+            <source>Changes the data on its server; Undo cannot bring it back</source>
+            <translation>Змінює дані на своєму сервері; Скасування їх не поверне</translation>
+        </message>
+        <message>
+            <source>Hatched in red. Its data source stays; nothing removed yet.</source>
+            <translation>Зафарбований червоною штриховкою. Його джерело даних лишається; поки нічого не видалено.</translation>
+        </message>
+        <message>
+            <source>Its features live only in this project. Hatched in red; nothing removed yet.</source>
+            <translation>Його об'єкти є лише в цьому проєкті. Червона штриховка; поки нічого не видалено.</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5074,6 +5456,10 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Works on its own and rarely asks.</source>
             <translation>Працює самостійно й рідко питає.</translation>
+        </message>
+        <message>
+            <source>Every step runs without asking, even deleting a layer or running code.</source>
+            <translation>Кожен крок виконується без питань, навіть видалення шару чи запуск коду.</translation>
         </message>
     </context>
     <context>
@@ -5628,6 +6014,10 @@ Thank you</source>
             <source>{price}/month excl. VAT. Cancel anytime.</source>
             <translation>{price}/міс. без ПДВ. Скасувати можна будь-коли.</translation>
         </message>
+        <message>
+            <source>Upgrade to Pro to keep going. Shared computer or a mistake? Write to {email}.</source>
+            <translation>Перейдіть на Pro, щоб продовжити. Спільний комп'ютер чи помилка? Напишіть на {email}.</translation>
+        </message>
     </context>
     <context>
         <name>QuotaPauseCard</name>
@@ -5780,6 +6170,18 @@ Thank you</source>
         <message>
             <source>1 day</source>
             <translation>1 день</translation>
+        </message>
+        <message>
+            <source>Nothing is written. Chats stay on this computer.</source>
+            <translation>Нічого не записується. Чати лишаються на цьому комп'ютері.</translation>
+        </message>
+        <message>
+            <source>Older history, files included, is deleted for good within two days.</source>
+            <translation>Старіша історія разом із файлами безповоротно видаляється протягом двох днів.</translation>
+        </message>
+        <message>
+            <source>Zero data retention: nothing kept beyond your contract.</source>
+            <translation>Нульове зберігання даних: нічого не зберігається поза вашою угодою.</translation>
         </message>
     </context>
     <context>
@@ -6408,7 +6810,7 @@ Thank you</source>
         </message>
         <message>
             <source>The rules you give it and the corrections that hold for later.</source>
-            <translation>Правила, які ви їй даєте, і виправлення, що діють надалі.</translation>
+            <translation>Правила, які ви йому даєте, і виправлення, що діють надалі.</translation>
         </message>
         <message>
             <source>This project · {n}</source>
@@ -6903,8 +7305,8 @@ Thank you</source>
             <translation>Статистика використання: лише те, що ви користувалися застосунком, і коли. Чати зберігаються відповідно до налаштування «Зберігання історії», щоб розмова пережила оновлення; ми можемо прочитати один із них або доручити моделі оцінити його, щоб виправити помилки, але ніколи для навчання AI. 0 днів історії означає, що нічого не зберігається.</translation>
         </message>
         <message>
-            <source>Grey text in the message box. Tab takes it.</source>
-            <translation>Сірий текст у полі повідомлення. Tab приймає його.</translation>
+            <source>Tab takes the grey text. To write it, what you type and your layer names go to TerraLab's server, which does not keep them.</source>
+            <translation>Tab приймає сірий текст. Щоб його створити, введений вами текст і назви шарів надходять на сервер TerraLab, який їх не зберігає.</translation>
         </message>
         <message>
             <source>Typing suggestions</source>
@@ -6917,6 +7319,70 @@ Thank you</source>
         <message>
             <source>Reset settings</source>
             <translation>Скинути налаштування</translation>
+        </message>
+        <message>
+            <source>Added by the AI agent</source>
+            <translation>Додано ШІ-агентом</translation>
+        </message>
+        <message>
+            <source>Delete all {n} notes? They will not be added back.</source>
+            <translation>Видалити всі нотатки ({n})? Їх не буде додано знову.</translation>
+        </message>
+        <message>
+            <source>Delete this note? It will not be added back.</source>
+            <translation>Видалити цю нотатку? Її не буде додано знову.</translation>
+        </message>
+        <message>
+            <source>Detect objects on imagery and turn them into polygons you can edit.</source>
+            <translation>Знаходьте об'єкти на знімках і перетворюйте їх на полігони, які можна редагувати.</translation>
+        </message>
+        <message>
+            <source>Edit your imagery with one sentence.</source>
+            <translation>Редагуйте знімки одним реченням.</translation>
+        </message>
+        <message>
+            <source>How it looks, what it knows about you, how it reaches you.</source>
+            <translation>Як він виглядає, що знає про вас, як до вас доходить.</translation>
+        </message>
+        <message>
+            <source>More plugins</source>
+            <translation>Інші плагіни</translation>
+        </message>
+        <message>
+            <source>Off on Pro until you turn it on. Usage stats: only that you used the app and when. Chats are kept as your History retention says, so a conversation survives an update; with this on we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
+            <translation>У Pro вимкнено, доки ви не ввімкнете. Статистика використання: лише факт, що ви користувалися застосунком, і коли. Чати зберігаються за вашим терміном зберігання історії, тож розмова переживає оновлення; коли це ввімкнено, ми можемо прочитати один чат або дати моделі оцінити його, щоб виправляти помилки, але не для навчання ШІ. 0 днів історії нічого не зберігає.</translation>
+        </message>
+        <message>
+            <source>One task is one message, however many steps it takes. Tasks that fail on our side are given back.</source>
+            <translation>Одне завдання це одне повідомлення, скільки б кроків воно не мало. Завдання, що провалилися з нашої вини, повертаються.</translation>
+        </message>
+        <message>
+            <source>Opens the plugin manager on it. Free to install.</source>
+            <translation>Відкриває на ньому менеджер плагінів. Встановлення безкоштовне.</translation>
+        </message>
+        <message>
+            <source>Saves notes on its own</source>
+            <translation>Сам зберігає нотатки</translation>
+        </message>
+        <message>
+            <source>Tab accepts the suggestion. Your text and layer names are sent, never stored.</source>
+            <translation>Tab приймає підказку. Ваш текст і назви шарів надсилаються, але не зберігаються.</translation>
+        </message>
+        <message>
+            <source>Two more plugins for QGIS, from the makers of AI Agent.</source>
+            <translation>Ще два плагіни для QGIS від творців AI Agent.</translation>
+        </message>
+        <message>
+            <source>Usage stats: errors, versions and features used, never your prompts, layers or files. We may read a chat, or have a model score it, to fix bugs, never to train AI.</source>
+            <translation>Статистика використання: помилки, версії та використані функції, але не ваші запити, шари чи файли. Ми можемо прочитати чат або дати моделі оцінити його, щоб виправляти помилки, але не для навчання ШІ.</translation>
+        </message>
+        <message>
+            <source>What the AI agent remembers between chats, on this computer.</source>
+            <translation>Що ШІ-агент пам'ятає між чатами, на цьому комп'ютері.</translation>
+        </message>
+        <message>
+            <source>Who you are and the rules the AI agent follows. Included in Pro.</source>
+            <translation>Хто ви та правила, яких дотримується ШІ-агент. Входить у Pro.</translation>
         </message>
     </context>
     <context>
@@ -7076,6 +7542,26 @@ Thank you</source>
             <source>The service is temporarily unavailable (server error). Your connection is fine, please try again in a few minutes.</source>
             <translation>Сервіс тимчасово недоступний (помилка сервера). З'єднання в порядку, спробуйте ще раз за кілька хвилин.</translation>
         </message>
+        <message>
+            <source>Certificate error. Your network may block secure connections.</source>
+            <translation>Помилка сертифіката. Ваша мережа може блокувати захищені з'єднання.</translation>
+        </message>
+        <message>
+            <source>Connection interrupted. Try again.</source>
+            <translation>З'єднання перервано. Спробуйте знову.</translation>
+        </message>
+        <message>
+            <source>The reply did not come from the service. If this network has a sign-in page, open it in your browser, then retry.</source>
+            <translation>Відповідь прийшла не від сервісу. Якщо в цій мережі є сторінка входу, відкрийте її в браузері, потім повторіть.</translation>
+        </message>
+        <message>
+            <source>The service is down for now. Your connection is fine: try again in a few minutes.</source>
+            <translation>Сервіс поки недоступний. З вашим з'єднанням усе гаразд: повторіть за кілька хвилин.</translation>
+        </message>
+        <message>
+            <source>Unexpected server response. Try again.</source>
+            <translation>Неочікувана відповідь сервера. Спробуйте знову.</translation>
+        </message>
     </context>
     <context>
         <name>Toast</name>
@@ -7174,6 +7660,14 @@ Thank you</source>
             <source>{what} in the area</source>
             <translation>{what} в області</translation>
         </message>
+        <message>
+            <source>Copy the code with its setup lines, ready for the console.</source>
+            <translation>Скопіюйте код разом із рядками налаштування, готовий для консолі.</translation>
+        </message>
+        <message>
+            <source>Show that plugin's panel again. Nothing runs or is spent.</source>
+            <translation>Показати панель цього плагіна знову. Нічого не запускається і не витрачається.</translation>
+        </message>
     </context>
     <context>
         <name>ToolExecutor</name>
@@ -7267,7 +7761,7 @@ Thank you</source>
         </message>
         <message>
             <source>saves an edit into {files}, which this conversation wrote</source>
-            <translation>зберігає зміну в {files}, створеному в цій розмові</translation>
+            <translation>зберігає зміну в {files}; створено в цій розмові</translation>
         </message>
         <message>
             <source>{name} is installed</source>
@@ -7325,6 +7819,14 @@ Thank you</source>
             <source>Allow AI Agent to write in {folder}?</source>
             <translation>Дозволити AI Agent записувати в {folder}?</translation>
         </message>
+        <message>
+            <source>QGIS restarted during this request, so this step was not rerun. The project may already hold its changes.</source>
+            <translation>QGIS перезапустився під час цього запиту, тому крок не виконувався повторно. У проєкті вже можуть бути його зміни.</translation>
+        </message>
+        <message>
+            <source>saves the edit to '{layer}' on its server ({provider})</source>
+            <translation>зберігає правку в '{layer}' на своєму сервері ({provider})</translation>
+        </message>
     </context>
     <context>
         <name>UpdateBanner</name>
@@ -7351,6 +7853,10 @@ Thank you</source>
         <message>
             <source>This QGIS has no plugin repository turned on. Download the ZIP, then use Install from ZIP in Plugins &gt; Manage and Install Plugins.</source>
             <translation>У цьому QGIS не ввімкнено жодного репозиторію додатків. Завантажте ZIP, потім скористайтеся «Встановити з ZIP» у меню Додатки &gt; Керування та встановлення додатків.</translation>
+        </message>
+        <message>
+            <source>No plugin repository is on in this QGIS. Download the ZIP, then Plugins &gt; Manage and Install Plugins &gt; Install from ZIP.</source>
+            <translation>У цьому QGIS не ввімкнено жодного репозиторію плагінів. Завантажте ZIP, потім Плагіни &gt; Керування плагінами &gt; Встановити з ZIP.</translation>
         </message>
     </context>
     <context>
@@ -7382,6 +7888,10 @@ Thank you</source>
         <message>
             <source>Update {product} to continue</source>
             <translation>Оновіть {product}, щоб продовжити</translation>
+        </message>
+        <message>
+            <source>Update to keep using {product}. One click; the plugin reloads itself.</source>
+            <translation>Оновіться, щоб і далі користуватися {product}. Один клік; плагін перезавантажиться сам.</translation>
         </message>
     </context>
     <context>
@@ -7537,6 +8047,18 @@ Thank you</source>
         <message>
             <source>{n:+d} features. Click to select it in the Layers panel.</source>
             <translation>Об'єктів: {n:+d}. Натисніть, щоб вибрати на панелі шарів.</translation>
+        </message>
+        <message>
+            <source>New layer, %n features. Click to select it.</source>
+            <translation>Новий шар, об'єктів: %n. Натисніть, щоб вибрати його.</translation>
+        </message>
+        <message>
+            <source>New layer, 1 feature. Click to select it.</source>
+            <translation>Новий шар, 1 об'єкт. Натисніть, щоб вибрати його.</translation>
+        </message>
+        <message>
+            <source>Written to disk. Click to select it in the Layers panel.</source>
+            <translation>Записано на диск. Натисніть, щоб вибрати його на панелі «Шари».</translation>
         </message>
     </context>
     <context>
@@ -7712,6 +8234,22 @@ Thank you</source>
             <source>{n} layer(s) are still being written to the GeoPackage beside the project. If QGIS quits now, they are lost. Quit anyway?</source>
             <translation>Шарів, які ще записуються в GeoPackage поруч із проєктом: {n}. Якщо QGIS закриється зараз, вони будуть втрачені. Усе одно вийти?</translation>
         </message>
+        <message>
+            <source>QGIS's temporary folder was deleted: labels or diagrams moved since the last save were not saved. Move them again, then save.</source>
+            <translation>Тимчасову теку QGIS видалено: підписи й діаграми, зсунуті після останнього збереження, не збережено. Зсуньте їх знову й збережіть.</translation>
+        </message>
+        <message>
+            <source>Your request is not finished. Quit QGIS and stop it?</source>
+            <translation>Ваш запит не завершено. Вийти з QGIS і зупинити його?</translation>
+        </message>
+        <message>
+            <source>{n} layer(s) are still being written beside the project. Quitting now loses them. Quit anyway?</source>
+            <translation>{n} шарів ще записуються поруч із проєктом. Вихід зараз їх втратить. Усе одно вийти?</translation>
+        </message>
+        <message>
+            <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
+            <translation>{n} тимчасових шарів ({names}) немає на диску: вони зникнуть, коли проєкт закриється.</translation>
+        </message>
     </context>
     <context>
         <name>RatingWords</name>
@@ -7777,6 +8315,10 @@ Thank you</source>
         <message>
             <source>Yes</source>
             <translation>Так</translation>
+        </message>
+        <message>
+            <source>Open this algorithm's dialog with the same settings. The output goes to a new temporary layer.</source>
+            <translation>Відкрийте діалог цього алгоритму з тими самими налаштуваннями. Результат потрапить у новий тимчасовий шар.</translation>
         </message>
     </context>
     <context>
@@ -8005,6 +8547,10 @@ Thank you</source>
             <source>Always allowed</source>
             <translation>Завжди дозволено</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Зашифровано в QGIS на цьому комп'ютері. Ніколи не надсилається до TerraLab чи ШІ-агенту.</translation>
+        </message>
     </context>
     <context>
         <name>ConnectedAccountsPage</name>
@@ -8124,6 +8670,18 @@ Thank you</source>
             <source>Used with no card each time. Off: the AI agent asks first.</source>
             <translation>Використовується без картки щоразу. Вимкнено: ШІ-агент спершу запитує.</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Neither TerraLab nor the AI agent sees them.</source>
+            <translation>Зашифровано в QGIS на цьому комп'ютері. Ні TerraLab, ні ШІ-агент їх не бачать.</translation>
+        </message>
+        <message>
+            <source>No account yet. Access you save when a source asks appears here.</source>
+            <translation>Облікових записів поки немає. Доступ, який ви збережете на запит джерела, з'явиться тут.</translation>
+        </message>
+        <message>
+            <source>QGIS deletes it. Layers using it stop loading, and the AI agent asks again next time {host} needs it.</source>
+            <translation>QGIS видаляє його. Шари, що його використовують, перестануть завантажуватися, а ШІ-агент спитає знову, коли він знадобиться для {host}.</translation>
+        </message>
     </context>
     <context>
         <name>KeysDialog</name>
@@ -8161,11 +8719,11 @@ Thank you</source>
         </message>
         <message>
             <source>Not saved. Fill in the fields, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>Не збережено. Заповни поля та розблокуй сховище QGIS майстер-паролем, коли QGIS попросить.</translation>
+            <translation>Не збережено. Заповніть поля та розблокуйте сховище QGIS майстер-паролем, коли QGIS попросить.</translation>
         </message>
         <message>
             <source>Not saved. Paste both keys, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>Не збережено. Встав обидва ключі та розблокуй сховище QGIS майстер-паролем, коли QGIS попросить.</translation>
+            <translation>Не збережено. Вставте обидва ключі та розблокуйте сховище QGIS майстер-паролем, коли QGIS попросить.</translation>
         </message>
         <message>
             <source>Open {host}</source>
@@ -8226,6 +8784,26 @@ Thank you</source>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} відхилив ці дані. Перевірте їх і спробуйте ще раз.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Зашифровано в QGIS на цьому комп'ютері. Ніколи не надсилається до TerraLab чи ШІ-агенту.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Не збережено. Заповніть поля й розблокуйте сховище QGIS.</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste both keys and unlock QGIS's vault.</source>
+            <translation>Не збережено. Вставте обидва ключі й розблокуйте сховище QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS просить майстер-пароль. Він блокує всі збережені входи й не відновлюється: зберігайте його надійно.</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, add a credential, paste both keys.</source>
+            <translation>Увійдіть із безкоштовним обліковим записом, додайте облікові дані, вставте обидва ключі.</translation>
         </message>
     </context>
     <context>
@@ -8323,7 +8901,7 @@ Thank you</source>
         </message>
         <message>
             <source>Not saved. Fill in the fields, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>Не збережено. Заповни поля та розблокуй сховище QGIS майстер-паролем, коли QGIS попросить.</translation>
+            <translation>Не збережено. Заповніть поля та розблокуйте сховище QGIS майстер-паролем, коли QGIS попросить.</translation>
         </message>
         <message>
             <source>Open {host}</source>
@@ -8372,6 +8950,18 @@ Thank you</source>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} відхилив ці дані. Перевірте їх і спробуйте ще раз.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Зашифровано в QGIS на цьому комп'ютері. Ніколи не надсилається до TerraLab чи ШІ-агенту.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Не збережено. Заповніть поля й розблокуйте сховище QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS просить майстер-пароль. Він блокує всі збережені входи й не відновлюється: зберігайте його надійно.</translation>
         </message>
     </context>
     <context>
@@ -8449,11 +9039,11 @@ Thank you</source>
         </message>
         <message>
             <source>Not saved. Fill in the fields, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>Не збережено. Заповни поля та розблокуй сховище QGIS майстер-паролем, коли QGIS попросить.</translation>
+            <translation>Не збережено. Заповніть поля та розблокуйте сховище QGIS майстер-паролем, коли QGIS попросить.</translation>
         </message>
         <message>
             <source>Not saved. Paste the token, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>Не збережено. Встав токен і розблокуй сховище QGIS майстер-паролем, коли QGIS попросить.</translation>
+            <translation>Не збережено. Вставте токен і розблокуйте сховище QGIS майстер-паролем, коли QGIS попросить.</translation>
         </message>
         <message>
             <source>Open {host}</source>
@@ -8465,7 +9055,7 @@ Thank you</source>
         </message>
         <message>
             <source>Paste your token</source>
-            <translation>Встав свій токен</translation>
+            <translation>Вставте свій токен</translation>
         </message>
         <message>
             <source>Show</source>
@@ -8518,6 +9108,34 @@ Thank you</source>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} відхилив ці дані. Перевірте їх і спробуйте ще раз.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Зашифровано в QGIS на цьому комп'ютері. Ніколи не надсилається до TerraLab чи ШІ-агенту.</translation>
+        </message>
+        <message>
+            <source>Esri's API key guide</source>
+            <translation>Посібник Esri з API-ключів</translation>
+        </message>
+        <message>
+            <source>In ArcGIS: Content &gt; New item &gt; Developer credentials &gt; API key, with access to this layer. With SSO or without that privilege, ask your administrator. Sent only to this organization's ArcGIS, never to the AI.</source>
+            <translation>В ArcGIS: Вміст &gt; Новий елемент &gt; Облікові дані розробника &gt; Ключ API, з доступом до цього шару. За SSO або без цієї привілеї запитайте адміністратора. Надсилається лише в ArcGIS цієї організації, ніколи ШІ.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Не збережено. Заповніть поля й розблокуйте сховище QGIS.</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste the token and unlock QGIS's vault.</source>
+            <translation>Не збережено. Вставте токен і розблокуйте сховище QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS просить майстер-пароль. Він блокує всі збережені входи й не відновлюється: зберігайте його надійно.</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, choose Generate Token, paste it here.</source>
+            <translation>Увійдіть із безкоштовним обліковим записом, виберіть Згенерувати токен, вставте його сюди.</translation>
         </message>
     </context>
     <context>
@@ -8752,6 +9370,42 @@ Thank you</source>
         <message>
             <source>Earth Engine could not be reached ({error}). Check your connection or the proxy in QGIS (Settings &gt; Options &gt; Network).</source>
             <translation>Не вдалося зв'язатися з Earth Engine ({error}). Перевірте підключення або проксі в QGIS (Налаштування &gt; Параметри &gt; Мережа).</translation>
+        </message>
+        <message>
+            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
+            <translation>Earth Engine потрібен earthengine-api від Google. Він встановлюється приблизно за хвилину, потім ви входите через Google.</translation>
+        </message>
+        <message>
+            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
+            <translation>Earth Engine відхилив {project} ({error}). Перевірте ID і свою роль.</translation>
+        </message>
+        <message>
+            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
+            <translation>Earth Engine недоступний ({error}). Перевірте з'єднання або проксі QGIS (Налаштування &gt; Параметри &gt; Мережа).</translation>
+        </message>
+        <message>
+            <source>Next to the project name at the top of console.cloud.google.com.</source>
+            <translation>Поруч із назвою проєкту вгорі console.cloud.google.com.</translation>
+        </message>
+        <message>
+            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
+            <translation>Не збережено: сховище QGIS лишилося заблокованим. Підключіться знову й задайте майстер-пароль.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS просить майстер-пароль. Він блокує всі збережені входи й не відновлюється: зберігайте його надійно.</translation>
+        </message>
+        <message>
+            <source>The Google Cloud project ID Earth Engine runs on.</source>
+            <translation>ID проєкту Google Cloud, на якому працює Earth Engine.</translation>
+        </message>
+        <message>
+            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>Ваш вхід у Google лишається зашифрованим у QGIS. Ніколи не надсилається до TerraLab чи ШІ-агенту.</translation>
+        </message>
+        <message>
+            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
+            <translation>Браузер відкриє вхід у Google. Потім Earth Engine працює у вашому власному проєкті Google Cloud на його умовах.</translation>
         </message>
     </context>
     <context>
@@ -9003,6 +9657,30 @@ Thank you</source>
             <source>{where} refused these keys.</source>
             <translation>{where} відхилив ці ключі.</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Зашифровано в QGIS на цьому комп'ютері. Ніколи не надсилається до TerraLab чи ШІ-агенту.</translation>
+        </message>
+        <message>
+            <source>For {address}. A read-only key is enough.</source>
+            <translation>Для {address}. Достатньо ключа лише для читання.</translation>
+        </message>
+        <message>
+            <source>Not a service account key. In Google Cloud console: service account &gt; Keys &gt; Add key &gt; JSON.</source>
+            <translation>Це не ключ службового облікового запису. У консолі Google Cloud: службовий обліковий запис &gt; Ключі &gt; Додати ключ &gt; JSON.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Не збережено. Заповніть поля й розблокуйте сховище QGIS.</translation>
+        </message>
+        <message>
+            <source>Opens only with your account key or a SAS token.</source>
+            <translation>Відкривається лише ключем облікового запису або токеном SAS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS просить майстер-пароль. Він блокує всі збережені входи й не відновлюється: зберігайте його надійно.</translation>
+        </message>
     </context>
     <context>
         <name>AccountDrive</name>
@@ -9073,6 +9751,26 @@ Thank you</source>
         <message>
             <source>{name} no longer accepts your saved sign-in.</source>
             <translation>{name} більше не приймає ваш збережений вхід.</translation>
+        </message>
+        <message>
+            <source>Read-only: the AI agent can open your files, never change them.</source>
+            <translation>Лише читання: ШІ-агент може відкривати ваші файли, але не змінювати їх.</translation>
+        </message>
+        <message>
+            <source>SharePoint needs one more permission, which your admin may have to approve.</source>
+            <translation>SharePoint потрібен ще один дозвіл, який, можливо, має схвалити ваш адміністратор.</translation>
+        </message>
+        <message>
+            <source>The AI agent sees only the files you pick. Pick this one to open it.</source>
+            <translation>ШІ-агент бачить лише вибрані вами файли. Виберіть цей, щоб відкрити його.</translation>
+        </message>
+        <message>
+            <source>You pick the files the AI agent may open. Nothing else.</source>
+            <translation>Ви вибираєте файли, які ШІ-агент може відкрити. Більше нічого.</translation>
+        </message>
+        <message>
+            <source>Your sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>Ваш вхід лишається зашифрованим у QGIS. Ніколи не надсилається до TerraLab чи ШІ-агенту.</translation>
         </message>
     </context>
     <context>
@@ -9350,6 +10048,42 @@ Thank you</source>
             <source>macOS asked to use the microphone and got no answer. Press the microphone to see the question again.</source>
             <translation>macOS запитала дозвіл на мікрофон, але відповіді не отримала. Натисніть мікрофон, щоб побачити запитання ще раз.</translation>
         </message>
+        <message>
+            <source>Microphone is off for "AI Agent for QGIS". Turn it on in System Settings &gt; Privacy &amp; Security &gt; Microphone.</source>
+            <translation>Мікрофон вимкнено для «AI Agent for QGIS». Увімкніть його в Системні налаштування &gt; Конфіденційність і безпека &gt; Мікрофон.</translation>
+        </message>
+        <message>
+            <source>No microphone found. Plug one in or check sound settings.</source>
+            <translation>Мікрофон не знайдено. Підключіть його або перевірте налаштування звуку.</translation>
+        </message>
+        <message>
+            <source>No sound. In Windows Settings &gt; Privacy &gt; Microphone, let desktop apps use it.</source>
+            <translation>Немає звуку. У Параметри Windows &gt; Конфіденційність &gt; Мікрофон дозвольте класичним застосункам його використовувати.</translation>
+        </message>
+        <message>
+            <source>Nothing heard. Speak closer and try again.</source>
+            <translation>Нічого не чути. Говоріть ближче й спробуйте знову.</translation>
+        </message>
+        <message>
+            <source>Recording too long. Record a shorter one.</source>
+            <translation>Запис задовгий. Запишіть коротший.</translation>
+        </message>
+        <message>
+            <source>The microphone could not be opened. Close apps using it, then retry.</source>
+            <translation>Не вдалося відкрити мікрофон. Закрийте застосунки, що його використовують, і повторіть.</translation>
+        </message>
+        <message>
+            <source>This QGIS cannot record sound: dictation is unavailable.</source>
+            <translation>Цей QGIS не може записувати звук: диктування недоступне.</translation>
+        </message>
+        <message>
+            <source>Today's dictation limit is reached. Back tomorrow.</source>
+            <translation>Денний ліміт диктування вичерпано. Повертайтеся завтра.</translation>
+        </message>
+        <message>
+            <source>macOS asked about the microphone and got no answer. Press the microphone to ask again.</source>
+            <translation>macOS запитала про мікрофон і не отримала відповіді. Натисніть мікрофон, щоб запитати знову.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -9404,6 +10138,10 @@ Thank you</source>
             <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
             <translation>{layer} перетворюється з {source} у {target} через {operation} з невідомою точністю.</translation>
         </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
+            <translation>Точніша ({accuracy}) потребує файлу сітки, якого немає в QGIS.</translation>
+        </message>
     </context>
     <context>
         <name>SelectionLine</name>
@@ -9422,6 +10160,10 @@ Thank you</source>
         <message>
             <source>{layer} · {n} features selected</source>
             <translation>{layer} · вибрано об'єктів: {n}</translation>
+        </message>
+        <message>
+            <source>The AI agent sees this selection with your message, the map view and the layers.</source>
+            <translation>ШІ-агент бачить це виділення разом із вашим повідомленням, виглядом карти та шарами.</translation>
         </message>
     </context>
     <context>
@@ -9677,6 +10419,10 @@ Thank you</source>
             <source>What AI Agent reads there is sent to the AI model. Kept for this project.</source>
             <translation>Те, що AI Agent там читає, надсилається до моделі ШІ. Зберігається для цього проєкту.</translation>
         </message>
+        <message>
+            <source>What AI Agent reads there goes to the AI model. Kept for this project.</source>
+            <translation>Те, що AI Agent там прочитає, іде до ШІ-моделі. Зберігається для цього проєкту.</translation>
+        </message>
     </context>
     <context>
         <name>FolderChip</name>
@@ -9707,6 +10453,10 @@ Thank you</source>
             <source>The project folder and its layers' folders are always open for reading.</source>
             <translation>Тека проєкту та теки його шарів завжди відкриті для читання.</translation>
         </message>
+        <message>
+            <source>The project folder and its layers' folders are always readable.</source>
+            <translation>Тека проєкту й теки його шарів завжди доступні для читання.</translation>
+        </message>
     </context>
     <context>
         <name>_FolderRow</name>
@@ -9736,6 +10486,14 @@ Thank you</source>
         <message>
             <source>{name} (unsaved edits kept)</source>
             <translation>{name} (незбережені зміни збережено)</translation>
+        </message>
+        <message>
+            <source>QGIS closed during a run. {n} layer(s) of unsaved work are back in "{group}". Save them to keep them.</source>
+            <translation>QGIS закрився під час запуску. Незбережену роботу ({n} шарів) повернено до «{group}». Збережіть її, щоб не втратити.</translation>
+        </message>
+        <message>
+            <source>Some unsaved work could not be restored. A copy is in {folder}.</source>
+            <translation>Частину незбереженої роботи не вдалося відновити. Копія лежить у {folder}.</translation>
         </message>
     </context>
 </TS>

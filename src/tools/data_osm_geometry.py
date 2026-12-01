@@ -584,6 +584,49 @@ def _with_drawable_out(query: str) -> str:
     return _OSM_PLAIN_OUT.sub("out geom;", query)
 
 
+
+
+
+_CASE_FLAG = re.compile(r'~\s*"\(\?i\)((?:[^"\\]|\\.)*)"(?!\s*,\s*i\b)')
+_FLAG_NO_COMMA = re.compile(r'"\s+i\s*\]')
+_COLON_KEY = re.compile(r"\[(\s*)([A-Za-z_]\w*(?::\w+)+)(\s*(?:=|~|!=|!~))")
+_BARE_TAG = re.compile(r'^\s*"?([A-Za-z_][\w:]*)"?(?:\s*=\s*"?([^";\[\]()]+?)"?)?\s*;?\s*$')
+
+_INLINE_BOX = re.compile(r"\(\s*-?\d+(?:\.\d+)?(?:\s*,\s*-?\d+(?:\.\d+)?){3,}\s*\)")
+
+
+def _repaired_query(query: str, box) -> str:
+
+
+
+
+
+    settings, body = "", query
+    stripped = query.lstrip()
+    if stripped.startswith("["):
+        end = stripped.find(";")
+        if end > 0 and stripped[:end].rstrip().endswith("]"):
+            settings, body = stripped[:end + 1], stripped[end + 1:]
+    bare = _BARE_TAG.match(body)
+    if bare and not re.match(r"\s*(node|way|rel|relation|nwr|nw|nr|wr|area|out)\b", body):
+        key, value = bare.group(1), bare.group(2)
+        test = f'["{key}"="{value.strip()}"]' if value else f'["{key}"]'
+        body = f"nwr{test}({{{{bbox}}}});out geom;"
+    body = _CASE_FLAG.sub(lambda m: f'~"{m.group(1)}",i', body)
+    body = _FLAG_NO_COMMA.sub('",i]', body)
+    body = _COLON_KEY.sub(lambda m: f'[{m.group(1)}"{m.group(2)}"{m.group(3)}', body)
+    try:
+        own = {round(float(v), 5) for v in box}
+    except (TypeError, ValueError):
+        own = set()
+    if own:
+        def inline(m):
+            values = {round(float(v), 5) for v in re.findall(r"-?\d+(?:\.\d+)?", m.group(0))}
+            return "({{bbox}})" if values == own else m.group(0)
+        body = _INLINE_BOX.sub(inline, body)
+    return settings + body
+
+
 def _bounded_query(query: str, box) -> str:
 
 

@@ -39,7 +39,6 @@
 
 
 
-
 from __future__ import annotations
 
 import re
@@ -200,7 +199,6 @@ class ComposerInput(QPlainTextEdit):
 
 
     submitted = pyqtSignal()
-    mention_chosen = pyqtSignal(object)
     mentions_changed = pyqtSignal()
     stale_changed = pyqtSignal()
     files_requested = pyqtSignal()
@@ -232,7 +230,6 @@ class ComposerInput(QPlainTextEdit):
 
         self._send_on_modifier = False
         self._provider = None
-        self._static_items: list = []
 
 
         self._anchor: QWidget | None = None
@@ -281,16 +278,6 @@ class ComposerInput(QPlainTextEdit):
 
         self._anchor = widget
 
-    def set_mentions(self, items) -> None:
-
-
-
-
-
-        self._static_items = [dict(i) for i in items or [] if isinstance(i, dict)]
-        self._candidates = None
-        self._visible_ids = None
-        self._sheet.set_rows(self._static_items)
 
     def sheet(self) -> MentionSheet:
         return self._sheet
@@ -364,8 +351,7 @@ class ComposerInput(QPlainTextEdit):
     def _refresh_mentions(self, word: str = "") -> None:
 
         if self._candidates is None:
-            self._candidates = (self._ask(self._provider) if self._provider is not None
-                                else list(self._static_items))
+            self._candidates = self._ask(self._provider) if self._provider is not None else []
         items = self._candidates
         if self._mode == LAYER:
             self._sheet.set_rows(layer_rows(word, items, self._visible_once()))
@@ -412,10 +398,7 @@ class ComposerInput(QPlainTextEdit):
 
 
 
-        if self._provider is None:
-            items = self._static_items
-        else:
-            items = self._ask(self._provider)
+        items = self._ask(self._provider) if self._provider is not None else []
         return any(isinstance(i, dict) and i.get("kind") == LAYER for i in items or [])
 
     def begin_layer_mention(self) -> None:
@@ -478,7 +461,6 @@ class ComposerInput(QPlainTextEdit):
             self.files_requested.emit()
             return
         self.insert_chip(data)
-        self.mention_chosen.emit(data)
 
     def insert_chip(self, data: dict) -> bool:
 

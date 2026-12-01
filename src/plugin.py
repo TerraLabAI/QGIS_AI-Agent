@@ -25,7 +25,6 @@ from . import LOADED_AT, plugin_self_update
 from .api.terralab_client import HARD_CONNECTIVITY_CODES
 from .core import i18n, policy, telemetry, tuning
 from .core import telemetry_events as ev
-from .core.dev_env import dev_env
 from .core.logger import log, log_warning, start_log_capture, stop_log_capture
 from .core.qt_compat import disconnect_quietly
 from .core.served_state import PRODUCT_ID, set_server_config
@@ -210,7 +209,7 @@ class AIAgentPlugin:
         self.action = QAction(icon, PLUGIN_NAME, self.iface.mainWindow())
         self.action.setObjectName(TOGGLE_DOCK_OBJECT)
         self.action.setToolTip("AI Agent by TerraLab\n" + tr("Your AI agent inside QGIS"))
-        self.action.setWhatsThis(tr("Open the AI Agent panel: ask for anything in QGIS and it does the work."))
+        self.action.setWhatsThis(tr("Open AI Agent: ask, and it does the work in QGIS."))
 
 
 
@@ -312,7 +311,9 @@ class AIAgentPlugin:
         if self._unloading:
             return
         try:
-            policy.prune_agent_scratch_dirs()
+            from .core import background
+
+            policy.prune_agent_scratch_dirs(run_off_thread=background.run_off_thread)
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Scratch folder prune not started: {exc}")
         try:
@@ -732,6 +733,10 @@ class AIAgentPlugin:
         if isolated is not None:
             isolated.shutdown()
 
+        layouts = sys.modules.get(f"{__package__}.tools.layout_child")
+        if layouts is not None:
+            layouts.shutdown()
+
     def _stop_save_guard(self) -> None:
         guard, self._save_guard = getattr(self, "_save_guard", None), None
         if guard is not None:
@@ -815,6 +820,18 @@ class AIAgentPlugin:
         asked = module.shutdown()
         if asked:
             log_warning(f"Unload: asked {asked} background algorithm(s) to stop")
+
+    @staticmethod
+    def _stop_geocode_tasks() -> None:
+
+        import sys
+
+        module = sys.modules.get(__package__ + ".tools.gis_case_tools")
+        if module is None:
+            return
+        asked = module.shutdown()
+        if asked:
+            log_warning(f"Unload: asked {asked} geocode task(s) to stop")
 
     def _install_palette_filter(self, check) -> None:
 
@@ -903,6 +920,7 @@ class AIAgentPlugin:
         ("save and quit guard", "_stop_save_guard"),
         ("dependency installs", "_stop_dependency_installs"),
         ("background algorithms", "_stop_processing_tasks"),
+        ("geocode tasks", "_stop_geocode_tasks"),
         ("report bridge", "_stop_report_bridge"),
         ("code runtime", "_stop_code_runtime"),
         ("crash recovery copy", "_stop_crash_recovery"),
@@ -1272,7 +1290,7 @@ class AIAgentPlugin:
 
 
 
-        return dev_env("AI_AGENT_DEBUG_TOOLS", "1") != "0"
+        return os.environ.get("AI_AGENT_DEBUG_TOOLS", "") == "1"
 
     def _build_registry(self):
         began = time.monotonic()
@@ -1552,14 +1570,14 @@ class AIAgentPlugin:
         try:
             from qgis.PyQt.QtGui import QGuiApplication
 
-            from .ui import style, styles
+            from .ui import style
 
             def check(_palette=None):
                 try:
 
 
 
-                    if styles._dark_ui() == style.DARK:
+                    if style._dark_ui() == style.DARK:
                         return
                 except Exception:  # noqa: BLE001
                     return
@@ -1568,8 +1586,7 @@ class AIAgentPlugin:
                 if getattr(self, "_theme_notice_shown", False):
                     return
                 self._theme_notice_shown = True
-                self._push(tr("QGIS changed theme. Reload AI Agent, or restart QGIS, for its "
-                              "panel to follow."), "warning")
+                self._push(tr("QGIS changed theme. Reload AI Agent to follow it."), "warning")
 
             app = QGuiApplication.instance()
             if app is None:
@@ -1613,8 +1630,7 @@ class AIAgentPlugin:
             plugin_settings.open_settings_dialog(self, page)
         except ImportError as exc:
             log_warning(f"Settings dialog import failed: {exc}")
-            self._push(tr("AI Agent was updated while QGIS was running. Restart QGIS to open its "
-                          "settings."), "warning")
+            self._push(tr("AI Agent was updated. Restart QGIS to open its settings."), "warning")
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Settings dialog failed to open: {exc}")
             self._push(tr("AI Agent could not open its settings: {error}").format(error=exc),
@@ -1653,7 +1669,7 @@ class AIAgentPlugin:
                 from .core.layer_order import source_gone
 
                 if source_gone(layer):
-                    self._push(tr("This layer's file can no longer be read, so the map cannot zoom to it."),
+                    self._push(tr("Can't zoom: this layer's file can no longer be read."),
                                "warning")
                 else:
                     iface.zoomToActiveLayer()

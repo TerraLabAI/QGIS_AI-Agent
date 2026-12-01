@@ -16,13 +16,14 @@ from ..core import accounts, accounts_oauth
 from .card_controls import _BTN_GHOST_PILL, _BTN_QUIET_LINK, AnswerFooter, _pill
 from .external_links import open_external_url
 from .font_scale import scale_px_length, scale_qss_font_px
-from .style import INK, INK_2
+from .style import FONT_BASE, FONT_BODY, INK, INK_2, SPACE_CARD, WEIGHT_MEDIUM
 from .widgets import ChatLabel
 
 _STEP_QSS = scale_qss_font_px(
-    f"QLabel {{ font-size: 13px; font-weight: 600; color: {INK}; background: transparent; border: none; }}")
+    f"QLabel {{ font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: {INK}; background: transparent; border: "
+    f"none; }}")
 _HINT_QSS = scale_qss_font_px(
-    f"QLabel {{ font-size: 12px; color: {INK_2}; background: transparent; border: none; }}")
+    f"QLabel {{ font-size: {FONT_BODY}px; color: {INK_2}; background: transparent; border: none; }}")
 
 
 class BrowserWait(QWidget):
@@ -37,7 +38,7 @@ class BrowserWait(QWidget):
         self._page = ""
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(scale_px_length(6))
+        lay.setSpacing(scale_px_length(SPACE_CARD))
         self._step = ChatLabel(self.tr("Opening your browser…"), self, wrap=True, selectable=False)
         self._step.setObjectName("accountBrowserStep")
         self._step.setStyleSheet(_STEP_QSS)
@@ -55,7 +56,7 @@ class BrowserWait(QWidget):
         self._cancel.setObjectName("accountBrowserCancel")
         footer.set_widgets(self._again, [self._cancel])
         row = QHBoxLayout()
-        row.setContentsMargins(0, scale_px_length(6), 0, 0)
+        row.setContentsMargins(0, scale_px_length(SPACE_CARD), 0, 0)
         row.addWidget(footer)
         lay.addLayout(row)
 

@@ -163,15 +163,19 @@ def _agent_steps(panel, m: dict, run_id: str) -> list:
 
 
     steers = [s for s in m.get("steers") or [] if isinstance(s, dict) and str(s.get("text") or "").strip()]
+
+    folds = [c for c in m.get("compactions") or [] if isinstance(c, dict)]
     steps.append(lambda: setattr(panel, "_replay_round", None))
     for index, call in enumerate(calls):
         steps.extend(lambda s=s: _replay_steer(panel, s) for s in steers if _steer_after(s) == index)
+        steps.extend(lambda: _replay_compaction(panel, run_id) for c in folds if _steer_after(c) == index)
         if isinstance(call, dict):
             steps.append(lambda call=call: _replay_tool(panel, run_id, call))
         if index == after_call:
             steps.append(lambda: _replay_commentary(panel, commentary, run_id))
     count = len(calls)
     steps.extend(lambda s=s: _replay_steer(panel, s) for s in steers if _steer_after(s) >= count)
+    steps.extend(lambda: _replay_compaction(panel, run_id) for c in folds if _steer_after(c) >= count)
     steps.append(lambda: _agent_answer(panel, m, run_id))
     return steps
 
@@ -181,6 +185,13 @@ def _steer_after(steer: dict) -> int:
         return max(0, int(steer.get("after") or 0))
     except (TypeError, ValueError):
         return 0
+
+
+def _replay_compaction(panel, run_id: str) -> None:
+
+    for block in panel.message_list.traces_of(run_id) if run_id else []:
+        block.close()
+    panel._add_compaction_divider(animate=False)
 
 
 def _replay_steer(panel, steer: dict) -> None:
@@ -230,7 +241,8 @@ def _agent_answer(panel, m: dict, run_id: str) -> None:
             bubble.finish_streaming()
         if changes and run_id:
             panel.add_run_changes(run_id, changes, animate=False)
-        panel._mark_compaction(usage, animate=False)
+        if not m.get("compactions"):
+            panel._mark_compaction(usage, animate=False)
 
 
 def _replay_summary(panel, status: str, summary: str, usage, verification, has_text: bool,

@@ -18,7 +18,6 @@ from qgis.PyQt.QtCore import (
     QAbstractAnimation,
     QCoreApplication,
     QEasingCurve,
-    QEvent,
     QPoint,
     QPropertyAnimation,
     QSize,
@@ -32,7 +31,6 @@ from qgis.PyQt.QtWidgets import (
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
-    QPlainTextEdit,
     QPushButton,
     QSizePolicy,
     QVBoxLayout,
@@ -51,8 +49,8 @@ from .image_preview import ClickableThumb, open_image_preview
 from .layer_card import LayerCard
 from .layer_icons import follows_layers
 from .layer_links import LAYER_URL, follow_layer_links
-from .loader import GAP_PX, LINE_PX, DotsLoader, ShimmerLabel, quiet_label
-from .markdown_view import MarkdownView
+from .loader import GAP_PX, LINE_PX, DotsLoader, ShimmerLabel, format_elapsed, mono_label, quiet_label
+from .markdown_view import MarkdownView, TableView, split_tables
 from .selection_line import sent_selection_row
 from .shared import AGENT_ACTION
 from .source_marks import SourcesButton
@@ -62,7 +60,6 @@ from .style import (
     ACCENT_INK,
     BTN_SMALL_PX,
     FONT_BODY,
-    FONT_MICRO,
     GREEN,
     HIT_PX,
     HOVER,
@@ -85,7 +82,7 @@ from .style import (
     medium_font_weight,
     qcolor,
 )
-from .widgets import FlowLayout, IconButton, placeholder_ink
+from .widgets import FlowLayout, IconButton
 
 _USER_BUBBLE_SHARE = 0.85
 
@@ -256,11 +253,6 @@ class UserBubble(QWidget):
             self._view.clearFocus()
             self.source_clicked.emit(href[len(SOURCE_PAGE_SCHEME):])
 
-    @staticmethod
-    def _chip_text(chip) -> str:
-        if isinstance(chip, dict):
-            return str(chip.get("label") or chip.get("value") or "")
-        return str(chip)
 
     @staticmethod
     def _attachment_text(attachment) -> str:
@@ -272,14 +264,6 @@ class UserBubble(QWidget):
     def text(self) -> str:
         return self._text
 
-    def to_markdown(self) -> str:
-        lines = [f"**{self.tr('You')}:** {self._text}"]
-        extras = [self._chip_text(c) for c in self._chips]
-        extras += [self._attachment_text(a) for a in self._attachments]
-        extras = [e for e in extras if e]
-        if extras:
-            lines.append(f"_{self.tr('Context')}: {', '.join(extras)}_")
-        return "\n".join(lines)
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)
@@ -399,26 +383,18 @@ _REASONS = (
     ("not_what_i_asked", QT_TRANSLATE_NOOP("RatingCard", "Not what I asked")),
     ("too_slow", QT_TRANSLATE_NOOP("RatingCard", "Too slow")),
 )
-_REASON_MAX = 500
 _THANKS_MS = 1800
 
 _CARD = (
     f"QFrame#ratingCard {{ background: {SURFACE}; border: 1px solid {LINE};"
     f" border-radius: {RADIUS_CARD}px; }}"
     f"QLabel#ratingQuestion {{ color: {INK}; font-size: {FONT_BODY}px; font-weight: 600; }}"
-    f"QLabel#ratingNote {{ color: {INK_3}; font-size: {FONT_MICRO}px; }}"
     f"QLabel#ratingThanks {{ color: {INK_2}; font-size: {FONT_BODY}px; }}"
-    f"QPlainTextEdit {{ background: transparent; color: {INK}; border: 1px solid {LINE};"
-    f" border-radius: {RADIUS_CONTROL}px; padding: 4px 6px; font-size: {FONT_BODY}px; }}"
-    f"QPlainTextEdit:focus {{ border-color: {LINE_STRONG}; }}"
     f"QPushButton#ratingReason {{ background: transparent; color: {INK_2}; border: 1px solid {LINE};"
     f" border-radius: {RADIUS_CHIP}px; padding: 3px 8px; font-size: {FONT_BODY}px; }}"
     f"QPushButton#ratingReason:hover {{ background: {HOVER}; color: {INK}; }}"
     f"QPushButton#ratingReason:checked {{ background: {HOVER_ON}; color: {INK};"
     f" border-color: {LINE_STRONG}; }}"
-    f"QPushButton#ratingLink {{ background: transparent; border: none; color: {INK_2};"
-    f" font-size: {FONT_BODY}px; padding: 2px 0px; text-align: left; }}"
-    f"QPushButton#ratingLink:hover {{ color: {INK}; text-decoration: underline; }}"
 )
 
 _CARD_FLAT = (_CARD.replace(f"border: 1px solid {LINE};", "border: none;", 1)
@@ -438,16 +414,11 @@ class RatingCard(QFrame):
 
 
 
-
-
-
     sent = pyqtSignal(str, str)
-    to_agent = pyqtSignal(str)
-    unfolded = pyqtSignal()
     dismissed = pyqtSignal()
     finished = pyqtSignal()
 
-    def __init__(self, rating: str, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("ratingCard")
         self.setStyleSheet(_CARD)
@@ -463,8 +434,7 @@ class RatingCard(QFrame):
         head = QHBoxLayout()
         head.setContentsMargins(0, 0, 0, 0)
         head.setSpacing(SPACE_TIGHT)
-        asked = self.tr("What went wrong?") if rating == "down" else self.tr("What worked well?")
-        self._question = question = QLabel(asked, self)
+        self._question = question = QLabel(self.tr("What went wrong?"), self)
         question.setObjectName("ratingQuestion")
         question.setWordWrap(True)
         head.addWidget(question, 1)
@@ -476,46 +446,22 @@ class RatingCard(QFrame):
         col.addLayout(head)
 
         self._reasons: dict[str, QPushButton] = {}
-        self._chips = None
-        if rating == "down":
-            self._chips = QWidget(self._body)
-            flow = FlowLayout(self._chips, 6, 6)
-            for code, label in _REASONS:
-                chip = QPushButton(QCoreApplication.translate("RatingCard", label), self._chips)
-                chip.setObjectName("ratingReason")
-                chip.setCheckable(True)
-                chip.setCursor(Qt.CursorShape.PointingHandCursor)
-                chip.setProperty(AGENT_ACTION, "rating_reason_" + code)
-                chip.toggled.connect(lambda on, c=code: self._on_reason(c, on))
-                flow.addWidget(chip)
-                self._reasons[code] = chip
-            body.addWidget(self._chips)
+        self._chips = QWidget(self._body)
+        flow = FlowLayout(self._chips, 6, 6)
+        for code, label in _REASONS:
+            chip = QPushButton(QCoreApplication.translate("RatingCard", label), self._chips)
+            chip.setObjectName("ratingReason")
+            chip.setCheckable(True)
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            chip.setProperty(AGENT_ACTION, "rating_reason_" + code)
+            chip.toggled.connect(lambda on, c=code: self._on_reason(c, on))
+            flow.addWidget(chip)
+            self._reasons[code] = chip
+        body.addWidget(self._chips)
 
-        self._field = QPlainTextEdit(self._body)
-        self._field.setPlaceholderText(self.tr("Message to the TerraLab team (optional)"))
-        placeholder_ink(self._field)
-        self._field.setTabChangesFocus(True)
-        self._field.setFixedHeight(58)
-        self._field.textChanged.connect(self._on_text)
-        self._field.installEventFilter(self)
-        body.addWidget(self._field)
-
-
-        self._note = QLabel(self.tr("Read by the TerraLab team, not by the AI agent. "
-                                    "Sent with this chat and recent logs."), self._body)
-        self._note.setObjectName("ratingNote")
-        self._note.setWordWrap(True)
-        body.addWidget(self._note)
         foot = QHBoxLayout()
         foot.setContentsMargins(0, 0, 0, 0)
         foot.setSpacing(SPACE_OUTER)
-        self._ask = QPushButton(self.tr("Ask the AI agent instead"), self._body)
-        self._ask.setObjectName("ratingLink")
-        self._ask.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._ask.setProperty(AGENT_ACTION, "rating_to_agent")
-        self._ask.clicked.connect(self._on_ask)
-        self._ask.hide()
-        foot.addWidget(self._ask, 0, Qt.AlignmentFlag.AlignVCenter)
         foot.addStretch(1)
         self._send = QPushButton(self.tr("Send"), self._body)
         self._send.setStyleSheet(_BTN_PRIMARY)
@@ -534,51 +480,11 @@ class RatingCard(QFrame):
         col.addWidget(self._thanks)
         self._busy = False
         self._fade = None
-        self._more = None
-        if rating == "up":
-            self._more = QPushButton(self.tr("Add a comment"), self)
-            self._more.setObjectName("ratingLink")
-            self._more.setCursor(Qt.CursorShape.PointingHandCursor)
-            self._more.setProperty(AGENT_ACTION, "rating_comment")
-            self._more.clicked.connect(self._unfold)
-            col.insertWidget(0, self._more, 0, Qt.AlignmentFlag.AlignLeft)
-            self._margins = col.contentsMargins()
-            for part in (question, self._close, self._body):
-                part.hide()
-            self.setStyleSheet(_CARD_FLAT)
-            col.setContentsMargins(0, 0, 0, 0)
         self._sync()
-
-    def _unfold(self) -> None:
-
-        self._more.hide()
-        self.setStyleSheet(_CARD)
-        self.layout().setContentsMargins(self._margins)
-        for part in (self._question, self._close, self._body):
-            part.show()
-        self._field.setFocus(Qt.FocusReason.OtherFocusReason)
-        self.unfolded.emit()
-
-    def _on_ask(self) -> None:
-        if not self._busy and self.text():
-            self.to_agent.emit(self.text())
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)
-        if self._chips is not None:
-            self._chips.setFixedHeight(self._chips.layout().heightForWidth(max(60, self._chips.width())))
-
-    def eventFilter(self, obj, event):  # noqa: N802
-        if obj is self._field and event.type() == QEvent.Type.KeyPress:
-            key = event.key()
-            if key == Qt.Key.Key_Escape:
-                self.dismiss()
-                return True
-            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and (
-                    event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier)):
-                self._on_send()
-                return True
-        return super().eventFilter(obj, event)
+        self._chips.setFixedHeight(self._chips.layout().heightForWidth(max(60, self._chips.width())))
 
     def keyPressEvent(self, event):  # noqa: N802
         if event.key() == Qt.Key.Key_Escape:
@@ -589,9 +495,6 @@ class RatingCard(QFrame):
     def reason_code(self) -> str:
         return next((code for code, chip in self._reasons.items() if chip.isChecked()), "")
 
-    def text(self) -> str:
-        return self._field.toPlainText().strip()[:_REASON_MAX]
-
     def _on_reason(self, code: str, on: bool) -> None:
 
         if on:
@@ -600,25 +503,16 @@ class RatingCard(QFrame):
                     chip.setChecked(False)
         self._sync()
 
-    def _on_text(self) -> None:
-        if len(self._field.toPlainText()) > _REASON_MAX:
-            cursor = self._field.textCursor()
-            self._field.setPlainText(self._field.toPlainText()[:_REASON_MAX])
-            cursor.setPosition(_REASON_MAX)
-            self._field.setTextCursor(cursor)
-        self._sync()
-
     def _sync(self) -> None:
-        self._ask.setVisible(bool(self.text()))
-        self._send.setEnabled(not self._busy and bool(self.text() or self.reason_code()))
+        self._send.setEnabled(not self._busy and bool(self.reason_code()))
 
     def _on_send(self) -> None:
-        if self._busy or not (self.text() or self.reason_code()):
+        if self._busy or not self.reason_code():
             return
         self._busy = True
         self._body.setEnabled(False)
         self._sync()
-        self.sent.emit(self.reason_code(), self.text())
+        self.sent.emit(self.reason_code(), "")
 
     def dismiss(self) -> None:
         if not self._busy:
@@ -632,7 +526,6 @@ class RatingCard(QFrame):
             self._busy = False
             if not ok:
                 self._body.setEnabled(True)
-                self._note.setText(self.tr("Could not send. Try again."))
                 self._sync()
                 return
             self._body.hide()
@@ -686,7 +579,6 @@ class AgentBubble(QWidget):
 
     rated = pyqtSignal(str)
     rating_words = pyqtSignal(str, str, str)
-    rating_to_agent = pyqtSignal(str)
     ask_answered = pyqtSignal(str)
 
     report_clicked = pyqtSignal()
@@ -750,7 +642,6 @@ class AgentBubble(QWidget):
         self._restore_mode = ""
         self._restore_tip = ""
         self._report_offered = False
-        self._undone = False
         self._later = 0
         actions.addWidget(self._restore, 0, Qt.AlignmentFlag.AlignVCenter)
 
@@ -855,9 +746,11 @@ class AgentBubble(QWidget):
 
 
 
-
         started = time.perf_counter()
         parts = openui.split(self._text) if openui.FENCE_TAG in self._text else [("md", self._text)]
+        if "|" in self._text:
+
+            parts = [cut for part in parts for cut in (split_tables(part[1]) if part[0] == "md" else [part])]
         if not streaming:
 
             parts = [(p[0], p[1], True) if p[0] == "block" else p for p in parts]
@@ -908,18 +801,27 @@ class AgentBubble(QWidget):
                 self._parts_col.addWidget(widget)
                 self._part_widgets.append((part, widget))
             if part[0] == "md":
-                if streaming:
+                if not part[1].strip():
+                    pass
+                elif streaming:
                     widget.stream_markdown(part[1])
                 else:
                     widget.set_markdown(linkify_paths(follow_layer_links(part[1], gone)))
                 widget.setVisible(bool(part[1].strip()))
+            elif part[0] == "table":
+                if streaming:
+
+                    rows = part[1][:part[1].rfind("\n") + 1] if index == len(parts) - 1 else part[1]
+                    widget.set_markdown(rows or part[1], final=False)
+                else:
+                    widget.set_markdown(linkify_paths(follow_layer_links(part[1], gone)))
         self._parts.setVisible(bool(parts))
         if keep < len(parts):
             self._on_text_height(0)
 
     def _part_widget(self, part: tuple) -> QWidget:
-        if part[0] == "md":
-            view = MarkdownView(self._parts)
+        if part[0] in ("md", "table"):
+            view = (TableView if part[0] == "table" else MarkdownView)(self._parts)
             view.link_activated.connect(self.link_activated.emit)
             view.height_changed.connect(self._on_text_height)
             return view
@@ -940,10 +842,6 @@ class AgentBubble(QWidget):
 
         return self.text() if self._written is None else self._written
 
-    def copy_text(self) -> str:
-
-
-        return openui.readable(self._raw_text())
 
     def follow_project(self, gone=frozenset()) -> None:
 
@@ -954,10 +852,6 @@ class AgentBubble(QWidget):
         if follow_layer_links(self._text, gone) != self._followed:
             self._render(gone=gone)
 
-    def to_markdown(self) -> str:
-        parts = [f"**{self.tr('Agent')}:**"]
-        parts.append(self.copy_text())
-        return "\n\n".join(parts)
 
     def _flush_pending(self, final: bool = False) -> None:
 
@@ -1005,7 +899,6 @@ class AgentBubble(QWidget):
             self._restore.setAccessibleName(label)
             self._restore.setAccessibleDescription(tooltip)
         self._restore_mode = mode
-        self._undone = mode == "redo"
         self._sync_actions()
 
     def set_report_offer(self, shown: bool) -> None:
@@ -1131,24 +1024,18 @@ class AgentBubble(QWidget):
         self.set_rating(rating)
         self.rated.emit(rating)
         self._close_words()
-        if not rating:
+        if rating != "down":
             return
-        card = RatingCard(rating, self)
+        card = RatingCard(self)
         card.sent.connect(lambda code, text, r=rating: self.rating_words.emit(r, code, text))
         card.dismissed.connect(self._close_words)
         card.finished.connect(self._close_words)
-        card.unfolded.connect(lambda: self._on_text_height(0))
-        card.to_agent.connect(self._on_words_to_agent)
         self._words = card
         self._col.addWidget(card)
         card.show()
         self._fade_up(card)
 
         self._on_text_height(0)
-
-    def _on_words_to_agent(self, text: str) -> None:
-        self._close_words()
-        self.rating_to_agent.emit(text)
 
     def _close_words(self) -> None:
         card, self._words = self._words, None
@@ -1266,6 +1153,9 @@ class StatusLine(QLabel):
 
 
 
+
+    CLOCK_AFTER_S = 5.0
+
     def __init__(self, text: str = "", parent=None, reduced_motion=None):
         super().__init__(parent)
         self._reduced_motion = reduced_motion
@@ -1282,7 +1172,14 @@ class StatusLine(QLabel):
         self._label = ShimmerLabel("", line)
         self._label.setObjectName("statusText")
         row.addWidget(self._label, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._time = mono_label(line)
+        self._time.hide()
+        row.addWidget(self._time, 0, Qt.AlignmentFlag.AlignVCenter)
         row.addStretch(1)
+        self._clock_from = None
+        self._clock = QTimer(self)
+        self._clock.setInterval(250)
+        self._clock.timeout.connect(self._tick_clock)
         col.addWidget(line)
         self._quiet = quiet_label(self)
         col.addWidget(self._quiet)
@@ -1298,6 +1195,26 @@ class StatusLine(QLabel):
         self._quiet.setText(text)
         self._quiet.setVisible(bool(text))
         self.updateGeometry()
+
+    def set_clock(self, started: float | None) -> None:
+
+
+
+        self._clock_from = started
+        if started is None:
+            self._clock.stop()
+            self._time.hide()
+            return
+        self._tick_clock()
+        self._clock.start()
+
+    def _tick_clock(self) -> None:
+        if self._clock_from is None:
+            return
+        spent = time.monotonic() - self._clock_from
+        if spent >= self.CLOCK_AFTER_S:
+            self._time.setText(format_elapsed(spent))
+            self._time.show()
 
     def set_text(self, text: str) -> None:
 
@@ -1320,10 +1237,13 @@ class StatusLine(QLabel):
         for part in (self._dots, self._label):
             part.set_motion(motion)
             part.start()
+        if self._clock_from is not None:
+            self._clock.start()
 
     def stop(self) -> None:
         self._dots.stop()
         self._label.stop()
+        self._clock.stop()
 
     def showEvent(self, event):  # noqa: N802
         super().showEvent(event)

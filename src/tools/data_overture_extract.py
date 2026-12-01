@@ -1946,7 +1946,8 @@ def _fetch_overture(args: dict, deadline: float | None = None, check_only: bool 
     if check_only:
 
         pieces, count = _clip_grid(box, max_km2, max_span, outline)
-        return {} if pieces else _clip_split_refusal(theme, box, max_km2, count if outline is not None else None)
+        return {} if pieces else _clip_split_refusal(theme, box, max_km2, count if outline is not None else None,
+                                                     spread=outline is not None and count is None)
     features, payload, failed, missed = None, None, None, []
     net.report_stage("query")
     for subtype in subtypes:

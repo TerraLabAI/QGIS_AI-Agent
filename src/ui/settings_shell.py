@@ -59,13 +59,31 @@ from .settings_pages import (
     nav_qss,
 )
 from .shared import format_reset_date, released_on
-from .styles import DARK_UI
+from .style import (
+    CARD_PADDING,
+    DARK_UI,
+    DIALOG_PADDING,
+    FONT_BASE,
+    FONT_BODY,
+    FONT_FIGURE,
+    FONT_HINT,
+    FONT_PROSE,
+    FONT_TITLE,
+    RADIUS_CHIP,
+    RADIUS_CONTROL,
+    SPACE_CARD,
+    SPACE_OUTER,
+    SPACE_STAGE,
+    SPACE_TIGHT,
+    WEIGHT_MEDIUM,
+    WEIGHT_TITLE,
+)
 from .widgets import ElidedLabel, placeholder_ink
 
 T = tokens.DARK if DARK_UI else tokens.LIGHT
 TAGS = tokens.TAGS_DARK if DARK_UI else tokens.TAGS_LIGHT
 
-_NAV_W, _ITEM_H, _TITLE_PX = 228, 32, 22
+_NAV_W, _ITEM_H = 228, 32
 
 _ROW_PAD = (12, 12)
 
@@ -82,16 +100,16 @@ _NAV = (("general", "memory", "connected"),
 _FIELD_W = 248
 
 _INK, _INK2, _LINE = T["text_primary"], T["text_secondary"], T["border_default"]
-_TITLE_QSS = f"font-size: 13px; color: {_INK}; background: transparent;"
-_VALUE_QSS = f"font-size: 13px; font-weight: 600; color: {_INK}; background: transparent;"
-_NOTE_QSS = f"font-size: 11px; color: {_INK2}; background: transparent;"
+_TITLE_QSS = f"font-size: {FONT_BASE}px; color: {_INK}; background: transparent;"
+_VALUE_QSS = f"font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: {_INK}; background: transparent;"
+_NOTE_QSS = f"font-size: {FONT_HINT}px; color: {_INK2}; background: transparent;"
 _LINK_BTN_QSS = (
-    f"QPushButton {{ background: transparent; border: none; color: {_INK2}; font-size: 11px;"
-    " padding: 2px 0; text-align: left; }"
+    f"QPushButton {{ background: transparent; border: none; color: {_INK2}; font-size: {FONT_HINT}px;"
+    " padding: 4px 0; text-align: left; }"
     f"QPushButton:hover {{ color: {_INK}; text-decoration: underline; }}"
 )
 _UPGRADE_ROW_QSS = (
-    "QAbstractButton#shellUpgrade { background: transparent; border-radius: 8px; }"
+    f"QAbstractButton#shellUpgrade {{ background: transparent; border-radius: {RADIUS_CONTROL}px; }}"
     f"QAbstractButton#shellUpgrade:hover {{ background: {T['accent_tint']}; }}"
     f"QAbstractButton#shellUpgrade:pressed {{ background: {T['accent_tint_on']}; }}"
 )
@@ -136,8 +154,8 @@ def _label(text: str, qss: str, parent: QWidget, wrap: bool = False) -> QLabel:
 def _tag(text: str, kind: str, parent: QWidget) -> QLabel:
     bg, ink = TAGS[kind]
     label = QLabel(text, parent)
-    label.setStyleSheet(f"background: {bg}; color: {ink}; border-radius: 6px; padding: 1px 7px;"
-                        " font-size: 11px; font-weight: 600;")
+    label.setStyleSheet(f"background: {bg}; color: {ink}; border-radius: {RADIUS_CHIP}px; padding: 4px 8px;"
+                        f" font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM};")
     return label
 
 
@@ -193,7 +211,7 @@ class ShellMixin:
             "account": ("lu.user", self.tr("Account"), self._build_account()),
             "shortcuts": ("lu.keyboard", self.tr("Keyboard shortcuts"), self._build_shortcuts()),
             "learn": ("lu.book-open", self.tr("Learn"), self._build_learn()),
-            "more": ("lu.grid-2x2", self.tr("More AI plugins"), self._build_more_page()),
+            "more": ("lu.grid-2x2", self.tr("More plugins"), self._build_more_page()),
         }
         from ..core import accounts
 
@@ -352,13 +370,14 @@ class ShellMixin:
             "QFrame#settingsSidebar QLabel { background: transparent; border: none; }")
         side.setFixedWidth(scale_px_length(_NAV_W))
         col = QVBoxLayout(side)
-        col.setContentsMargins(10, 14, 10, 12)
-        col.setSpacing(10)
+        col.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
+        col.setSpacing(SPACE_OUTER)
         self._nav = QListWidget(side)
 
         self._nav_buttons = RowButtons(self._nav, side, self._nav.setCurrentIndex)
         self._nav.setStyleSheet(
-            nav_qss(HIDDEN_FROM_AX).replace("padding: 4px 6px;", "padding: 0;"))
+            nav_qss(HIDDEN_FROM_AX).replace(f"padding: {SPACE_TIGHT}px {SPACE_CARD}px; font-size", "padding: 0; "
+                                                                                                   "font-size", 1))
         self._nav.setIconSize(QSize(16, 16))
         self._nav.setFrameShape(QFrame.Shape.NoFrame)
         self._nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -380,14 +399,14 @@ class ShellMixin:
         self._upgrade_item.setAccessibleName(self.tr("Upgrade to Pro"))
         self._upgrade_item.clicked.connect(lambda _checked=False: self._on_upgrade("settings_nav"))
         line = QHBoxLayout(self._upgrade_item)
-        line.setContentsMargins(8, 7, 8, 7)
-        line.setSpacing(8)
+        line.setContentsMargins(SPACE_CARD, SPACE_CARD, SPACE_CARD, SPACE_CARD)
+        line.setSpacing(SPACE_CARD)
         glyph = QLabel(self._upgrade_item)
         glyph.setPixmap(pixmap_for(glyph, "lu.zap", 16, QColor(T["accent_text"])))
         line.addWidget(glyph)
         words = self._upgrade_words = QLabel(self.tr("Upgrade to Pro"), self._upgrade_item)
         words.setWordWrap(True)
-        words.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {T['accent_text']};")
+        words.setStyleSheet(f"font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: {T['accent_text']};")
         line.addWidget(words, 1)
         for child in (glyph, words):
             child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -402,9 +421,9 @@ class ShellMixin:
 
         legal = QWidget(side)
         legal_line = QHBoxLayout(legal)
-        legal_line.setContentsMargins(8, 0, 8, 0)
+        legal_line.setContentsMargins(SPACE_CARD, 0, SPACE_CARD, 0)
         legal_line.setSpacing(0)
-        small = f"font-size: 11px; color: {_INK2}; background: transparent;"
+        small = f"font-size: {FONT_HINT}px; color: {_INK2}; background: transparent;"
         for index, (words, url) in enumerate(((self.tr("Terms"), get_terms_url()),
                                               (self.tr("Privacy"), get_privacy_url()))):
             if index:
@@ -434,13 +453,14 @@ class ShellMixin:
 
 
         px, py = _ROW_PAD
-        title_qss = PAGE_TITLE_QSS.replace("font-size: 20px", f"font-size: {_TITLE_PX}px")
+        title_qss = PAGE_TITLE_QSS
         for page in self._pages.findChildren(Page):
             page.title_label.setStyleSheet(title_qss)
-            page.layout().itemAt(0).layout().setContentsMargins(28, 24, 28, 12)
+            page.layout().itemAt(0).layout().setContentsMargins(
+                DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING, CARD_PADDING)
             peeks = page.objectName() in (f"settingsPage_{key}" for key in _PEEK_PAGES)
-            page.body.setContentsMargins(28, scale_px_length(_PEEK_ROOM_PX) if peeks else 0, 28, 24)
-            page.body.setSpacing(12)
+            page.body.setContentsMargins(28, scale_px_length(_PEEK_ROOM_PX) if peeks else 0, 28, DIALOG_PADDING)
+            page.body.setSpacing(SPACE_OUTER)
         for group in self._pages.findChildren(QFrame, "settingsGroup"):
             if group.property("shellOwn"):
                 continue
@@ -448,7 +468,7 @@ class ShellMixin:
             group.setStyleSheet(_INNER_QSS if nested else _CARD_QSS)
             col = group.layout()
             if not nested:
-                col.setContentsMargins(4, 4, 4, 4)
+                col.setContentsMargins(SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
                 final.lift(group)
             for i in range(col.count()):
                 widget = col.itemAt(i).widget()
@@ -459,8 +479,9 @@ class ShellMixin:
             if row.layout() is not None and not row.property("shellFixedPad"):
                 row.layout().setContentsMargins(px, py, px, py)
         for title in self._pages.findChildren(QLabel, "settingsGroupTitle"):
-            title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {_INK}; background: transparent;")
-            title.setContentsMargins(4, 12, 0, 0)
+            title.setStyleSheet(f"font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: {_INK}; background: "
+                                "transparent;")
+            title.setContentsMargins(SPACE_TIGHT, CARD_PADDING, 0, 0)
         for button in self.findChildren(QPushButton):
             if button.property("shellFocus"):
                 continue
@@ -471,7 +492,7 @@ class ShellMixin:
             if qss and final.UPGRADE_FILL in qss:
 
                 button.setStyleSheet(qss + f"QPushButton:focus {{ border: 2px solid {final.FOCUS_RING_ON_FILL};"
-                                           " padding: 6px 15px; }")
+                                           " padding: 8px 16px; }")
             elif qss and ":focus" not in qss:
                 button.setStyleSheet(qss.replace("border: none;", "border: 1px solid transparent;", 1)
                                      + f"QPushButton:focus {{ border: 1px solid {FOCUS_RING}; }}")
@@ -538,7 +559,7 @@ class ShellMixin:
                 words.removeWidget(row.title_label)
                 line = QHBoxLayout()
                 line.setContentsMargins(0, 0, 0, 0)
-                line.setSpacing(6)
+                line.setSpacing(SPACE_CARD)
                 line.addWidget(row.title_label)
                 line.addWidget(info, 0, Qt.AlignmentFlag.AlignVCenter)
                 line.addStretch(1)
@@ -570,7 +591,8 @@ class ShellMixin:
         avatar.setFixedSize(d, d)
         avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
         avatar.setStyleSheet(f"background: {T['accent_tint_on']}; color: {T['accent_text']};"
-                             f" border-radius: {d // 2}px; font-size: {max(13, d * 2 // 5)}px; font-weight: 600;")
+                             f" border-radius: {d // 2}px; font-size: {max(13, d * 2 // 5)}px; font-weight: "
+                             f"{WEIGHT_MEDIUM};")
         self._avatar_label = avatar
         if account:
             self._show_account_picture(account.get("avatar_url"), d)
@@ -581,7 +603,7 @@ class ShellMixin:
         row.setObjectName("settingsRow")
         row.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         lay = QVBoxLayout(row) if vertical else QHBoxLayout(row)
-        lay.setSpacing(10)
+        lay.setSpacing(SPACE_OUTER)
         return row, lay
 
     def _plan_note(self, plan) -> str:
@@ -590,8 +612,8 @@ class ShellMixin:
         return self.tr("Personal, non-commercial use")
 
     def _task_definition(self) -> str:
-        return self.tr("One task is one message you send, however many steps the AI agent "
-                       "takes. Tasks that fail on our side are given back.")
+        return self.tr("One task is one message, however many steps it takes. Tasks that fail on our side are given "
+                       "back.")
 
     def _plan_moment(self, plan, left, limit) -> str:
 
@@ -649,7 +671,7 @@ class ShellMixin:
             from ..core.served_state import offer_text
 
             button = self._btn(offer_text("plan.manage.button", self.tr("Manage plan")), GHOST_BTN_QSS,
-                               lambda: self._open_dashboard(surface), parent)
+                               lambda: self._open_dashboard(), parent)
             button.setToolTip(self.tr("Your plan, payment method and invoices, on terra-lab.ai."))
             return button
         return self._btn(self._offer_words(moment), final.UPGRADE_QSS, lambda: self._on_upgrade(surface), parent)
@@ -662,7 +684,7 @@ class ShellMixin:
         self._usage_box = QWidget(page)
         self._usage_col = QVBoxLayout(self._usage_box)
         self._usage_col.setContentsMargins(0, 0, 0, 0)
-        self._usage_col.setSpacing(12)
+        self._usage_col.setSpacing(SPACE_OUTER)
         page.add(self._usage_box)
         return page
 
@@ -733,14 +755,14 @@ class ShellMixin:
                 f" rgba({edge.red()}, {edge.green()}, {edge.blue()}, {edge.alphaF():.2f});"
                 f" border-radius: {RADIUS_CARD_PX}px; }}"
                 "QFrame#settingsGroup > QFrame#settingsRow { border: none; background: transparent; }")
-            group.layout().setContentsMargins(4, 4, 4, 4)
+            group.layout().setContentsMargins(SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
             final.lift(group)
         row, col = self._row_frame(group)
         row.setProperty("shellFixedPad", True)
-        col.setContentsMargins(16, 14, 16, 16)
-        col.setSpacing(14)
+        col.setContentsMargins(SPACE_STAGE, CARD_PADDING, SPACE_STAGE, SPACE_STAGE)
+        col.setSpacing(SPACE_OUTER)
         head = QHBoxLayout()
-        head.setSpacing(6)
+        head.setSpacing(SPACE_CARD)
         head.addWidget(_tag(plan_name, "success" if plan.is_subscriber else "neutral", row), 0,
                        Qt.AlignmentFlag.AlignVCenter)
 
@@ -754,41 +776,44 @@ class ShellMixin:
         said = self._moment_lines(plan, moment, left, limit, reset)
         if said is not None:
             lines = QVBoxLayout()
-            lines.setSpacing(2)
-            lines.addWidget(_tabular(_label(said[0], f"font-size: 22px; font-weight: 600; color: {_INK};"
+            lines.setSpacing(SPACE_TIGHT)
+            lines.addWidget(_tabular(_label(said[0], f"font-size: {FONT_TITLE}px; font-weight: {WEIGHT_TITLE}; color: "
+                                                     f"{_INK};"
                                                      " background: transparent; letter-spacing: -0.3px;",
                                             row, wrap=True)))
             if said[1]:
-                lines.addWidget(_tabular(_label(said[1], f"font-size: 13px; color: {_INK2};"
+                lines.addWidget(_tabular(_label(said[1], f"font-size: {FONT_BASE}px; color: {_INK2};"
                                                          " background: transparent;", row, wrap=True)))
             col.addLayout(lines)
         bar = None
         if left is not None:
             if said is None:
                 figure = QHBoxLayout()
-                figure.setSpacing(8)
+                figure.setSpacing(SPACE_CARD)
                 figure.addWidget(_tabular(_label(
                     self.tr("{n} tasks left").format(n=_count(left)) if left != 1
                     else self.tr("1 task left"),
-                    f"font-size: 32px; font-weight: 600; color: {_INK}; background: transparent;"
+                    f"font-size: {FONT_FIGURE}px; font-weight: {WEIGHT_TITLE}; color: {_INK}; background: transparent;"
                     " letter-spacing: -0.5px;", row)), 0, Qt.AlignmentFlag.AlignBottom)
                 figure.addWidget(_tabular(_label(
                     self.tr("of {limit} this month").format(limit=_count(limit)),
-                    f"font-size: 13px; color: {_INK2}; background: transparent;"
-                    " padding-bottom: 6px;", row)), 0, Qt.AlignmentFlag.AlignBottom)
+                    f"font-size: {FONT_BASE}px; color: {_INK2}; background: transparent;"
+                    " padding-bottom: 8px;", row)), 0, Qt.AlignmentFlag.AlignBottom)
                 figure.addStretch(1)
                 col.addLayout(figure)
             meter = QVBoxLayout()
-            meter.setSpacing(6)
+            meter.setSpacing(SPACE_CARD)
             title = QHBoxLayout()
-            title.setSpacing(6)
-            title.addWidget(_label(self.tr("Monthly tasks"), f"font-size: 13px; font-weight: 500; color: {_INK};"
+            title.setSpacing(SPACE_CARD)
+            title.addWidget(_label(self.tr("Monthly tasks"), f"font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; "
+                                                             f"color: {_INK};"
                                                              " background: transparent;", row))
             title.addStretch(1)
             meter.addLayout(title)
             small = QHBoxLayout()
             days = final.days_until(plan.reset_iso or "")
-            if days is None or moment == "trial_running":
+
+            if days is None or moment == "trial_running" or (moment == "out" and left == 0 and reset):
                 when = ""
             elif final.reset_is_today(plan.reset_iso or ""):
                 when = self.tr("Resets today")
@@ -796,7 +821,8 @@ class ShellMixin:
                 when = self.tr("Resets tomorrow")
             else:
                 when = self.tr("Resets in {n} days").format(n=_count(days))
-            reset_label = _tabular(_label(when, f"font-size: 11px; color: {T['alert'] if left == 0 else _INK2};"
+            reset_label = _tabular(_label(when, f"font-size: {FONT_HINT}px; color: "
+                                                f"{T['alert'] if left == 0 else _INK2};"
                                                 " background: transparent;", row))
             reset_label.setToolTip(reset)
             small.addWidget(reset_label)
@@ -805,7 +831,8 @@ class ShellMixin:
             share = round(100 * left / limit)
             share = min(max(share, 1), 99) if 0 < left < limit else share
             small.addWidget(_tabular(_label(self.tr("{p}% left").format(p=_count(share)),
-                                            f"font-size: 11px; color: {_INK2}; background: transparent;", row)))
+                                            f"font-size: {FONT_HINT}px; color: {_INK2}; background: "
+                                            "transparent;", row)))
             meter.addLayout(small)
             bar = final.UsageBar(row, left, limit)
             meter.addWidget(bar)
@@ -814,10 +841,13 @@ class ShellMixin:
         student = None if moment in ("payment_failed", "trial_running") else self._student_row(group)
         if student is not None:
             group.add_row(student)
+        yearly = self._yearly_row(group) if moment in ("pro", "trial_running") else None
+        if yearly is not None:
+            group.add_row(yearly)
         self._usage_col.addWidget(group)
         foot = QWidget(box)
         line = QHBoxLayout(foot)
-        line.setContentsMargins(_ROW_PAD[0] + 4, 2, 0, 0)
+        line.setContentsMargins(_ROW_PAD[0] + 4, SPACE_TIGHT, 0, 0)
         details = self._btn(self.tr("Every task, day by day, on terra-lab.ai"), _LINK_BTN_QSS,
                             self._open_usage_details, foot)
         details.setIcon(icon_for(self, "lu.external-link", 11, QColor(_INK2)))
@@ -826,7 +856,7 @@ class ShellMixin:
         line.addStretch(1)
         self._usage_col.addWidget(foot)
         self._usage_card = group
-        self._usage_col.setContentsMargins(0, scale_px_length(22), 0, 0)
+        self._usage_col.setContentsMargins(0, scale_px_length(DIALOG_PADDING), 0, 0)
         self._usage_mascot = final.Peek(box, group, self._store, 36, at=0.76)
         self._usage_mascot.mascot.set_mood("sleep" if moment == "out" else final.quota_mood(left, limit))
         self._usage_moments(plan, left, limit, action, bar)
@@ -907,7 +937,6 @@ class ShellMixin:
     def _open_usage_details(self) -> None:
         from ..core.served_state import build_utm_url
 
-        self.dashboard_opened.emit("usage_details")
         open_external_url(build_utm_url("/dashboard", "settings_usage"), parent=self)
 
 
@@ -916,10 +945,9 @@ class ShellMixin:
 
         return (
             ("ai-segmentation", "AI Segmentation", "lu.scan",
-             self.tr("Detect and outline objects on imagery: buildings, trees, water or fields "
-                     "become polygons you can edit.")),
+             self.tr("Detect objects on imagery and turn them into polygons you can edit.")),
             ("ai-edit", "AI Edit", "lu.wand-sparkles",
-             self.tr("Edit your imagery with one sentence, the way you would ask a colleague.")),
+             self.tr("Edit your imagery with one sentence.")),
         )
 
     def _sibling_mark(self, parent: QWidget, product_id: str, glyph: str, px: int) -> QLabel:
@@ -950,7 +978,7 @@ class ShellMixin:
         button.setAccessibleName((self.tr("Open {plugin}") if installed
                                   else self.tr("Install {plugin}")).format(plugin=name))
         button.setToolTip(self.tr("Show its panel.") if installed
-                          else self.tr("Opens the QGIS plugin manager on this plugin. Free to install."))
+                          else self.tr("Opens the plugin manager on it. Free to install."))
         return button
 
     def _on_sibling(self, product_id: str) -> None:
@@ -960,17 +988,17 @@ class ShellMixin:
 
     def _build_more_page(self) -> Page:
 
-        page = Page(self.tr("More AI plugins"),
-                    self.tr("Two more AI plugins for QGIS, from the makers of AI Agent."), self)
+        page = Page(self.tr("More plugins"),
+                    self.tr("Two more plugins for QGIS, from the makers of AI Agent."), self)
         intro = _label(self.tr("One TerraLab account signs you in to all three plugins."),
-                       f"font-size: 12px; color: {_INK2}; background: transparent;", page, wrap=True)
-        intro.setContentsMargins(0, 0, 0, 4)
+                       f"font-size: {FONT_BODY}px; color: {_INK2}; background: transparent;", page, wrap=True)
+        intro.setContentsMargins(0, 0, 0, SPACE_TIGHT)
         page.add(intro)
         cards = QWidget(page)
         cards.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         row = QHBoxLayout(cards)
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(12)
+        row.setSpacing(SPACE_OUTER)
         for product_id, name, glyph, line in self._siblings():
             row.addWidget(self._sibling_card(cards, product_id, name, glyph, line), 1)
         page.add(cards)
@@ -987,7 +1015,7 @@ class ShellMixin:
         card, col = self._row_frame(group)
         card.setProperty("shellFixedPad", True)
         card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
-        col.setContentsMargins(10, 10, 10, 14)
+        col.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
         col.setSpacing(0)
         thumb = Thumbnail(glyph, T["border_strong"], card)
         thumb.setFixedHeight(scale_px_length(120))
@@ -1015,22 +1043,23 @@ class ShellMixin:
         col.addWidget(thumb)
         col.addWidget(gap)
         button = self._sibling_button(card, product_id, name)
-        title = _label(name, f"font-size: 14px; font-weight: 600; color: {_INK}; background: transparent;", card)
-        words = _label(line, f"font-size: 12px; color: {_INK2}; background: transparent;", card, wrap=True)
+        title = _label(name, f"font-size: {FONT_PROSE}px; font-weight: {WEIGHT_MEDIUM}; color: {_INK}; background: "
+                             "transparent;", card)
+        words = _label(line, f"font-size: {FONT_BODY}px; color: {_INK2}; background: transparent;", card, wrap=True)
         head = QHBoxLayout()
-        head.setContentsMargins(4, 0, 4, 0)
-        head.setSpacing(8)
+        head.setContentsMargins(SPACE_TIGHT, 0, SPACE_TIGHT, 0)
+        head.setSpacing(SPACE_CARD)
         head.addWidget(self._sibling_mark(card, product_id, glyph, 22), 0, Qt.AlignmentFlag.AlignVCenter)
         head.addWidget(title, 1, Qt.AlignmentFlag.AlignVCenter)
         col.addLayout(head)
-        col.addSpacing(6)
-        words.setContentsMargins(4, 0, 4, 0)
+        col.addSpacing(SPACE_CARD)
+        words.setContentsMargins(SPACE_TIGHT, 0, SPACE_TIGHT, 0)
         col.addWidget(words)
         col.addStretch(1)
-        col.addSpacing(12)
+        col.addSpacing(SPACE_OUTER)
         button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         foot = QHBoxLayout()
-        foot.setContentsMargins(4, 0, 4, 0)
+        foot.setContentsMargins(SPACE_TIGHT, 0, SPACE_TIGHT, 0)
         foot.addWidget(button)
         col.addLayout(foot)
         group.add_row(card)
@@ -1044,10 +1073,10 @@ class ShellMixin:
         box = self._account_box
         who = SettingGroup(box)
         row, line = self._row_frame(who, vertical=False)
-        line.setSpacing(12)
+        line.setSpacing(SPACE_OUTER)
         line.addWidget(self._avatar(row, email, 36, account), 0, Qt.AlignmentFlag.AlignVCenter)
         mail = ElidedLabel(email, row, Qt.TextElideMode.ElideMiddle)
-        mail.setStyleSheet(f"font-size: 13px; color: {_INK}; background: transparent;")
+        mail.setStyleSheet(f"font-size: {FONT_BASE}px; color: {_INK}; background: transparent;")
         line.addWidget(mail, 1)
         line.addWidget(self._btn(self.tr("Sign out"), GHOST_BTN_QSS, self._on_sign_out, row), 0,
                        Qt.AlignmentFlag.AlignVCenter)
@@ -1067,7 +1096,7 @@ class ShellMixin:
                 pair = QWidget(who)
                 both = QHBoxLayout(pair)
                 both.setContentsMargins(0, 0, 0, 0)
-                both.setSpacing(8)
+                both.setSpacing(SPACE_CARD)
                 go.setParent(pair)
                 both.addWidget(final.InfoButton(pair, price, go.text()), 0, Qt.AlignmentFlag.AlignVCenter)
                 both.addWidget(go, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -1126,7 +1155,7 @@ class ShellMixin:
     def _build_general_page(self) -> Page:
 
         page = Page(self.tr("General"),
-                    self.tr("How AI Agent looks, what it knows about you, and how it calls you back."), self)
+                    self.tr("How it looks, what it knows about you, how it reaches you."), self)
         self._answer_rows = self._build_answers(page)
         self._sync_language_combo()
 
@@ -1138,7 +1167,8 @@ class ShellMixin:
         self._suggest_switch = Switch(first, self._store.suggestions_enabled)
         self._suggest_switch.toggled.connect(self._on_suggest_switch)
         first.add_row(SettingRow(self.tr("Typing suggestions"),
-                                 self.tr("Grey text in the message box. Tab takes it."),
+                                 self.tr("Tab accepts the suggestion. Your text and layer names are sent, never "
+                                         "stored."),
                                  self._suggest_switch, first))
         page.add(first)
 
@@ -1288,8 +1318,7 @@ class ShellMixin:
         self._context_group = context
         upsell = SettingGroup(page)
         upsell.add_row(SettingRow(self.tr("About you and Instructions"),
-                                  self.tr("Tell the AI agent who you are and the rules it always "
-                                          "follows. Included in Pro."),
+                                  self.tr("Who you are and the rules the AI agent follows. Included in Pro."),
                                   self._btn(self.tr("Get Pro"), final.UPGRADE_QSS,
                                             lambda: self._on_upgrade("personalisation"), upsell), upsell))
         self._context_upsell_btn = upsell.findChildren(QPushButton)[-1]
@@ -1321,9 +1350,9 @@ class ShellMixin:
         row.setObjectName("settingsRow")
         row.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         col = QVBoxLayout(row)
-        col.setSpacing(8)
+        col.setSpacing(SPACE_CARD)
         head = QHBoxLayout()
-        head.setSpacing(6)
+        head.setSpacing(SPACE_CARD)
         name = _label(title, _TITLE_QSS, row)
         head.addWidget(name)
         if group.property("hasInfo"):

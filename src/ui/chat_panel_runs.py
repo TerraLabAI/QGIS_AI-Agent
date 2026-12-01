@@ -18,7 +18,7 @@ from ..core.snapshot_report import run_change_items
 from .bubbles import AgentBubble, StatusLine, UserBubble, take_stream_stats
 from .cards_run import RunSummaryCard
 from .cards_tool import ToolCard
-from .chat_panel_shared import _is_nothing_changed, _Run
+from .chat_panel_shared import CompactionDivider, _is_nothing_changed, _Run
 from .external_links import open_local_path
 from .feedback_dialog import send_answer_words
 from .file_card import FileCardStack
@@ -37,6 +37,9 @@ from .plan_card import PlanCard
 from .shared import TURN_DIVIDER_OBJECT
 from .trace import RunTrace
 from .transform_row import TransformationRow
+
+
+YEARLY_NOTICE_ID = "yearly_offer_2026_11"
 
 
 def _worth_a_report(run: _Run) -> bool:
@@ -270,7 +273,8 @@ class _ChatPanelRuns:
         quiet = now - since - waited_between(since, now)
         text = ""
         if quiet >= tuning.threshold("quiet_line_s", QUIET_LINE_S, 10.0, 600.0) \
-                and not user_is_waiting() and not getattr(self, "_link_prev", None):
+                and not user_is_waiting() and not getattr(self, "_link_prev", None) \
+                and not self.__dict__.get("_compacting"):
 
             running = next((c for c in reversed(run.tools) if c.ok is None and not c.ended), None)
             text = quiet_words(quiet, running.name if running is not None else None)
@@ -329,6 +333,7 @@ class _ChatPanelRuns:
         if self._live_run(run_id) is None:
             return
         self._last_run = run_id or self._last_run
+        self._queue_row_opened(text)
         bubble = UserBubble(text, list(chips or []), list(attachments or []), selection=selection)
         bubble.run_id = str(run_id or "")
         self._add_user(bubble)
@@ -395,6 +400,12 @@ class _ChatPanelRuns:
         if run is None:
             return
         self._news(run_id)
+        if self.__dict__.get("_compacting") == run_id:
+
+
+            self._end_compacting()
+            if self._status_alive():
+                self._status.set_text(self.tr("Thinking"))
         if not text.strip() and (run.bubble is None or self.message_list.last_widget(
                 ignore=self._status) is not run.bubble):
 
@@ -435,6 +446,42 @@ class _ChatPanelRuns:
             self._drop_status()
             return
         self._show_status(run, text)
+
+    def set_compaction(self, run_id: str, state: str) -> None:
+
+
+
+
+
+
+
+        run = self._live_run(run_id)
+        if run is None:
+            return
+        self._news(run_id)
+        if state == "started":
+            block = run.trace
+            words = self._status.text() if self._status_alive() else \
+                block.running_title() if block is not None and block.is_live() else ""
+            self._show_status(run, words)
+            self._status.set_clock(time.monotonic())
+            self._compacting = run_id
+            return
+        self._end_compacting()
+        if state == "done" and not isinstance(
+                self.message_list.last_widget(ignore=self._status), CompactionDivider):
+            if run.trace is not None:
+                run.trace.close()
+            if run.bubble is not None and self.message_list.last_widget(ignore=self._status) is run.bubble:
+                run.bubble.end_text()
+            run.compacted = True
+            self._add_compaction_divider()
+        self._show_status(run, self.tr("Thinking"))
+
+    def _end_compacting(self) -> None:
+        self._compacting = None
+        if self._status_alive():
+            self._status.set_clock(None)
 
     def set_link_notice(self, run_id: str, text: str) -> None:
 
@@ -551,6 +598,20 @@ class _ChatPanelRuns:
                     if card in run.tools:
                         run.handed_back = True
 
+    def _offer_yearly(self) -> None:
+
+
+
+
+
+        from ..core.served_state import get_yearly_offer
+
+        offer = get_yearly_offer()
+        if not offer or self.notice_bar.notice_id():
+            return
+        self.notice_bar.show_notice({"id": YEARLY_NOTICE_ID, "text": offer["label"], "level": "info",
+                                     "url": offer["url"], "link_text": offer["cta"]})
+
     def end_run(self, run_id: str, status: str, summary: str, usage, verification) -> None:
         self.composer.set_reply_placeholder("")
         if self.__dict__.get("_quiet_timer") is not None and run_id == self._current_run:
@@ -562,6 +623,8 @@ class _ChatPanelRuns:
         if run is None:
             return
         self.mascot_stage.run_ended(status)
+        if status == "done" and run.produced:
+            self._offer_yearly()
 
 
         try:
@@ -660,7 +723,8 @@ class _ChatPanelRuns:
                     one_shot(self, lambda: self._report_fallback(run_id), REPORT_DECISION_WAIT_MS).start()
                 elif _worth_a_report(run):
                     self._offer_report(run, "rule")
-            self._mark_compaction(usage)
+            if not run.compacted:
+                self._mark_compaction(usage)
         finally:
             self._drop_status()
             if self._current_run == run_id or self._current_run is None:
@@ -721,7 +785,6 @@ class _ChatPanelRuns:
         bubble.rated.connect(lambda rating: self.answer_rated.emit(run_id, str(rating)))
 
         bubble.rated.connect(lambda _rating: self.composer.focus_input())
-        bubble.rating_to_agent.connect(self._on_rating_to_agent)
         bubble.rating_words.connect(
             lambda rating, code, text: self._send_rating_words(bubble, run_id, rating, code, text))
         bubble.report_clicked.connect(lambda: self._on_report_offer(run_id))
@@ -800,10 +863,6 @@ class _ChatPanelRuns:
         self.composer.add_prompt(self.tr("Make an HTML report of this analysis, with its maps, charts and method."))
         run = self._runs.get(run_id)
         _track(ev.AGENT_REPORT_OFFER_CLICKED, run_id, source=(run.offer_source if run is not None else "") or "rule")
-
-    def _on_rating_to_agent(self, text: str) -> None:
-
-        self.composer.add_prompt(text)
 
     def _send_rating_words(self, bubble: AgentBubble, run_id: str, rating: str, code: str, text: str) -> None:
 

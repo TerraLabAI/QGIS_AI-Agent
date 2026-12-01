@@ -40,6 +40,7 @@
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import hashlib
 import json
@@ -93,6 +94,15 @@ _off_thread: dict = {}
 _OFF_THREAD_MAX = 64
 
 
+
+
+
+TRAIL_MAX = 24
+_trail: collections.deque = collections.deque(maxlen=TRAIL_MAX)
+_TRAIL_CHARS = 1_400
+_project_hooks: list = []
+
+
 def quitting() -> bool:
 
     return _quitting
@@ -120,6 +130,7 @@ def _alive_path(pid: int) -> str:
 
 
 def _touch_alive() -> None:
+    native_crash.record_modules(AGENT_HOME)
     try:
         with open(_alive_path(os.getpid()), "a", encoding="utf-8"):
             pass
@@ -135,6 +146,7 @@ def _write_record() -> None:
     ensure_agent_directories()
     path = _record_path(os.getpid())
     fd, tmp = tempfile.mkstemp(prefix=".agent-", suffix=".tmp", dir=AGENT_HOME)
+    _record["trail"] = [list(entry) for entry in _trail]
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(json.dumps(_record, ensure_ascii=False))
@@ -154,6 +166,73 @@ def _update(**fields) -> None:
         log_warning(f"Crash record not written: {type(exc).__name__}: {exc}")
 
 
+def _note(text: str) -> None:
+
+
+    now = round(time.time(), 1)
+    text = str(text)[:60]
+    if _trail and _trail[-1][1] == text:
+        _trail[-1][0], _trail[-1][2] = now, _trail[-1][2] + 1
+    else:
+        _trail.append([now, text, 1])
+
+
+def step(text: str) -> None:
+
+    try:
+        _note(text)
+        if _record:
+            _update()
+    except Exception as exc:  # noqa: BLE001
+        log_warning(f"Crash trail not written: {type(exc).__name__}: {exc}")
+
+
+def _on_layers_added(layers) -> None:
+    kinds = sorted({str(layer.providerType() or "?") for layer in layers if layer is not None})
+    step("add " + ",".join(kinds)[:40])
+
+
+def _on_layers_removed(ids) -> None:
+    step("remove")
+
+
+def _on_project_read(*_args) -> None:
+    step("project read")
+
+
+def _on_project_cleared() -> None:
+    step("project clear")
+
+
+def _on_layout_added(*_args) -> None:
+    step("layout add")
+
+
+def _hook_project() -> None:
+
+
+
+    if _project_hooks:
+        return
+    from qgis.core import QgsProject
+
+    project = QgsProject.instance()
+    for signal, slot in ((project.layersAdded, _on_layers_added), (project.layersWillBeRemoved, _on_layers_removed),
+                         (project.readProject, _on_project_read), (project.cleared, _on_project_cleared),
+                         (project.layoutManager().layoutAdded, _on_layout_added)):
+        signal.connect(slot)
+        _project_hooks.append((signal, slot))
+
+
+def _unhook_project() -> None:
+    while _project_hooks:
+        signal, slot = _project_hooks.pop()
+        try:
+            signal.disconnect(slot)
+        except Exception:  # nosec B110
+            pass
+
+
 def _open_record() -> None:
 
     _record.clear()
@@ -162,6 +241,8 @@ def _open_record() -> None:
             old = json.loads(handle.read(8192))
         if isinstance(old, dict) and old.get("pid") == os.getpid():
             _record.update(old)
+            if not _trail and isinstance(old.get("trail"), list):
+                _trail.extend(e for e in old["trail"] if isinstance(e, list) and len(e) == 3)
     except (OSError, ValueError):
         pass
     _record.setdefault("pid", os.getpid())
@@ -177,8 +258,14 @@ def _open_record() -> None:
 def start() -> None:
 
 
+    _note("load")
     _update()
     _enable_stack_file()
+    try:
+        _hook_project()
+    except Exception as exc:  # noqa: BLE001
+        log_warning(f"Crash trail project watch not set: {type(exc).__name__}: {exc}")
+    native_crash.record_modules(AGENT_HOME)
     global _quit_signal
     try:
         from qgis.PyQt.QtCore import QCoreApplication
@@ -217,6 +304,7 @@ def start() -> None:
 
 def stop() -> None:
 
+    _unhook_project()
     global _alive_timer
     timer, _alive_timer = _alive_timer, None
     if timer is not None:
@@ -294,6 +382,7 @@ def record_session(session_id: str) -> None:
 def record_run(run_id: str, session_id: str, thread_id: str = "") -> None:
 
 
+    _note("run")
     _update(run_id=str(run_id or ""), session_id=str(session_id or ""), thread_id=str(thread_id or ""),
             session_end_at=None, run_end=None)
 
@@ -302,11 +391,14 @@ def record_run_end(run_id: str, status: str) -> None:
 
 
     if _record and run_id and run_id == _record.get("run_id"):
+        _note(f"run_end {str(status or '')[:20]}")
         _update(run_end={"status": str(status or "")[:20], "at": time.time()})
 
 
 def write(run_id: str, tool_call_id: str, session_id: str, tool: str, args) -> None:
 
+    native_crash.record_modules(AGENT_HOME)
+    _note(f"call {str(tool or '')[:40]}")
     _update(run_id=str(run_id or ""), session_id=str(session_id or "") or _record.get("session_id", ""),
             call={"tool_call_id": str(tool_call_id or ""), "tool": str(tool or ""),
                   "args_digest": args_digest(args), "started_at": time.time()},
@@ -315,6 +407,10 @@ def write(run_id: str, tool_call_id: str, session_id: str, tool: str, args) -> N
 
 def clear() -> None:
 
+    call = _record.get("call") if isinstance(_record.get("call"), dict) else {}
+    if call:
+        took = time.time() - float(call.get("started_at") or time.time())
+        _note(f"ret {str(call.get('tool') or '')[:40]} {took:.1f}s")
     _update(call=None)
 
 
@@ -340,6 +436,7 @@ def main_step(tool_call_id: str):
         yield
         return
     previous_run, previous_call = _record.get("run_id", ""), _record.get("call")
+    _note(f"step {entry[1].get('tool', '')[:40]}")
     _update(run_id=entry[0], call={**entry[1], "started_at": time.time()},
             session_end_at=None)
     try:
@@ -445,22 +542,23 @@ def take(plugin_version: str = "") -> dict | None:
             if (not isinstance(record, dict) or record.get("closed") or now - mtime > MAX_AGE_S
                     or not (record.get("run_id") or record.get("session_id"))
                     or (record.get("session_end_at") and not _stack_of(pid)[0])):
-                drop.extend([path, *_stack_paths(pid)])
+                drop.extend([path, *_stack_paths(pid), native_crash.modules_path(AGENT_HOME, pid)])
                 continue
             dead.append((mtime, pid, path, record))
         own = (_pid_of(name, OWN_PREFIX, OWN_SUFFIX) or freeze_stack.pid_of(name)
-               or _pid_of(name, ALIVE_PREFIX, ""))
+               or _pid_of(name, ALIVE_PREFIX, "")
+               or _pid_of(name, native_crash.MODULES_PREFIX, native_crash.MODULES_SUFFIX))
         if own and not pid_alive(own) and f"{RECORD_PREFIX}{own}{RECORD_SUFFIX}" not in names:
             drop.append(os.path.join(AGENT_HOME, name))
     dead.sort(key=lambda item: item[0], reverse=True)
 
     for _mtime, pid, path, _record in dead[1:]:
-        drop.extend([path, *_stack_paths(pid)])
+        drop.extend([path, *_stack_paths(pid), native_crash.modules_path(AGENT_HOME, pid)])
     _pending["drop"] = drop
     if not dead:
         return _legacy_note(names, plugin_version)
     mtime, pid, path, record = dead[0]
-    _pending["drop"].extend([path, *_stack_paths(pid)])
+    _pending["drop"].extend([path, *_stack_paths(pid), native_crash.modules_path(AGENT_HOME, pid)])
     _pending["chat"] = (str(record.get("thread_id") or ""), str(record.get("run_id") or ""))
     stack, stack_mtime = _stack_of(pid)
     call = record.get("call") if isinstance(record.get("call"), dict) else None
@@ -504,7 +602,11 @@ def take(plugin_version: str = "") -> dict | None:
     if isinstance(loaded, (int, float)) and loaded > 0:
         died = max(stack_mtime or 0.0, note.get("alive_at", 0.0), mtime)
         note["session_s"] = round(max(0.0, died - float(loaded)), 1)
-    if not stack:
+    trail = _trail_text(record.get("trail"), max(stack_mtime or 0.0, note.get("alive_at", 0.0), mtime))
+    if trail:
+        note["trail"] = trail
+    if not stack or not _DUMP_START.search(stack):
+
 
 
         note.update({key: str(record[key])[:limit] for key, limit in _END_FIELDS.items() if record.get(key)})
@@ -512,16 +614,31 @@ def take(plugin_version: str = "") -> dict | None:
     if window:
         note.setdefault("end_kind", "crash_window")
         note["end_thread"] = window
-    native, source = native_crash.for_pid(pid, float(record.get("started_at") or mtime),
-                                          _crash_info_at(pid) if window else 0.0)
+    native, source, miss = native_crash.for_pid(pid, float(record.get("started_at") or mtime),
+                                                _crash_info_at(pid) if window else 0.0, AGENT_HOME)
     if native:
         note["native_stack"], note["native_source"] = native, source
+    elif window and miss:
+        note["native_miss"] = miss
     if stack:
         note["python_stack"] = stack
 
 
         note["idle_s"] = round(max(0.0, stack_mtime - mtime), 1)
     return note
+
+
+def _trail_text(trail, died: float) -> str:
+
+
+    lines: list = []
+    for entry in trail if isinstance(trail, list) else []:
+        if not (isinstance(entry, list) and len(entry) == 3 and isinstance(entry[0], (int, float))):
+            continue
+        repeats = f" x{entry[2]}" if isinstance(entry[2], int) and entry[2] > 1 else ""
+        lines.append(f"{-round(max(0.0, died - entry[0]))}s {str(entry[1])[:60]}{repeats}")
+    text = "\n".join(lines)
+    return text[-_TRAIL_CHARS:].split("\n", 1)[-1] if len(text) > _TRAIL_CHARS else text
 
 
 

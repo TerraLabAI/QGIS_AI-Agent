@@ -91,6 +91,55 @@ def close_designers() -> int:
     return closed
 
 
+def close_map_views() -> int:
+
+
+
+
+
+
+
+
+    try:
+        from qgis.utils import iface
+    except Exception:  # noqa: BLE001
+        return 0
+    if iface is None:
+        return 0
+    closed = 0
+    main = iface.mapCanvas()
+    for canvas in list(iface.mapCanvases()):
+        name = canvas.objectName()
+        if canvas is not main and name:
+            try:
+                iface.closeMapCanvas(name)
+                closed += 1
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"Map view {name} not closed before the project read: {exc}")
+    close_3d = getattr(iface, "closeMapCanvas3D", None)
+    if close_3d is not None:
+        from .attribute_tables import held_widgets
+
+
+
+
+        views = [widget for widget in held_widgets()
+                 if widget.metaObject().className() == "Qgs3DMapCanvasWidget" and widget.parentWidget()]
+        for view in views:
+            name = view.parentWidget().windowTitle()
+            if not name:
+                continue
+            try:
+                close_3d(name)
+
+
+                QCoreApplication.sendPostedEvents(view, QEvent.Type.DeferredDelete)
+                closed += 1
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"3D view {name} not closed before the project read: {exc}")
+    return closed
+
+
 def before_own_read() -> None:
 
 
@@ -98,6 +147,8 @@ def before_own_read() -> None:
 
 
 
+
+    close_map_views()
     if not _CONNECTED:
         close_designers()
 

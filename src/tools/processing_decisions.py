@@ -46,8 +46,7 @@ def _unsafe_processing_algorithm(algorithm_id: str) -> dict | None:
 
 def _rules(section: str) -> dict:
 
-    value = (tuning.service_doc("processing_rules") or {}).get(section)
-    return value if isinstance(value, dict) else {}
+    return tuning.rule_section("processing_rules", section)
 
 
 

@@ -22,8 +22,20 @@ from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QSi
 from .card_controls import _ASK_CARD_QSS, _ASK_INPUT_QSS, _ASK_TEXT_QSS, _BTN_PRIMARY_PILL, _PILL_PX
 from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
-from .style import _BTN_CHIP_CLOSE, FONT_BODY, HIT_PX, HOVER_ON, INK_2, INK_3, SPACE_CARD, keyboard_ring
-from .styles import WARNING_TEXT
+from .style import (
+    _BTN_CHIP_CLOSE,
+    CARD_PADDING,
+    FONT_BODY,
+    HIT_PX,
+    HOVER_ON,
+    INK_2,
+    INK_3,
+    SPACE_CARD,
+    SPACE_STAGE,
+    SPACE_TIGHT,
+    WARNING_TEXT,
+    keyboard_ring,
+)
 from .widgets import IconButton, placeholder_ink
 
 MAX_CHARS = 500
@@ -50,7 +62,7 @@ class CrashCommentBar(QWidget):
         self._sending = False
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(12, SPACE_CARD, 12, 0)
+        outer.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, 0)
         outer.setSpacing(0)
         card = QWidget(self)
         card.setObjectName(_NAME)
@@ -59,11 +71,11 @@ class CrashCommentBar(QWidget):
         column = QVBoxLayout(card)
 
 
-        column.setContentsMargins(16, 10, 10, 14)
-        column.setSpacing(4)
+        column.setContentsMargins(SPACE_STAGE, CARD_PADDING, CARD_PADDING, CARD_PADDING)
+        column.setSpacing(SPACE_TIGHT)
 
         head = QHBoxLayout()
-        head.setSpacing(8)
+        head.setSpacing(SPACE_CARD)
         glyph = QLabel(card)
         glyph.setPixmap(pixmap_for(glyph, "warning", scale_px_length(_GLYPH_PX), QColor(WARNING_TEXT)))
         glyph.setStyleSheet("background: transparent; border: none;")
@@ -82,11 +94,11 @@ class CrashCommentBar(QWidget):
         body.setWordWrap(True)
         body.setStyleSheet(_BODY_QSS)
         column.addWidget(body)
-        column.addSpacing(8)
+        column.addSpacing(SPACE_CARD)
 
         row = QHBoxLayout()
-        row.setContentsMargins(0, 0, 6, 0)
-        row.setSpacing(8)
+        row.setContentsMargins(0, 0, SPACE_CARD, 0)
+        row.setSpacing(SPACE_CARD)
         self._edit = QLineEdit(card)
         self._edit.setMaxLength(MAX_CHARS)
         self._edit.setPlaceholderText(self.tr("Example: I had the attribute table open and pressed Save"))
@@ -109,7 +121,7 @@ class CrashCommentBar(QWidget):
         self._error.setWordWrap(True)
         self._error.setStyleSheet(_ERROR_QSS)
         self._error.hide()
-        column.addSpacing(4)
+        column.addSpacing(SPACE_TIGHT)
         column.addWidget(self._error)
 
         outer.addWidget(card)

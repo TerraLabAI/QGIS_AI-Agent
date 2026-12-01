@@ -31,6 +31,7 @@ from .permission_chip import _CHEVRON_SIZE, _POPOVER_MARGIN, select_qss
 from .shared import AGENT_ACTION, AGENT_CARD_KIND, paint_styled_ground, place_by_box, round_popup_corners, show_popped
 from .style import (
     BTN_SMALL_PX,
+    CARD_PADDING,
     FONT_BODY,
     FONT_HINT,
     INK,
@@ -40,7 +41,9 @@ from .style import (
     MONO_FAMILY,
     RADIUS_CARD,
     RADIUS_CONTROL,
+    SPACE_CARD,
     SPACE_OUTER,
+    SPACE_TIGHT,
     SURFACE,
     WEIGHT_MEDIUM,
     repolish,
@@ -94,8 +97,8 @@ class FolderCard(_Card):
         well.setObjectName("folderWell")
         well.setStyleSheet(_WELL_QSS)
         lines = QVBoxLayout(well)
-        lines.setContentsMargins(10, 8, 10, 8)
-        lines.setSpacing(2)
+        lines.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, SPACE_CARD)
+        lines.setSpacing(SPACE_TIGHT)
         path = QLabel(folder, well)
         path.setObjectName("folderPath")
         path.setWordWrap(True)
@@ -107,7 +110,7 @@ class FolderCard(_Card):
             where.setWordWrap(True)
             lines.addWidget(where)
         col.addWidget(well)
-        note = QLabel(self.tr("What AI Agent reads there is sent to the AI model. Kept for this project."), self._body)
+        note = QLabel(self.tr("What AI Agent reads there goes to the AI model. Kept for this project."), self._body)
         note.setWordWrap(True)
         note.setStyleSheet(_NOTE_QSS)
         col.addWidget(note)
@@ -159,8 +162,8 @@ class _FolderRow(QFrame):
         super().__init__(parent)
         self.setObjectName("folderRow")
         row = QHBoxLayout(self)
-        row.setContentsMargins(10, 6, 6, 6)
-        row.setSpacing(8)
+        row.setContentsMargins(CARD_PADDING, SPACE_CARD, SPACE_CARD, SPACE_CARD)
+        row.setSpacing(SPACE_CARD)
         path = ElidedLabel(folder, self, mode=Qt.TextElideMode.ElideMiddle)
         path.setObjectName("folderRowPath")
         path.setToolTip(folder)
@@ -190,7 +193,7 @@ class FolderPopover(QFrame):
         self.setStyleSheet(_POPOVER_QSS)
         self._col = QVBoxLayout(self)
         self._col.setContentsMargins(_POPOVER_MARGIN + 4, _POPOVER_MARGIN + 4, _POPOVER_MARGIN + 4, _POPOVER_MARGIN + 4)
-        self._col.setSpacing(6)
+        self._col.setSpacing(SPACE_CARD)
 
     def set_grants(self, grants) -> None:
         while self._col.count():
@@ -208,7 +211,7 @@ class FolderPopover(QFrame):
             row = _FolderRow(folder, write, self)
             row.removed.connect(self.removed.emit)
             self._col.addWidget(row)
-        note = QLabel(self.tr("The project folder and its layers' folders are always open for reading."), self)
+        note = QLabel(self.tr("The project folder and its layers' folders are always readable."), self)
         note.setWordWrap(True)
         note.setStyleSheet(_NOTE_QSS)
         self._col.addWidget(note)

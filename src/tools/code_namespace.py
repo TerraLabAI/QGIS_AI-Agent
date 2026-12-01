@@ -181,29 +181,49 @@ def reference(value, depth: int = 0):
             QgsPrintLayout,
             QgsProject,
         )
+        from qgis.PyQt import sip
 
         from ..core.qt_compat import qt_deleted
 
-        if qt_deleted(value):
-            return None
-        if value is QgsProject.instance():
+        project = QgsProject.instance()
+        if value is project:
             return ("project",)
+        if qt_deleted(value) or not isinstance(
+                value, (QgsMapLayer, QgsPrintLayout, QgsLayoutItem, QgsLayerTreeLayer, QgsLayerTreeGroup)):
+            return None
+
+
+
+        address = sip.unwrapinstance(value)
+
+        def live(candidates):
+            return next((c for c in candidates if sip.unwrapinstance(c) == address), None)
+
         if isinstance(value, QgsMapLayer):
-            return ("layer", value.id())
+            found = live(project.mapLayers().values())
+            return ("layer", found.id()) if found is not None else None
+        layouts = project.layoutManager().printLayouts()
         if isinstance(value, QgsPrintLayout):
-            return ("layout", value.name())
+            found = live(layouts)
+            return ("layout", found.name()) if found is not None else None
         if isinstance(value, QgsLayoutItem):
-            layout = value.layout()
-            return ("layout_item", layout.name(), value.uuid()) if layout is not None else None
+            for layout in layouts:
+                found = live(layout.items())
+                if found is not None:
+                    return ("layout_item", layout.name(), found.uuid())
+            return None
+        root = project.layerTreeRoot()
         if isinstance(value, QgsLayerTreeLayer):
-            return ("tree_layer", value.layerId())
-        if isinstance(value, QgsLayerTreeGroup):
-            path = []
-            node = value
-            while node is not None and node.parent() is not None:
-                path.insert(0, node.name())
-                node = node.parent()
-            return ("tree_group", path)
+            found = live(root.findLayers())
+            return ("tree_layer", found.layerId()) if found is not None else None
+        groups, stack = [([], root)], [([], root)]
+        while stack:
+            path, node = stack.pop()
+            for child in node.children():
+                if isinstance(child, QgsLayerTreeGroup):
+                    groups.append((path + [child.name()], child))
+                    stack.append((path + [child.name()], child))
+        return next((("tree_group", path) for path, group in groups if sip.unwrapinstance(group) == address), None)
     except Exception:  # noqa: BLE001  # nosec B110
         pass
     return None

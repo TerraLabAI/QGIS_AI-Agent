@@ -9,19 +9,18 @@ from __future__ import annotations
 import json
 import time
 
-from qgis.PyQt.QtCore import QTimer
-
 from ..api.account import Account, site_url, usage_to_runs
-from ..core import crash_note, telemetry
+from ..core import crash_note, improve, telemetry
 from ..core import telemetry_events as ev
 from ..core.logger import log, log_warning
-from ..core.plan import autopilot_allowed, set_plan_features, stated
+from ..core.plan import autopilot_allowed, set_org_policy, set_plan_features, stated
+from ..core.privacy_notice import has_accepted_privacy_notice
 from ..core.profile import project_key
 from ..core.project_identity import open_project_file
 from ..core.protocol import Decision, RunStatus, ServerErrorCode
 from ..core.run_state import AWAIT_OUTCOME, AWAIT_RESUME, RESEND
 from ..core.security_urls import vouch_for_urls
-from ..core.served_state import set_payment_failed, set_student_offer
+from ..core.served_state import set_payment_failed, set_student_offer, set_yearly_offer
 from ..core.session import HELD_KEY_REFUSED
 from ..core.settings import PANEL_RETURN_DAYS, account_tag
 from ..core.snapshot import changed_layer_items, describe_diff
@@ -38,6 +37,7 @@ from .controller_shared import (
     RESUME_OUTCOME_MS,
     RUN_PROJECTS_KEPT,
     RUN_SILENCE_S,
+    later,
     tr,
 )
 from .executor_calls import _options_joined
@@ -136,13 +136,15 @@ class _ControllerFrames:
 
 
 
+
         key = reported.get("key") if isinstance(reported, dict) else None
         if not (isinstance(key, str) and key):
             return
         if reported.get("ack") is True:
 
             self._crash_ack_keys.add(key)
-        if telemetry.is_telemetry_enabled() and not self._settings.crash_asked(key):
+        if (telemetry.is_telemetry_enabled() and has_accepted_privacy_notice()
+                and not self._settings.crash_asked(key)):
             self._settings.note_crash_asked(key)
             self._panel_call("offer_crash_comment", key)
 
@@ -184,6 +186,9 @@ class _ControllerFrames:
 
 
         set_plan_features(session.get("plan_features"))
+        set_org_policy(session.get("org_policy"))
+
+        improve.set_served_default(session.get("improve_default"))
 
 
         if stated("yolo") and not autopilot_allowed():
@@ -296,6 +301,7 @@ class _ControllerFrames:
         from ..api.account import payment_failed
 
         set_student_offer(payload.get("student_offer"))
+        set_yearly_offer(payload.get("yearly_offer"))
         payfail = payment_failed(payload.get("billing_issue"))
         set_payment_failed(payfail)
         self._panel_call("set_payment_failed", payfail)
@@ -387,7 +393,19 @@ class _ControllerFrames:
         self._touch_watchdog()
         self._panel_call("set_status_line", run_id, text, progress or {})
 
+    def _on_compaction(self, run_id: str, state: str, kind: str) -> None:
+        if not self._runs.owns(run_id):
+            return
+        self._heard(run_id)
+        self._touch_watchdog()
+        self._panel_call("set_compaction", run_id, state)
+        if state == "done" and self._thread_id:
+            self._store.append_compaction(self._thread_id, run_id, kind)
+
     def _on_tool_call(self, call: dict) -> None:
+
+        call.pop("card_allowed", None)
+        call.pop("tripped", None)
         tool_call_id = str(call.get("tool_call_id") or "")
         run_id = str(call.get("run_id") or "")
         if run_id and not self._runs.owns(run_id):
@@ -579,10 +597,12 @@ class _ControllerFrames:
         addresses = self._executor.unvouched_for(tool_call_id)
 
 
-        grant = "answer" if self._executor.covers_answer(tool_call_id) else ""
+        offers = (["answer"] if self._executor.covers_answer(tool_call_id) else []) + (
+            ["server"] if self._executor.writes_server(tool_call_id) else [])
         folder = self._executor.write_folder_for(tool_call_id)
         if folder:
-            grant = "folder\n" + folder
+            offers = ["folder"] + [o for o in offers if o != "answer"]
+        grant = " ".join(offers) + ("\n" + folder if folder else "")
 
         group = self._executor.card_group(tool_call_id)
         preview = self._executor.code_preview_for(tool_call_id)
@@ -790,10 +810,10 @@ class _ControllerFrames:
 
 
 
-        QTimer.singleShot(0, lambda: self._save_run_layers(run_id))
-        QTimer.singleShot(0, lambda: self._send_project_state(run_id))
+        later(self, 0, lambda: self._save_run_layers(run_id))
+        later(self, 0, lambda: self._send_project_state(run_id))
 
-        QTimer.singleShot(0, self._resync_sibling_tools_when_idle)
+        later(self, 0, self._resync_sibling_tools_when_idle)
         if closing:
 
             self._restore_after_run(run_id)

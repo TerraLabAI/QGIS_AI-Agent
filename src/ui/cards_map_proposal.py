@@ -20,19 +20,18 @@ from ..core.logger import log_warning
 from . import map_preview
 from .card_controls import _ASK_LABEL_QSS, _BTN_GHOST_PILL, _BTN_QUIET_LINK, AnswerFooter, _pill, ask_head
 from .font_scale import scale_qss_font_px
-from .style import FONT_BODY, INK, RADIUS_CONTROL, RED, SPACE_CARD, SPACE_OUTER, WEIGHT_MEDIUM, _focus_ring
+from .style import (
+    _BTN_DANGER_GHOST,
+    RED,
+    SPACE_CARD,
+    SPACE_OUTER,
+)
 from .tool_describe import group_number
 from .widgets import ChatLabel
 
-_BTN_DELETE_PILL = scale_qss_font_px(
-    f"QPushButton {{ background: {RED}; color: #ffffff; border: none;"
-    f" border-radius: {RADIUS_CONTROL}px; padding: 0 14px; font-size: {FONT_BODY}px;"
-    f" font-weight: {WEIGHT_MEDIUM}; }}"
-    "QPushButton:hover { background: #b02e33; }"
-    "QPushButton:pressed { background: #962629; }"
 
-    + _focus_ring(INK, "0 12px")
-)
+
+_BTN_DELETE_PILL = scale_qss_font_px(_BTN_DANGER_GHOST)
 _NOTE_QSS = _ASK_LABEL_QSS
 
 _IDS_SHOWN = 12
@@ -69,11 +68,9 @@ class MapProposalMixin:
                 self.tr("Overwrite {n}").format(n=count)
         title = self.tr("Remove {layer} from the project").format(layer=layer)
         if proposal["memory"]:
-            note = self.tr("Its features exist only in this project and go with it. Hatched in red "
-                           "on the map; nothing is removed yet.")
+            note = self.tr("Its features live only in this project. Hatched in red; nothing removed yet.")
         else:
-            note = self.tr("Hatched in red on the map. Its data source stays as it is; nothing is "
-                           "removed yet.")
+            note = self.tr("Hatched in red. Its data source stays; nothing removed yet.")
         return title, note, self.tr("Remove layer")
 
     def _proposal_details(self, proposal: dict, call: dict, reasons: str) -> list[str]:
@@ -98,6 +95,8 @@ class MapProposalMixin:
                 lines.append(self.tr("Feature {fid}: {values}").format(fid=update.get("fid"), values=values))
         if reasons:
             lines.append(reasons)
+        if "server" in str(getattr(self, "_grant", "") or "").partition("\n")[0].split():
+            lines.append(self.tr("Changes the data on its server; Undo cannot bring it back"))
         return lines
 
     def _build_proposal_body(self, proposal: dict, call: dict, reasons: str) -> QWidget:

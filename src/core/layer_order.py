@@ -141,6 +141,10 @@ def write_blocked_by(project):
 
 
 
+
+    from .snapshot_paths import fill_bare_pages
+
+    fill_bare_pages(project)
     return next((layer for layer in project.mapLayers().values() if blocks_write(layer)), None)
 
 

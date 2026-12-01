@@ -171,6 +171,113 @@ def _processing_replaces_file(args: dict, own_files: frozenset = frozenset()) ->
     return False
 
 
+def _database_sink(value: Any) -> bool:
+
+
+
+
+
+
+    candidate = value.get("sink") if isinstance(value, dict) else value
+    if hasattr(candidate, "sink"):
+        candidate = candidate.sink.staticValue()
+    if not isinstance(candidate, str):
+        return False
+    text = candidate.strip()
+    if (":" not in text or _DRIVE_RE.match(text) or _OGR_DBNAME_RE.match(text)
+            or text.startswith(("memory:", "TEMPORARY_OUTPUT"))):
+        return False
+    prefix, uri = text.split(":", 1)
+    if not prefix.isidentifier():
+        return False
+    try:
+        from ..core.snapshot_paths import names_connection
+
+        driver_connection = bool(names_connection(text) or (prefix == "ogr" and names_connection(uri)))
+    except Exception:  # noqa: BLE001
+        driver_connection = False
+    if driver_connection:
+        return True
+
+    prefix = "postgres" if prefix == "postgis" else prefix
+    try:
+        from qgis.core import QgsProviderRegistry
+
+        metadata = QgsProviderRegistry.instance().providerMetadata(prefix)
+        return metadata is not None and not metadata.decodeUri(uri).get("path")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def processing_writes_database(algorithm_id: str, parameters: Any) -> bool:
+
+
+
+    params = parameters if isinstance(parameters, dict) else {}
+    try:
+        from qgis.core import QgsApplication
+
+        alg = QgsApplication.processingRegistry().algorithmById(str(algorithm_id or ""))
+    except Exception:  # noqa: BLE001
+        alg = None
+    if alg is not None:
+        definitions = list(alg.parameterDefinitions())
+        destinations = [d for d in definitions if getattr(d, "isDestination", lambda: False)()]
+        for definition in definitions:
+            if definition.type() == "providerconnection":
+                return True
+            if definition in destinations and _database_sink(params.get(definition.name())):
+                return True
+        gdal = str(alg.provider().id() if alg.provider() else "") == "gdal"
+        if gdal and not destinations and not list(alg.outputDefinitions()):
+
+
+            return True
+        in_place = not destinations and not _project_only(alg)
+        for definition in definitions:
+            server = (_server_layer(params.get(definition.name()))
+                      if definition.type() in ("vector", "source") else False)
+
+
+
+            if server and (gdal or (definition.type() == "vector" and in_place)):
+                return True
+        return False
+    return any(_database_sink(value) for value in params.values())
+
+
+def _project_only(alg) -> bool:
+
+
+    try:
+        from qgis.core import Qgis
+
+        return bool(alg.flags() & Qgis.ProcessingAlgorithmFlag.NotAvailableInStandaloneTool)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _server_layer(value: Any) -> bool:
+
+
+    if not isinstance(value, str) or not value:
+        return False
+    try:
+        from qgis.core import QgsProject
+
+        from ..core.snapshot_paths import edits_outside_undo, names_connection
+
+        project = QgsProject.instance()
+        layer = project.mapLayer(value)
+        layers = [layer] if layer is not None else project.mapLayersByName(value)
+        if layers:
+            return any(edits_outside_undo(lyr) for lyr in layers)
+
+        return names_connection(value) and not value.lower().startswith(("http://", "https://"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def plugin_algorithm_danger(algorithm_id: str) -> str | None:
 
 

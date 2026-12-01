@@ -119,6 +119,12 @@ def read_released_once(plugin) -> None:
 
     if plugin._unloading or plugin._release_reply is not None:
         return
+    from .core.privacy_notice import has_accepted_privacy_notice
+
+    if not has_accepted_privacy_notice():
+
+
+        return
     try:
         from .core.plugin_release import read_released
 
@@ -145,6 +151,12 @@ def refresh_plugin_repository(plugin, served_version: str) -> None:
 
 
 
+    from .core.privacy_notice import has_accepted_privacy_notice
+    from .core.versions import is_newer
+
+    if not has_accepted_privacy_notice() and not is_newer(get_min_supported_version(), plugin_version()):
+
+        return
     if plugin._update_refresh_requested:
         if plugin._update_refresh_timer is None or not plugin._update_refresh_timer.isActive():
             suppress_update(plugin, served_version, "not_listed")

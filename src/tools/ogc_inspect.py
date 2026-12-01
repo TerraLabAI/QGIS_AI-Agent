@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import datetime
 import html
 import re
 import urllib.parse
@@ -1048,6 +1049,16 @@ def _arcgis(final_url: str, payload: dict) -> dict | None:
 
         if isinstance(payload.get("maxRecordCount"), int) and payload["maxRecordCount"] > 0:
             out["page_size"] = payload["maxRecordCount"]
+
+        time_info = payload.get("timeInfo") if isinstance(payload.get("timeInfo"), dict) else {}
+        if time_info.get("startTimeField"):
+            out["time_field"] = str(time_info["startTimeField"])
+            if time_info.get("endTimeField"):
+                out["time_end_field"] = str(time_info["endTimeField"])
+            span = time_info.get("timeExtent")
+            if isinstance(span, list) and len(span) == 2 and all(isinstance(v, (int, float)) for v in span):
+                out["time_extent"] = [datetime.datetime.fromtimestamp(v / 1000, datetime.timezone.utc)
+                                      .strftime("%Y-%m-%d") for v in span]
         if vector:
             out["import_method"] = "add_data"
             out["import_arguments"] = {"source": layer_url, "kind": "vector"}

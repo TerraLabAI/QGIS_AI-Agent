@@ -11,8 +11,6 @@ import json
 import time
 import uuid
 
-from qgis.PyQt.QtCore import QTimer
-
 from ..core import telemetry, trace
 from ..core import telemetry_events as ev
 from ..core.checkpoints import KIND_BEFORE
@@ -31,13 +29,14 @@ from ..core.security import (
 )
 from ..core.telemetry_errors import report_exception, track_plugin_error
 from ..core.threads import user_message_record
-from ..tools import code_runtime
+from ..tools import code_runtime, isolated_code
 from .controller_shared import (
     CANCEL_GRACE_MS,
     CONTINUE_TEXT,
     RUN_SILENCE_S,
     SENDING_RECHECK_MS,
     _dump_context,
+    later,
     tr,
 )
 
@@ -59,6 +58,29 @@ def _context_bytes(context: dict) -> int | None:
 
 
 class _ControllerRuns:
+    def _send_held(self) -> None:
+
+
+
+        if getattr(self, "_shut_down", False):
+            self._held_send = None
+            return
+        if self._restoring:
+            self._held_send_timer.start()
+            return
+        held, self._held_send = self._held_send, None
+        if held is None:
+            return
+
+        if self._opened_run(self._on_send, *held):
+            self._panel_call("composer_sent", held[0])
+
+    def _opened_run(self, send, *args) -> bool:
+
+        before = (self._run or {}).get("run_id")
+        send(*args)
+        return self._run is not None and self._run.get("run_id") != before
+
     def _on_send(self, text: str, mode: str, approval: str, chips, attachments, selection=None,
                  reuse_layers: bool = False, replaces: str | None = None) -> None:
 
@@ -71,8 +93,10 @@ class _ControllerRuns:
 
 
 
-            QTimer.singleShot(RESTORE_RECHECK_MS, lambda: self._on_send(
-                text, mode, approval, chips, attachments, selection, reuse_layers, replaces))
+
+
+            self._held_send = (text, mode, approval, chips, attachments, selection, reuse_layers, replaces)
+            self._held_send_timer.start()
             return
         from ..ui.plugin_self_update import updated_on_disk_note
 
@@ -104,8 +128,8 @@ class _ControllerRuns:
                 "attachments": [a for a in (attachments or []) if isinstance(a, dict)],
                 "selection": selection})
             self._panel_call("show_error", None, "OFFLINE",
-                             tr("Not connected to TerraLab, so nothing was sent. Reconnecting now: "
-                                "your message is kept, and Retry sends it once the connection is back."),
+                             tr("Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message "
+                                "once back."),
                              True, "", key)
             return
         if self._folder_card_first(text, (text, mode, approval, chips, attachments, selection,
@@ -138,6 +162,7 @@ class _ControllerRuns:
         chips += (self._load_file_attachments(attachments, reuse=True) if reuse_layers
                   else self._load_file_attachments(attachments))
         new_thread = not self._thread_id
+        isolated_code.start_spare_ahead()
         if not self._thread_id:
             self._thread_id = self._store.create(project_path=open_project_file())["id"]
             telemetry.track(ev.THREAD_CREATED)
@@ -247,7 +272,7 @@ class _ControllerRuns:
 
             log_warning(f"Run {run_id} never left the socket ({self._session.state})")
             self._panel_call("show_error", run_id, "OFFLINE",
-                             tr("The message could not be sent: the connection to TerraLab is down."),
+                             tr("Message not sent: the connection to TerraLab is down."),
                              True, "")
             self._note_stop("UNSENT")
             self._finish_run(run_id, RunStatus.FAILED,
@@ -296,7 +321,7 @@ class _ControllerRuns:
 
         key = run_id if began else "unsent-" + uuid.uuid4().hex
         self._runs.remember(key, dict(record, run_id=run_id if began else ""))
-        message = tr("The message could not be sent. Retry, or reload the plugin if it keeps failing.")
+        message = tr("Message not sent. Retry, or reload the plugin if it keeps failing.")
         self._panel_call("show_error", run_id if began else None, "SEND_FAILED", message, True, "",
                          "" if began else key)
         self._note_stop("SEND_FAILED")
@@ -353,6 +378,7 @@ class _ControllerRuns:
             return
         status, stop_code, ended_at = self.__dict__.get("_ends", {}).get(run_id, ("", "", 0.0))
         telemetry.track(ev.AGENT_RUN_RETRIED, {
+            "run_id": run_id,
             "via": "undo_retry" if replaces else "retry", "prior_status": status or None,
             "prior_stop_code": stop_code or None,
             "waited_s": int(time.monotonic() - ended_at) if ended_at else None})
@@ -394,7 +420,7 @@ class _ControllerRuns:
         if not pending or pending != checkpoint_id:
             return
         self._retry_after_restore = ("", "")
-        QTimer.singleShot(0, lambda: self._retry_replacing(run_id))
+        later(self, 0, lambda: self._retry_replacing(run_id))
 
     def _retry_replacing(self, run_id: str) -> None:
         self._on_retry(run_id, replaces=run_id)
@@ -475,7 +501,7 @@ class _ControllerRuns:
                 self._panel_call("ask_feedback", run_id)
 
 
-        QTimer.singleShot(0, decide)
+        later(self, 0, decide)
 
     def _on_feedback_ask_state(self, run_id: str, state: str, skip: str = "") -> None:
 
@@ -601,11 +627,10 @@ class _ControllerRuns:
 
         self._folder_resending = True
         try:
-            self._on_send(*send)
+            opened = self._opened_run(self._on_send, *send)
         finally:
             self._folder_resending = False
-        run = self._run
-        if run is not None and run.get("text") == send[0]:
+        if opened:
             self._panel_call("composer_sent", send[0])
         if getattr(self, "_folder_ask", None) is None:
             later, self._folder_later = getattr(self, "_folder_later", []), []
@@ -793,7 +818,7 @@ class _ControllerRuns:
         if self._runs.cancelled():
             self._end_run_locally()
             return
-        message = tr("The connection dropped and TerraLab no longer has this run. You can retry it.")
+        message = tr("The connection dropped and the run was lost. You can retry it.")
         try:
             log_warning(f"Run {run_id[:8]}: no outcome after the refused resume, ending the run locally")
             self._panel_call("show_error", run_id, "LOST", message, True, "")
@@ -825,14 +850,13 @@ class _ControllerRuns:
             return
         if self._session.is_online:
             code = "TIMEOUT"
-            message = tr("TerraLab stopped answering. The run was ended, you can retry it.")
+            message = tr("TerraLab stopped answering. The run ended; you can retry it.")
         else:
 
 
             code = "OFFLINE"
             message = tr(
-                "The connection to TerraLab was lost and did not come back. "
-                "The run was ended, you can retry it once you are online."
+                "Lost the connection to TerraLab. The run ended; retry once you are online."
             )
         try:
             log_warning(f"Run {run['run_id'][:8]}: nothing from the server for too long, ending it locally")

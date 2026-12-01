@@ -62,9 +62,7 @@ from ..core.served_state import connector_for_call
 from ..core.siblings import is_sibling_installed
 from .card_base import (
     _FADE_UP_WINDOW_S,
-    _args_text,
     fade_up,
-    format_duration,
     humanise_tool_name,
     mono_font,
     stop_fade_up,
@@ -118,7 +116,6 @@ from .tool_describe import (
     tool_glyph,
 )
 from .trace_rows import HoverRow
-from .transcript import fence
 from .widgets import ChatLabel, ElidedLabel, FlowLayout, Spinner
 
 _COPIED_MS = 1500
@@ -237,7 +234,7 @@ _TOOL_SUB_QSS = scale_qss_font_px(
 )
 _TOOL_NOTE_CARD_QSS = scale_qss_font_px(
     f"QLabel {{ font-size: {FONT_BODY}px; color: {INK}; background: {TAGS['danger'][0]};"
-    f" border: none; border-radius: {RADIUS_CONTROL}px; padding: 7px 10px; }}")
+    f" border: none; border-radius: {RADIUS_CONTROL}px; padding: 8px 8px; }}")
 _TOOL_NOTE_QSS = scale_qss_font_px(
     f"QLabel {{ font-size: {FONT_HINT}px; color: {INK_3}; background: transparent; border: none; }}"
 )
@@ -437,7 +434,7 @@ class ToolCard(QWidget):
             if self.code_text():
                 self._script_btn = self._button(self.tr("Copy as script"), self._on_copy_script)
                 self._script_btn.setToolTip(
-                    self.tr("Copy the code with the setup lines it needs, ready to paste into the console."))
+                    self.tr("Copy the code with its setup lines, ready for the console."))
                 self._script_btn.hide()
                 source_row.addWidget(self._script_btn)
             body.addWidget(source_host)
@@ -464,7 +461,7 @@ class ToolCard(QWidget):
                 self.tr("Open AI Edit") if self._sibling_id == "ai-edit"
                 else self.tr("Open AI Segmentation"), self._on_open_sibling)
             self._sibling_btn.setToolTip(
-                self.tr("Show that plugin's panel again. Nothing is run and nothing is spent."))
+                self.tr("Show that plugin's panel again. Nothing runs or is spent."))
             sibling_row.addWidget(self._sibling_btn)
             body.addWidget(self._sibling_host)
             self._sync_sibling_button()
@@ -987,27 +984,6 @@ class ToolCard(QWidget):
     def cleanup(self) -> None:
         stop_fade_up(self)
 
-    def to_markdown(self) -> str:
-        head = self.line()
-        status = ""
-        if self.ok is not True and self.ended:
-            status = self.ended
-        elif self.ok is False:
-            status = self.tr("failed") + (f": {self.summary}" if self.summary else "")
-        elif self.summary and not _EMPTY_SUMMARY_RE.match(self.summary):
-            status = self.summary
-        duration = format_duration(self.duration_s) if self.ok is not None else ""
-        line = f"- {head}"
-        if status:
-            line += f", {status}"
-        if duration:
-            line += f", {duration}"
-        parts = [line]
-        if self.args:
-            parts.append(fence(_args_text(self.args), "json"))
-        if self.detail:
-            parts.append(fence(self.detail[-2000:]))
-        return "\n".join(parts)
 
 
 __all__ = ["CodeBlock", "ToolCard", "humanise_tool_name",

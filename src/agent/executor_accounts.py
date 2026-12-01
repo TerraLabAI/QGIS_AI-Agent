@@ -39,7 +39,7 @@ class _ExecutorAccounts:
         tool_call_id, run_id = str(call.get("tool_call_id")), str(call.get("run_id") or "")
         cards = int(call.get("account_cards") or 0)
         if not isinstance(need, dict) or cards >= _MAX_CARDS \
-                or not accounts.enabled(str(need.get("provider") or need.get("key") or "")):
+                or not accounts.enabled(str(need.get("gate") or need.get("provider") or need.get("key") or "")):
             result.clear()
             result.update(failure if isinstance(failure, dict) else
                           {"_error": "The service refused the request.", "code": "PERMISSION_DENIED"})

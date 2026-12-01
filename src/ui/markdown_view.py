@@ -31,7 +31,7 @@ import math
 import re
 import time
 
-from qgis.PyQt.QtCore import QEvent, QObject, QRectF, QSize, QSizeF, Qt, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QObject, QPointF, QRectF, QSize, QSizeF, Qt, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import (
     QBrush,
     QColor,
@@ -39,6 +39,7 @@ from qgis.PyQt.QtGui import (
     QFontDatabase,
     QFontInfo,
     QFontMetricsF,
+    QLinearGradient,
     QPainter,
     QPen,
     QPixmap,
@@ -69,8 +70,10 @@ from .style import (
     INK_3,
     INSET,
     LINE_SOFT,
+    LINE_STRONG,
     MONO_FAMILY,
     OVERLAY,
+    PAGE,
     RED,
     accent_color,
     qcolor,
@@ -164,6 +167,15 @@ _HEADINGS = {
     3: (0, False, 10, 4),
 }
 _TABLE_CELL_PAD = 5
+
+_NARROW_TEXT_PX = 270
+_WORDS_MIN_PX = 80
+
+
+
+_TABLE_COLUMN_CAP = 190
+_TABLE_FADE_PX = 36
+_TABLE_BAR_PX = 4
 _RULE_HEIGHT = 12
 
 
@@ -820,9 +832,13 @@ class MarkdownView(QTextBrowser):
                 fmt.setBottomMargin(_PARAGRAPH_GAP)
                 fmt.setWidth(QTextLength(QTextLength.Type.PercentageLength, 100))
                 frame.setFormat(fmt)
-                _style_table(frame)
+                _style_table(frame, self._whole_numbers())
         finally:
             edit.endEditBlock()
+
+    def _whole_numbers(self):
+
+        return
 
     def _body_px(self) -> int:
         px = self.document().defaultFont().pixelSize()
@@ -1042,6 +1058,250 @@ class MarkdownView(QTextBrowser):
                     open_external_url(url.toString(), self)
 
 
+class TableView(MarkdownView):
+
+
+
+
+
+
+
+
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._source = None
+        self._columns: list = []
+        self._need = 0
+        self._fits = 0
+        self._wide = False
+        self._hover = False
+        self._drag = None
+        self.horizontalScrollBar().valueChanged.connect(lambda _value: self.viewport().update())
+
+    def set_markdown(self, text: str, final: bool = True) -> None:
+
+        text = text or ""
+        if text == self._source:
+            if final:
+                self._name_from_text()
+            return
+        self._source = text
+        cursor_state = self._cursor_state()
+        doc = self.document()
+
+
+
+
+        scratch = QTextDocument()
+        scratch.setDefaultFont(doc.defaultFont())
+        _import_markdown(scratch, text)
+        held, self._holding = self._holding, True
+        try:
+            cursor = QTextCursor(doc)
+            cursor.select(QTextCursor.SelectionType.Document)
+            cursor.insertFragment(QTextDocumentFragment(scratch))
+
+
+            cursor.beginEditBlock()
+            try:
+                self._decorate()
+                self._measure()
+                self._fit(force=True)
+            finally:
+                cursor.endEditBlock()
+        finally:
+            self._holding = held
+        self._sync_height()
+        self._restore_cursor(cursor_state)
+        if final:
+            self._name_from_text()
+
+    def _whole_numbers(self):
+
+        return True if self._wide else None
+
+    def _table(self):
+        return next((frame for frame in _frames(self.document().rootFrame()) if hasattr(frame, "columns")), None)
+
+    def _measure(self) -> None:
+        table = self._table()
+        self._columns, self._need, self._fits = [], 0, 0
+        if table is None or table.rows() < 1:
+            return
+        base = self.document().defaultFont()
+        pad = 2 * _TABLE_CELL_PAD + 2
+        margin = int(2 * self.document().documentMargin())
+        need = fits = margin
+        for col in range(table.columns()):
+            cells = [_cell_widths(table.cellAt(row, col), base) for row in range(table.rows())]
+            line = max(cell[0] for cell in cells)
+            word = max(cell[1] for cell in cells)
+            body = [cell for cell in cells[1:] if cell[2]]
+            if body and all(_NUMERIC_CELL.match(cell[2]) for cell in body):
+                width = least = max(word, max(cell[0] for cell in body))
+            else:
+
+                least = max(word, min(line, _WORDS_MIN_PX))
+                width = max(min(line, _TABLE_COLUMN_CAP), least)
+            self._columns.append(int(math.ceil(width)) + pad)
+            need += self._columns[-1]
+            fits += int(math.ceil(least)) + pad
+        self._need, self._fits = need, fits
+
+    def _fit(self, force: bool = False) -> None:
+        table = self._table()
+        if table is None:
+            self.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
+            return
+        wide = self._fits > self.viewport().width()
+        if wide == self._wide and not force:
+            return
+        restyle = wide != self._wide or not force
+        self._wide = wide
+        fmt = QTextTableFormat(table.format())
+        held, self._holding = self._holding, True
+        try:
+            if wide:
+                fmt.setColumnWidthConstraints(
+                    [QTextLength(QTextLength.Type.FixedLength, width) for width in self._columns])
+                fmt.setWidth(QTextLength(QTextLength.Type.FixedLength,
+                                         self._need - 2 * self.document().documentMargin()))
+                self.setLineWrapMode(QTextEdit.LineWrapMode.FixedPixelWidth)
+                if self.lineWrapColumnOrWidth() != self._need:
+                    self.setLineWrapColumnOrWidth(self._need)
+            else:
+                fmt.setColumnWidthConstraints([])
+                fmt.setWidth(QTextLength(QTextLength.Type.PercentageLength, 100))
+                self.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
+                self.horizontalScrollBar().setValue(0)
+            edit = QTextCursor(self.document())
+            edit.beginEditBlock()
+            table.setFormat(fmt)
+            if restyle:
+                _style_table(table, whole_numbers=True if wide else None)
+            edit.endEditBlock()
+        finally:
+            self._holding = held
+        self._sync_height()
+        self.viewport().update()
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._fit()
+
+    def wheelEvent(self, event):  # noqa: N802
+        delta = event.angleDelta()
+        step = delta.x() if abs(delta.x()) > abs(delta.y()) else (
+            delta.y() if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else 0)
+        if not self._wide or not step:
+            event.ignore()
+            return
+        bar = self.horizontalScrollBar()
+        bar.setValue(bar.value() - int(step / 2))
+        event.accept()
+
+    def enterEvent(self, event):  # noqa: N802
+        self._hover = True
+        self.viewport().update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):  # noqa: N802
+        self._hover = False
+        self.viewport().update()
+        super().leaveEvent(event)
+
+    def _thumb(self):
+
+        table = self._table()
+        bar = self.horizontalScrollBar()
+        if not self._wide or table is None or bar.maximum() <= 0:
+            return None
+        box = self.document().documentLayout().frameBoundingRect(table)
+        width = self.viewport().width()
+        margin = self.document().documentMargin()
+        track = QRectF(margin, box.bottom() - _PARAGRAPH_GAP + 4 - self.verticalScrollBar().value(),
+                       max(1.0, width - 2 * margin), _TABLE_BAR_PX)
+        size = max(24.0, track.width() * width / float(width + bar.maximum()))
+        left = track.left() + (track.width() - size) * bar.value() / float(bar.maximum())
+        return track, QRectF(left, track.top(), size, _TABLE_BAR_PX)
+
+    def _on_bar(self, pos) -> bool:
+        thumb = self._thumb()
+        return thumb is not None and thumb[0].adjusted(0, -5, 0, 5).contains(QPointF(pos))
+
+    def _drag_to(self, x: float) -> None:
+        track, thumb = self._thumb()
+        room = track.width() - thumb.width()
+        bar = self.horizontalScrollBar()
+        if room > 0:
+            bar.setValue(int(round((x - self._drag - track.left()) / room * bar.maximum())))
+
+    def mousePressEvent(self, event):  # noqa: N802
+        pos = event.position() if hasattr(event, "position") else event.pos()
+        if event.button() == Qt.MouseButton.LeftButton and self._on_bar(pos):
+            thumb = self._thumb()[1]
+
+            self._drag = pos.x() - thumb.left() if thumb.left() <= pos.x() <= thumb.right() else thumb.width() / 2
+            self._drag_to(pos.x())
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):  # noqa: N802
+        if self._drag is not None:
+            pos = event.position() if hasattr(event, "position") else event.pos()
+            self._drag_to(pos.x())
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        if self._drag is not None:
+            self._drag = None
+            self.viewport().update()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def _panel_rects(self) -> tuple:
+        code, quotes, rules, rows = super()._panel_rects()
+        shift = self.horizontalScrollBar().value()
+        return code, quotes, rules, [rect.translated(-shift, 0) for rect in rows] if shift else rows
+
+    def paintEvent(self, event):  # noqa: N802
+        super().paintEvent(event)
+        thumb = self._thumb()
+        if thumb is None:
+            return
+        track, handle = thumb
+        bar = self.horizontalScrollBar()
+        width = self.viewport().width()
+        painter = QPainter(self.viewport())
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            ground = qcolor(PAGE)
+            clear = QColor(ground)
+            clear.setAlpha(0)
+            table = self._table()
+            box = self.document().documentLayout().frameBoundingRect(table)
+            top = box.top() + table.format().topMargin() - self.verticalScrollBar().value()
+            band = QRectF(0, top, width, track.top() - 4 - top)
+            for shown, x0, x1 in ((bar.value() < bar.maximum(), width - _TABLE_FADE_PX, width),
+                                  (bar.value() > 0, _TABLE_FADE_PX, 0)):
+                if shown:
+                    fade = QLinearGradient(QPointF(x0, 0), QPointF(x1, 0))
+                    fade.setColorAt(0, clear)
+                    fade.setColorAt(1, ground)
+                    painter.fillRect(QRectF(min(x0, x1), band.top(), _TABLE_FADE_PX, band.height()), QBrush(fade))
+            if self._hover or self._drag is not None:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QBrush(qcolor(INK_3 if self._drag is not None else LINE_STRONG)))
+                painter.drawRoundedRect(handle, _TABLE_BAR_PX / 2, _TABLE_BAR_PX / 2)
+        finally:
+            painter.end()
+
+
 def _line_height_type(name: str, fallback: int) -> int:
 
 
@@ -1092,6 +1352,9 @@ def _is_code_block(block) -> bool:
     fmt = block.blockFormat()
     tagged = bool(fmt.nonBreakableLines() or (
         _BLOCK_CODE_LANGUAGE is not None and fmt.hasProperty(_BLOCK_CODE_LANGUAGE)))
+
+    if tagged and QTextCursor(block).currentTable() is not None:
+        return False
     if tagged and not block.text():
         nxt = block.next()
         if not nxt.isValid():
@@ -1115,7 +1378,8 @@ def _is_filler(block) -> bool:
     return not block.text() and block.textList() is None and not _is_rule(block)
 
 
-def _style_table(table) -> None:
+def _style_table(table, whole_numbers: bool | None = None) -> None:
+
 
 
     rows, cols = table.rows(), table.columns()
@@ -1133,6 +1397,15 @@ def _style_table(table) -> None:
     head_chars.setForeground(QBrush(qcolor(INK_2)))
     figures = QTextCharFormat()
     tabular = _tabular_figures(figures)
+
+
+
+    metrics = QFontMetricsF(table.document().defaultFont())
+    numbers_px = sum(max(metrics.horizontalAdvance(_cell_text(table.cellAt(row, col))) for row in range(1, rows))
+                     + 2 * _TABLE_CELL_PAD + 2 for col in range(cols) if numeric[col])
+    whole = numbers_px + _WORDS_MIN_PX * numeric.count(False) <= _NARROW_TEXT_PX
+    if whole_numbers is not None:
+        whole = whole_numbers
     for col in range(cols):
         for row in range(rows):
             cell = table.cellAt(row, col)
@@ -1144,10 +1417,13 @@ def _style_table(table) -> None:
                 cursor.mergeCharFormat(head_chars)
             elif numeric[col] and tabular:
                 cursor.mergeCharFormat(figures)
+            block_format = QTextBlockFormat()
             if numeric[col]:
-                block_format = QTextBlockFormat()
                 block_format.setAlignment(right)
-                cursor.mergeBlockFormat(block_format)
+
+
+            block_format.setNonBreakableLines(bool(row and whole and numeric[col]))
+            cursor.mergeBlockFormat(block_format)
 
 
 def _cell_cursor(cell) -> QTextCursor:
@@ -1158,6 +1434,40 @@ def _cell_cursor(cell) -> QTextCursor:
 
 def _cell_text(cell) -> str:
     return _cell_cursor(cell).selectedText().strip()
+
+
+_WORD = re.compile(r"[^\s-]+-?")
+
+
+def _cell_widths(cell, base: QFont) -> tuple:
+
+
+
+    line = word = 0.0
+    texts = []
+    block = cell.firstCursorPosition().block()
+    last = cell.lastCursorPosition().block().blockNumber()
+    while block.isValid() and block.blockNumber() <= last:
+        width = 0.0
+        it = block.begin()
+        while not it.atEnd():
+            fragment = it.fragment()
+            if fragment.isValid():
+                fmt = fragment.charFormat()
+                text = fragment.text()
+                texts.append(text)
+                if fmt.isImageFormat():
+                    width += fmt.toImageFormat().width() * len(text)
+                else:
+
+                    metrics = QFontMetricsF(fmt.font().resolve(base))
+                    width += metrics.horizontalAdvance(text)
+                    word = max([word] + [metrics.horizontalAdvance(w) for w in _WORD.findall(text)])
+            it += 1
+        line = max(line, width)
+        texts.append(" ")
+        block = block.next()
+    return line, word, "".join(texts).strip()
 
 
 def _tabular_figures(fmt: QTextCharFormat) -> bool:
@@ -1222,6 +1532,48 @@ _TABLE_RULE = re.compile(r"^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*
 
 _LINK_REF_DEF = re.compile(r"^ {0,3}\[[^\[\]]+\]:\s*\S")
 
+
+
+def split_tables(text: str) -> list:
+
+
+
+
+
+    lines = (text or "").split("\n")
+    parts: list = []
+    prose: list = []
+    fence = None
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        match = _FENCE_LINE.match(line)
+        if fence is not None:
+            if match and match.group(2)[0] == fence[0] and len(match.group(2)) >= len(fence) \
+                    and not match.group(3).strip():
+                fence = None
+        elif match:
+            fence = match.group(2)
+        elif ("|" in line and line[:1].strip() and i + 1 < len(lines) and "-" in lines[i + 1]
+              and _TABLE_RULE.match(lines[i + 1])
+              and (not prose or not prose[-1].strip() or _ATX_HEADING.match(prose[-1]))):
+            end = i + 2
+            while end < len(lines) and lines[end].strip():
+                end += 1
+            if prose:
+                parts.append(("md", "\n".join(prose)))
+                prose = []
+            parts.append(("table", "\n".join(lines[i:end])))
+            i = end
+            continue
+        if prose or line.strip() or not parts or parts[-1][0] != "table":
+
+
+            prose.append(line)
+        i += 1
+    if prose or not parts:
+        parts.append(("md", "\n".join(prose)))
+    return parts
 
 class _Stream:
 

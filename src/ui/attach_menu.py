@@ -21,7 +21,7 @@ from qgis.PyQt.QtWidgets import QFrame, QVBoxLayout, QWidget
 
 from .popover_rows import _POPOVER_QSS, _Row
 from .shared import keep_on_screen, paint_styled_ground, place_by_box, round_popup_corners, screen_area_at, show_popped
-from .style import INK_3, LINE_STRONG, RADIUS_PANEL, SURFACE
+from .style import INK_3, LINE_STRONG, RADIUS_PANEL, SPACE_CARD, SPACE_TIGHT, SURFACE
 
 SHEET_WIDTH = 260
 _MIN_WIDTH = 200
@@ -40,21 +40,6 @@ def _anchored_x(top_left: QPoint, panel: QWidget | None, width: int) -> int:
     left = panel.mapToGlobal(QPoint(0, 0)).x() + 4
     right = left + panel.width() - 8
     return max(left, min(x, right - width))
-
-
-def place_above(popover: QWidget, anchor: QWidget, panel: QWidget | None, width: int) -> None:
-
-
-
-    top_left = anchor.mapToGlobal(QPoint(0, 0))
-    x = _anchored_x(top_left, panel, width)
-    y = top_left.y() - popover.height() - 6
-    area = screen_area_at(top_left, anchor)
-    if area is not None and y < area.top():
-        y = top_left.y() + anchor.height() + 6
-
-
-    popover.move(QPoint(*keep_on_screen(x, y, width, popover.height(), area)))
 
 
 def place_below(popover: QWidget, anchor: QWidget, panel: QWidget | None, width: int) -> None:
@@ -97,8 +82,8 @@ class AttachPopover(QFrame):
 
         self._col = QVBoxLayout(self)
 
-        self._col.setContentsMargins(6, 6, 6, 6)
-        self._col.setSpacing(2)
+        self._col.setContentsMargins(SPACE_CARD, SPACE_CARD, SPACE_CARD, SPACE_CARD)
+        self._col.setSpacing(SPACE_TIGHT)
         self._add_row(
             _Row("lu.paperclip", "", self.tr("Add files from your computer"), "", "", self, bare=True),
             self.add_files_requested)
@@ -114,7 +99,7 @@ class AttachPopover(QFrame):
         rule.setObjectName("examplesRule")
         rule.setFixedHeight(1)
         holder = QVBoxLayout()
-        holder.setContentsMargins(8, 3, 8, 3)
+        holder.setContentsMargins(SPACE_CARD, SPACE_TIGHT, SPACE_CARD, SPACE_TIGHT)
         holder.addWidget(rule)
         self._col.addLayout(holder)
 

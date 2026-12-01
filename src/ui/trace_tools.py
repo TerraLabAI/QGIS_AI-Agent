@@ -69,7 +69,7 @@ from .cards_tool import ToolCard
 from .font_scale import widget_pixel_ratio
 from .icons import pixmap_for
 from .source_marks import _clipped as clipped_mark
-from .source_marks import connector_row, family_pixmap, source_host, source_mark_pixmap
+from .source_marks import family_pixmap, source_host, source_mark_pixmap
 from .style import (
     _BTN_QUIET,
     ACCENT_INK,
@@ -80,6 +80,8 @@ from .style import (
     LINE,
     RADIUS_CHIP,
     RADIUS_CONTROL,
+    SPACE_CARD,
+    SPACE_OUTER,
     SPACE_TIGHT,
     keyboard_ring,
     qcolor,
@@ -93,7 +95,7 @@ from .tool_describe import (
     result_facts,
 )
 from .tool_describe import source_text as _source_text
-from .tool_details import _KEY_QSS, _VALUE_QSS, asked_rows
+from .tool_details import _KEY_QSS, _VALUE_QSS, SEARCH_TOOLS, asked_rows, is_search_tool, search_results
 from .tool_details import _rule as details_rule
 from .trace_rows import (
     _HINT_QSS,
@@ -123,7 +125,7 @@ _CHEVRON_PX = 12
 _LOCATE_PX = 20
 
 _PEEK_DELAY_MS = 120
-_LOCATE_QSS = ("QToolButton { border: none; border-radius: 6px; background: transparent; padding: 0; }"
+_LOCATE_QSS = (f"QToolButton {{ border: none; border-radius: {RADIUS_CHIP}px; background: transparent; padding: 0; }}"
                "QToolButton:hover { background: rgba(128,128,128,0.16); }"
                "QToolButton:pressed { background: rgba(128,128,128,0.28); }"
                f'QToolButton[ring="true"]:focus {{ border: 2px solid {ACCENT_INK}; outline: none; }}')
@@ -144,7 +146,7 @@ _JOB_LOOK_MS = 2000
 
 _CALL_CLOCK_FROM_S = 3
 _CALL_TICK_MS = 1000
-_CALL_BAR_PX = 2
+_CALL_BAR_PX = 4
 _CALL_BAR_W = 44
 _SERVER_FRESH_S = 5.0
 
@@ -205,75 +207,6 @@ def _task_state(task_id: str):
 
 
 MEASURE_HEAD_RE = re.compile(r"^.*?\d[\d.,]*(?:\u00a0\S+)?")
-
-
-SEARCH_TOOLS = frozenset({
-    "search_open_data", "geocode", "reverse_geocode", "search_stac_items",
-    "search_earthdata_collections", "search_earthdata_granules", "search_gee_catalog",
-    "search_web", "find_data_on_web", "qgis_docs", "search_plugin_repository", "list_stac_collections",
-})
-
-_LIST_KEYS = ("results", "items", "datasets", "collections", "granules", "matches",
-              "sections", "plugins", "sources", "hits")
-_NAME_KEYS = ("title", "name", "display_name", "label", "id")
-_LINK_KEYS = ("url", "page_url", "href", "link", "landing_page", "homepage")
-_SOURCE_KEYS = ("provider", "source", "portal", "publisher", "domain", "host", "organisation",
-                "organization", "collection", "url", "href", "link")
-
-
-def is_search_tool(name: str, args=None) -> bool:
-
-    name = str(name or "")
-    return name in SEARCH_TOOLS or name.startswith(("search_", "find_"))
-
-
-def search_results(detail: str) -> list[tuple[str, str, dict, str]]:
-
-
-
-
-
-
-
-    text = str(detail or "").strip()
-    if not text or text[0] not in "[{":
-        return []
-    try:
-        data = json.loads(text)
-    except ValueError:
-        return []
-    items = data if isinstance(data, list) else None
-    if isinstance(data, dict):
-        for key in _LIST_KEYS:
-            if isinstance(data.get(key), list):
-                items = data[key]
-                break
-    if not items:
-        return []
-    rows = []
-    for item in items:
-        if isinstance(item, str):
-            rows.append((item.strip(), "", {}, ""))
-            continue
-        if not isinstance(item, dict):
-            continue
-        props = item.get("properties") if isinstance(item.get("properties"), dict) else {}
-        name = next((str(item.get(k) or props.get(k)) for k in _NAME_KEYS
-                     if item.get(k) or props.get(k)), "")
-        source = next((source_host(item.get(k) or props.get(k)) for k in _SOURCE_KEYS
-                       if isinstance(item.get(k) or props.get(k), str)), "")
-        if name.strip():
-            owners = ("provider", "publisher", "organisation", "organization")
-            provider = next((str(item.get(k) or props.get(k)) for k in owners if item.get(k) or props.get(k)), "")
-            family = connector_row(str(item.get("connector_id") or item.get("family") or ""), source, provider)
-            logo = str(item.get("logo_url") or "")
-            if not family and logo.startswith("https://"):
-                family = {"logo_url": logo}
-            link = next((str(item.get(k) or props.get(k)) for k in _LINK_KEYS
-                         if str(item.get(k) or props.get(k) or "").startswith(("https://", "http://"))), "")
-            rows.append((" ".join(name.split()), source, family, link))
-    return rows
-
 
 def _same_subject(chip: str, subject: str) -> bool:
 
@@ -386,8 +319,8 @@ class _ResultRow(PressSurface):
             self.setToolTip(link)
             self.setStyleSheet(f"QWidget#resultRow:hover {{ background: {HOVER}; border-radius: {RADIUS_CHIP}px; }}")
         row = QHBoxLayout(self)
-        row.setContentsMargins(8, 0, 8, 0)
-        row.setSpacing(8)
+        row.setContentsMargins(SPACE_CARD, 0, SPACE_CARD, 0)
+        row.setSpacing(SPACE_CARD)
         self._mark = QLabel(self)
         self._mark.setFixedSize(GLYPH_SLOT_PX, GLYPH_SLOT_PX)
         self._mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -407,8 +340,9 @@ class _ResultRow(PressSurface):
         title.setStyleSheet(_LABEL_QSS)
         title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         row.addWidget(title, 1, Qt.AlignmentFlag.AlignVCenter)
+        self._domain = None
         if host:
-            domain = ElidedLabel(host, self)
+            self._domain = domain = ElidedLabel(host, self)
             domain.setObjectName("resultHost")
             domain.setStyleSheet(_HINT_QSS)
             domain.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
@@ -427,6 +361,13 @@ class _ResultRow(PressSurface):
             for child in self.findChildren(QLabel):
                 child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
             self.clicked.connect(self._open_link)
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        if self._domain is not None:
+
+
+            self._domain.setMaximumWidth(min(_RESULT_HOST_MAX_PX, self.width() // 3))
 
     def _paint_mark(self) -> None:
         ratio = widget_pixel_ratio(self)
@@ -589,9 +530,9 @@ class ActivityRow(QWidget):
         self._bar.setTextVisible(False)
         self._bar.setFixedSize(_CALL_BAR_W, _CALL_BAR_PX)
         self._bar.setStyleSheet(
-            f"QProgressBar {{ background: rgba(128,128,128,0.18); border: none; border-radius: 1px;"
+            f"QProgressBar {{ background: rgba(128,128,128,0.18); border: none; border-radius: {_CALL_BAR_PX // 2}px;"
             f" height: {_CALL_BAR_PX}px; }}"
-            f"QProgressBar::chunk {{ background: {INK_3}; border-radius: 1px; }}")
+            f"QProgressBar::chunk {{ background: {INK_3}; border-radius: {_CALL_BAR_PX // 2}px; }}")
         self._bar.hide()
         sub.addWidget(self._bar, 0, Qt.AlignmentFlag.AlignVCenter)
         self._sub_label = ElidedLabel("", self._sub, Qt.TextElideMode.ElideRight)
@@ -605,13 +546,13 @@ class ActivityRow(QWidget):
 
         self._body = QWidget(self)
         self._body_col = QVBoxLayout(self._body)
-        self._body_col.setContentsMargins(0, 2, 0, SPACE_TIGHT)
-        self._body_col.setSpacing(4)
+        self._body_col.setContentsMargins(0, SPACE_TIGHT, 0, SPACE_TIGHT)
+        self._body_col.setSpacing(SPACE_TIGHT)
         self._results_host = QFrame(self._body)
         self._results_host.setObjectName("resultList")
         self._results_host.setStyleSheet(_RESULT_LIST_QSS)
         self._results_col = QVBoxLayout(self._results_host)
-        self._results_col.setContentsMargins(4, 4, 4, 4)
+        self._results_col.setContentsMargins(SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
         self._results_col.setSpacing(0)
         self._results_host.hide()
         self._body_col.addWidget(self._results_host)
@@ -765,7 +706,7 @@ class ActivityRow(QWidget):
                 second_min = second_max = keep
             else:
                 keep = max(0, room - label_whole - outcome_whole)
-                if getattr(self, "_outcome_whole", False) and keep < min(whole, _SOURCE_MIN_PX):
+                if keep < min(whole, _SOURCE_MIN_PX):
 
 
                     keep = 0
@@ -1087,9 +1028,9 @@ class ActivityRow(QWidget):
 
             head = QWidget(self._results_host)
             grid = QGridLayout(head)
-            grid.setContentsMargins(8, 5, 8, 7)
-            grid.setHorizontalSpacing(12)
-            grid.setVerticalSpacing(4)
+            grid.setContentsMargins(SPACE_CARD, SPACE_TIGHT, SPACE_CARD, SPACE_CARD)
+            grid.setHorizontalSpacing(SPACE_OUTER)
+            grid.setVerticalSpacing(SPACE_TIGHT)
             grid.setColumnStretch(1, 1)
             for index, (label, value, key) in enumerate(asked):
                 name = QLabel(label, head)
@@ -1104,7 +1045,7 @@ class ActivityRow(QWidget):
             self._results_col.addWidget(head)
             rule = QWidget(self._results_host)
             inset = QVBoxLayout(rule)
-            inset.setContentsMargins(8, 0, 8, 3)
+            inset.setContentsMargins(SPACE_CARD, 0, SPACE_CARD, SPACE_TIGHT)
             inset.addWidget(details_rule(rule))
             self._results_col.addWidget(rule)
         shown = self._results if self._results_open else self._results[:_RESULTS_SHOWN]
@@ -1116,7 +1057,7 @@ class ActivityRow(QWidget):
             label = _MoreRow(text, self._toggle_results, self._results_host)
             label.setObjectName("resultMore")
             label.setStyleSheet(_HINT_QSS)
-            label.setContentsMargins(8, 0, 8, 0)
+            label.setContentsMargins(SPACE_CARD, 0, SPACE_CARD, 0)
             label.setFixedHeight(24)
             self._results_col.addWidget(label)
         self._results_host.setVisible(bool(self._results))
@@ -1315,8 +1256,6 @@ class ActivityRow(QWidget):
             if callable(cleanup):
                 cleanup()
 
-    def to_markdown(self) -> str:
-        return "\n".join(card.to_markdown() for card in self.cards)
 
 
 __all__ = ["SEARCH_TOOLS", "ActivityRow", "is_search_tool",

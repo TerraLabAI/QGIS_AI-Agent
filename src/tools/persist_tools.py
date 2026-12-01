@@ -145,7 +145,12 @@ def _target(args: dict, project) -> tuple[str, dict | None]:
 
     asked = str(args.get("gpkg_path") or "").strip()
     if asked:
-        path = security.expand_path(asked)
+
+
+
+
+
+        path = security.expand_path(output_paths.resolve(asked)[0])
         if os.path.isdir(path):
             stem = os.path.splitext(os.path.basename(project.fileName() or ""))[0] or "layers"
             path = os.path.join(path, f"{output_paths.safe_file_name(stem, 'layers')}_data.gpkg")

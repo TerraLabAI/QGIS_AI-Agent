@@ -2072,6 +2072,106 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <source>Shown in QGIS</source>
             <translation>Getoond in QGIS</translation>
         </message>
+        <message>
+            <source>A lighter request (smaller area, fewer layers, lower resolution) is more likely to finish.</source>
+            <translation>Een lichter verzoek (kleiner gebied, minder lagen, lagere resolutie) wordt eerder afgerond.</translation>
+        </message>
+        <message>
+            <source>Address copied: paste it into a browser to continue.</source>
+            <translation>Adres gekopieerd: plak het in een browser om door te gaan.</translation>
+        </message>
+        <message>
+            <source>Could not send. Check your connection, or write to {email}.</source>
+            <translation>Verzenden mislukt. Controleer je verbinding of schrijf naar {email}.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. A lighter request (smaller area, lower resolution) is more likely to finish.</source>
+            <translation>Eerdere stappen blijven bewaard. Een lichter verzoek (kleiner gebied, lagere resolutie) wordt eerder afgerond.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Rephrase or add a detail (a layer, a place, a value), then send again.</source>
+            <translation>Eerdere stappen blijven bewaard. Formuleer anders of voeg een detail toe (een laag, een plaats, een waarde) en verstuur opnieuw.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Report sends us the details.</source>
+            <translation>Eerdere stappen blijven bewaard. Melden stuurt ons de details.</translation>
+        </message>
+        <message>
+            <source>Folder copied: paste it into your file manager.</source>
+            <translation>Map gekopieerd: plak het in je bestandsbeheer.</translation>
+        </message>
+        <message>
+            <source>It may still be busy. Once QGIS responds, try a lighter request (smaller area, fewer layers).</source>
+            <translation>Misschien is het nog bezig. Probeer zodra QGIS reageert een lichter verzoek (kleiner gebied, minder lagen).</translation>
+        </message>
+        <message>
+            <source>No example matches. The AI agent may still do it.</source>
+            <translation>Geen voorbeeld past. De AI-agent kan het misschien toch.</translation>
+        </message>
+        <message>
+            <source>No output of its own: it changes its input in place.</source>
+            <translation>Geen eigen uitvoer: het past de invoer ter plekke aan.</translation>
+        </message>
+        <message>
+            <source>Not a web page link, so it was not opened.</source>
+            <translation>Geen link naar een webpagina, dus niet geopend.</translation>
+        </message>
+        <message>
+            <source>Real tasks done from one sentence.</source>
+            <translation>Echte taken, uitgevoerd vanuit één zin.</translation>
+        </message>
+        <message>
+            <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
+            <translation>Verzonden met de versies van plugin, QGIS en systeem, zonder het logboek of deze chat.</translation>
+        </message>
+        <message>
+            <source>Several reports in a short time. Try again in a few minutes.</source>
+            <translation>Meerdere meldingen in korte tijd. Probeer het over een paar minuten opnieuw.</translation>
+        </message>
+        <message>
+            <source>Sign in to send feedback here, or write to {email}.</source>
+            <translation>Meld je aan om hier feedback te sturen, of schrijf naar {email}.</translation>
+        </message>
+        <message>
+            <source>Speak, then edit the text before sending.</source>
+            <translation>Spreek, bewerk dan de tekst voor het verzenden.</translation>
+        </message>
+        <message>
+            <source>Support address copied: paste it into your email app.</source>
+            <translation>Supportadres gekopieerd: plak het in je mail-app.</translation>
+        </message>
+        <message>
+            <source>That card's step has not run. Earlier steps are kept; send the message again to bring it back.</source>
+            <translation>De stap van die kaart is niet uitgevoerd. Eerdere stappen blijven bewaard; verstuur het bericht opnieuw om hem terug te halen.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may close QGIS again: try a smaller area or fewer layers.</source>
+            <translation>Die stap is niet afgerond. Geschreven bestanden blijven op schijf; niet-opgeslagen en tijdelijke lagen zijn weg. QGIS kan opnieuw sluiten: probeer een kleiner gebied of minder lagen.</translation>
+        </message>
+        <message>
+            <source>The connection to QGIS dropped mid-step. Files written stay on disk; unsaved layers may be gone. Reopen QGIS if needed, then Retry.</source>
+            <translation>De verbinding met QGIS viel weg tijdens de stap. Geschreven bestanden blijven op schijf; niet-opgeslagen lagen kunnen weg zijn. Open QGIS zo nodig opnieuw, dan Opnieuw proberen.</translation>
+        </message>
+        <message>
+            <source>The model kept sending an unreadable step. Earlier steps are kept.</source>
+            <translation>Het model bleef een onleesbare stap sturen. Eerdere stappen blijven bewaard.</translation>
+        </message>
+        <message>
+            <source>The project then uses the saved copy; the original stays unchanged.</source>
+            <translation>Het project gebruikt dan de opgeslagen kopie; het origineel blijft ongewijzigd.</translation>
+        </message>
+        <message>
+            <source>To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI model, hosted in the EU.</source>
+            <translation>Om te antwoorden leest de AI-agent de attributen, geometrie en kaartafbeeldingen die hij nodig heeft en stuurt ze naar het AI-model, gehost in de EU.</translation>
+        </message>
+        <message>
+            <source>We read a chat only if Help improve is on</source>
+            <translation>We lezen een chat alleen als Help verbeteren aan staat</translation>
+        </message>
+        <message>
+            <source>What happened, and what did you expect? E.g. the buffer came out in degrees, not metres.</source>
+            <translation>Wat gebeurde er, en wat verwachtte je? Bijv. de buffer kwam in graden uit, niet in meters.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentDock</name>
@@ -2148,6 +2248,14 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <source>Open the panel with {key}, or type "ai" followed by a question in the locator bar ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
             <translation>Open het paneel met {key}, of typ “ai” gevolgd door een vraag in de locatiebalk ({locator}). Klik met rechts op een laag, een object of de kaart om er een vraag over te stellen.</translation>
         </message>
+        <message>
+            <source>Open the panel with {key}, or type "ai" and a question in the locator ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
+            <translation>Open het paneel met {key}, of typ "ai" en een vraag in de locator ({locator}). Klik met rechts op een laag, een object of de kaart om erover te vragen.</translation>
+        </message>
+        <message>
+            <source>Your AI agent inside QGIS: it loads data, styles layers, runs analyses and builds layouts. It asks before risky changes; every run can be undone.</source>
+            <translation>Je AI-agent in QGIS: hij laadt data, geeft lagen een stijl, voert analyses uit en bouwt lay-outs. Hij vraagt het voor riskante wijzigingen; elke run is ongedaan te maken.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentPlugin</name>
@@ -2215,6 +2323,22 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
         <message>
             <source>This layer's file can no longer be read, so the map cannot zoom to it.</source>
             <translation>Het bestand van deze laag kan niet meer worden gelezen, dus de kaart kan er niet naartoe zoomen.</translation>
+        </message>
+        <message>
+            <source>AI Agent was updated. Restart QGIS to open its settings.</source>
+            <translation>AI Agent is bijgewerkt. Herstart QGIS om de instellingen te openen.</translation>
+        </message>
+        <message>
+            <source>Can't zoom: this layer's file can no longer be read.</source>
+            <translation>Zoomen lukt niet: het bestand van deze laag is niet meer te lezen.</translation>
+        </message>
+        <message>
+            <source>Open AI Agent: ask, and it does the work in QGIS.</source>
+            <translation>Open AI Agent: vraag, en hij doet het werk in QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS changed theme. Reload AI Agent to follow it.</source>
+            <translation>QGIS heeft van thema gewisseld. Laad AI Agent opnieuw om het te volgen.</translation>
         </message>
     </context>
     <context>
@@ -2393,6 +2517,60 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <source>QGIS could not save your sign-in on this computer. Click Sign in to try again.</source>
             <translation>QGIS kon uw aanmelding op deze computer niet opslaan. Klik op Aanmelden om het opnieuw te proberen.</translation>
         </message>
+        <message>
+            <source>Already scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai to cancel.</source>
+            <translation>Verwijdering al gepland: alles wordt gewist op {date}. Meld je aan op terra-lab.ai om te annuleren.</translation>
+        </message>
+        <message>
+            <source>Could not check your account. If this lasts, sign out and in again.</source>
+            <translation>Kon je account niet controleren. Duurt dit voort, meld je dan af en weer aan.</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. Open this address to sign in, then come back. It works once:
+{}</source>
+            <translation>QGIS kon geen browser openen. Open dit adres om je aan te melden en kom dan terug. Het werkt één keer:
+{}</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. The sign-in link is copied: paste it into a browser, then come back. It works once.</source>
+            <translation>QGIS kon geen browser openen. De aanmeldlink is gekopieerd: plak hem in een browser en kom dan terug. Hij werkt één keer.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save your sign-in. Click Sign in to retry.</source>
+            <translation>QGIS kon je aanmelding niet opslaan. Klik op Aanmelden om het opnieuw te proberen.</translation>
+        </message>
+        <message>
+            <source>Signed in, but QGIS needs its master password to read your sign-in. Click Sign in to enter it.</source>
+            <translation>Aangemeld, maar QGIS heeft zijn hoofdwachtwoord nodig om je aanmelding te lezen. Klik op Aanmelden om het in te voeren.</translation>
+        </message>
+        <message>
+            <source>Still waiting for the sign-in page. No browser? Open browser also copies the link.</source>
+            <translation>Wacht nog op de aanmeldpagina. Geen browser? Browser openen kopieert ook de link.</translation>
+        </message>
+        <message>
+            <source>Subscription problem. Update your payment method in your TerraLab dashboard.</source>
+            <translation>Probleem met het abonnement. Werk je betaalmethode bij in je TerraLab-dashboard.</translation>
+        </message>
+        <message>
+            <source>This code expired. Cancel, then Sign in for a new one.</source>
+            <translation>Deze code is verlopen. Annuleer en klik op Aanmelden voor een nieuwe.</translation>
+        </message>
+        <message>
+            <source>This computer is not signed in to that account. Sign in, then delete it.</source>
+            <translation>Deze computer is niet aangemeld bij dat account. Meld je aan en verwijder het dan.</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion. Sign in on terra-lab.ai before the grace period ends to cancel.</source>
+            <translation>Je account staat gepland voor verwijdering. Meld je aan op terra-lab.ai voordat de bedenktijd afloopt om te annuleren.</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai before then to cancel.</source>
+            <translation>Je account staat gepland voor verwijdering: alles wordt gewist op {date}. Meld je daarvoor aan op terra-lab.ai om te annuleren.</translation>
+        </message>
+        <message>
+            <source>Your plan is in use on its maximum number of computers. Close AI Agent on one, then retry.</source>
+            <translation>Je abonnement wordt gebruikt op het maximale aantal computers. Sluit AI Agent op één ervan en probeer het opnieuw.</translation>
+        </message>
     </context>
     <context>
         <name>AccountSettingsDialog</name>
@@ -2563,6 +2741,14 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
         <message>
             <source>The AI agent loads data, styles layers, runs analyses and edits features for you.</source>
             <translation>De AI-agent laadt gegevens, maakt lagen op, voert analyses uit en bewerkt objecten voor je.</translation>
+        </message>
+        <message>
+            <source>Loads data, styles layers, runs analyses and edits features for you.</source>
+            <translation>Laadt data, geeft lagen een stijl, voert analyses uit en bewerkt objecten voor je.</translation>
+        </message>
+        <message>
+            <source>Only type a code shown on terra-lab.ai, in a page opened from this QGIS.</source>
+            <translation>Typ alleen een code die op terra-lab.ai staat, op een pagina die vanuit deze QGIS is geopend.</translation>
         </message>
     </context>
     <context>
@@ -3188,6 +3374,78 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <source>Your note was sent.</source>
             <translation>Je bericht is verzonden.</translation>
         </message>
+        <message>
+            <source>Lost the connection to TerraLab. The run ended; retry once you are online.</source>
+            <translation>Verbinding met TerraLab verloren. De run is beëindigd; probeer opnieuw zodra je online bent.</translation>
+        </message>
+        <message>
+            <source>Message not sent. Retry, or reload the plugin if it keeps failing.</source>
+            <translation>Bericht niet verstuurd. Probeer opnieuw, of laad de plugin opnieuw als het blijft mislukken.</translation>
+        </message>
+        <message>
+            <source>Message not sent: the connection to TerraLab is down.</source>
+            <translation>Bericht niet verstuurd: de verbinding met TerraLab ligt eruit.</translation>
+        </message>
+        <message>
+            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
+            <translation>Niet verbonden met TerraLab, niets verstuurd. Opnieuw verbinden; Opnieuw proberen verstuurt je bewaarde bericht zodra de verbinding terug is.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
+            <translation>Niets gewijzigd: QGIS houdt het bestand van {layer} nog vast. Wacht een minuut en probeer opnieuw, of herstart QGIS.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: the file of {layer} is read-only. Make it writable, then retry.</source>
+            <translation>Niets gewijzigd: het bestand van {layer} is alleen-lezen. Maak het schrijfbaar en probeer opnieuw.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is in use by another program. Close it there, then retry.</source>
+            <translation>Niets gewijzigd: {layer} wordt gebruikt door een ander programma. Sluit het daar en probeer opnieuw.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is open in {program}. Close it there, then retry.</source>
+            <translation>Niets gewijzigd: {layer} is geopend in {program}. Sluit het daar en probeer opnieuw.</translation>
+        </message>
+        <message>
+            <source>QGIS closed mid-restore: some files are at that step, others not. Go back to it again in Map history to finish; those files may show as your changes.</source>
+            <translation>QGIS sloot midden in het herstel: sommige bestanden staan op die stap, andere niet. Ga via Kaartgeschiedenis opnieuw naar die stap om af te ronden; die bestanden kunnen als jouw wijzigingen verschijnen.</translation>
+        </message>
+        <message>
+            <source>Still saving {layers}. Nothing changed: retry in a few seconds.</source>
+            <translation>{layers} wordt nog opgeslagen. Niets gewijzigd: probeer het over een paar seconden opnieuw.</translation>
+        </message>
+        <message>
+            <source>Stopped. The version before this request is gone, so nothing was undone.</source>
+            <translation>Gestopt. De versie van vóór dit verzoek is weg, dus er is niets ongedaan gemaakt.</translation>
+        </message>
+        <message>
+            <source>TerraLab stopped answering. The run ended; you can retry it.</source>
+            <translation>TerraLab antwoordt niet meer. De run is beëindigd; je kunt hem opnieuw proberen.</translation>
+        </message>
+        <message>
+            <source>The connection dropped and the run was lost. You can retry it.</source>
+            <translation>De verbinding viel weg en de run ging verloren. Je kunt hem opnieuw proberen.</translation>
+        </message>
+        <message>
+            <source>This point belongs to a closed unsaved project: it cannot be restored here.</source>
+            <translation>Dit punt hoort bij een gesloten, niet-opgeslagen project: het kan hier niet worden hersteld.</translation>
+        </message>
+        <message>
+            <source>Your changes since this point could not be saved, so nothing was restored. Save the project and retry.</source>
+            <translation>Je wijzigingen sinds dit punt konden niet worden opgeslagen, dus er is niets hersteld. Sla het project op en probeer opnieuw.</translation>
+        </message>
+        <message>
+            <source>Your unsaved edits on {layer} could not be saved, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>Je niet-opgeslagen bewerkingen op {layer} konden niet worden opgeslagen, dus er is niets hersteld. Sla ze op of verwerp ze en probeer opnieuw.</translation>
+        </message>
+        <message>
+            <source>{layer} could not be copied before saving its edits, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>{layer} kon niet worden gekopieerd voordat de bewerkingen werden opgeslagen, dus er is niets hersteld. Sla ze op of verwerp ze en probeer opnieuw.</translation>
+        </message>
+        <message>
+            <source>{layer} lost its file, and saving would close QGIS, so nothing was restored. Remove {layer}, or put its file back and toggle its editing once, then retry.</source>
+            <translation>{layer} heeft zijn bestand verloren en opslaan zou QGIS sluiten, dus er is niets hersteld. Verwijder {layer}, of zet het bestand terug en schakel het bewerken één keer om, en probeer opnieuw.</translation>
+        </message>
     </context>
     <context>
         <name>AgentSession</name>
@@ -3255,6 +3513,34 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
         <message>
             <source>The proxy refused the connection to TerraLab.</source>
             <translation>De proxy weigerde de verbinding met TerraLab.</translation>
+        </message>
+        <message>
+            <source>A gateway blocked the connection (HTTP {code}). If this network has a sign-in page, open it in your browser first.</source>
+            <translation>Een gateway blokkeerde de verbinding (HTTP {code}). Heeft dit netwerk een aanmeldpagina, open die dan eerst in je browser.</translation>
+        </message>
+        <message>
+            <source>Server certificate not verified. If your network inspects traffic, add its certificate in QGIS (Settings &gt; Options &gt; Authentication).</source>
+            <translation>Servercertificaat niet geverifieerd. Controleert je netwerk het verkeer, voeg dan het certificaat toe in QGIS (Instellingen &gt; Opties &gt; Authenticatie).</translation>
+        </message>
+        <message>
+            <source>Server name not found. Check your internet connection.</source>
+            <translation>Servernaam niet gevonden. Controleer je internetverbinding.</translation>
+        </message>
+        <message>
+            <source>The QGIS proxy (Settings &gt; Options &gt; Network) cannot be reached.</source>
+            <translation>De QGIS-proxy (Instellingen &gt; Opties &gt; Netwerk) is niet bereikbaar.</translation>
+        </message>
+        <message>
+            <source>The proxy needs a login. Set it in QGIS (Settings &gt; Options &gt; Network).</source>
+            <translation>De proxy vraagt om een login. Stel die in in QGIS (Instellingen &gt; Opties &gt; Netwerk).</translation>
+        </message>
+        <message>
+            <source>The server redirected (HTTP {code}). Check the server URL in settings.</source>
+            <translation>De server heeft doorverwezen (HTTP {code}). Controleer de server-URL in de instellingen.</translation>
+        </message>
+        <message>
+            <source>This AI Agent version is no longer supported. Update the plugin.</source>
+            <translation>Deze versie van AI Agent wordt niet meer ondersteund. Werk de plugin bij.</translation>
         </message>
     </context>
     <context>
@@ -3615,6 +3901,14 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
         <message>
             <source>Queue a message for after this run</source>
             <translation>Zet een bericht in de wachtrij voor na deze run</translation>
+        </message>
+        <message>
+            <source>Earlier exchanges are now a shorter record that keeps your requests and results.</source>
+            <translation>Eerdere uitwisselingen zijn nu een korter verslag dat je verzoeken en resultaten bewaart.</translation>
+        </message>
+        <message>
+            <source>Undo would put the AI agent's version over your changes. Yours stays in Map history as Your edits.</source>
+            <translation>Ongedaan maken zou de versie van de AI-agent over je wijzigingen heen zetten. Jouw versie blijft in Kaartgeschiedenis staan als Je bewerkingen.</translation>
         </message>
     </context>
     <context>
@@ -4004,6 +4298,42 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <source>{n} layers</source>
             <translation>{n} lagen</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
+            <translation>Voeg bestanden of lagen toe. Sleep een laag uit het paneel Lagen; Ctrl+V plakt een afbeelding.</translation>
+        </message>
+        <message>
+            <source>Attachments too large for one message. Remove {name} or another.</source>
+            <translation>Bijlagen te groot voor één bericht. Verwijder {name} of een andere.</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Press to retry; your message is kept.</source>
+            <translation>TerraLab niet bereikbaar. Druk om opnieuw te proberen; je bericht blijft bewaard.</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Retrying; your message is kept.</source>
+            <translation>TerraLab niet bereikbaar. Opnieuw proberen; je bericht blijft bewaard.</translation>
+        </message>
+        <message>
+            <source>Connecting to TerraLab. Your message goes out once connected.</source>
+            <translation>Verbinden met TerraLab. Je bericht gaat weg zodra er verbinding is.</translation>
+        </message>
+        <message>
+            <source>Queue it for the next step (Enter)</source>
+            <translation>Zet in de wachtrij voor de volgende stap (Enter)</translation>
+        </message>
+        <message>
+            <source>Sent as plain words, without a link to the layer.</source>
+            <translation>Verstuurd als gewone tekst, zonder link naar de laag.</translation>
+        </message>
+        <message>
+            <source>This message is {n} characters, over the {cap} limit. Shorten it.</source>
+            <translation>Dit bericht is {n} tekens, boven de limiet van {cap}. Kort het in.</translation>
+        </message>
+        <message>
+            <source>Your message is kept and goes out once the connection is back.</source>
+            <translation>Je bericht blijft bewaard en gaat weg zodra de verbinding terug is.</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -4175,6 +4505,10 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <source>{first} and %n more licences</source>
             <translation>{first} en %n andere licenties</translation>
         </message>
+        <message>
+            <source>Free, but run by volunteers: expect it slower or stricter on limits.</source>
+            <translation>Gratis, maar gerund door vrijwilligers: verwacht trager of strengere limieten.</translation>
+        </message>
     </context>
     <context>
         <name>ConnectorsPage</name>
@@ -4266,6 +4600,10 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
         <message>
             <source>Africa and Middle East</source>
             <translation>Afrika en Midden-Oosten</translation>
+        </message>
+        <message>
+            <source>No source matches. The AI agent may still find the data.</source>
+            <translation>Geen bron past. De AI-agent kan de data misschien toch vinden.</translation>
         </message>
     </context>
     <context>
@@ -4909,6 +5247,18 @@ Klik om de pagina te openen.</translation>
             <source>Can't reach TerraLab. Check your internet connection, then click Sign in to try again.</source>
             <translation>Kan TerraLab niet bereiken. Controleer je internetverbinding en klik op Aanmelden om het opnieuw te proberen.</translation>
         </message>
+        <message>
+            <source>Can't reach TerraLab. Check your connection, then click Sign in.</source>
+            <translation>TerraLab niet bereikbaar. Controleer je verbinding en klik dan op Aanmelden.</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>Geen actief AI Agent-abonnement op dit account. Activeer het op terra-lab.ai en meld je dan opnieuw aan.</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>Aanmelden geannuleerd in de browser. Klik op Aanmelden om het opnieuw te proberen.</translation>
+        </message>
     </context>
     <context>
         <name>PermissionCard</name>
@@ -5150,6 +5500,22 @@ Klik om de pagina te openen.</translation>
             <source>Allow lets AI Agent read and write in {folder} for this project.</source>
             <translation>Met Toestaan kan AI Agent in {folder} lezen en schrijven voor dit project.</translation>
         </message>
+        <message>
+            <source>Also covers this tool on the same layers in this answer</source>
+            <translation>Geldt in dit antwoord ook voor deze tool op dezelfde lagen</translation>
+        </message>
+        <message>
+            <source>Changes the data on its server; Undo cannot bring it back</source>
+            <translation>Wijzigt de data op zijn server; Ongedaan maken kan ze niet terughalen</translation>
+        </message>
+        <message>
+            <source>Hatched in red. Its data source stays; nothing removed yet.</source>
+            <translation>Rood gearceerd. De gegevensbron blijft; nog niets verwijderd.</translation>
+        </message>
+        <message>
+            <source>Its features live only in this project. Hatched in red; nothing removed yet.</source>
+            <translation>De objecten staan alleen in dit project. Rood gearceerd; nog niets verwijderd.</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5283,6 +5649,10 @@ Klik om de pagina te openen.</translation>
         <message>
             <source>Works on its own and rarely asks.</source>
             <translation>Werkt zelfstandig en vraagt zelden iets.</translation>
+        </message>
+        <message>
+            <source>Every step runs without asking, even deleting a layer or running code.</source>
+            <translation>Elke stap loopt zonder te vragen, ook een laag verwijderen of code uitvoeren.</translation>
         </message>
     </context>
     <context>
@@ -5862,6 +6232,10 @@ Bedankt</translation>
         <message>
             <source>{price}/month excl. VAT. Cancel anytime.</source>
             <translation>{price}/maand excl. btw. Op elk moment opzegbaar.</translation>
+        </message>
+        <message>
+            <source>Upgrade to Pro to keep going. Shared computer or a mistake? Write to {email}.</source>
+            <translation>Upgrade naar Pro om door te gaan. Gedeelde computer of een vergissing? Schrijf naar {email}.</translation>
         </message>
     </context>
     <context>
@@ -6557,7 +6931,7 @@ Bedankt</translation>
         </message>
         <message>
             <source>Always answer in French, never delete a layer without asking</source>
-            <translation>Antwoord altijd in het Nederlands, verwijder nooit een laag zonder te vragen</translation>
+            <translation>Antwoord altijd in het Frans, verwijder nooit een laag zonder te vragen</translation>
         </message>
         <message>
             <source>Clear project memory</source>
@@ -7124,8 +7498,8 @@ Bedankt</translation>
             <translation>Gebruiksstatistieken: alleen dat je de app hebt gebruikt en wanneer. Chats worden bewaard volgens je instelling Bewaartermijn van geschiedenis, zodat een gesprek een update overleeft. We mogen er een lezen, of door een model laten beoordelen, om bugs op te lossen, nooit om AI te trainen. Bij 0 dagen geschiedenis wordt niets opgeslagen.</translation>
         </message>
         <message>
-            <source>Grey text in the message box. Tab takes it.</source>
-            <translation>Grijze tekst in het berichtvak. Tab neemt hem over.</translation>
+            <source>Tab takes the grey text. To write it, what you type and your layer names go to TerraLab's server, which does not keep them.</source>
+            <translation>Tab neemt de grijze tekst over. Om die te schrijven gaan wat je typt en je laagnamen naar de server van TerraLab, die ze niet bewaart.</translation>
         </message>
         <message>
             <source>Typing suggestions</source>
@@ -7138,6 +7512,70 @@ Bedankt</translation>
         <message>
             <source>Reset settings</source>
             <translation>Instellingen resetten</translation>
+        </message>
+        <message>
+            <source>Added by the AI agent</source>
+            <translation>Toegevoegd door de AI-agent</translation>
+        </message>
+        <message>
+            <source>Delete all {n} notes? They will not be added back.</source>
+            <translation>Alle {n} notities verwijderen? Ze worden niet opnieuw toegevoegd.</translation>
+        </message>
+        <message>
+            <source>Delete this note? It will not be added back.</source>
+            <translation>Deze notitie verwijderen? Ze wordt niet opnieuw toegevoegd.</translation>
+        </message>
+        <message>
+            <source>Detect objects on imagery and turn them into polygons you can edit.</source>
+            <translation>Detecteer objecten op beelden en zet ze om in polygonen die je kunt bewerken.</translation>
+        </message>
+        <message>
+            <source>Edit your imagery with one sentence.</source>
+            <translation>Bewerk je beelden met één zin.</translation>
+        </message>
+        <message>
+            <source>How it looks, what it knows about you, how it reaches you.</source>
+            <translation>Hoe het eruitziet, wat het over je weet, hoe het je bereikt.</translation>
+        </message>
+        <message>
+            <source>More plugins</source>
+            <translation>Meer plugins</translation>
+        </message>
+        <message>
+            <source>Off on Pro until you turn it on. Usage stats: only that you used the app and when. Chats are kept as your History retention says, so a conversation survives an update; with this on we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
+            <translation>Uit bij Pro tot je het aanzet. Gebruiksstatistieken: alleen dat je de app gebruikte en wanneer. Chats worden bewaard volgens je Bewaartermijn van geschiedenis, zodat een gesprek een update overleeft; als dit aan staat mogen we er een lezen, of door een model laten beoordelen, om bugs te verhelpen, nooit om AI te trainen. 0 dagen geschiedenis slaat niets op.</translation>
+        </message>
+        <message>
+            <source>One task is one message, however many steps it takes. Tasks that fail on our side are given back.</source>
+            <translation>Eén taak is één bericht, hoeveel stappen het ook kost. Taken die aan onze kant mislukken, krijg je terug.</translation>
+        </message>
+        <message>
+            <source>Opens the plugin manager on it. Free to install.</source>
+            <translation>Opent de pluginbeheerder erbij. Gratis te installeren.</translation>
+        </message>
+        <message>
+            <source>Saves notes on its own</source>
+            <translation>Slaat zelf notities op</translation>
+        </message>
+        <message>
+            <source>Tab accepts the suggestion. Your text and layer names are sent, never stored.</source>
+            <translation>Tab accepteert de suggestie. Je tekst en laagnamen worden verstuurd, nooit opgeslagen.</translation>
+        </message>
+        <message>
+            <source>Two more plugins for QGIS, from the makers of AI Agent.</source>
+            <translation>Nog twee plugins voor QGIS, van de makers van AI Agent.</translation>
+        </message>
+        <message>
+            <source>Usage stats: errors, versions and features used, never your prompts, layers or files. We may read a chat, or have a model score it, to fix bugs, never to train AI.</source>
+            <translation>Gebruiksstatistieken: fouten, versies en gebruikte functies, nooit je prompts, lagen of bestanden. We mogen een chat lezen, of door een model laten beoordelen, om bugs te verhelpen, nooit om AI te trainen.</translation>
+        </message>
+        <message>
+            <source>What the AI agent remembers between chats, on this computer.</source>
+            <translation>Wat de AI-agent onthoudt tussen chats, op deze computer.</translation>
+        </message>
+        <message>
+            <source>Who you are and the rules the AI agent follows. Included in Pro.</source>
+            <translation>Wie je bent en de regels die de AI-agent volgt. Inbegrepen in Pro.</translation>
         </message>
     </context>
     <context>
@@ -7288,6 +7726,26 @@ Bedankt</translation>
             <source>The service is temporarily unavailable (server error). Your connection is fine, please try again in a few minutes.</source>
             <translation>De service is tijdelijk niet beschikbaar door een serverfout. Je verbinding werkt. Probeer het over enkele minuten opnieuw.</translation>
         </message>
+        <message>
+            <source>Certificate error. Your network may block secure connections.</source>
+            <translation>Certificaatfout. Je netwerk blokkeert mogelijk beveiligde verbindingen.</translation>
+        </message>
+        <message>
+            <source>Connection interrupted. Try again.</source>
+            <translation>Verbinding onderbroken. Probeer het opnieuw.</translation>
+        </message>
+        <message>
+            <source>The reply did not come from the service. If this network has a sign-in page, open it in your browser, then retry.</source>
+            <translation>Het antwoord kwam niet van de service. Heeft dit netwerk een aanmeldpagina, open die dan in je browser en probeer opnieuw.</translation>
+        </message>
+        <message>
+            <source>The service is down for now. Your connection is fine: try again in a few minutes.</source>
+            <translation>De service ligt er even uit. Je verbinding is in orde: probeer het over een paar minuten opnieuw.</translation>
+        </message>
+        <message>
+            <source>Unexpected server response. Try again.</source>
+            <translation>Onverwacht serverantwoord. Probeer het opnieuw.</translation>
+        </message>
     </context>
     <context>
         <name>ToolCard</name>
@@ -7402,6 +7860,14 @@ Bedankt</translation>
         <message>
             <source>no reason given</source>
             <translation>geen reden opgegeven</translation>
+        </message>
+        <message>
+            <source>Copy the code with its setup lines, ready for the console.</source>
+            <translation>Kopieert de code met de instelregels, klaar voor de console.</translation>
+        </message>
+        <message>
+            <source>Show that plugin's panel again. Nothing runs or is spent.</source>
+            <translation>Toont het paneel van die plugin opnieuw. Er wordt niets uitgevoerd of verbruikt.</translation>
         </message>
     </context>
     <context>
@@ -7564,6 +8030,14 @@ Bedankt</translation>
             <source>Allow AI Agent to write in {folder}?</source>
             <translation>Mag AI Agent schrijven in {folder}?</translation>
         </message>
+        <message>
+            <source>QGIS restarted during this request, so this step was not rerun. The project may already hold its changes.</source>
+            <translation>QGIS herstartte tijdens dit verzoek, dus deze stap is niet opnieuw uitgevoerd. Het project bevat de wijzigingen mogelijk al.</translation>
+        </message>
+        <message>
+            <source>saves the edit to '{layer}' on its server ({provider})</source>
+            <translation>slaat de bewerking op in '{layer}' op zijn server ({provider})</translation>
+        </message>
     </context>
     <context>
         <name>TraceSteps</name>
@@ -7601,6 +8075,10 @@ Bedankt</translation>
         <message>
             <source>This QGIS has no plugin repository turned on. Download the ZIP, then use Install from ZIP in Plugins &gt; Manage and Install Plugins.</source>
             <translation>In deze QGIS is geen plug-inrepository ingeschakeld. Download het ZIP-bestand en gebruik daarna Installeren vanuit ZIP in Plug-ins &gt; Plug-ins beheren en installeren.</translation>
+        </message>
+        <message>
+            <source>No plugin repository is on in this QGIS. Download the ZIP, then Plugins &gt; Manage and Install Plugins &gt; Install from ZIP.</source>
+            <translation>Er staat geen pluginrepository aan in deze QGIS. Download de ZIP en kies dan Plug-ins &gt; Plug-ins beheren en installeren &gt; Installeren vanuit ZIP.</translation>
         </message>
     </context>
     <context>
@@ -7747,6 +8225,18 @@ Bedankt</translation>
             <source>Source details</source>
             <translation>Brongegevens</translation>
         </message>
+        <message>
+            <source>New layer, %n features. Click to select it.</source>
+            <translation>Nieuwe laag, %n objecten. Klik om te selecteren.</translation>
+        </message>
+        <message>
+            <source>New layer, 1 feature. Click to select it.</source>
+            <translation>Nieuwe laag, 1 object. Klik om te selecteren.</translation>
+        </message>
+        <message>
+            <source>Written to disk. Click to select it in the Layers panel.</source>
+            <translation>Naar schijf geschreven. Klik om te selecteren in het paneel Lagen.</translation>
+        </message>
     </context>
     <context>
         <name>_MoreLabel</name>
@@ -7862,6 +8352,10 @@ Bedankt</translation>
         <message>
             <source>Update {product} to continue</source>
             <translation>Werk {product} bij om door te gaan</translation>
+        </message>
+        <message>
+            <source>Update to keep using {product}. One click; the plugin reloads itself.</source>
+            <translation>Werk bij om {product} te blijven gebruiken. Eén klik; de plugin laadt zichzelf opnieuw.</translation>
         </message>
     </context>
     <context>
@@ -8128,6 +8622,10 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>{count} pages</source>
             <translation>{count} pagina's</translation>
+        </message>
+        <message>
+            <source>First {shown} of {total} pages. Open the file for the rest.</source>
+            <translation>Eerste {shown} van {total} pagina's. Open het bestand voor de rest.</translation>
         </message>
     </context>
     <context>
@@ -8437,6 +8935,18 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <source>1 day</source>
             <translation>1 dag</translation>
         </message>
+        <message>
+            <source>Nothing is written. Chats stay on this computer.</source>
+            <translation>Er wordt niets geschreven. Chats blijven op deze computer.</translation>
+        </message>
+        <message>
+            <source>Older history, files included, is deleted for good within two days.</source>
+            <translation>Oudere geschiedenis, bestanden inbegrepen, wordt binnen twee dagen definitief verwijderd.</translation>
+        </message>
+        <message>
+            <source>Zero data retention: nothing kept beyond your contract.</source>
+            <translation>Zero data retention: niets wordt bewaard buiten je contract.</translation>
+        </message>
     </context>
     <context>
         <name>PairingV2</name>
@@ -8475,6 +8985,18 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>Wrong code. Check it and try again.</source>
             <translation>Foutieve code. Controleer ze en probeer het opnieuw.</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>Geen actief AI Agent-abonnement op dit account. Activeer het op terra-lab.ai en meld je dan opnieuw aan.</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>Aanmelden geannuleerd in de browser. Klik op Aanmelden om het opnieuw te proberen.</translation>
+        </message>
+        <message>
+            <source>Too many wrong codes. Click Sign in to start again.</source>
+            <translation>Te veel foute codes. Klik op Aanmelden om opnieuw te beginnen.</translation>
         </message>
     </context>
     <context>
@@ -8648,6 +9170,22 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <source>{n} layer(s) are still being written to the GeoPackage beside the project. If QGIS quits now, they are lost. Quit anyway?</source>
             <translation>{n} laag/lagen worden nog naar het GeoPackage naast het project geschreven. Als QGIS nu afsluit, gaan ze verloren. Toch afsluiten?</translation>
         </message>
+        <message>
+            <source>QGIS's temporary folder was deleted: labels or diagrams moved since the last save were not saved. Move them again, then save.</source>
+            <translation>De tijdelijke map van QGIS is verwijderd: labels of diagrammen die sinds de laatste keer opslaan zijn verplaatst, zijn niet opgeslagen. Verplaats ze opnieuw en sla dan op.</translation>
+        </message>
+        <message>
+            <source>Your request is not finished. Quit QGIS and stop it?</source>
+            <translation>Je verzoek is niet klaar. QGIS afsluiten en het stoppen?</translation>
+        </message>
+        <message>
+            <source>{n} layer(s) are still being written beside the project. Quitting now loses them. Quit anyway?</source>
+            <translation>{n} lagen worden nog naast het project geschreven. Nu afsluiten verliest ze. Toch afsluiten?</translation>
+        </message>
+        <message>
+            <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
+            <translation>{n} tijdelijke lagen ({names}) staan niet op schijf: ze gaan verloren als het project sluit.</translation>
+        </message>
     </context>
     <context>
         <name>RatingWords</name>
@@ -8713,6 +9251,10 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>Yes</source>
             <translation>Ja</translation>
+        </message>
+        <message>
+            <source>Open this algorithm's dialog with the same settings. The output goes to a new temporary layer.</source>
+            <translation>Opent het dialoogvenster van dit algoritme met dezelfde instellingen. De uitvoer komt in een nieuwe tijdelijke laag.</translation>
         </message>
     </context>
     <context>
@@ -8941,6 +9483,10 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <source>Always allowed</source>
             <translation>Altijd toegestaan</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Versleuteld in QGIS op deze computer. Nooit verstuurd naar TerraLab of de AI-agent.</translation>
+        </message>
     </context>
     <context>
         <name>ConnectedAccountsPage</name>
@@ -9060,6 +9606,18 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <source>Used with no card each time. Off: the AI agent asks first.</source>
             <translation>Wordt telkens zonder kaart gebruikt. Uit: de AI-agent vraagt eerst.</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Neither TerraLab nor the AI agent sees them.</source>
+            <translation>Versleuteld in QGIS op deze computer. Noch TerraLab noch de AI-agent ziet ze.</translation>
+        </message>
+        <message>
+            <source>No account yet. Access you save when a source asks appears here.</source>
+            <translation>Nog geen account. Toegang die je opslaat wanneer een bron erom vraagt, verschijnt hier.</translation>
+        </message>
+        <message>
+            <source>QGIS deletes it. Layers using it stop loading, and the AI agent asks again next time {host} needs it.</source>
+            <translation>QGIS verwijdert hem. Lagen die hem gebruiken laden niet meer, en de AI-agent vraagt opnieuw de volgende keer dat {host} hem nodig heeft.</translation>
+        </message>
     </context>
     <context>
         <name>KeysDialog</name>
@@ -9162,6 +9720,26 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} heeft deze gegevens geweigerd. Controleer ze en probeer het opnieuw.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Versleuteld in QGIS op deze computer. Nooit verstuurd naar TerraLab of de AI-agent.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Niet opgeslagen. Vul de velden in en ontgrendel de kluis van QGIS.</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste both keys and unlock QGIS's vault.</source>
+            <translation>Niet opgeslagen. Plak beide sleutels en ontgrendel de kluis van QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS vraagt om een hoofdwachtwoord. Het vergrendelt elke opgeslagen aanmelding en is niet te herstellen: bewaar het goed.</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, add a credential, paste both keys.</source>
+            <translation>Meld je aan met een gratis account, voeg een inloggegeven toe, plak beide sleutels.</translation>
         </message>
     </context>
     <context>
@@ -9309,6 +9887,18 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} heeft deze gegevens geweigerd. Controleer ze en probeer het opnieuw.</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Versleuteld in QGIS op deze computer. Nooit verstuurd naar TerraLab of de AI-agent.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Niet opgeslagen. Vul de velden in en ontgrendel de kluis van QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS vraagt om een hoofdwachtwoord. Het vergrendelt elke opgeslagen aanmelding en is niet te herstellen: bewaar het goed.</translation>
+        </message>
     </context>
     <context>
         <name>TasksPanel</name>
@@ -9454,6 +10044,34 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} heeft deze gegevens geweigerd. Controleer ze en probeer het opnieuw.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Versleuteld in QGIS op deze computer. Nooit verstuurd naar TerraLab of de AI-agent.</translation>
+        </message>
+        <message>
+            <source>Esri's API key guide</source>
+            <translation>Esri's gids voor API-sleutels</translation>
+        </message>
+        <message>
+            <source>In ArcGIS: Content &gt; New item &gt; Developer credentials &gt; API key, with access to this layer. With SSO or without that privilege, ask your administrator. Sent only to this organization's ArcGIS, never to the AI.</source>
+            <translation>In ArcGIS: Inhoud &gt; Nieuw item &gt; Ontwikkelaarsreferenties &gt; API-sleutel, met toegang tot deze laag. Bij SSO of zonder dat recht, vraag het je beheerder. Alleen verstuurd naar het ArcGIS van deze organisatie, nooit naar de AI.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Niet opgeslagen. Vul de velden in en ontgrendel de kluis van QGIS.</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste the token and unlock QGIS's vault.</source>
+            <translation>Niet opgeslagen. Plak het token en ontgrendel de kluis van QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS vraagt om een hoofdwachtwoord. Het vergrendelt elke opgeslagen aanmelding en is niet te herstellen: bewaar het goed.</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, choose Generate Token, paste it here.</source>
+            <translation>Meld je aan met een gratis account, kies Generate Token en plak het hier.</translation>
         </message>
     </context>
     <context>
@@ -9687,7 +10305,43 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         </message>
         <message>
             <source>Earth Engine could not be reached ({error}). Check your connection or the proxy in QGIS (Settings &gt; Options &gt; Network).</source>
-            <translation>Earth Engine is niet bereikbaar ({error}). Controleer je verbinding of de proxy in QGIS (Extra &gt; Opties &gt; Netwerk).</translation>
+            <translation>Earth Engine is niet bereikbaar ({error}). Controleer je verbinding of de proxy in QGIS (Instellingen &gt; Opties &gt; Netwerk).</translation>
+        </message>
+        <message>
+            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
+            <translation>Earth Engine heeft Googles earthengine-api nodig. Die installeert in ongeveer een minuut, daarna meld je je aan met Google.</translation>
+        </message>
+        <message>
+            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
+            <translation>Earth Engine weigerde {project} ({error}). Controleer de ID en je rol.</translation>
+        </message>
+        <message>
+            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
+            <translation>Earth Engine niet bereikbaar ({error}). Controleer je verbinding of de QGIS-proxy (Instellingen &gt; Opties &gt; Netwerk).</translation>
+        </message>
+        <message>
+            <source>Next to the project name at the top of console.cloud.google.com.</source>
+            <translation>Naast de projectnaam bovenaan console.cloud.google.com.</translation>
+        </message>
+        <message>
+            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
+            <translation>Niet opgeslagen: de kluis van QGIS bleef vergrendeld. Verbind opnieuw en stel het hoofdwachtwoord in.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS vraagt om een hoofdwachtwoord. Het vergrendelt elke opgeslagen aanmelding en is niet te herstellen: bewaar het goed.</translation>
+        </message>
+        <message>
+            <source>The Google Cloud project ID Earth Engine runs on.</source>
+            <translation>De Google Cloud-project-ID waarop Earth Engine draait.</translation>
+        </message>
+        <message>
+            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>Je Google-aanmelding blijft versleuteld in QGIS. Nooit verstuurd naar TerraLab of de AI-agent.</translation>
+        </message>
+        <message>
+            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
+            <translation>Je browser opent de Google-aanmelding. Earth Engine draait daarna op je eigen Google Cloud-project, onder de voorwaarden daarvan.</translation>
         </message>
     </context>
     <context>
@@ -9881,15 +10535,15 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         </message>
         <message>
             <source>This bucket opens only with a service account key.</source>
-            <translation>Deze bucket gaat alleen open met een serviceaccountsleutel.</translation>
+            <translation>Deze bucket kan alleen worden geopend met een serviceaccountsleutel.</translation>
         </message>
         <message>
             <source>This bucket opens only with your access keys.</source>
-            <translation>Deze bucket gaat alleen open met je toegangssleutels.</translation>
+            <translation>Deze bucket kan alleen worden geopend met je toegangssleutels.</translation>
         </message>
         <message>
             <source>This container opens only with your account key or a SAS token.</source>
-            <translation>Deze container gaat alleen open met je accountsleutel of een SAS-token.</translation>
+            <translation>Deze container kan alleen worden geopend met je accountsleutel of een SAS-token.</translation>
         </message>
         <message>
             <source>This file is not a service account key. In the Google Cloud console, open the service account, then Keys, Add key, JSON.</source>
@@ -9938,6 +10592,30 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>{where} refused these keys.</source>
             <translation>{where} heeft deze sleutels geweigerd.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Versleuteld in QGIS op deze computer. Nooit verstuurd naar TerraLab of de AI-agent.</translation>
+        </message>
+        <message>
+            <source>For {address}. A read-only key is enough.</source>
+            <translation>Voor {address}. Een alleen-lezen sleutel is genoeg.</translation>
+        </message>
+        <message>
+            <source>Not a service account key. In Google Cloud console: service account &gt; Keys &gt; Add key &gt; JSON.</source>
+            <translation>Geen serviceaccountsleutel. In de Google Cloud-console: serviceaccount &gt; Sleutels &gt; Sleutel toevoegen &gt; JSON.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Niet opgeslagen. Vul de velden in en ontgrendel de kluis van QGIS.</translation>
+        </message>
+        <message>
+            <source>Opens only with your account key or a SAS token.</source>
+            <translation>Opent alleen met je accountsleutel of een SAS-token.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS vraagt om een hoofdwachtwoord. Het vergrendelt elke opgeslagen aanmelding en is niet te herstellen: bewaar het goed.</translation>
         </message>
     </context>
     <context>
@@ -10009,6 +10687,26 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>{name} no longer accepts your saved sign-in.</source>
             <translation>{name} accepteert je opgeslagen inlog niet meer.</translation>
+        </message>
+        <message>
+            <source>Read-only: the AI agent can open your files, never change them.</source>
+            <translation>Alleen-lezen: de AI-agent kan je bestanden openen, nooit wijzigen.</translation>
+        </message>
+        <message>
+            <source>SharePoint needs one more permission, which your admin may have to approve.</source>
+            <translation>SharePoint heeft nog één machtiging nodig, die je beheerder mogelijk moet goedkeuren.</translation>
+        </message>
+        <message>
+            <source>The AI agent sees only the files you pick. Pick this one to open it.</source>
+            <translation>De AI-agent ziet alleen de bestanden die je kiest. Kies deze om hem te openen.</translation>
+        </message>
+        <message>
+            <source>You pick the files the AI agent may open. Nothing else.</source>
+            <translation>Jij kiest de bestanden die de AI-agent mag openen. Niets anders.</translation>
+        </message>
+        <message>
+            <source>Your sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>Je aanmelding blijft versleuteld in QGIS. Nooit verstuurd naar TerraLab of de AI-agent.</translation>
         </message>
     </context>
     <context>
@@ -10286,6 +10984,42 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <source>macOS asked to use the microphone and got no answer. Press the microphone to see the question again.</source>
             <translation>macOS vroeg om de microfoon te gebruiken en kreeg geen antwoord. Druk op de microfoon om de vraag opnieuw te zien.</translation>
         </message>
+        <message>
+            <source>Microphone is off for "AI Agent for QGIS". Turn it on in System Settings &gt; Privacy &amp; Security &gt; Microphone.</source>
+            <translation>De microfoon staat uit voor "AI Agent for QGIS". Zet hem aan in Systeeminstellingen &gt; Privacy en beveiliging &gt; Microfoon.</translation>
+        </message>
+        <message>
+            <source>No microphone found. Plug one in or check sound settings.</source>
+            <translation>Geen microfoon gevonden. Sluit er een aan of controleer de geluidsinstellingen.</translation>
+        </message>
+        <message>
+            <source>No sound. In Windows Settings &gt; Privacy &gt; Microphone, let desktop apps use it.</source>
+            <translation>Geen geluid. Laat desktop-apps de microfoon gebruiken in Windows-instellingen &gt; Privacy &gt; Microfoon.</translation>
+        </message>
+        <message>
+            <source>Nothing heard. Speak closer and try again.</source>
+            <translation>Niets gehoord. Spreek dichterbij en probeer opnieuw.</translation>
+        </message>
+        <message>
+            <source>Recording too long. Record a shorter one.</source>
+            <translation>Opname te lang. Neem een kortere op.</translation>
+        </message>
+        <message>
+            <source>The microphone could not be opened. Close apps using it, then retry.</source>
+            <translation>De microfoon kon niet worden geopend. Sluit apps die hem gebruiken en probeer opnieuw.</translation>
+        </message>
+        <message>
+            <source>This QGIS cannot record sound: dictation is unavailable.</source>
+            <translation>Deze QGIS kan geen geluid opnemen: dicteren is niet beschikbaar.</translation>
+        </message>
+        <message>
+            <source>Today's dictation limit is reached. Back tomorrow.</source>
+            <translation>De dicteerlimiet van vandaag is bereikt. Morgen weer.</translation>
+        </message>
+        <message>
+            <source>macOS asked about the microphone and got no answer. Press the microphone to ask again.</source>
+            <translation>macOS vroeg naar de microfoon en kreeg geen antwoord. Druk op de microfoon om opnieuw te vragen.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -10340,6 +11074,10 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
             <translation>{layer} gaat van {source} naar {target} via {operation}, met onbekende nauwkeurigheid.</translation>
         </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
+            <translation>Een nauwkeurigere ({accuracy}) vraagt een rasterbestand dat QGIS mist.</translation>
+        </message>
     </context>
     <context>
         <name>SelectionLine</name>
@@ -10358,6 +11096,10 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>{layer} · {n} features selected</source>
             <translation>{layer} · {n} objecten geselecteerd</translation>
+        </message>
+        <message>
+            <source>The AI agent sees this selection with your message, the map view and the layers.</source>
+            <translation>De AI-agent ziet deze selectie met je bericht, de kaartweergave en de lagen.</translation>
         </message>
     </context>
     <context>
@@ -10613,6 +11355,10 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <source>What AI Agent reads there is sent to the AI model. Kept for this project.</source>
             <translation>Wat AI Agent daar leest, wordt naar het AI-model gestuurd. Bewaard voor dit project.</translation>
         </message>
+        <message>
+            <source>What AI Agent reads there goes to the AI model. Kept for this project.</source>
+            <translation>Wat AI Agent daar leest, gaat naar het AI-model. Bewaard voor dit project.</translation>
+        </message>
     </context>
     <context>
         <name>FolderChip</name>
@@ -10642,6 +11388,10 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>The project folder and its layers' folders are always open for reading.</source>
             <translation>De projectmap en de mappen van de lagen zijn altijd open om te lezen.</translation>
+        </message>
+        <message>
+            <source>The project folder and its layers' folders are always readable.</source>
+            <translation>De projectmap en de mappen van de lagen zijn altijd leesbaar.</translation>
         </message>
     </context>
     <context>
@@ -10695,6 +11445,14 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>{name} (unsaved edits kept)</source>
             <translation>{name} (niet-opgeslagen bewerkingen bewaard)</translation>
+        </message>
+        <message>
+            <source>QGIS closed during a run. {n} layer(s) of unsaved work are back in "{group}". Save them to keep them.</source>
+            <translation>QGIS sloot tijdens een run. {n} lagen met niet-opgeslagen werk staan terug in "{group}". Sla ze op om ze te houden.</translation>
+        </message>
+        <message>
+            <source>Some unsaved work could not be restored. A copy is in {folder}.</source>
+            <translation>Een deel van het niet-opgeslagen werk kon niet worden hersteld. Een kopie staat in {folder}.</translation>
         </message>
     </context>
 </TS>

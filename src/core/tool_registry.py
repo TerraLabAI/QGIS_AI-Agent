@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from . import limits, machine
+from .expression_text import searched_case
 from .host_platform import IS_WINDOWS, expand_leading_env
 from .logger import log_warning
 from .serialization import CodedText, carried_code, reads_the_outside_world
@@ -212,6 +213,9 @@ _PLUGIN_DIR = os.path.normcase(os.path.normpath(os.path.join(os.path.dirname(os.
 
 
 _MAX_ARGUMENT_DEPTH = 10
+
+
+_EXPRESSION_KEYS = frozenset({"expression", "FORMULA", "EXPRESSION"})
 
 
 class _ArgumentDepthExceeded(Exception):
@@ -414,6 +418,11 @@ class Tool:
 
 
 
+
+
+
+
+
     name: str
     input_schema: dict
     handler: Callable[[dict], Any]
@@ -462,9 +471,13 @@ class Tool:
     argument_check: Callable[[dict], dict | None] | None = None
     action_danger: dict | None = None
     reads_when: Callable[[dict], bool] | None = None
+    reads_first: bool = False
     destructive_when: Callable[[dict], bool] | None = None
     replaces_file_at: str = ""
     writes_at: tuple[str, ...] = ()
+
+
+    reads_at: tuple[str, ...] = ()
     creates_layer_at: tuple[str, ...] = ()
     file_extensions: tuple[str, ...] = ()
     replaces_on_main: bool = False
@@ -750,7 +763,8 @@ class ToolRegistry:
         if schema_type == "object" and isinstance(value, dict):
             properties = schema.get("properties", {})
             return {
-                k: cls._coerce_arguments(properties.get(k, {}), v, _depth + 1) if k in properties else v
+                k: searched_case(v) if k in _EXPRESSION_KEYS else
+                cls._coerce_arguments(properties.get(k, {}), v, _depth + 1) if k in properties else v
                 for k, v in value.items()
             }
         if schema_type == "array" and isinstance(value, list):

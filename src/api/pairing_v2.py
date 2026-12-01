@@ -345,12 +345,12 @@ class PairingV2(QObject):
     def _settle(self, status: object) -> None:
 
         if status == "no_plan":
-            self._fail(tr("This account has no active AI Agent plan. "
-                          "Activate it on terra-lab.ai, then click Sign in again."), "NO_PLAN")
+            self._fail(tr("No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in "
+                          "again."), "NO_PLAN")
         elif status == "cancelled":
-            self._fail(tr("Sign-in was cancelled in the browser. Click Sign in to try again."), "CANCELLED")
+            self._fail(tr("Sign-in cancelled in the browser. Click Sign in to retry."), "CANCELLED")
         elif status == "locked":
-            self._fail(tr("Too many wrong codes: this sign-in is closed. Click Sign in to start again."),
+            self._fail(tr("Too many wrong codes. Click Sign in to start again."),
                        "LOCKED")
         elif status == "not_found" and (self._claims_in_flight > 0 or self._grant_retry.isActive()):
             self._not_found_held = True

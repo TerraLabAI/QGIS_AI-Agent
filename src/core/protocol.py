@@ -112,11 +112,15 @@ class FrameType:
 
     REPORT_OFFER = "report_offer"
 
+
+
+    COMPACTION = "compaction"
+
     SERVER = frozenset(
         {SESSION, TOKEN, PLAN, PLAN_UPDATE, TOOL_CALL, RUN_END, ERROR, USAGE, PONG, THREAD_TITLE, STATUS_LINE,
          POLICY, MEMORY_NOTE, FOLLOWUPS, SOURCES, COUNTS, SERVER_TOOL, STEER_ACK, SEND_MANIFEST,
          PROJECT_MEMORY, TASK_UPDATE, TASK_RESULT, TRANSCRIPT, SUGGESTIONS, NEXT_PROMPT, CRASH_COMMENT_ACK,
-         REPORT_OFFER}
+         REPORT_OFFER, COMPACTION}
     )
 
 
@@ -235,7 +239,8 @@ class ProtocolError(ValueError):
 def hello(activation_key: str, device_hash: str, plugin_version: str, qgis_version: str,
           os_label: str, locale: str, tool_manifest_hash: str,
           tool_manifest: list | None = None, resume_session_id: str | None = None,
-          telemetry: bool = True, improve: bool = True, last_seq: int | None = None,
+          telemetry: bool = True, improve: bool = True, improve_chosen: bool = False,
+          last_seq: int | None = None,
           python_version: str = "", libraries: list | None = None,
           crash: dict | None = None, catalog_tag: str = "", last_drop: dict | None = None,
           sends_on_ask: list | None = None, machine: dict | None = None,
@@ -263,6 +268,10 @@ def hello(activation_key: str, device_hash: str, plugin_version: str, qgis_versi
         "improve": bool(improve),
 
 
+        "improve_chosen": bool(improve_chosen),
+
+
+
 
 
 
@@ -280,7 +289,7 @@ def hello(activation_key: str, device_hash: str, plugin_version: str, qgis_versi
 
 
         "renders": ["openui", "memory_silent", "ask_round", "link_handles", "mascot", "memory_open", "next_prompt",
-                    "crash_comment", "crash_comment_ack", "feedback_ask", "report_offer"]
+                    "crash_comment", "crash_comment_ack", "feedback_ask", "report_offer", "compaction"]
         + (["tasks"] if tasks_mode.on() else []),
     }
     if tool_manifest is not None:
@@ -391,7 +400,7 @@ def user_message(run_id: str, thread_id: str, text: str, attachments: list | Non
                  context: dict, mode: str, approval: str, effort: str = Effort.LOW, example: str = "",
                  replaces_run_id: str = "", earlier_turns: list | None = None,
                  analytics_session: str = "", telemetry: bool | None = None,
-                 improve: bool | None = None) -> dict:
+                 improve: bool | None = None, improve_chosen: bool | None = None) -> dict:
     clean = [a for a in (normalize_attachment(x) for x in (attachments or [])) if a]
     effort = effort if effort in Effort.ALL else Effort.LOW
 
@@ -411,7 +420,7 @@ def user_message(run_id: str, thread_id: str, text: str, attachments: list | Non
 
         "context": scrub_result(context),
         "mode": mode if mode in (Mode.ASK, Mode.AGENT) else Mode.AGENT,
-        "approval": approval if approval in (Approval.ASK, Approval.AUTO) else Approval.ASK,
+        "approval": approval if approval in Approval.ALL else Approval.ASK,
         "effort": effort,
 
 
@@ -439,6 +448,8 @@ def user_message(run_id: str, thread_id: str, text: str, attachments: list | Non
         frame["telemetry"] = bool(telemetry)
     if improve is not None:
         frame["improve"] = bool(improve)
+    if improve_chosen is not None:
+        frame["improve_chosen"] = bool(improve_chosen)
     return frame
 
 
@@ -546,7 +557,6 @@ def task_stop(task_id: str) -> dict:
 
 
 FEEDBACK_ASK_REASONS = ("random", "doubt")
-FEEDBACK_ASK_STATES = ("shown", "skipped", "yes", "no", "dismissed")
 FEEDBACK_ASK_SKIPS = ("cap", "rated", "gone", "narrow", "queued")
 
 

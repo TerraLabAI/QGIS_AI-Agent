@@ -131,7 +131,7 @@ def _delineate_watershed(args: dict) -> dict:
 def _delineate(args: dict, checkpoint) -> dict:
     try:
         import numpy as np
-        from osgeo import gdal, ogr, osr
+        from osgeo import gdal, gdal_array, ogr, osr  # noqa: F401
     except ImportError as exc:  # pragma: no cover
         return tool_error(f"numpy or GDAL is missing from this QGIS: {exc}", "EXECUTION_FAILED",
                           hint="hydrology_numpy_gdal_missing", variant="watershed")
@@ -351,7 +351,7 @@ def _extract_stream_network(args: dict) -> dict:
 def _extract_streams(args: dict, checkpoint) -> dict:
     try:
         import numpy as np
-        from osgeo import gdal, ogr, osr
+        from osgeo import gdal, gdal_array, ogr, osr  # noqa: F401
     except ImportError as exc:  # pragma: no cover
         return tool_error(f"numpy or GDAL is missing from this QGIS: {exc}", "EXECUTION_FAILED",
                           hint="hydrology_numpy_gdal_missing", variant="streams")
@@ -808,7 +808,7 @@ def _map_drainage(args: dict) -> dict:
 
     try:
         import numpy as np
-        from osgeo import gdal, ogr, osr
+        from osgeo import gdal, gdal_array, ogr, osr  # noqa: F401
     except ImportError as exc:  # pragma: no cover
         return tool_error(f"numpy or GDAL is missing from this QGIS: {exc}", "EXECUTION_FAILED",
                           hint="hydrology_numpy_gdal_missing", variant="chain")

@@ -59,8 +59,7 @@ from .settings_pages import (
     Switch,
     combo_qss,
 )
-from .style import WEIGHT_MEDIUM
-from .styles import PANEL_TEXT
+from .style import CARD_PADDING, FONT_BODY, FONT_HINT, PANEL_TEXT, SPACE_CARD, SPACE_TIGHT, WEIGHT_MEDIUM
 from .widgets import IconButton, placeholder_ink
 
 
@@ -152,7 +151,7 @@ class PersonalisationPageMixin:
         picker = QWidget(host)
         line = QHBoxLayout(picker)
         line.setContentsMargins(0, 0, 0, 0)
-        line.setSpacing(4)
+        line.setSpacing(SPACE_TIGHT)
         combo = QComboBox(picker)
         combo.setStyleSheet(combo_qss(self))
         combo.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -258,17 +257,17 @@ class PersonalisationPageMixin:
 
 
         page = Page(self.tr("Memory"),
-                    self.tr("What the AI keeps between conversations, stored on this computer."), self)
+                    self.tr("What the AI agent remembers between chats, on this computer."), self)
         card = SectionCard(page)
 
 
-        card.layout().setContentsMargins(0, 0, 0, 8)
+        card.layout().setContentsMargins(0, 0, 0, SPACE_CARD)
         page.add(card)
 
         group = SettingGroup(card, flat=True)
         self._memory_switch = Switch(group, self._store.memory_enabled)
         self._memory_switch.toggled.connect(self._on_memory_toggled)
-        group.add_row(SettingRow(self.tr("The AI saves notes on its own"),
+        group.add_row(SettingRow(self.tr("Saves notes on its own"),
                                  self.tr("The rules you give it and the corrections that hold for later."),
                                  self._memory_switch, group))
         card.add(group)
@@ -287,13 +286,13 @@ class PersonalisationPageMixin:
 
         add_host = QWidget(card)
         add_col = QVBoxLayout(add_host)
-        add_col.setContentsMargins(12, 0, 12, 0)
-        add_col.setSpacing(6)
+        add_col.setContentsMargins(CARD_PADDING, 0, CARD_PADDING, 0)
+        add_col.setSpacing(SPACE_CARD)
         self._add_note_btn = QPushButton(self.tr("+ Add a note"), add_host)
         self._add_note_btn.setObjectName("memoryAddNote")
         self._add_note_btn.setStyleSheet(
             f"QPushButton {{ background: transparent; border: none; color: {MUTED};"
-            f" font-size: 12px; font-weight: {WEIGHT_MEDIUM}; padding: 4px 2px; text-align: left; }}"
+            f" font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; padding: 4px 4px; text-align: left; }}"
             " QPushButton:hover { color: " + PANEL_TEXT + "; }")
         self._add_note_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._add_note_btn.setAutoDefault(False)
@@ -308,7 +307,7 @@ class PersonalisationPageMixin:
         self._clear_notes_btn.setObjectName("memoryClearNotes")
         self._clear_notes_btn.setStyleSheet(
             f"QPushButton {{ background: transparent; border: none; color: {MUTED};"
-            " font-size: 12px; padding: 4px 2px; } QPushButton:hover { color: " + PANEL_TEXT + "; }")
+            f" font-size: {FONT_BODY}px; padding: 4px 4px; }} QPushButton:hover {{ color: " + PANEL_TEXT + "; }")
         self._clear_notes_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._clear_notes_btn.setAutoDefault(False)
         self._clear_notes_btn.clicked.connect(self._on_clear_notes)
@@ -317,7 +316,7 @@ class PersonalisationPageMixin:
         self._add_row = QWidget(add_host)
         add_lay = QHBoxLayout(self._add_row)
         add_lay.setContentsMargins(0, 0, 0, 0)
-        add_lay.setSpacing(8)
+        add_lay.setSpacing(SPACE_CARD)
         self._note_edit = _NoteField(self._add_row)
         self._note_edit.setStyleSheet(INPUT_QSS)
         self._note_edit.setPlaceholderText(self.tr("e.g. I work in EPSG:2154"))
@@ -346,8 +345,8 @@ class PersonalisationPageMixin:
 
         folder = QWidget(card)
         folder_lay = QHBoxLayout(folder)
-        folder_lay.setContentsMargins(14, 4, 14, 0)
-        folder_lay.setSpacing(4)
+        folder_lay.setContentsMargins(CARD_PADDING, SPACE_TIGHT, CARD_PADDING, 0)
+        folder_lay.setSpacing(SPACE_TIGHT)
         folder_text = QLabel(self.tr("Markdown files on this computer"), folder)
         folder_text.setStyleSheet(ROW_NOTE_QSS)
         folder_lay.addWidget(folder_text)
@@ -357,7 +356,7 @@ class PersonalisationPageMixin:
         folder_btn = QPushButton(self.tr("Open"), folder)
         folder_btn.setObjectName("memoryFolderOpen")
         folder_btn.setStyleSheet(
-            f"QPushButton {{ background: transparent; border: none; color: {MUTED}; font-size: 11px;"
+            f"QPushButton {{ background: transparent; border: none; color: {MUTED}; font-size: {FONT_HINT}px;"
             " text-decoration: underline; padding: 0; } QPushButton:hover { color: " + PANEL_TEXT + "; }")
         folder_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         folder_btn.setAutoDefault(False)
@@ -422,7 +421,7 @@ class PersonalisationPageMixin:
             empty.setStyleSheet(ROW_NOTE_QSS)
             empty.setWordWrap(True)
             empty.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-            empty.setContentsMargins(14, 4, 14, 12)
+            empty.setContentsMargins(CARD_PADDING, SPACE_TIGHT, CARD_PADDING, CARD_PADDING)
             column.addWidget(empty)
             self._memory_moment()
             return
@@ -431,8 +430,8 @@ class PersonalisationPageMixin:
                 continue
             label = QLabel(heading.format(n=len(found)), self._notes_host)
             label.setStyleSheet(
-                f"font-size: 11px; font-weight: {WEIGHT_MEDIUM}; color: {MUTED}; background: transparent;")
-            label.setContentsMargins(14, 8, 14, 0)
+                f"font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; color: {MUTED}; background: transparent;")
+            label.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, 0)
             column.addWidget(label)
             group = SettingGroup(self._notes_host, flat=True)
             for note in reversed(found):
@@ -455,7 +454,7 @@ class PersonalisationPageMixin:
     def _note_caption(self, note: dict) -> str:
 
 
-        parts = [self.tr("Added by the AI") if note.get("source") == "ai" else self.tr("Added by you")]
+        parts = [self.tr("Added by the AI agent") if note.get("source") == "ai" else self.tr("Added by you")]
         stamp = str(note.get("updated_at") or note.get("created_at") or "")
         when = QDateTime.fromString(stamp, Qt.DateFormat.ISODate)
         if when.isValid():
@@ -491,8 +490,8 @@ class PersonalisationPageMixin:
             return
         answer = QMessageBox.question(
             self, self.tr("Delete all notes"),
-            self.tr("Delete this note? The AI will not add it back.") if count == 1
-            else self.tr("Delete all {n} notes? The AI will not add them back.").format(n=count),
+            self.tr("Delete this note? It will not be added back.") if count == 1
+            else self.tr("Delete all {n} notes? They will not be added back.").format(n=count),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel)
         if answer != QMessageBox.StandardButton.Yes:

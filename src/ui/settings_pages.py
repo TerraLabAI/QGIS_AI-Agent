@@ -27,24 +27,44 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core.profile import MEMORY_NOTE_MAX_CHARS
 from ..core.settings import state_dir
+from . import style as S
 from . import tokens
 from .font_scale import scale_px_length
 from .icons import ink_of, pixmap_for
 from .style import (
     ACCENT,
+    ACCENT_BORDER,
+    ACCENT_INK,
+    BTN_PX,
+    CARD_PADDING,
+    DARK_UI,
+    DIALOG_PADDING,
     FIELD,
+    FONT_BASE,
+    FONT_BODY,
+    FONT_HINT,
+    FONT_TITLE,
+    HOVER,
     HOVER_ON,
+    INK,
     INK_2,
     INK_3,
     LINE,
+    LINE_INPUT,
     LINE_STRONG,
+    PANEL_TEXT,
+    RADIUS_CARD,
+    RADIUS_CHIP,
+    RADIUS_CONTROL,
     RED,
-    RED_TINT,
+    SPACE_CARD,
+    SPACE_STAGE,
+    SPACE_TIGHT,
+    SURFACE,
+    WEIGHT_MEDIUM,
+    WEIGHT_TITLE,
 )
-from .styles import DARK_UI, INK_HOVER_FILL, INK_PRESSED_FILL, PANEL_BASE, PANEL_TEXT
 from .widgets import IconButton, plain_tip
-
-
 
 
 MUTED = INK_2
@@ -52,27 +72,23 @@ HAIRLINE = LINE
 TINT = FIELD
 TINT_HOVER = HOVER_ON
 TINT_ON = LINE_STRONG
-ACCENT_TINT = "rgba(67, 160, 71, 0.10)"
-ACCENT_TINT_ON = "rgba(67, 160, 71, 0.20)"
-ACCENT_BORDER = "rgba(67, 160, 71, 0.45)"
-
 
 _T = tokens.DARK if DARK_UI else tokens.LIGHT
-EDGE = _T["border_default"]
-EDGE_HOVER = _T["border_strong"]
-RADIUS_CARD_PX, RADIUS_CONTROL_PX, RADIUS_THUMB_PX = 14, 8, 6
-CONTROL_PX = 30
+EDGE = LINE
+EDGE_HOVER = INK_3
+RADIUS_CARD_PX, RADIUS_CONTROL_PX, RADIUS_THUMB_PX = RADIUS_CARD, RADIUS_CONTROL, RADIUS_CHIP
+CONTROL_PX = BTN_PX
 
 
-FOCUS_RING = "#81c784" if DARK_UI else _T["accent_hover"]
-FOCUS_RING_ON_FILL = "#ffffff" if DARK_UI else "#0f3d13"
+FOCUS_RING = ACCENT_INK
+FOCUS_RING_ON_FILL = INK
 
-PAGE_TITLE_QSS = "font-size: 20px; font-weight: 600; color: " + PANEL_TEXT + "; background: transparent;"
-PAGE_SUBTITLE_QSS = f"font-size: 12px; color: {MUTED}; background: transparent;"
-ROW_TITLE_QSS = "font-size: 13px; color: " + PANEL_TEXT + "; background: transparent;"
-ROW_NOTE_QSS = f"font-size: 11px; color: {MUTED}; background: transparent;"
-SAVED_HINT_QSS = f"font-size: 11px; color: {MUTED}; background: transparent;"
-GROUP_TITLE_QSS = "font-size: 13px; font-weight: 600; color: " + PANEL_TEXT + "; background: transparent;"
+PAGE_TITLE_QSS = f"font-size: {FONT_TITLE}px; font-weight: {WEIGHT_TITLE}; color: {INK}; background: transparent;"
+PAGE_SUBTITLE_QSS = f"font-size: {FONT_BODY}px; color: {MUTED}; background: transparent;"
+ROW_TITLE_QSS = f"font-size: {FONT_BASE}px; color: {INK}; background: transparent;"
+ROW_NOTE_QSS = f"font-size: {FONT_HINT}px; color: {MUTED}; background: transparent;"
+SAVED_HINT_QSS = f"font-size: {FONT_HINT}px; color: {MUTED}; background: transparent;"
+GROUP_TITLE_QSS = f"font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: {INK}; background: transparent;"
 
 
 
@@ -89,53 +105,50 @@ GROUP_QSS = GROUP_FLAT_QSS = (
 def nav_qss(name: str) -> str:
     return (
         f"QListWidget#{name} {{ background: transparent; border: none; outline: none;"
-        " padding: 4px 6px; font-size: 13px; }"
+        f" padding: {SPACE_TIGHT}px {SPACE_CARD}px; font-size: {FONT_BASE}px; }}"
 
-        f"QListWidget#{name}::item {{ padding: 6px 7px; border: 1px solid transparent; border-radius: 8px;"
-        f" color: {PANEL_TEXT}; margin: 1px 0; }}"
-        f"QListWidget#{name}::item:hover {{ background: {_T['surface_hover']}; }}"
-        f"QListWidget#{name}::item:selected {{ background: {_T['surface_pressed']}; color: {PANEL_TEXT}; }}"
+
+        f"QListWidget#{name}::item {{ padding: {SPACE_TIGHT}px {SPACE_CARD}px; border: 1px solid transparent;"
+        f" border-radius: {RADIUS_CONTROL}px; min-height: {BTN_PX - 2 * SPACE_TIGHT - 2}px;"
+        f" color: {INK}; margin: 0; }}"
+        f"QListWidget#{name}::item:hover {{ background: {HOVER}; }}"
+        f"QListWidget#{name}::item:selected {{ background: {HOVER_ON}; color: {INK}; }}"
 
         f"QListWidget#{name}::item:selected:focus {{ border-color: {FOCUS_RING}; }}"
     )
 
 
 
-ROW_DIVIDER_QSS = (f"QFrame {{ background: {HAIRLINE}; border: none; margin: 0 14px;"
+ROW_DIVIDER_QSS = (f"QFrame {{ background: {HAIRLINE}; border: none; margin: 0 {S.CARD_PADDING}px;"
                    " max-height: 1px; min-height: 1px; }")
 
-PRIMARY_BTN_QSS = (
-    "QPushButton { background: " + PANEL_TEXT + "; color: " + PANEL_BASE + "; border: none;"
-    " border-radius: 8px; padding: 7px 14px; font-size: 12px; font-weight: 600; }"
-    f"QPushButton:hover {{ background: {INK_HOVER_FILL}; }}"
-    f"QPushButton:pressed {{ background: {INK_PRESSED_FILL}; }}"
-    f"QPushButton:focus {{ border: 2px solid {FOCUS_RING}; padding: 5px 12px; }}"
-)
-GHOST_BTN_QSS = (
-    f"QPushButton {{ background: transparent; color: {PANEL_TEXT}; border: 1px solid {HAIRLINE};"
-    " border-radius: 8px; padding: 6px 14px; font-size: 12px; }"
-    f"QPushButton:hover {{ background: {ACCENT_TINT}; border-color: {ACCENT_BORDER}; }}"
-    f"QPushButton:pressed {{ background: {ACCENT_TINT_ON}; }}"
-    f"QPushButton:focus {{ border: 2px solid {FOCUS_RING}; padding: 5px 13px; }}"
-)
-DANGER_GHOST_BTN_QSS = (
-    f"QPushButton {{ background: transparent; color: {RED}; border: 1px solid {HAIRLINE};"
-    " border-radius: 8px; padding: 6px 14px; font-size: 12px; }"
-    f"QPushButton:hover {{ background: {RED_TINT}; }}"
-    f"QPushButton:pressed {{ background: {RED_TINT}; border-color: {RED}; }}"
 
-    f"QPushButton:disabled {{ color: {INK_3}; border-color: {HAIRLINE}; background: transparent; }}"
-)
+def _sized(qss: str, border: int, ring: str) -> str:
+
+
+
+    return (qss + f"QPushButton {{ min-height: {BTN_PX - 2 * border}px; }}"
+            f"QPushButton:focus {{ border: 2px solid {ring}; min-height: {BTN_PX - 4}px;"
+            f" padding: 0 {S.CARD_PADDING - 2}px; }}")
+
+
+
+PRIMARY_BTN_QSS = _sized(S._BTN_PRIMARY, 0, FOCUS_RING_ON_FILL)
+GHOST_BTN_QSS = _sized(S._BTN_GHOST, 1, FOCUS_RING)
+DANGER_GHOST_BTN_QSS = _sized(S._BTN_DANGER_GHOST, 1, RED)
+
+
 COMBO_QSS = (
-    f"QComboBox {{ color: {PANEL_TEXT}; background: {PANEL_BASE}; border: 1px solid {HAIRLINE};"
-    " border-radius: 8px; padding: 5px 28px 5px 10px; font-size: 12px; min-height: 18px; }"
+    f"QComboBox {{ color: {INK}; background: {SURFACE}; border: 1px solid {LINE_INPUT};"
+    f" border-radius: {RADIUS_CONTROL}px; padding: 0 28px 0 {SPACE_CARD}px; font-size: {FONT_BODY}px;"
+    f" min-height: {BTN_PX - 2}px; }}"
     f"QComboBox:hover {{ border-color: {EDGE_HOVER}; }}"
-    f"QComboBox:focus {{ border: 2px solid {FOCUS_RING}; padding: 4px 27px 4px 9px; }}"
-    "QComboBox::drop-down { border: none; width: 26px; subcontrol-origin: padding;"
+    f"QComboBox:focus {{ border-color: {ACCENT_BORDER}; }}"
+    "QComboBox::drop-down { border: none; width: 28px; subcontrol-origin: padding;"
     " subcontrol-position: center right; }"
-    "QComboBox QAbstractItemView { color: " + PANEL_TEXT + "; background: " + PANEL_BASE + ";"
-    f" border: 1px solid {HAIRLINE}; selection-background-color: {TINT_ON};"
-    " selection-color: " + PANEL_TEXT + "; outline: none; }"
+    f"QComboBox QAbstractItemView {{ color: {INK}; background: {SURFACE};"
+    f" border: 1px solid {LINE_STRONG}; selection-background-color: {HOVER_ON};"
+    f" selection-color: {INK}; outline: none; }}"
 )
 
 
@@ -161,30 +174,32 @@ def _chevron_rule(widget) -> str:
 
 
 INPUT_QSS = (
-    f"QLineEdit {{ color: {PANEL_TEXT}; background: {PANEL_BASE}; border: 1px solid {HAIRLINE};"
-    " border-radius: 8px; padding: 6px 10px; font-size: 12px; }"
+    f"QLineEdit {{ color: {INK}; background: {SURFACE}; border: 1px solid {LINE_INPUT};"
+    f" border-radius: {RADIUS_CONTROL}px; padding: 0 {SPACE_CARD}px; font-size: {FONT_BODY}px;"
+    f" min-height: {BTN_PX - 2}px; }}"
     f"QLineEdit:hover {{ border-color: {EDGE_HOVER}; }}"
-    f"QLineEdit:focus {{ border: 2px solid {FOCUS_RING}; padding: 5px 9px; }}"
+    f"QLineEdit:focus {{ border-color: {ACCENT_BORDER}; }}"
+    f"QLineEdit:disabled {{ background: {S.INSET}; border-color: {LINE}; color: {INK_3}; }}"
 )
 TEXTAREA_QSS = (
-    f"QPlainTextEdit {{ color: {PANEL_TEXT}; background: {PANEL_BASE}; border: 1px solid {HAIRLINE};"
-    " border-radius: 8px; padding: 6px 8px; font-size: 12px; }"
+    f"QPlainTextEdit {{ color: {INK}; background: {SURFACE}; border: 1px solid {LINE_INPUT};"
+    f" border-radius: {RADIUS_CONTROL}px; padding: {SPACE_TIGHT}px {SPACE_CARD}px; font-size: {FONT_BODY}px; }}"
     f"QPlainTextEdit:hover {{ border-color: {EDGE_HOVER}; }}"
-    f"QPlainTextEdit:focus {{ border: 2px solid {FOCUS_RING}; padding: 5px 7px; }}"
+    f"QPlainTextEdit:focus {{ border-color: {ACCENT_BORDER}; }}"
 )
 
 
 SEGMENT_QSS = (
-    f"QPushButton {{ background: transparent; color: {_T['text_secondary']}; border: 1px solid transparent;"
-    f" border-radius: {RADIUS_THUMB_PX}px; padding: 0 12px; font-size: 12px; }}"
-    f"QPushButton:hover {{ color: {_T['text_primary']}; }}"
-    f"QPushButton:checked {{ background: {_T['surface_raised']}; color: {_T['text_primary']};"
-    f" border: 1px solid {EDGE}; font-weight: 600; }}"
+    f"QPushButton {{ background: transparent; color: {INK_2}; border: 1px solid transparent;"
+    f" border-radius: {RADIUS_CHIP}px; padding: 0 {S.CARD_PADDING}px; font-size: {FONT_BODY}px; }}"
+    f"QPushButton:hover {{ color: {INK}; }}"
+    f"QPushButton:checked {{ background: {SURFACE}; color: {INK};"
+    f" border: 1px solid {LINE}; font-weight: {WEIGHT_MEDIUM}; }}"
     f"QPushButton:focus {{ border: 1px solid {FOCUS_RING}; }}"
 )
-_SEGMENT_PAD_PX = 14
-SEGMENT_FRAME_QSS = (f"QFrame#segmented {{ background: {_T['surface_field']}; border: none;"
-                     f" border-radius: {RADIUS_CONTROL_PX}px; }}")
+_SEGMENT_PAD_PX = S.CARD_PADDING + SPACE_TIGHT
+SEGMENT_FRAME_QSS = (f"QFrame#segmented {{ background: {FIELD}; border: none;"
+                     f" border-radius: {RADIUS_CONTROL}px; }}")
 
 
 
@@ -197,14 +212,14 @@ SEGMENT_FRAME_QSS = (f"QFrame#segmented {{ background: {_T['surface_field']}; bo
 
 
 _SCROLLBAR_QSS = (
-    "QScrollBar:vertical { background: transparent; border: none; width: 10px; margin: 0; }"
-    "QScrollBar:horizontal { background: transparent; border: none; height: 10px; margin: 0; }"
-    "QScrollBar::handle:vertical { background: rgba(128,128,128,0.35); border: none;"
-    " border-radius: 3px; min-height: 32px; margin: 2px 3px; }"
-    "QScrollBar::handle:horizontal { background: rgba(128,128,128,0.35); border: none;"
-    " border-radius: 3px; min-width: 32px; margin: 3px 2px; }"
+    "QScrollBar:vertical { background: transparent; border: none; width: 8px; margin: 0; }"
+    "QScrollBar:horizontal { background: transparent; border: none; height: 8px; margin: 0; }"
+    f"QScrollBar::handle:vertical {{ background: {LINE_STRONG}; border: none;"
+    f" border-radius: {RADIUS_CHIP}px; min-height: 32px; margin: 0; }}"
+    f"QScrollBar::handle:horizontal {{ background: {LINE_STRONG}; border: none;"
+    f" border-radius: {RADIUS_CHIP}px; min-width: 32px; margin: 0; }}"
     "QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover"
-    " { background: rgba(128,128,128,0.6); }"
+    f" {{ background: {INK_3}; }}"
     "QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: none;"
     " background: transparent; }"
     "QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }"
@@ -297,11 +312,11 @@ class SettingRow(QFrame):
         self.setObjectName("settingsRow")
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         outer = QVBoxLayout(self) if control_below else QHBoxLayout(self)
-        outer.setContentsMargins(14, 10, 14, 10)
+        outer.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
         outer.setSpacing(10 if control_below else 16)
         words = QVBoxLayout()
         words.setContentsMargins(0, 0, 0, 0)
-        words.setSpacing(2)
+        words.setSpacing(SPACE_TIGHT)
         self.title_label = QLabel(title, self)
         self.title_label.setStyleSheet(ROW_TITLE_QSS)
         self.title_label.setWordWrap(True)
@@ -389,8 +404,8 @@ class SectionCard(QFrame):
         self.setStyleSheet(GROUP_QSS)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self._col = QVBoxLayout(self)
-        self._col.setContentsMargins(12, 8, 12, 8)
-        self._col.setSpacing(8)
+        self._col.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, SPACE_CARD)
+        self._col.setSpacing(SPACE_CARD)
 
     def add(self, widget: QWidget) -> QWidget:
         widget.setParent(self)
@@ -408,8 +423,8 @@ class Segmented(QFrame):
         self.setObjectName("segmented")
         self.setStyleSheet(SEGMENT_FRAME_QSS)
         row = QHBoxLayout(self)
-        row.setContentsMargins(3, 3, 3, 3)
-        row.setSpacing(2)
+        row.setContentsMargins(SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
+        row.setSpacing(SPACE_TIGHT)
 
 
         text = QFont(self.font())
@@ -463,15 +478,15 @@ class NoteRow(QFrame):
         self.setObjectName("settingsRow")
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         row = QHBoxLayout(self)
-        row.setContentsMargins(14, 8, 8, 8)
-        row.setSpacing(8)
+        row.setContentsMargins(CARD_PADDING, SPACE_CARD, SPACE_CARD, SPACE_CARD)
+        row.setSpacing(SPACE_CARD)
         words = QVBoxLayout()
         words.setContentsMargins(0, 0, 0, 0)
-        words.setSpacing(1)
+        words.setSpacing(SPACE_TIGHT)
         body = QLabel(text, self)
 
         body.setTextFormat(Qt.TextFormat.PlainText)
-        body.setStyleSheet("font-size: 12px; color: " + PANEL_TEXT + "; background: transparent;")
+        body.setStyleSheet(f"font-size: {FONT_BODY}px; color: " + PANEL_TEXT + "; background: transparent;")
         body.setWordWrap(True)
         body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         body.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
@@ -545,8 +560,8 @@ class Page(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
         head = QVBoxLayout()
-        head.setContentsMargins(24, 24, 24, 10)
-        head.setSpacing(3)
+        head.setContentsMargins(DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING, CARD_PADDING)
+        head.setSpacing(SPACE_TIGHT)
         self.title_label = QLabel(title, self)
         self.title_label.setStyleSheet(PAGE_TITLE_QSS)
         head.addWidget(self.title_label)
@@ -565,8 +580,8 @@ class Page(QWidget):
         self._body = QWidget(self._scroll)
         self.body = QVBoxLayout(self._body)
 
-        self.body.setContentsMargins(10, 4, 10, 24)
-        self.body.setSpacing(8)
+        self.body.setContentsMargins(CARD_PADDING, SPACE_TIGHT, CARD_PADDING, DIALOG_PADDING)
+        self.body.setSpacing(SPACE_CARD)
         self.body.addStretch(1)
         self._scroll.setWidget(self._body)
         outer.addWidget(self._scroll, 1)
@@ -582,7 +597,7 @@ class Page(QWidget):
         label.setObjectName("settingsGroupTitle")
         label.setStyleSheet(GROUP_TITLE_QSS)
 
-        label.setContentsMargins(14, 18, 0, 2)
+        label.setContentsMargins(CARD_PADDING, SPACE_STAGE, 0, SPACE_TIGHT)
         if aside is None:
             return self.add(label)
         row = QWidget(self._body)

@@ -15,6 +15,7 @@ from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxL
 from .cards_run import PermissionCard
 from .style import (
     _BTN_QUIET,
+    CARD_PADDING,
     FONT_BODY,
     FONT_HINT,
     GREEN,
@@ -26,6 +27,8 @@ from .style import (
     RADIUS_CARD,
     RED,
     ROW_PX,
+    SPACE_CARD,
+    SPACE_TIGHT,
     SURFACE,
     WEIGHT_MEDIUM,
     keyboard_ring,
@@ -62,10 +65,10 @@ class _TaskRow(QFrame):
         self.setObjectName("taskRow")
         col = QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(2)
+        col.setSpacing(SPACE_TIGHT)
         line = QHBoxLayout()
         line.setContentsMargins(0, 0, 0, 0)
-        line.setSpacing(8)
+        line.setSpacing(SPACE_CARD)
         self._title = ElidedLabel("", self)
         self._title.setStyleSheet(f"color: {INK}; font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM};")
         self._stop = QPushButton(self.tr("Stop"), self)
@@ -81,7 +84,7 @@ class _TaskRow(QFrame):
 
         under = QHBoxLayout()
         under.setContentsMargins(0, 0, 0, 0)
-        under.setSpacing(6)
+        under.setSpacing(SPACE_CARD)
         self._state = QLabel(self)
         self._state.setIndent(0)
         self._note = ElidedLabel("", self)
@@ -91,14 +94,14 @@ class _TaskRow(QFrame):
         col.addLayout(under)
         self._summary = ChatLabel("", self, wrap=True)
         self._summary.setStyleSheet(f"color: {INK_2}; font-size: {FONT_BODY}px;")
-        self._summary.setContentsMargins(0, 2, 0, 4)
+        self._summary.setContentsMargins(0, SPACE_TIGHT, 0, SPACE_TIGHT)
         self._summary.hide()
         col.addWidget(self._summary)
 
         self._asks = []
         self._card = None
         self._ask_col = QVBoxLayout()
-        self._ask_col.setContentsMargins(0, 2, 0, 4)
+        self._ask_col.setContentsMargins(0, SPACE_TIGHT, 0, SPACE_TIGHT)
         col.addLayout(self._ask_col)
         self.setMinimumHeight(ROW_PX)
 
@@ -173,8 +176,8 @@ class TasksPanel(QFrame):
             f" border-radius: {RADIUS_CARD}px; }}"
             "QFrame#taskRow { background: transparent; border: none; }")
         self._col = QVBoxLayout(self)
-        self._col.setContentsMargins(12, 8, 8, 8)
-        self._col.setSpacing(6)
+        self._col.setContentsMargins(CARD_PADDING, SPACE_CARD, SPACE_CARD, SPACE_CARD)
+        self._col.setSpacing(SPACE_CARD)
         head = QLabel(self.tr("Tasks"), self)
         head.setStyleSheet(f"color: {INK_2}; font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; border: none;")
         self._col.addWidget(head)

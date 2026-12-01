@@ -13,13 +13,13 @@
 
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QAbstractAnimation, QEasingCurve, QPropertyAnimation, QRectF, Qt
+from qgis.PyQt.QtCore import QAbstractAnimation, QPropertyAnimation, QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QPainter, QPen
 from qgis.PyQt.QtWidgets import QGraphicsOpacityEffect, QWidget
 
 from .font_scale import scale_point_size, widget_pixel_ratio
 from .icons import ink_of, paper_of, render_pixmap
-from .style import FONT_BASE, FONT_BODY, RADIUS_PANEL, accent_color
+from .style import EASE_ENTER, FONT_BODY, FONT_HEADING, MOTION_FADE_MS, RADIUS_PANEL, accent_color
 
 _INSET = 12
 _GLYPH = 32
@@ -29,7 +29,7 @@ _GROUND_ALPHA = 225
 _FIELD_ALPHA = 26
 _BORDER_ALPHA = 150
 _MUTED_ALPHA = 165
-_FADE_MS = 110
+_FADE_MS = MOTION_FADE_MS
 
 
 class DropOverlay(QWidget):
@@ -67,7 +67,7 @@ class DropOverlay(QWidget):
             fade.setDuration(_FADE_MS)
             fade.setStartValue(0.0)
             fade.setEndValue(1.0)
-            fade.setEasingCurve(QEasingCurve.Type.OutQuint)
+            fade.setEasingCurve(EASE_ENTER)
 
 
             self._fade_anim = fade
@@ -113,7 +113,7 @@ class DropOverlay(QWidget):
             painter.drawRoundedRect(field, RADIUS_PANEL, RADIUS_PANEL)
 
             title_font = QFont(self.font())
-            title_font.setPixelSize(scale_point_size(FONT_BASE + 3))
+            title_font.setPixelSize(scale_point_size(FONT_HEADING))
             title_font.setWeight(QFont.Weight.DemiBold)
             body_font = QFont(self.font())
             body_font.setPixelSize(scale_point_size(FONT_BODY))

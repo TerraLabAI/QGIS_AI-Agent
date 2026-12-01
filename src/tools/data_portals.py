@@ -55,6 +55,11 @@ def _link_file_call(entry: dict) -> dict:
     if entry.get("folder"):
         return {"tool": "inspect_data_source", "args": {"url": entry["url"]}}
     name = os.path.splitext(entry.get("name") or "")[0] or "dataset"
+    if entry.get("service") and entry["url"].split("?", 1)[0].rstrip("/").endswith("/VectorTileServer"):
+
+        base = entry["url"].split("?", 1)[0].rstrip("/")
+        return {"tool": "add_data", "args": {"source": f"{base}/tile/{{z}}/{{y}}/{{x}}.pbf", "kind": "vectortile",
+                                             "style": f"{base}/resources/styles/root.json", "name": name}}
     if entry.get("service"):
         return {"tool": "add_arcgis_rest_layer", "args": {"url": entry["url"], "name": name}}
     if _downloads_as_vector(entry):
@@ -119,6 +124,9 @@ def _search_open_data(args: dict) -> dict:
     query = args["query"]
     portal_id = args.get("portal")
     portal_url = args.get("portal_url")
+    if not portal_url and str(portal_id or "").lower().startswith(("https://", "http://")):
+
+        portal_id, portal_url = None, str(portal_id)
     portal_type = args.get("portal_type", "opendatasoft")
     format_pref = _normalise_format_preference(args.get("format_preference"))
 

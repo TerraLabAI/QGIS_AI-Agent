@@ -32,7 +32,14 @@ from ..core.numbers import as_float
 from ..core.serialization import CodedText
 from ..core.served_state import get_connectors
 from ..core.tool_registry import spec
-from .danger import _DRIVE_RE, _OGR_DBNAME_RE, looks_like_disk_path, paid_algorithms, processing_output_params
+from .danger import (
+    _DRIVE_RE,
+    _OGR_DBNAME_RE,
+    looks_like_disk_path,
+    paid_algorithms,
+    processing_output_params,
+    processing_writes_database,
+)
 
 OVERWRITE_KEYS = ("overwrite", "OVERWRITE", "allow_overwrite", "replace_existing")
 _LIMIT_KEYS = ("limit", "max_features", "max_results", "sample_size", "max_rows", "max_items", "page_size")
@@ -63,6 +70,11 @@ def always_confirm(name: str, args: dict | None = None) -> bool:
 
 
     declared = spec(name)
+    if declared is not None and declared.processing is not None and isinstance(args, dict):
+        algorithm, parameter_sets = declared.processing(args)
+        if any(processing_writes_database(algorithm, parameters) for parameters in parameter_sets):
+
+            return True
     rule = declared.always_confirm if declared is not None else False
     if not rule:
         return False
@@ -243,9 +255,31 @@ def labels_field_refusal(args: dict) -> dict | None:
     field = args.get("field")
     if isinstance(field, str) and field.strip():
         return None
+    if args.get("rules") or args.get("expression") or _draws_simple_labels(args.get("layer_name")):
+
+
+
+        return None
     return _coded_refusal(
         "set_layer_labels needs 'field' to switch labels on: the field name, or an expression, to draw.",
         "labels_need_field")
+
+
+def _draws_simple_labels(reference) -> bool:
+
+
+
+
+    if not isinstance(reference, str) or not reference.strip():
+        return False
+    try:
+        from ._layers import resolve_layer
+
+        layer = resolve_layer(reference)
+        labeling = layer.labeling() if layer is not None and hasattr(layer, "labeling") else None
+        return bool(labeling is not None and labeling.type() == "simple" and layer.labelsEnabled())
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _leaves_outside(value, skip: set, depth: int = 0):
@@ -601,8 +635,29 @@ def _current_project_file() -> str:
         return ""
 
 
+def _in_qgis_svg_folders(value: str) -> bool:
+
+
+
+    if os.path.splitext(value)[1].lower() not in (".svg", ".png", ".jpg", ".jpeg"):
+        return False
+    if os.path.isabs(value) or value.startswith(("~", "$", "%", "\\", "/")) or _DRIVE_RE.match(value) \
+            or ".." in value.replace("\\", "/").split("/"):
+        return False
+    try:
+        from qgis.core import QgsApplication
+
+        folders = list(QgsApplication.svgPaths())
+    except Exception:
+        return False
+    return any(folder and not security.refused_share(folder) and os.path.isfile(os.path.join(folder, value))
+               for folder in folders)
+
+
 def _same_path(a: str, b: str) -> bool:
-    return bool(a and b) and os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+    if not (a and b) or "\x00" in a or "\x00" in b:
+        return False
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 
 def saved_over_open_project(name: str, args: dict | None) -> str:
@@ -640,6 +695,44 @@ def mutates_data(name: str) -> bool:
 
     declared = spec(name)
     return declared is not None and declared.mutates_data
+
+
+def edits_reach_server(args: dict) -> bool:
+
+
+    from qgis.core import QgsProject
+
+    from ..core.snapshot_paths import edits_outside_undo
+    from ..core.tool_registry import LAYER_LIST_KEYS, PINNED_LAYER_KEYS
+
+    project = QgsProject.instance()
+    named = [args.get(key) for key in PINNED_LAYER_KEYS]
+    for key in LAYER_LIST_KEYS:
+        if isinstance(args.get(key), list):
+            named.extend(args[key])
+    for value in named:
+        if not isinstance(value, str) or not value:
+            continue
+
+        layers = [project.mapLayer(value)] if project.mapLayer(value) is not None else project.mapLayersByName(value)
+        if any(edits_outside_undo(layer) for layer in layers):
+            return True
+        if layers and _commits_every_layer(project) and any(
+                layer.isModified() and edits_outside_undo(layer) for layer in project.mapLayers().values()
+                if hasattr(layer, "isModified")):
+
+
+            return True
+    return False
+
+
+def _commits_every_layer(project) -> bool:
+    try:
+        from qgis.core import Qgis
+
+        return project.transactionMode() == Qgis.TransactionMode.BufferedGroups
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def writes_at(name: str) -> tuple[str, ...]:
@@ -844,6 +937,8 @@ def _check_paths(name: str, args: dict, own_files: frozenset = frozenset()) -> d
         if _is_project_layer(value) and not (
                 os.path.isabs(value) or value.startswith("~") or _DRIVE_RE.match(value)
                 or _opens_a_file(value)):
+            continue
+        if _in_qgis_svg_folders(value):
             continue
 
 
@@ -1127,6 +1222,12 @@ def _check_render_size(name: str, args: dict) -> dict | None:
             continue
         wanted = as_float(args.get(key))
         ceiling = limits.current(side)
+        if wanted is not None and wanted > ceiling and key == "max_width":
+
+
+
+            args[key] = int(ceiling)
+            continue
         if wanted is not None and wanted > ceiling:
 
 

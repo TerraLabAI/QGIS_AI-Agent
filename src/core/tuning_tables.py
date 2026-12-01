@@ -475,6 +475,9 @@ _PARAMETER = re.compile(r"[A-Z][A-Z0-9_]{0,39}")
 _STYLE_MODES = frozenset({"jenks", "quantile", "equal_interval", "pretty"})
 _STYLE_METHODS = frozenset({"Jenks", "Quantile", "EqualInterval", "Pretty"})
 _SCALES = frozenset({"linear", "area", "flannery", "exponential"})
+
+_DIVERGING_RAMPS = frozenset({"BrBG", "PiYG", "PRGn", "PuOr", "RdBu", "RdGy", "RdYlBu", "RdYlGn", "Spectral"})
+_LINE_PLACEMENTS = frozenset({"line", "curved", "horizontal"})
 _GEOMETRIES = frozenset({"point", "line", "polygon"})
 _GRID_FAMILIES = frozenset({"grid_parameters", "grid_parameters_in_place", "warp_inputs", "reproject_inputs",
                             "refuse_mixed_crs"})
@@ -557,7 +560,11 @@ def _clean_style_rules(value: Any, where: str) -> dict | None:
                     "tail_ratio": _in_range(1.5, 10.0)},
         "proportional": {"marker_scale": _one_of(_SCALES), "marker_exponent": _in_range(0.1, 3.0),
                          "line_scale": _one_of(_SCALES), "line_exponent": _in_range(0.1, 3.0)},
-        "categories": {"readable": _in_range(2, 500, whole=True)},
+        "categories": {"readable": _in_range(2, 500, whole=True), "area_colours": _colours, "mark_colours": _colours},
+        "diverging": {"ramp": _one_of(_DIVERGING_RAMPS), "min_side_share": _in_range(0.0, 1.0)},
+        "labels": {"halo_mm": _in_range(0.0, 5.0), "halo_opacity": _in_range(0.0, 1.0),
+                   "halo_switch_lightness": _in_range(0.0, 1.0), "halo_light": _colour, "halo_dark": _colour,
+                   "line_placement": _one_of(_LINE_PLACEMENTS), "polygon_inside": _flag},
     }
     out: dict = {"version": _RULES_VERSION}
     for section, fields in sections.items():
@@ -799,6 +806,20 @@ def _word_lists(value: Any, spot: str) -> dict:
         if clean:
             out[name.lower()] = clean
     return out
+
+
+def _colour(value: Any, spot: str) -> str | None:
+    if isinstance(value, str) and _HEX_COLOUR.fullmatch(value):
+        return value
+    log_warning(f"Server policy {spot} is not a #RRGGBB colour, ignored")
+    return None
+
+
+def _flag(value: Any, spot: str) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    log_warning(f"Server policy {spot} is not true or false, ignored")
+    return None
 
 
 def _colours(value: Any, spot: str) -> list | None:

@@ -14,6 +14,11 @@
 
 
 
+
+
+
+
+
 from __future__ import annotations
 
 import time
@@ -32,6 +37,7 @@ from qgis.PyQt.QtCore import QObject, pyqtSignal
 from qgis.utils import iface
 
 from . import protocol
+from .privacy_notice import has_accepted_privacy_notice
 from .qt_compat import one_shot
 
 IGNORED_STEP = 3
@@ -129,7 +135,7 @@ class Suggester(QObject):
 
     @property
     def available(self) -> bool:
-        return self._session.suggest_terms is not None and self.enabled
+        return self._session.suggest_terms is not None and self.enabled and has_accepted_privacy_notice()
 
     def _term(self, name: str, default: int) -> int:
         value = (self._session.suggest_terms or {}).get(name)

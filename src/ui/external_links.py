@@ -47,19 +47,16 @@ def _wording(kind: str, copied: bool) -> tuple[str, str]:
     if kind == FOLDER:
         return (
             tr("QGIS could not open a file manager."),
-            tr("The folder is copied to your clipboard: paste it into your "
-               "file manager.") if copied else
+            tr("Folder copied: paste it into your file manager.") if copied else
             tr("Copy the folder below and paste it into your file manager."))
     if kind == EMAIL:
         return (
             tr("QGIS could not open your email app."),
-            tr("The support address is copied to your clipboard: paste it "
-               "into your email app.") if copied else
+            tr("Support address copied: paste it into your email app.") if copied else
             tr("Copy the support address below into your email app."))
     return (
         tr("QGIS could not open a browser."),
-        tr("The address is copied to your clipboard: paste it into a browser "
-           "to continue.") if copied else
+        tr("Address copied: paste it into a browser to continue.") if copied else
         tr("Copy the address below and paste it into a browser."))
 
 
@@ -130,7 +127,7 @@ def _show_refusal(url: str, parent=None) -> None:
         box = QMessageBox(parent)
         box.setIcon(QMessageBox.Icon.Information)
         box.setWindowTitle(tr("This link was not opened"))
-        box.setText(tr("This link does not point to a web page, so it was not opened."))
+        box.setText(tr("Not a web page link, so it was not opened."))
         box.setInformativeText(str(url or "")[:2048])
         box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         exec_dialog(box)

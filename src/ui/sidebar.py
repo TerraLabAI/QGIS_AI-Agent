@@ -22,7 +22,7 @@
 
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QEasingCurve, QEvent, QRect, Qt, QVariantAnimation, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QRect, Qt, QVariantAnimation, pyqtSignal
 from qgis.PyQt.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -45,6 +45,7 @@ from .style import (
     _BTN_ICON,
     ACCENT_INK,
     BTN_PX,
+    EASE_ENTER,
     FONT_BASE,
     FONT_MICRO,
     HOVER_ON,
@@ -53,8 +54,11 @@ from .style import (
     INK_3,
     LINE,
     MOTION_HOVER_MS,
+    MOTION_MOVE_MS,
     PAGE,
+    RADIUS_CHIP,
     RADIUS_CONTROL,
+    SPACE_TIGHT,
     WEIGHT_MEDIUM,
     accent_color,
     qcolor,
@@ -76,7 +80,7 @@ _GLYPH = 18
 _GLYPH_SLOT = 20
 _PAD = 8
 _GAP = 8
-_SLIDE_MS = 200
+_SLIDE_MS = MOTION_MOVE_MS
 
 
 _COPY_HIDE_PX = 120
@@ -93,14 +97,14 @@ _QSS = scale_qss_font_px(
     f"QLabel#sidebarUpgrade {{ font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: {ACCENT_INK};"
     " background: transparent; border: none; }"
     f"QLabel#sidebarMicro {{ font-size: {FONT_MICRO}px; font-weight: {WEIGHT_MEDIUM}; color: {INK_3};"
-    " padding: 5px 8px 6px 8px; background: transparent; border: none; }"
+    " padding: 4px 8px 8px 8px; background: transparent; border: none; }"
     f"QFrame#sidebarGlide {{ background: {HOVER_ON}; border: none;"
     f" border-radius: {RADIUS_CONTROL}px; }}"
     f"QFrame#sidebarRule {{ background: {LINE}; border: none; max-height: 1px; min-height: 1px; }}"
     "QScrollArea#sidebarScroll { background: transparent; border: none; }"
     "QScrollArea#sidebarScroll > QWidget > QWidget { background: transparent; }"
     "QScrollBar:vertical { background: transparent; width: 6px; margin: 2px 1px; }"
-    f"QScrollBar::handle:vertical {{ background: {LINE}; border-radius: 3px; min-height: 24px; }}"
+    f"QScrollBar::handle:vertical {{ background: {LINE}; border-radius: {RADIUS_CHIP}px; min-height: 24px; }}"
     "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
     "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
 )
@@ -252,7 +256,7 @@ class _GlideHost(QWidget):
         self._glide.hide()
         self._anim = QVariantAnimation(self)
         self._anim.setDuration(MOTION_HOVER_MS)
-        self._anim.setEasingCurve(QEasingCurve.Type.OutQuint)
+        self._anim.setEasingCurve(EASE_ENTER)
         self._anim.valueChanged.connect(self._on_frame)
         self._target = None
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
@@ -293,7 +297,6 @@ class ChatSidebar(QWidget):
     thread_selected = pyqtSignal(str)
     upgrade_requested = pyqtSignal()
     upgrade_shown = pyqtSignal()
-    collapsed_changed = pyqtSignal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -310,7 +313,7 @@ class ChatSidebar(QWidget):
         self.setFixedWidth(EXPANDED_WIDTH)
         self._slide = QVariantAnimation(self)
         self._slide.setDuration(_SLIDE_MS)
-        self._slide.setEasingCurve(QEasingCurve.Type.OutQuint)
+        self._slide.setEasingCurve(EASE_ENTER)
         self._slide.valueChanged.connect(self._on_slide)
 
         col = QVBoxLayout(self)
@@ -355,7 +358,7 @@ class ChatSidebar(QWidget):
         self._host = _GlideHost(self._scroll)
         self._rows = QVBoxLayout(self._host)
         self._rows.setContentsMargins(0, 0, 0, 0)
-        self._rows.setSpacing(1)
+        self._rows.setSpacing(SPACE_TIGHT)
         self._nav_row("new_chat", self.tr("New chat"), self.new_thread_requested)
         self._nav_row("search", self.tr("Search chats"), self.search_requested)
         self._rows.addSpacing(_PAD)
@@ -525,7 +528,6 @@ class ChatSidebar(QWidget):
             self._slide.setStartValue(self.width())
             self._slide.setEndValue(target)
             self._slide.start()
-        self.collapsed_changed.emit(collapsed)
 
     def _on_slide(self, value) -> None:
         try:

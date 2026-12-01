@@ -19,6 +19,7 @@ from ._layers import resolve_layer
 from .data_inspect import _add_vector_source
 from .layer_io_tools import (
     _add_field,
+    _add_field_off_main,
     _export_layer,
 )
 from .model_export import FORMATS as MODEL_FORMATS
@@ -560,6 +561,9 @@ def register_core_tools(registry: ToolRegistry):
         label=QT_TRANSLATE_NOOP("AIAgent", "Style {layer_name}"),
         input_schema={
             "type": "object",
+
+
+            "x-carto-defaults": True,
             "properties": {
                 "layer_name": {"type": "string"},
                 "style_type": {
@@ -690,6 +694,9 @@ def register_core_tools(registry: ToolRegistry):
         label=QT_TRANSLATE_NOOP("AIAgent", "Label {layer_name}[ by {field}]"),
         input_schema={
             "type": "object",
+
+
+            "x-carto-defaults": True,
             "properties": {
                 "layer_name": {"type": "string"},
                 "field": {"type": "string"},
@@ -777,6 +784,7 @@ def register_core_tools(registry: ToolRegistry):
                 "encoding": {"type": "string"},
                 "polygons_as_lines": {"type": "boolean"},
                 "cad_layer_field": {"type": "string"},
+                "extra_layers": {"type": "array", "items": {"type": "string"}},
             },
             "required": ["layer_name", "path"],
         },
@@ -853,6 +861,7 @@ def register_core_tools(registry: ToolRegistry):
             "required": ["layer_name", "field_name"],
         },
         handler=_add_field,
+        background=_add_field_off_main,
     ))
 
 

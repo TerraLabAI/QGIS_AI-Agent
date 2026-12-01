@@ -655,5 +655,5 @@ class _ChatPanelThreads:
         self._replay_boundary = None
         self._show_thread_surface()
         self._sync_answer_restores()
-        self.message_list.scroll_to_bottom()
+        self.message_list.scroll_to_bottom(animate=False)
         trace.mark("thread.replayed")

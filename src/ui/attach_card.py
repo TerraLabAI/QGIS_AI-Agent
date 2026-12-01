@@ -22,7 +22,7 @@ from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidge
 from .cards_click import PressSurface
 from .icons import pixmap_for
 from .shared import event_pos
-from .style import _BTN_THUMB_CLOSE, HAIRLINE_STRONG, HIT_PX, HOVER, repolish
+from .style import _BTN_THUMB_CLOSE, HAIRLINE_STRONG, HIT_PX, HOVER, SPACE_TIGHT, repolish
 from .widgets import ElidedLabel, IconButton
 
 CARD_RADIUS = 12
@@ -140,7 +140,7 @@ class AttachCard(PressSurface):
 
         lines = QVBoxLayout()
         lines.setContentsMargins(0, 0, 0, 0)
-        lines.setSpacing(1)
+        lines.setSpacing(SPACE_TIGHT)
 
 
         self._name_label = ElidedLabel(self._name, self._frame,

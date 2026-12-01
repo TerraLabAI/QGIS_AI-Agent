@@ -75,7 +75,8 @@ MAX_OUTPUT_CHARS = 200_000
 
 
 _DENIED_LITERALS = frozenset({
-    "authManager", "environ", "getenv", "system", "popen", "modules", "_getframe", "b64decode", "fromhex",
+    "authManager", "environ", "getenv", "systemEnvVars", "systemEnvironment", "system", "popen", "modules",
+    "_getframe", "b64decode", "fromhex",
     "subprocess", "ctypes", "socket", "importlib", "eval", "exec", "compile", "__import__", "rmtree", "unlink",
     "sys", "builtins", "CDLL", "WinDLL", "load_extension", "enable_load_extension", "sqlite3", "ctypeslib",
     "utils", "processingRegistry", "executeSql", "execSql", "ExecuteSQL",

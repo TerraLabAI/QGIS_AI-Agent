@@ -70,6 +70,7 @@ from ..font_scale import widget_pixel_ratio
 from ..icons import contrast_ratio, render_pixmap
 from ..image_guard import read_bounded_image
 from ..shared import CHAT_PANEL_OBJECT, tr
+from ..style import MOTION_FADE_MS
 from ..thumbnail_cache import (
     HTTP_STATUS,
     NETWORK_NO_ERROR,
@@ -512,7 +513,8 @@ def rounded_path(rect: QRectF, radius: float) -> QPainterPath:
 
 
 _ZOOM = 0.03
-_FADE_MS, _ZOOM_MS, _REST_MS = 150, 150, 250
+_FADE_MS = _ZOOM_MS = MOTION_FADE_MS
+_REST_MS = 250
 _DIVIDER = QColor(255, 255, 255)
 _DIVIDER_SHADOW = QColor(0, 0, 0, 70)
 _CHIP_BG = QColor(0, 0, 0, 140)

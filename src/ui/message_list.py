@@ -13,7 +13,6 @@ import contextlib
 
 from qgis.PyQt.QtCore import (
     QAbstractAnimation,
-    QEasingCurve,
     QPropertyAnimation,
     QSize,
     Qt,
@@ -31,7 +30,15 @@ from qgis.PyQt.QtWidgets import (
 
 from .card_base import reduced_motion
 from .icons import icon_for
-from .style import _BTN_SCROLL_PILL, _SCROLL_AREA_QSS, SPACE_OUTER
+from .style import (
+    _BTN_SCROLL_PILL,
+    _SCROLL_AREA_QSS,
+    CARD_PADDING,
+    EASE_ENTER,
+    MOTION_FADE_MS,
+    MOTION_MOVE_MS,
+    SPACE_OUTER,
+)
 
 
 
@@ -43,10 +50,10 @@ _STICKY_SLACK = 4
 _TOP_AIR = 24
 
 
-_FADE_MS = 130
+_FADE_MS = MOTION_FADE_MS
 
 
-_SCROLL_MS = 220
+_SCROLL_MS = MOTION_MOVE_MS
 
 
 _PILL_PX = 28
@@ -149,7 +156,7 @@ class MessageList(QScrollArea):
         self._layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
 
 
-        self._layout.setContentsMargins(12, _TOP_AIR, 12, SPACE_OUTER)
+        self._layout.setContentsMargins(CARD_PADDING, _TOP_AIR, CARD_PADDING, SPACE_OUTER)
         self._layout.setSpacing(SPACE_OUTER)
         self._layout.addStretch(1)
         self.setWidget(self._content)
@@ -224,7 +231,7 @@ class MessageList(QScrollArea):
             fade.setDuration(_FADE_MS)
             fade.setStartValue(0.0)
             fade.setEndValue(1.0)
-            fade.setEasingCurve(QEasingCurve.Type.OutQuint)
+            fade.setEasingCurve(EASE_ENTER)
             fade.finished.connect(lambda: self._drop_effect(widget))
 
 
@@ -393,7 +400,7 @@ class MessageList(QScrollArea):
         ride.setDuration(_SCROLL_MS)
         ride.setStartValue(bar.value())
         ride.setEndValue(target)
-        ride.setEasingCurve(QEasingCurve.Type.OutQuint)
+        ride.setEasingCurve(EASE_ENTER)
         ride.valueChanged.connect(lambda value: bar.setValue(int(value)))
 
 

@@ -52,7 +52,7 @@ from .console_script import console_script
 from .font_scale import scale_qss_font_px
 from .icons import pixmap_for
 from .qgis_links import qgis_link
-from .source_marks import _TextButton
+from .source_marks import _TextButton, connector_row, source_host
 from .style import (
     FIELD,
     FONT_BODY,
@@ -68,6 +68,9 @@ from .style import (
     RADIUS_CHIP,
     RADIUS_CONTROL,
     RED,
+    SPACE_CARD,
+    SPACE_OUTER,
+    SPACE_TIGHT,
     TAGS,
     qcolor,
 )
@@ -97,7 +100,7 @@ _CARD_QSS = (f"QFrame#toolDetails {{ background: {INSET}; border: 1px solid {LIN
 _CHIP_QSS = scale_qss_font_px(
     f"QLabel#toolAlgorithm {{ font-family: {MONO_FAMILY}; font-size: {FONT_HINT}px; color: {INK_2};"
     f" background: {FIELD}; border: 1px solid {LINE_SOFT}; border-radius: {RADIUS_CHIP}px;"
-    " padding: 1px 6px; }")
+    " padding: 4px 8px; }")
 _PAD_PX = 12
 _VALUE_CHARS = 160
 _FIRST_ROWS = 3
@@ -106,6 +109,75 @@ _SWATCH_PX = 12
 _KEY_MAX_PX = 108
 _COPIED_MS = 1500
 _MARK_PX = 14
+
+
+
+SEARCH_TOOLS = frozenset({
+    "search_open_data", "geocode", "reverse_geocode", "search_stac_items",
+    "search_earthdata_collections", "search_earthdata_granules", "search_gee_catalog",
+    "search_web", "find_data_on_web", "qgis_docs", "search_plugin_repository", "list_stac_collections",
+})
+
+_LIST_KEYS = ("results", "items", "datasets", "collections", "granules", "matches",
+              "sections", "plugins", "sources", "hits")
+_NAME_KEYS = ("title", "name", "display_name", "label", "id")
+_LINK_KEYS = ("url", "page_url", "href", "link", "landing_page", "homepage")
+_SOURCE_KEYS = ("provider", "source", "portal", "publisher", "domain", "host", "organisation",
+                "organization", "collection", "url", "href", "link")
+
+
+def is_search_tool(name: str, args=None) -> bool:
+
+    name = str(name or "")
+    return name in SEARCH_TOOLS or name.startswith(("search_", "find_"))
+
+
+def search_results(detail: str) -> list[tuple[str, str, dict, str]]:
+
+
+
+
+
+
+
+    text = str(detail or "").strip()
+    if not text or text[0] not in "[{":
+        return []
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return []
+    items = data if isinstance(data, list) else None
+    if isinstance(data, dict):
+        for key in _LIST_KEYS:
+            if isinstance(data.get(key), list):
+                items = data[key]
+                break
+    if not items:
+        return []
+    rows = []
+    for item in items:
+        if isinstance(item, str):
+            rows.append((item.strip(), "", {}, ""))
+            continue
+        if not isinstance(item, dict):
+            continue
+        props = item.get("properties") if isinstance(item.get("properties"), dict) else {}
+        name = next((str(item.get(k) or props.get(k)) for k in _NAME_KEYS
+                     if item.get(k) or props.get(k)), "")
+        source = next((source_host(item.get(k) or props.get(k)) for k in _SOURCE_KEYS
+                       if isinstance(item.get(k) or props.get(k), str)), "")
+        if name.strip():
+            owners = ("provider", "publisher", "organisation", "organization")
+            provider = next((str(item.get(k) or props.get(k)) for k in owners if item.get(k) or props.get(k)), "")
+            family = connector_row(str(item.get("connector_id") or item.get("family") or ""), source, provider)
+            logo = str(item.get("logo_url") or "")
+            if not family and logo.startswith("https://"):
+                family = {"logo_url": logo}
+            link = next((str(item.get(k) or props.get(k)) for k in _LINK_KEYS
+                         if str(item.get(k) or props.get(k) or "").startswith(("https://", "http://"))), "")
+            rows.append((" ".join(name.split()), source, family, link))
+    return rows
 
 
 def _rule(parent) -> QFrame:
@@ -366,11 +438,6 @@ def asked_rows(name: str, args) -> list:
     return [row[:3] for row in call_rows(name, args) if any(c.isalpha() for c in row[1])]
 
 
-def call_fields(name: str, args) -> list:
-
-    return [row[:3] for row in call_rows(name, args)]
-
-
 def _by_id(value, layers: dict):
 
     layer = layers.get(value) if isinstance(value, str) else None
@@ -424,19 +491,19 @@ class ToolDetails(QWidget):
         self.has_content = True
         outer = QVBoxLayout(self)
 
-        outer.setContentsMargins(0, 2, 0, 8)
+        outer.setContentsMargins(0, SPACE_TIGHT, 0, SPACE_CARD)
         box = self._box = QFrame(self)
         box.setObjectName("toolDetails")
         box.setStyleSheet(_CARD_QSS)
         outer.addWidget(box)
         col = QVBoxLayout(box)
         col.setContentsMargins(_PAD_PX, _PAD_PX - 2, _PAD_PX, _PAD_PX - 2)
-        col.setSpacing(8)
+        col.setSpacing(SPACE_CARD)
 
         self._result_host = QWidget(box)
         result = QHBoxLayout(self._result_host)
         result.setContentsMargins(0, 0, 0, 0)
-        result.setSpacing(8)
+        result.setSpacing(SPACE_CARD)
         self._mark = QLabel(self._result_host)
         self._mark.setFixedSize(_MARK_PX, _MARK_PX)
         self._mark.setContentsMargins(0, 0, 0, 0)
@@ -459,8 +526,8 @@ class ToolDetails(QWidget):
             col.addWidget(what, 0, Qt.AlignmentFlag.AlignLeft)
         self._grid = QGridLayout()
         self._grid.setContentsMargins(0, 0, 0, 0)
-        self._grid.setHorizontalSpacing(12)
-        self._grid.setVerticalSpacing(5)
+        self._grid.setHorizontalSpacing(SPACE_OUTER)
+        self._grid.setVerticalSpacing(SPACE_TIGHT)
         self._grid.setColumnStretch(1, 1)
         col.addLayout(self._grid)
         self._more = _TextButton("", "", box)
@@ -485,8 +552,8 @@ class ToolDetails(QWidget):
             links = FlowLayout(links_host, 16, 4)
             if algorithm:
                 reopen = _TextButton(self.tr("Open in Processing"), "gear", box)
-                reopen.setToolTip(self.tr("Open this algorithm's dialog with the same settings, to check them or run "
-                                          "it again. The output goes to a new temporary layer."))
+                reopen.setToolTip(self.tr("Open this algorithm's dialog with the same settings. The output goes to a "
+                                          "new temporary layer."))
                 reopen.clicked.connect(self._open_dialog)
                 links.addWidget(reopen)
             if python:
@@ -569,7 +636,7 @@ class ToolDetails(QWidget):
         if isinstance(mark, str):
             lead = QLabel(self._box)
             lead.setFixedSize(_SWATCH_PX, _SWATCH_PX)
-            lead.setStyleSheet(f"background: {mark.strip()}; border: 1px solid {LINE}; border-radius: 3px;")
+            lead.setStyleSheet(f"background: {mark.strip()}; border: 1px solid {LINE}; border-radius: {RADIUS_CHIP}px;")
         elif mark is not None:
             try:
                 from qgis.core import QgsIconUtils
@@ -585,15 +652,13 @@ class ToolDetails(QWidget):
         cell = QWidget(self._box)
         row = QHBoxLayout(cell)
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(6)
+        row.setSpacing(SPACE_CARD)
         row.addWidget(lead, 0, Qt.AlignmentFlag.AlignTop)
         row.addWidget(text, 1)
         return cell
 
     def _listed(self) -> bool:
 
-
-        from .trace_tools import is_search_tool, search_results
 
         card = self._card
         if card.name == "fetch_text":

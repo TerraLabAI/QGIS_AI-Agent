@@ -101,6 +101,8 @@ def _field_kind(name: str):
 
 
 QVAR_STRING = _field_kind("String")
+QVAR_MAP = _field_kind("Map")
+QVAR_LIST = _field_kind("List")
 QVAR_INT = _field_kind("Int")
 QVAR_LONGLONG = _field_kind("LongLong")
 QVAR_DOUBLE = _field_kind("Double")

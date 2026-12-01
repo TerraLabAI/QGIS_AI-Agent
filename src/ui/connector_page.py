@@ -628,8 +628,7 @@ class ConnectorPage(QWidget):
         return {
             "ready": self.tr("Nothing. Open data, no account and no key."),
             "key": self.tr("Your own account with the provider: it will ask for a key."),
-            "community": self.tr("Nothing, but it is run by volunteers. Expect it to be slower or "
-                                 "stricter about how much you can ask for."),
+            "community": self.tr("Free, but run by volunteers: expect it slower or stricter on limits."),
         }.get(status, "")
 
     def tiles(self) -> list:

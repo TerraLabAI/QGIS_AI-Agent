@@ -33,7 +33,7 @@ import zipfile as _zipfile
 
 from ..core.host_platform import IS_WINDOWS
 from ..core.security import anchor, validate_path, validate_read, windows_path_problem, workspace_dir
-from .code_guard_io import _NO_FILE_CHANGE, _guarded_open, note_written, read_refusal
+from .code_guard_io import _NO_FILE_CHANGE, _guarded_open, note_written, read_refusal, replaceable
 
 
 def _check(path, write: bool = False, overwrite: bool | None = None, scoped: bool = True) -> str:
@@ -45,6 +45,8 @@ def _check(path, write: bool = False, overwrite: bool | None = None, scoped: boo
     if isinstance(path, int):
         raise PermissionError("execute_code cannot use a file descriptor.")
     text = anchor(path)
+    if write and overwrite is False and replaceable(text):
+        overwrite = None
 
 
 

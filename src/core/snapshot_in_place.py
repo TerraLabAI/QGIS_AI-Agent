@@ -37,7 +37,7 @@ from qgis.core import QgsProject, QgsVectorLayer
 from .host_platform import release_pooled_handles
 from .layer_order import read_back, write_refusal
 from .logger import log, log_warning
-from .snapshot_features import held_features, refill_from_copy
+from .snapshot_features import held_features, refill_from_copy, stored_features
 from .snapshot_files import restore_group
 from .snapshot_paths import _canvas_held, _refresh_canvas, layer_file_path
 from .snapshot_project import (
@@ -232,7 +232,7 @@ def _memory_same(snapshot, layer) -> bool:
         return record.get("feature_count") == 0 and held_features(layer) == 0
     if layer.subsetString() or held_features(layer) != len(captured):
         return False
-    return _values_digest(layer.getFeatures()) == _values_digest(captured)
+    return _values_digest(stored_features(layer).getFeatures()) == _values_digest(captured)
 
 
 def _values_digest(features) -> bytes:
@@ -420,27 +420,31 @@ def put_back_in_place(snapshot) -> dict | None:
 
 
 
-    if not snapshot.captured or not snapshot.quiet or not os.path.isfile(snapshot.project_path):
-        return None
+    _last["refusal"] = ""
+    if not snapshot.captured or not os.path.isfile(snapshot.project_path):
+        return _refuse("the restore point has no copy", "no_copy")
+    if not snapshot.quiet:
+        return _refuse("the copy was written the old way, signals and all", "not_quiet")
     project = QgsProject.instance()
     started = time.monotonic()
     try:
         return _put_back(snapshot, project, started)
     except Exception as exc:  # noqa: BLE001
         log_warning(f"In-place roll back gave way to a whole restore: {exc}")
+        _last["refusal"] = "exception:" + type(exc).__name__[:40]
         return None
 
 
 def _put_back(snapshot, project, started: float) -> dict | None:
     if any(isinstance(layer, QgsVectorLayer) and layer.isEditable() for layer in project.mapLayers().values()):
-        return _refuse("an edit session is open")
+        return _refuse("an edit session is open", "edit_session")
     captured_sections = _captured_sections(snapshot)
     if _core_sections(project) != captured_sections:
-        return _refuse("the relations changed")
+        return _refuse("the relations changed", "relations_changed")
     then = _normalised(_document(snapshot.project_path))
     now = _write_now(project, snapshot.dir, bool(snapshot.own_paths))
     if _rest(then, _LAYER_SECTIONS) != _rest(now, _LAYER_SECTIONS):
-        return _refuse("a project setting changed")
+        return _refuse("a project setting changed", "setting:" + _differing_section(then, now, _LAYER_SECTIONS))
     then_layers, now_layers = _layer_elements(then), _layer_elements(now)
     added = [lid for lid in now_layers if lid not in then_layers]
     changed = {lid for lid in then_layers
@@ -460,18 +464,24 @@ def _put_back(snapshot, project, started: float) -> dict | None:
     back = [lid for lid in then_layers if lid not in now_layers or lid in changed]
     if not added and not back and not groups:
         if _rest(then) != _rest(now):
-            return _refuse("the layer tree or a layer setting of the project changed")
+            return _refuse("the layer tree or a layer setting of the project changed",
+                           "tree:" + _differing_section(then, now))
         log(f"Roll back of run {snapshot.run_id[:8]}: nothing differs from the restore point "
             f"({time.monotonic() - started:.2f} s, no layer read)")
         project.setDirty(not snapshot._same_as_saved(project.fileName()))
         return _outcome(0, 0, [], [], "Nothing to put back.")
     if any(_needs_whole_read(then_layers[lid]) for lid in back):
-        return _refuse("a layer is embedded or has auxiliary storage")
+        return _refuse("a layer is embedded or has auxiliary storage", "embedded_or_auxiliary")
     if captured_sections and any(lid.encode("utf-8") in captured_sections for lid in back):
-        return _refuse("a layer to read back is in a relation")
+        return _refuse("a layer to read back is in a relation", "layer_in_relation")
     pending = set(getattr(snapshot._pass, "memory_planned", None) or {})
     if any(lid in pending and lid not in snapshot.memory_features for lid in back):
-        return _refuse("a memory layer's copy is still being written")
+        return _refuse("a memory layer's copy is still being written", "memory_copy_writing")
+
+
+
+    if groups and snapshot.files_blocked_now(strict=True) is not None:
+        return _refuse("a file to put back cannot be written now", "files_blocked")
 
     files_put_back: list = []
     with _canvas_held():
@@ -488,12 +498,12 @@ def _put_back(snapshot, project, started: float) -> dict | None:
         source = _source_document(snapshot)
         failed = _read_layers(project, snapshot, back, source)
         if failed:
-            return _refuse(f"{len(failed)} layer(s) could not be read back")
+            return _refuse(f"{len(failed)} layer(s) could not be read back", "layer_read_failed")
         if not _put_nodes(project, back, _tree_places(source)):
-            return _refuse("a layer tree group is gone")
+            return _refuse("a layer tree group is gone", "group_gone")
         short = _refill(snapshot, project, back)
         if short:
-            return _refuse("memory features did not all come back: " + ", ".join(short[:3]))
+            return _refuse("memory features did not all come back: " + ", ".join(short[:3]), "memory_short")
         _project_settings_back(project, source, back)
     _refresh_canvas()
     if files_put_back:
@@ -504,14 +514,14 @@ def _put_back(snapshot, project, started: float) -> dict | None:
     copied, written = _rest(then), _rest(proof)
     if written != copied:
         return _refuse("the project still differs after the layers came back: "
-                       + _first_difference(copied, written))
+                       + _first_difference(copied, written), "proof:" + _differing_section(then, proof))
     if snapshot._groups_to_put_back() or _core_sections(project) != captured_sections:
-        return _refuse("a file or a relation still differs")
+        return _refuse("a file or a relation still differs", "file_or_relation_differs")
     for lid in back:
         layer = project.mapLayer(lid)
         if (lid in snapshot.memory_features and isinstance(layer, QgsVectorLayer)
                 and not layer.subsetString() and not _memory_same(snapshot, layer)):
-            return _refuse(f"memory layer {layer.name()} differs after its refill")
+            return _refuse(f"memory layer {layer.name()} differs after its refill", "memory_differs")
     project.setDirty(not snapshot._same_as_saved(project.fileName()))
     log(f"Roll back of run {snapshot.run_id[:8]} in place: {len(added)} layer(s) removed, {len(back)} read back, "
         f"{len(files_put_back)} file(s) put back, {time.monotonic() - started:.2f} s")
@@ -552,7 +562,42 @@ def _first_difference(a: str, b: str) -> str:
     return f"copy ...{a[max(0, at - 80):at + 80]!r} / now ...{b[max(0, at - 80):at + 80]!r}"
 
 
-def _refuse(why: str) -> None:
+
+
+_last = {"refusal": ""}
+
+
+def last_refusal() -> str:
+    return _last["refusal"]
+
+
+def _differing_section(a, b, leave_out=()) -> str:
+
+
+
+
+    def sections(doc):
+        out: dict = {}
+        child = doc.documentElement().firstChildElement()
+        while not child.isNull():
+            tag = child.tagName()
+            if tag not in leave_out and tag != "projectlayers":
+                out.setdefault(tag, []).append(_text(child))
+            child = child.nextSiblingElement()
+        return out
+
+    try:
+        first, second = sections(a), sections(b)
+        for tag in list(first) + [t for t in second if t not in first]:
+            if first.get(tag) != second.get(tag):
+                return tag[:40]
+    except Exception:  # noqa: BLE001
+        return "unknown"
+    return "projectlayers" if "projectlayers" not in leave_out else "root"
+
+
+def _refuse(why: str, code: str) -> None:
+    _last["refusal"] = code[:60]
     log(f"In-place roll back not possible ({why}): the whole project is read back")
     return
 

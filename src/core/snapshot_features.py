@@ -147,6 +147,59 @@ def _no_geometry_request():
         return None
 
 
+class _StoredFieldsSource:
+
+
+
+
+
+
+
+
+
+
+
+    def __init__(self, reader, stored: list):
+        self._reader = reader
+        self._stored = stored
+
+    def getFeatures(self, request=None):  # noqa: N802
+        from qgis.core import QgsFeatureRequest
+
+        request = QgsFeatureRequest(request) if request is not None else QgsFeatureRequest()
+        stored = self._stored
+        if request.flags() & enum_member(QgsFeatureRequest, "Flag", "SubsetOfAttributes"):
+            stored = [i for i in request.subsetOfAttributes() if i in set(stored)]
+        return self._reader.getFeatures(request.setSubsetOfAttributes(stored))
+
+
+def expression_fields(fields) -> list:
+
+    from qgis.core import Qgis, QgsFields
+
+    expression = getattr(QgsFields, "OriginExpression", None)
+    if expression is None:
+        expression = Qgis.FieldOrigin.Expression
+    return [i for i in range(fields.count()) if fields.fieldOrigin(i) == expression]
+
+
+def stored_features(layer, reader=None):
+
+    fields = layer.fields()
+    virtual = set(expression_fields(fields))
+    reader = layer if reader is None else reader
+    if not virtual:
+        return reader
+    return _StoredFieldsSource(reader, [i for i in range(fields.count()) if i not in virtual])
+
+
+def worker_source(layer):
+
+    from qgis.core import QgsVectorLayerFeatureSource
+
+    return stored_features(layer, QgsVectorLayerFeatureSource(layer))
+
+
 def _valid(layer) -> bool:
     try:
         return bool(layer.isValid())
@@ -414,9 +467,7 @@ class _FeaturePass:
             if not (memory or signed):
                 continue
             try:
-                from qgis.core import QgsVectorLayerFeatureSource
-
-                source = QgsVectorLayerFeatureSource(layer)
+                source = worker_source(layer)
             except Exception:  # noqa: BLE001
                 self._inline(lid, layer, signed, memory)
             else:
@@ -443,9 +494,7 @@ class _FeaturePass:
             if full is not None:
                 source, fields = full[0], full[2]
             else:
-                from qgis.core import QgsVectorLayerFeatureSource
-
-                source = QgsVectorLayerFeatureSource(layer)
+                source = worker_source(layer)
                 fields = layer.fields()
             job = (lid, name, source, fields, count, _copy_table(lid))
         except Exception as exc:  # noqa: BLE001
@@ -602,13 +651,14 @@ class _FeaturePass:
             if full is not None:
                 features = list(full[0].getFeatures())
             elif memory:
-                features = list(layer.getFeatures())
+                features = list(stored_features(layer).getFeatures())
             else:
                 features = None
             if features is not None:
                 self.memory_features[lid] = features
             if signed:
-                source = layer.getFeatures(_no_geometry_request()) if full is not None or features is None else features
+                source = (stored_features(layer).getFeatures(_no_geometry_request())
+                          if full is not None or features is None else features)
                 self.signatures[lid] = {f.id(): _signature(f) for f in source}
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Snapshot skipped the features of {layer.name()}: {exc}")
@@ -840,9 +890,7 @@ def feature_signatures(layer, budget: int, deadline: float | None = None) -> dic
     if _reparses_per_pass(layer):
         return None
     try:
-        from qgis.core import QgsVectorLayerFeatureSource
-
-        reader = _SignatureReader(QgsVectorLayerFeatureSource(layer), _no_geometry_request())
+        reader = _SignatureReader(worker_source(layer), _no_geometry_request())
     except Exception:  # noqa: BLE001
         return None
     reader.start()

@@ -802,6 +802,17 @@ def _start_spare_soon(python: str) -> None:
     threading.Thread(target=_start_spare, args=(python,), name="ai-agent-code-spare", daemon=True).start()
 
 
+def start_spare_ahead() -> None:
+
+
+
+    def start() -> None:
+        python = python_for_child()
+        if python:
+            _start_spare(python)
+    threading.Thread(target=start, name="ai-agent-code-spare", daemon=True).start()
+
+
 def _drop(process, work_dir: str) -> None:
 
     if process.poll() is None:
@@ -878,6 +889,9 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
             "write_roots": planned.get("write_roots") or {},
 
             "granted": planned.get("granted") or ce.D,
+
+            "server_ok": (planned.get("server_ok") if isinstance(planned.get("server_ok"), (bool, list))
+                          else list(planned.get("server_ok") or ())),
 
             "own_files": list(planned.get("own_files") or ()),
 
@@ -1015,6 +1029,12 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
                 "isolated": True,
                 "execution_state": "partial" if written else "unknown",
             }
+
+            coded = status.get("coded")
+            if isinstance(coded, dict) and coded.get("hint"):
+                out.setdefault("hint", str(coded["hint"]))
+                for fact, value in (coded.get("facts") or {}).items():
+                    out.setdefault(str(fact), value)
             if written:
                 out["files_written"] = written
 
@@ -1071,7 +1091,9 @@ def _tripped(status: dict, stdout: str) -> dict:
             f"The snippet {need.get('reason') or 'went past its class'}, which needs the user's "
             "permission. Nothing after that call ran.",
             "NEEDS_PERMISSION", hint="exec_needs_permission", executed=False, isolated=True,
-            needs_permission={"class": str(need.get("class") or ce.D), "reason": str(need.get("reason") or "")},
+            needs_permission={"class": str(need.get("class") or ce.D), "reason": str(need.get("reason") or ""),
+                              "server": bool(need.get("server")),
+                              "target": str(need.get("target") or "")},
             stdout=_cap(stdout),
         )
     else:
@@ -1262,6 +1284,7 @@ def _run(args: dict, run_in_qgis, api_help) -> dict:
         return _in_qgis(args, run_in_qgis)
 
     planned["granted"] = code_runtime.current().granted
+    planned["server_ok"] = code_runtime.current().server_ok
     planned["own_files"] = sorted(code_runtime.current().own_files)
 
 

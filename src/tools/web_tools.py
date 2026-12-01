@@ -55,6 +55,8 @@ _CACHE_S = 300
 _MAX_RECORDS = limits.MAX_FEATURES_PER_CALL
 _MAX_FIELDS = 30
 _DEFAULT_MAX_CHARS = 6000
+
+
 _MAX_CHARS_CAP = 40000
 _BINARY_DATA_TYPES = ("application/zip", "application/x-zip", "image/tiff", "application/geopackage",
                       "application/vnd.sqlite3", "application/x-sqlite3", "application/vnd.google-earth.kmz",
@@ -74,7 +76,7 @@ def register_web_tools(registry: ToolRegistry):
             "properties": {
                 "url": {"type": "string"},
                 "path": {"type": "string"},
-                "max_chars": {"type": "integer", "minimum": 200, "maximum": _MAX_CHARS_CAP},
+                "max_chars": {"type": "integer", "minimum": 200},
             },
             "required": ["url"],
         },
@@ -91,7 +93,7 @@ def register_web_tools(registry: ToolRegistry):
             "properties": {
                 "url": {"type": "string"},
                 "section": {"type": "string"},
-                "max_chars": {"type": "integer", "minimum": 200, "maximum": _MAX_CHARS_CAP},
+                "max_chars": {"type": "integer", "minimum": 200},
             },
             "required": ["url"],
         },
@@ -166,9 +168,81 @@ def _fetch(url: str) -> tuple[object | None, dict | None]:
                                 hint="answer_not_json", kind=kind)
 
 
+
+_PATH_STEP = re.compile(r"""\[\s*(?:'([^']*)'|"([^"]*)"|([^\]]*?))\s*\]|([^.\[\]]+)""")
+
+
 def _walk(value, path: str):
 
-    for step in [p for p in (path or "").split(".") if p != ""]:
+
+
+
+
+
+
+
+    text = (path or "").strip()
+    steps = [next(g for g in found.groups() if g is not None).strip()
+             for found in _PATH_STEP.finditer(text[1:] if text.startswith("$") else text)]
+    return _follow(value, [step for step in steps if step])
+
+
+_FILTER = re.compile(r"""^\?\(?\s*@\.?([^=!<>)]*?)\s*(?:(==|!=|<=|>=|<|>)\s*(.*?))?\s*\)?$""")
+_SLICE = re.compile(r"^(-?\d*):(-?\d*)$")
+
+
+def _literal(text: str):
+    text = text.strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "'\"":
+        return text[1:-1]
+    try:
+        return float(text)
+    except ValueError:
+        return {"true": True, "false": False, "null": None}.get(text, text)
+
+
+def _kept(item, key: str, op, wanted) -> bool:
+
+    got = _follow(item, [part for part in key.split(".") if part]) if key else item
+    if op is None:
+        return got is not None
+    if isinstance(wanted, float) and not isinstance(got, bool):
+        try:
+            got = float(got)
+        except (TypeError, ValueError):
+            return op == "!="
+    try:
+        return {"==": got == wanted, "!=": got != wanted, "<": got < wanted, ">": got > wanted,
+                "<=": got <= wanted, ">=": got >= wanted}[op]
+    except TypeError:
+        return False
+
+
+def _follow(value, steps: list):
+    for at, step in enumerate(steps):
+        sliced, kept = _SLICE.match(step), _FILTER.match(step) if step.startswith("?") else None
+        if isinstance(value, (list, tuple)) and (sliced or kept):
+
+            if sliced:
+                start, stop = (int(n) if n else None for n in sliced.groups())
+                value = list(value[start:stop])
+            else:
+                op = kept.group(2)
+                wanted = _literal(kept.group(3)) if op else None
+                value = [item for item in value if _kept(item, kept.group(1).strip(), op, wanted)]
+            if not value:
+                return None
+            continue
+        if step == "*" or (isinstance(value, (list, tuple)) and not step.lstrip("-").isdigit()):
+            if isinstance(value, dict):
+                items = list(value.values())
+            elif isinstance(value, (list, tuple)):
+                items = value
+            else:
+                return None
+            rest = steps[at + 1:] if step == "*" else steps[at:]
+            found = [part for part in (_follow(item, rest) for item in items) if part is not None]
+            return found or None
         if isinstance(value, dict):
             value = value.get(step)
         elif isinstance(value, (list, tuple)):

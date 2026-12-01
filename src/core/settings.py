@@ -1016,6 +1016,8 @@ class Settings:
 
 
 
+
+
     def _allow_map(self) -> dict:
         raw = self._get("allow_project", "")
         if not raw:

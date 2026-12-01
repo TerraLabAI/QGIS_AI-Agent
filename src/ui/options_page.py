@@ -17,6 +17,7 @@ from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 from ..core.logger import log_warning
 from .shared import toggle_panel_key_text
+from .style import CARD_PADDING, SPACE_OUTER
 
 
 def tr(text: str) -> str:
@@ -27,14 +28,14 @@ class AIAgentOptionsPage(QgsOptionsPageWidget):
     def __init__(self, parent, open_panel, open_settings):
         super().__init__(parent)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(10)
-        intro = QLabel(tr("AI Agent by TerraLab is your AI agent inside QGIS: it loads data, styles layers, runs "
-                          "analyses and builds layouts. It asks before risky changes and you can undo a run."))
+        layout.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
+        layout.setSpacing(SPACE_OUTER)
+        intro = QLabel(tr("Your AI agent inside QGIS: it loads data, styles layers, runs analyses and builds layouts. "
+                          "It asks before risky changes; every run can be undone."))
         intro.setWordWrap(True)
         layout.addWidget(intro)
-        hints = QLabel(tr('Open the panel with {key}, or type "ai" followed by a question in the locator '
-                          "bar ({locator}). Right-click a layer, a feature or the map to ask about it.").format(
+        hints = QLabel(tr('Open the panel with {key}, or type "ai" and a question in the locator ({locator}). '
+                          "Right-click a layer, a feature or the map to ask about it.").format(
             key=toggle_panel_key_text(),
             locator=QKeySequence("Ctrl+K").toString(QKeySequence.SequenceFormat.NativeText)))
         hints.setWordWrap(True)

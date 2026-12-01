@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from qgis.PyQt.QtCore import (
     QAbstractAnimation,
-    QEasingCurve,
     QEvent,
     QRectF,
     QSize,
@@ -46,6 +45,7 @@ from .style import (
     ACCENT,
     ACCENT_INK,
     BTN_SMALL_PX,
+    EASE_ENTER,
     FIELD,
     FONT_BASE,
     FONT_BODY,
@@ -61,8 +61,10 @@ from .style import (
     MOTION_FOLD_MS,
     ON_ACCENT,
     RADIUS_CARD,
+    RADIUS_CHIP,
     RADIUS_CONTROL,
     SPACE_CARD,
+    SPACE_TIGHT,
     SURFACE,
     WEIGHT_MEDIUM,
     _focus_ring,
@@ -103,14 +105,14 @@ _PAGER_QSS = scale_qss_font_px(
 
 
 _PILL_PX = BTN_SMALL_PX
-_BTN_PRIMARY_PILL = _BTN_PRIMARY.replace("padding: 0 12px", "padding: 0 14px")
+_BTN_PRIMARY_PILL = _BTN_PRIMARY
 _BTN_GHOST_PILL = _BTN_GHOST
 
 
 
 _BTN_QUIET_LINK = (
     _BTN_QUIET
-    + "QPushButton { text-align: left; padding: 4px 2px; }"
+    + "QPushButton { text-align: left; padding: 4px 4px; }"
     + f"QPushButton:hover {{ background: transparent; color: {INK}; text-decoration: underline; }}"
     + f"QPushButton:pressed {{ background: transparent; color: {INK_2}; text-decoration: underline; }}"
     + _focus_ring(ACCENT_INK, "2px 0px")
@@ -139,7 +141,7 @@ _OPTION_TEXT_QSS = scale_qss_font_px(
 
 _GLYPH_BTN_QSS = (
     "QToolButton { background: transparent; border: 1px solid transparent;"
-    " border-radius: 5px; padding: 0; }"
+    f" border-radius: {RADIUS_CHIP}px; padding: 0; }}"
     "QToolButton:hover { background: transparent; }"
     f'QToolButton[ring="true"] {{ border-color: {LINE_STRONG}; }}'
     f"QToolButton:focus {{ border-color: {ACCENT}; }}"
@@ -311,7 +313,7 @@ def done_row(parent: QWidget, glyph: str, colour, text: str) -> QWidget:
 
     row = QWidget(parent)
     lay = QHBoxLayout(row)
-    lay.setContentsMargins(2, 0, 2, 0)
+    lay.setContentsMargins(SPACE_TIGHT, 0, SPACE_TIGHT, 0)
     lay.setSpacing(SPACE_CARD)
     icon = QLabel(row)
     icon.setFixedSize(14, 14)
@@ -355,7 +357,7 @@ class FoldMixin:
             return
         fold = QVariantAnimation(self)
         fold.setDuration(MOTION_FOLD_MS)
-        fold.setEasingCurve(QEasingCurve.Type.OutQuint)
+        fold.setEasingCurve(EASE_ENTER)
         fold.setStartValue(int(start))
         fold.setEndValue(0)
         fold.valueChanged.connect(lambda value: self._fold_step(body, value))

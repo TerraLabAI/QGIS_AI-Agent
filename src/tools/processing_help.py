@@ -98,9 +98,19 @@ def _parameter_help(param) -> dict:
 def _get_algorithm_help(args: dict) -> dict:
     algorithm_id = args["algorithm_id"]
     alg = QgsApplication.processingRegistry().algorithmById(algorithm_id)
+    read_as = ""
     if not alg:
+        hint = _provider_hint(algorithm_id)
+        elsewhere = hint.get("closest_algorithms") or []
+        if hint.get("hint") == "algorithm_name_elsewhere" and len(elsewhere) == 1:
 
-        return tool_error(f"Algorithm not found: {algorithm_id}", "INVALID_ARGS", **_provider_hint(algorithm_id))
+
+
+            alg = QgsApplication.processingRegistry().algorithmById(elsewhere[0])
+            read_as = elsewhere[0]
+        if not alg:
+
+            return tool_error(f"Algorithm not found: {algorithm_id}", "INVALID_ARGS", **hint)
 
     params = [_parameter_help(param) for param in alg.parameterDefinitions()]
 
@@ -110,6 +120,8 @@ def _get_algorithm_help(args: dict) -> dict:
         "description": alg.shortDescription() or alg.shortHelpString(),
         "parameters": params,
     }
+    if read_as:
+        out["note"] = f"{algorithm_id} is not in this QGIS; this is {read_as}, the algorithm of that name here."
 
 
 

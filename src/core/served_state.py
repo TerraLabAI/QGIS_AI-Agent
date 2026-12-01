@@ -41,7 +41,6 @@ UPGRADE_URL = build_utm_url(f"/dashboard/{PRODUCT_ID}", "upgrade")
 
 
 PRICING_URL = build_utm_url(f"/{PRODUCT_ID}", "pricing", "pricing")
-PRODUCT_URL = build_utm_url(f"/{PRODUCT_ID}", "dock_branding")
 TERMS_URL = build_utm_url("/terms-of-sale", "settings_terms")
 PRIVACY_URL = build_utm_url("/privacy-policy", "settings_privacy")
 
@@ -49,9 +48,6 @@ DICTATION_PRIVACY_URL = build_utm_url("/privacy-policy", "dictation_privacy", "v
 
 TUTORIAL_URL = build_utm_url("/blog/ai-agent-complete-guide", "tutorial")
 TERRALAB_MORE_URL = build_utm_url("", "menu_more")
-
-
-SITE_HOME_URL = build_utm_url("", "settings_site")
 SUPPORT_EMAIL = "yvann.barbot@terra-lab.ai"
 
 
@@ -561,16 +557,6 @@ def get_served_learn_items() -> list:
     return rows
 
 
-def get_product_url() -> str:
-
-    return _served_url("product_url", PRODUCT_URL)
-
-
-def get_site_url() -> str:
-
-    return _served_url("site_url", SITE_HOME_URL)
-
-
 def get_terms_url() -> str:
     return _served_url("terms_url", TERMS_URL)
 
@@ -620,9 +606,11 @@ def get_support_email() -> str:
 def get_contact_call_url() -> str:
     contact = _served_config.get("contact")
     if isinstance(contact, dict):
-        value = contact.get("call_url")
-        if isinstance(value, str) and value.startswith("https://"):
-            return value
+
+        for key in ("book_call_url", "call_url"):
+            value = contact.get(key)
+            if isinstance(value, str) and value.startswith("https://"):
+                return value
     return _served_url("contact_call_url", BOOK_A_CALL_URL)
 
 
@@ -719,6 +707,30 @@ def get_student_offer() -> dict | None:
 
 
 
+_YEARLY_OFFER: list = [None]
+
+
+def set_yearly_offer(raw) -> None:
+    offer = None
+    if isinstance(raw, dict):
+        label = raw.get("label")
+        url = raw.get("url")
+        cta = raw.get("cta")
+        if isinstance(label, str) and label.strip() and isinstance(url, str) \
+                and url.strip().startswith("https://"):
+            offer = {"label": label.strip()[:120], "url": url.strip(),
+                     "cta": cta.strip()[:40] if isinstance(cta, str) else "",
+                     "ends_trial": raw.get("ends_trial") is True}
+    _YEARLY_OFFER[0] = offer
+
+
+def get_yearly_offer() -> dict | None:
+    return _YEARLY_OFFER[0]
+
+
+
+
+
 _PAYMENT_FAILED: list = [None]
 
 
@@ -737,39 +749,9 @@ def get_pro_price_excludes_tax() -> bool:
 
 
 
-def _served_points(key: str, fallback: tuple) -> list:
-    pricing = _served_config.get("pricing")
-    plan = pricing.get(key) if isinstance(pricing, dict) else None
-    points = plan.get("points") if isinstance(plan, dict) else None
-    if isinstance(points, list):
-        clean = [str(p).strip()[:120] for p in points if str(p or "").strip()]
-        if clean:
-            return clean[:6]
-    return list(fallback)
-
-
 
 
 _PRICE_RE = re.compile(r"[€$£¥]|\b(?:EUR|USD|GBP|CHF)\b", re.IGNORECASE)
-
-
-def get_served_pro_points() -> list:
-
-
-
-
-
-
-    runs = get_pro_runs_per_month()
-    out = []
-    for line in _served_points("pro", ()):
-        if _PRICE_RE.search(line):
-            continue
-        try:
-            out.append(line.format(n=runs))
-        except (IndexError, KeyError, ValueError):
-            out.append(line)
-    return out
 
 
 
@@ -924,6 +906,11 @@ def get_privacy_notice_checks(shipped: tuple) -> tuple:
             return shipped
         out.append(text[:_MAX_LEAD_CHARS])
     return tuple(out)
+
+
+def get_privacy_notice_fine_print(shipped: str) -> str:
+
+    return _served_notice_text("fine_print", _MAX_TOGGLE_NOTE_CHARS) or shipped
 
 
 def get_privacy_notice_toggle(title: str, note: str) -> tuple:

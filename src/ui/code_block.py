@@ -50,6 +50,7 @@ from qgis.PyQt.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
+    QSizePolicy,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -79,10 +80,10 @@ from .style import (
     RADIUS_CHIP,
     RED,
     RED_TINT,
+    SPACE_CARD,
     WEIGHT_MEDIUM,
     qcolor,
 )
-from .transcript import fence
 from .widgets import ElidedLabel
 
 _HEAD_PX = 40
@@ -108,7 +109,7 @@ _BLOCK_QSS = scale_qss_font_px(
     f"QLabel#codeName {{ font-family: {MONO_FAMILY}; font-size: {FONT_HINT}px;"
     f" color: {INK_2}; background: transparent; border: none; }}"
     "QToolButton#codeCopy, QToolButton#codeFold { background: transparent; border: none;"
-    f" border-radius: {RADIUS_CHIP}px; padding: 0 6px; font-size: {FONT_BODY}px;"
+    f" border-radius: {RADIUS_CHIP}px; padding: 0 8px; font-size: {FONT_BODY}px;"
     f" font-weight: {WEIGHT_MEDIUM}; color: {INK_2}; }}"
     f"QToolButton#codeCopy:hover, QToolButton#codeFold:hover {{ color: {INK}; }}"
     "QPlainTextEdit#codeBody { background: transparent; border: none;"
@@ -116,7 +117,7 @@ _BLOCK_QSS = scale_qss_font_px(
     "QPlainTextEdit#codeBody QScrollBar:vertical { background: transparent; width: 8px;"
     " margin: 2px 2px 2px 0; border: none; }"
     f"QPlainTextEdit#codeBody QScrollBar::handle:vertical {{ background: {LINE_STRONG};"
-    " border-radius: 3px; min-height: 24px; }"
+    f" border-radius: {RADIUS_CHIP}px; min-height: 24px; }}"
     f"QPlainTextEdit#codeBody QScrollBar::handle:vertical:hover {{ background: {INK_3}; }}"
     "QPlainTextEdit#codeBody QScrollBar::add-line:vertical,"
     " QPlainTextEdit#codeBody QScrollBar::sub-line:vertical { height: 0px; border: none; }"
@@ -125,7 +126,7 @@ _BLOCK_QSS = scale_qss_font_px(
     "QPlainTextEdit#codeBody QScrollBar:horizontal { background: transparent; height: 8px;"
     " margin: 0 2px 2px 2px; border: none; }"
     f"QPlainTextEdit#codeBody QScrollBar::handle:horizontal {{ background: {LINE_STRONG};"
-    " border-radius: 3px; min-width: 24px; }"
+    f" border-radius: {RADIUS_CHIP}px; min-width: 24px; }}"
     "QPlainTextEdit#codeBody QScrollBar::add-line:horizontal,"
     " QPlainTextEdit#codeBody QScrollBar::sub-line:horizontal { width: 0px; border: none; }"
     "QPlainTextEdit#codeBody QScrollBar::add-page:horizontal,"
@@ -515,6 +516,10 @@ class _Body(QPlainTextEdit):
         super().wheelEvent(event)
 
 
+
+_NAME_MIN_PX = 48
+
+
 class CodeBlock(QFrame):
 
 
@@ -540,8 +545,8 @@ class CodeBlock(QFrame):
         self._head.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._head.setFixedHeight(_HEAD_PX)
         head = QHBoxLayout(self._head)
-        head.setContentsMargins(_PAD_PX, 0, 6, 0)
-        head.setSpacing(7)
+        head.setContentsMargins(_PAD_PX, 0, SPACE_CARD, 0)
+        head.setSpacing(SPACE_CARD)
         glyph = QLabel(self._head)
         glyph.setFixedSize(16, 16)
         glyph.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -551,6 +556,7 @@ class CodeBlock(QFrame):
         self._name = ElidedLabel("", self._head)
         self._name.setObjectName("codeName")
         head.addWidget(self._name, 1, Qt.AlignmentFlag.AlignVCenter)
+        head.addStretch(0)
 
 
         self._fold = QToolButton(self._head)
@@ -562,6 +568,9 @@ class CodeBlock(QFrame):
         self._fold.setIconSize(QSize(11, 11))
         self._fold.clicked.connect(self._on_fold)
         self._fold.hide()
+
+
+        self._fold.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         head.addWidget(self._fold, 0, Qt.AlignmentFlag.AlignVCenter)
         self._copy = QToolButton(self._head)
         self._copy.setObjectName("codeCopy")
@@ -573,7 +582,8 @@ class CodeBlock(QFrame):
         self._copy.setIconSize(QSize(11, 11))
         self._copy.setText(self.tr("Copy"))
         self._copy.clicked.connect(self._on_copy)
-        self._copied_timer = one_shot(self, lambda: self._copy.setText(self.tr("Copy")))
+        self._copied_timer = one_shot(self, lambda: (self._copy.setText(self.tr("Copy")), self._fit_head()))
+        self._copy.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         head.addWidget(self._copy, 0, Qt.AlignmentFlag.AlignVCenter)
         col.addWidget(self._head)
 
@@ -631,10 +641,23 @@ class CodeBlock(QFrame):
 
     def _sync_fold(self, more: bool) -> None:
         self._fold.setVisible(self._foldable and (self._expanded or bool(more)))
+        self._fit_head()
 
     def _sync_fold_label(self) -> None:
         self._fold.setText(self.tr("Collapse") if self._expanded else self.tr("Expand"))
         self._fold.setIcon(_ink_icon(self, "chevron_up" if self._expanded else "chevron_down"))
+        self._fit_head()
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._fit_head()
+
+    def _fit_head(self) -> None:
+
+
+        actions = self._copy.sizeHint().width() + (self._fold.sizeHint().width() if not self._fold.isHidden() else 0)
+        room = self._head.width() - actions - 16 - _PAD_PX - 6 - 7 * 3
+        self._name.setVisible(room >= _NAME_MIN_PX)
 
     def set_wrap(self, wrap: bool) -> None:
 
@@ -656,15 +679,12 @@ class CodeBlock(QFrame):
         except (RuntimeError, AttributeError):
             return
         self._copy.setText(self.tr("Copied"))
+        self._fit_head()
 
 
 
         self._copied_timer.start(_COPIED_MS)
 
-    def to_markdown(self) -> str:
-
-        return fence(self._text, "python" if self._highlighter is not None
-                     and self._highlighter.language == "python" else "")
 
 
 def _ink_icon(widget, name: str):

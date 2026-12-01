@@ -85,7 +85,7 @@ def register_feature_tools(registry: ToolRegistry):
     registry.register(Tool(
         name="delete_features",
         danger="destructive",
-        check_shape="layer",
+        mutates_data=True, check_shape="layer",
         label=QT_TRANSLATE_NOOP("AIAgent", "Delete features from {layer_name}"),
         input_schema={
             "type": "object",

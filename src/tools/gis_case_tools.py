@@ -1979,3 +1979,19 @@ def _get_geocode_layer_status(args: dict) -> dict:
     if result["status"] == "running":
         result["progress"] = None
     return result
+
+
+def shutdown() -> int:
+
+
+
+
+
+    asked = 0
+    for task in list(_GEOCODE_LAYER_ALIVE.values()):
+        try:
+            task.cancel()
+            asked += 1
+        except Exception:  # nosec B110
+            pass
+    return asked

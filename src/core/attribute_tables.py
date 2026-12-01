@@ -33,8 +33,8 @@ from contextlib import contextmanager
 import qgis.core
 from qgis.core import QgsProject, QgsVectorLayer
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QCoreApplication, QEvent
-from qgis.PyQt.QtWidgets import QApplication, QDockWidget
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, Qt
+from qgis.PyQt.QtWidgets import QApplication, QDialog, QDockWidget, QWidget
 
 from . import background
 from .logger import log_warning
@@ -44,9 +44,35 @@ from .qt_compat import qt_deleted
 _DIALOG_PREFIX = "QgsAttributeTableDialog/"
 
 
+def held_widgets() -> list:
+
+
+
+
+    from qgis.utils import iface
+
+    direct = Qt.FindChildOption.FindDirectChildrenOnly
+    widgets = list(QApplication.topLevelWidgets())
+    main = iface.mainWindow() if iface is not None else None
+    if main is not None:
+        widgets += main.findChildren(QWidget, options=direct)
+
+    for group in [w for w in widgets if w.metaObject().className() == "QDockWidgetGroupWindow"]:
+        widgets += group.findChildren(QDockWidget, options=direct)
+    widgets += [w.widget() for w in widgets if isinstance(w, QDockWidget) and w.widget() is not None]
+
+    widgets += [child for w in widgets if isinstance(w, QDialog) and w.isWindow()
+                for child in w.findChildren(QWidget, options=direct)]
+    unique = []
+    for widget in widgets:
+        if widget not in unique:
+            unique.append(widget)
+    return unique
+
+
 def _open_tables(layer) -> list:
     name = _DIALOG_PREFIX + layer.id()
-    return [widget for widget in QApplication.allWidgets() if widget.objectName() == name]
+    return [widget for widget in held_widgets() if widget.objectName() == name]
 
 
 def _docked(table) -> bool:

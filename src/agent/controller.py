@@ -24,6 +24,7 @@ from ..core.host_platform import os_label, plugin_version, qgis_version
 from ..core.logger import log, log_warning
 from ..core.machine import desk_classes
 from ..core.plan import autopilot_open, effort_allowed, efforts_stated
+from ..core.privacy_notice import has_accepted_privacy_notice
 from ..core.project_identity import open_project_file
 from ..core.protocol import CANCEL_QGIS_CLOSED, Approval, Effort, RunStatus
 from ..core.qt_compat import one_shot, qt_deleted
@@ -38,13 +39,14 @@ from .controller_actions import PanelActionsMixin
 from .controller_frames import _ControllerFrames
 from .controller_offers import _ControllerOffers
 from .controller_projects import _ControllerProjects
-from .controller_runs import _ControllerRuns
+from .controller_runs import RESTORE_RECHECK_MS, _ControllerRuns
 from .controller_shared import (
     _DIFF_SETTLE_MS,
     CANCEL_GRACE_MS,
     RESUME_GRACE_S,
     RETRY_MEMORY,
     RUN_SILENCE_S,
+    later,
     tr,
 )
 from .executor import ToolExecutor
@@ -156,6 +158,9 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
 
         self._refusal_retried = False
         self._diff_timer = one_shot(self, self._refresh_run_changes, _DIFF_SETTLE_MS)
+
+        self._held_send = None
+        self._held_send_timer = one_shot(self, self._send_held, RESTORE_RECHECK_MS)
         self._pending_changed = 0
         self._wire_panel()
         self._wire_session()
@@ -188,7 +193,7 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
 
 
 
-        QTimer.singleShot(0, self._track_opened)
+        later(self, 0, self._track_opened)
         if self._account.state in (Account.ACTIVATED, Account.LOCKED):
             self._panel_call("set_connection_state", "connecting", "")
             self._session.connect_to_server()
@@ -250,16 +255,16 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
         if self._suggester is not None:
             self._suggester.shutdown()
         self._unwatch_project()
-        if hasattr(self._account, "unwatch_focus"):
-            self._account.unwatch_focus()
 
         self._set_report_provider(None)
 
 
 
         for timer in (self._end_timer, self._watchdog, self._resend_timer, self._lost_timer, self._diff_timer,
-                      self._conn_lost_timer):
-            timer.stop()
+                      self._conn_lost_timer, self._held_send_timer, getattr(self, "_marks_timer", None)):
+            if timer is not None:
+                timer.stop()
+        self._held_send = None
         self._panel_queue.clear()
 
 
@@ -271,9 +276,14 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
 
         if getattr(self._account, "state", None) == getattr(Account, "PAIRING", object()):
             try:
-                self._account.cancel_pairing()
+                self._cancel_pairing("unload")
             except Exception as exc:  # noqa: BLE001
                 log_warning(f"Sign-in poll not cancelled on unload: {exc}")
+
+
+
+        if hasattr(self._account, "shutdown"):
+            self._account.shutdown()
         run = self._run
         if run is not None and not run.get("cancelled"):
 
@@ -356,9 +366,11 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
 
 
 
+
         tools = self._sync_sibling_tools()
         plan = getattr(self, "_plan_resync", False)
-        if not (tools or plan) or self._run is not None or not self._session.is_online:
+        held = getattr(self._session, "facts_held", False) and has_accepted_privacy_notice()
+        if not (tools or plan or held) or self._run is not None or not self._session.is_online:
             return
         self._plan_resync = False
         log("Plan or sibling plugin tools changed; reconnecting so the server sends the new session")
@@ -453,7 +465,7 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
         self._connect("mode_changed", self._on_mode_changed)
         self._connect("effort_changed", self._on_effort_changed)
         self._connect("pairing_reopen_requested", self._account.reopen_pairing_page)
-        self._connect("pairing_cancel_requested", self._account.cancel_pairing)
+        self._connect("pairing_cancel_requested", lambda: self._cancel_pairing("button"))
         self._connect("pairing_code_submitted", self._account.submit_pairing_code)
         self._connect("update_dismissed", self._on_update_dismissed)
         self._connect("update_download_clicked", self._on_update_download_clicked)
@@ -501,6 +513,8 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
         s.thread_title.connect(self._on_thread_title)
         s.memory_note.connect(self._on_memory_note)
         s.status_line.connect(self._on_status_line)
+        if hasattr(s, "compaction"):
+            s.compaction.connect(self._on_compaction)
         s.sources.connect(self._on_sources)
         if hasattr(s, "report_offer"):
             s.report_offer.connect(lambda run_id, show: self._panel_call("set_report_decision", run_id, show))
@@ -639,7 +653,7 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
         self._crash_ack_wait += 1
         attempt = self._crash_ack_wait
         self._crash_ack_pending[key] = attempt
-        QTimer.singleShot(CRASH_ACK_WAIT_MS, lambda: self._crash_ack_missing(key, attempt))
+        later(self, CRASH_ACK_WAIT_MS, lambda: self._crash_ack_missing(key, attempt))
 
     def _on_crash_comment_ack(self, key: str, stored: bool) -> None:
         if self._crash_ack_pending.pop(key, None) is None:

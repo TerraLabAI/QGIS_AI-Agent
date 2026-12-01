@@ -54,9 +54,10 @@ from .icons import pixmap_for
 from .style import (
     _BTN_OFFER_PILL,
     ACCENT_INK,
-    FONT_BASE,
+    CARD_PADDING,
     FONT_BODY,
     FONT_HINT,
+    FONT_PROSE,
     HOVER,
     HOVER_ON,
     INK,
@@ -83,7 +84,7 @@ _CARD_QSS = (
     f" border-radius: {RADIUS_PANEL}px; }}"
     "QLabel { background: transparent; border: none; }"
 )
-_TITLE_QSS = f"font-size: {FONT_BASE + 1}px; font-weight: 600; color: {INK};"
+_TITLE_QSS = f"font-size: {FONT_PROSE}px; font-weight: {WEIGHT_MEDIUM}; color: {INK};"
 _NOTE_QSS = f"font-size: {FONT_BODY}px; color: {INK_2};"
 _CAPTION_QSS = f"font-size: {FONT_HINT}px; color: {INK_3};"
 _EMAIL_QSS = (f"QWidget#quotaEmail {{ background: {INSET}; border: 1px solid {LINE};"
@@ -92,11 +93,11 @@ _ADDRESS_QSS = f"font-size: {FONT_BODY}px; color: {INK}; background: transparent
 _COPY_PX = 24
 _BTN_COPY = scale_qss_font_px(
     f"QPushButton {{ background: {SURFACE}; color: {INK}; border: 1px solid {LINE};"
-    f" border-radius: {RADIUS_CONTROL - 2}px; padding: 0 10px; font-size: {FONT_HINT}px;"
+    f" border-radius: {RADIUS_CONTROL - 2}px; padding: 0 8px; font-size: {FONT_HINT}px;"
     f" font-weight: {WEIGHT_MEDIUM}; }}"
     f"QPushButton:hover {{ background: {HOVER}; }}"
     f"QPushButton:pressed {{ background: {HOVER_ON}; }}"
-    f'QPushButton[ring="true"]:focus {{ border: 2px solid {ACCENT_INK}; padding: 0 9px; outline: none; }}'
+    f'QPushButton[ring="true"]:focus {{ border: 2px solid {ACCENT_INK}; padding: 0 8px; outline: none; }}'
 )
 _CARD_MARGINS = (14, 12, 12, 14)
 _CLOSE_PX = 16
@@ -345,7 +346,7 @@ class QuotaCard(QWidget):
         self._email.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._email.setStyleSheet(_EMAIL_QSS)
         email = QHBoxLayout(self._email)
-        email.setContentsMargins(10, 4, 4, 4)
+        email.setContentsMargins(CARD_PADDING, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
         email.setSpacing(SPACE_CARD)
         self._address = QLabel(self._email)
         self._address.setStyleSheet(scale_qss_font_px(_ADDRESS_QSS))
@@ -457,8 +458,8 @@ class QuotaCard(QWidget):
         self.state = "free_out"
         if account_cap is not None:
             self._set(self.tr("Free AI Agent was already used by other accounts on this computer."),
-                      account_cap or self.tr("Upgrade to Pro to keep going. Shared computer, or a mistake? "
-                                             "Contact {email} and we will unlock it.").format(
+                      account_cap or self.tr("Upgrade to Pro to keep going. Shared computer or a mistake? Write to "
+                                             "{email}.").format(
                           email=get_support_email()))
         else:
             self._set(offer_text("wall.title", self.tr("You used your last task")),
@@ -548,6 +549,7 @@ class QuotaCard(QWidget):
 
     def _offer(self, trial: tuple | None, wall: bool) -> None:
 
+
         where = self._where()
         if trial:
             self._button_says(trial_cta(trial[0]), trial_short())
@@ -570,11 +572,14 @@ class QuotaCard(QWidget):
         self._caption.setVisible(wall and bool(text))
         self._route_button(lambda: self.plans_requested.emit(where))
         student = get_student_offer()
-        student = wall and student and student["state"] == "offer"
+        student = student and student["state"] == "offer"
         if student:
             self._links.setText(_link("student", get_student_offer()["label"]))
-            note_student_offer_shown("wall")
+            note_student_offer_shown(self._student_surface())
         self._links.setVisible(bool(student))
+
+    def _student_surface(self) -> str:
+        return "low_card" if self.state == "free_low" else "wall"
 
     def _button_says(self, label: str, short: str = "") -> None:
         self._labels = (label, short or label)
@@ -604,7 +609,7 @@ class QuotaCard(QWidget):
 
     def _on_link(self, href: str) -> None:
         if href == "student":
-            open_student_offer("wall", self.window() or self)
+            open_student_offer(self._student_surface(), self.window() or self)
         elif href == "plans":
             self.plans_requested.emit("checkout_return")
         elif href == "write":

@@ -27,6 +27,9 @@
 
 
 
+
+
+
 from __future__ import annotations
 
 from .numbers import as_int
@@ -67,7 +70,6 @@ def current_notice_version() -> int:
 
 
 PRIVACY_NOTICE_KEY = "AIAgent/privacy_notice_accepted_version"
-
 
 
 

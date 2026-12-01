@@ -47,7 +47,11 @@ def _qt_app():
         return None
 
 
-def write_atomic(path: str, text: str | list[str], written=None) -> None:
+def write_atomic(path: str, text: str | list[str], written=None, sync: bool = True) -> None:
+
+
+
+
 
 
 
@@ -68,7 +72,8 @@ def write_atomic(path: str, text: str | list[str], written=None) -> None:
             else:
                 fh.writelines(text)
             fh.flush()
-            os.fsync(fh.fileno())
+            if sync:
+                os.fsync(fh.fileno())
         stat = os.stat(tmp) if written is not None else None
         retry_file_op(os.replace, tmp, path)
         if stat is not None:

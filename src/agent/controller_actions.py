@@ -12,12 +12,12 @@ import os
 import time
 import uuid
 
-from qgis.PyQt.QtCore import QCoreApplication, QTimer
+from qgis.PyQt.QtCore import QCoreApplication
 
 from ..core import datum_choice, layer_removed, link_vault, project_read, restore_guard, telemetry, trace
 from ..core import telemetry_events as ev
 from ..core.checkpoints import KIND_BEFORE, KIND_EDITS, NOT_PUT_BACK
-from ..core.host_platform import resolved
+from ..core.host_platform import THIS_PROCESS, resolved
 from ..core.layer_order import write_blocked_by
 from ..core.logger import log, log_warning, recent_logs
 from ..core.project_identity import open_project_file
@@ -27,7 +27,7 @@ from ..core.served_state import get_pro_offer as _offer
 from ..core.snapshot import REASON_UNSAVED_EDITS, RunSnapshot, diff_changed, layer_file_path, unsaved_edit_layers
 from ..core.snapshot_files import _same_content
 from ..core.telemetry_errors import track_plugin_error, track_restore_failure
-from .controller_shared import tr
+from .controller_shared import later, tr
 
 
 def get_pro_offer() -> str:
@@ -98,15 +98,19 @@ def _blocked_notice(blocked: list) -> str:
     first = blocked[0]
     layer = str(first.get("layer") or "")
     programs = [str(name) for name in first.get("programs") or [] if name]
-    if programs:
-        text = tr("Nothing was changed: {layer} is open in {program}. Close it there, then go back again.").format(
+    if programs == [THIS_PROCESS]:
+
+        text = tr("Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart "
+                  "QGIS.").format(layer=layer)
+    elif programs:
+        text = tr("Nothing changed: {layer} is open in {program}. Close it there, then retry.").format(
             layer=layer, program=programs[0])
     elif first.get("kind") == "read_only":
-        text = tr("Nothing was changed: the file of {layer} is read-only. Make it writable, "
-                  "then go back again.").format(layer=layer)
+        text = tr("Nothing changed: the file of {layer} is read-only. Make it writable, "
+                  "then retry.").format(layer=layer)
     else:
-        text = tr("Nothing was changed: {layer} is in use by another program. Close it there, "
-                  "then go back again.").format(layer=layer)
+        text = tr("Nothing changed: {layer} is in use by another program. Close it there, then "
+                  "retry.").format(layer=layer)
     if len(blocked) > 1:
         text += " " + tr("{n} more files are in the same case.").format(n=len(blocked) - 1)
     return text
@@ -323,7 +327,7 @@ class PanelActionsMixin:
                 message = tr("This point belongs to the project {name}. Open that project to go back to it.").format(
                     name=name)
             else:
-                message = tr("This point belongs to an unsaved project that was closed, so it cannot be restored here.")
+                message = tr("This point belongs to a closed unsaved project: it cannot be restored here.")
             self.notice.emit("warning", message)
             self._send_history()
             return
@@ -410,7 +414,7 @@ class PanelActionsMixin:
 
             waiting = [str(name) for name in result.get("still_saving") or [] if name]
             named = ", ".join(waiting[:3]) + (f" (+{len(waiting) - 3})" if len(waiting) > 3 else "")
-            self.notice.emit("warning", tr("Still saving {layers}. Nothing was changed: try again in a few seconds.")
+            self.notice.emit("warning", tr("Still saving {layers}. Nothing changed: retry in a few seconds.")
                              .format(layers=named or tr("a temporary layer")))
             self._send_history()
             return
@@ -533,7 +537,7 @@ class PanelActionsMixin:
         self._restore_after_stop = ""
 
 
-        QTimer.singleShot(0, lambda: self._go_back_before(run_id))
+        later(self, 0, lambda: self._go_back_before(run_id))
 
     def _go_back_before(self, run_id: str) -> None:
 
@@ -548,8 +552,7 @@ class PanelActionsMixin:
             self.notice.emit("info", tr("Stopped. The run had not changed the project."))
             return
         if not before.available:
-            self.notice.emit("warning", tr("Stopped. The version before this request is no longer kept, "
-                                           "so nothing was undone."))
+            self.notice.emit("warning", tr("Stopped. The version before this request is gone, so nothing was undone."))
             return
         self._on_restore(before.id, False)
 
@@ -590,9 +593,9 @@ class PanelActionsMixin:
         gone = write_blocked_by(QgsProject.instance())
         if gone is not None:
 
-            return tr("{layer} lost its file, and QGIS closes when it saves a project that holds it, so "
-                      "nothing was restored. Remove {layer} from the project, or put its file back and "
-                      "turn its editing on and off once, then try again.").format(layer=gone.name()), "source_gone"
+            return tr("{layer} lost its file, and saving would close QGIS, so nothing was restored. Remove {layer}, or "
+                      "put its file back and toggle its editing once, then retry.").format(
+                layer=gone.name()), "source_gone"
         history = self._executor.history
         versions = {os.path.normcase(resolved(original)) for original, _copy in history.file_versions(thread_id, entry)}
         for layer in unsaved_edit_layers():
@@ -612,8 +615,8 @@ class PanelActionsMixin:
                     log(f"Copy of {name} before saving its edits failed: {exc}")
                     kept = False
                 if not kept or layer.id() in entry.snapshot.unbacked:
-                    return tr("{layer} could not be copied before its unsaved edits were saved, so nothing "
-                              "was restored. Save or discard the edits in QGIS, then try again.").format(
+                    return tr("{layer} could not be copied before saving its edits, so nothing was restored. Save or "
+                              "discard them, then retry.").format(
                         layer=name), "copy_before_save"
             try:
                 saved = bool(layer.commitChanges())
@@ -622,8 +625,8 @@ class PanelActionsMixin:
                 saved, errors = False, [str(exc)]
             if not saved:
                 log(f"Unsaved edits on {name} not saved before a restore: {'; '.join(errors[:3])}")
-                return tr("Your unsaved edits on {layer} could not be saved, so nothing was restored. "
-                          "Save or discard them in QGIS, then try again.").format(layer=name), "commit_refused"
+                return tr("Your unsaved edits on {layer} could not be saved, so nothing was restored. Save or discard "
+                          "them, then retry.").format(layer=name), "commit_refused"
         run_id = current.run_id if current is not None else ""
 
         snapshot = RunSnapshot(f"{run_id or 'run'}-edits-{uuid.uuid4().hex[:12]}")
@@ -643,8 +646,8 @@ class PanelActionsMixin:
             log(f"Edits snapshot failed: {exc}")
             captured = False
         if not captured:
-            return tr("Your changes since this point could not be saved, so nothing was restored. "
-                      "Save the project and try again."), "snapshot_failed"
+            return tr("Your changes since this point could not be saved, so nothing was restored. Save the project and "
+                      "retry."), "snapshot_failed"
         history.add(thread_id, KIND_EDITS, run_id, current.run_index if current is not None else 0,
                     snapshot, fork=False)
         return "", ""

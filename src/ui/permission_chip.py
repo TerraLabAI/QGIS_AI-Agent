@@ -19,6 +19,9 @@
 
 
 
+
+
+
 from __future__ import annotations
 
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QSize, Qt, pyqtSignal
@@ -40,7 +43,7 @@ from .cards_click import PressSurface
 from .confirm_dialog import ask_confirm
 from .font_scale import scale_qss_font_px
 from .icons import icon_for, pixmap_for
-from .quota_card import get_pro_label, pro_price_per_month, trial_short
+from .quota_card import get_pro_label, pro_price_per_month, trial_cta, trial_short
 from .shared import paint_styled_ground, place_by_box, released_on, round_popup_corners, settle_hover, show_popped
 from .style import (
     _BTN_MODE,
@@ -55,15 +58,23 @@ from .style import (
     INK,
     INK_2,
     LINE_STRONG,
+    OFFER_FILL,
+    OFFER_FILL_HOVER,
+    OFFER_FILL_PRESSED,
     OFFER_SOFT,
     OFFER_SOFT_INK,
+    ON_OFFER,
     RADIUS_CARD,
+    RADIUS_CHIP,
     RADIUS_CONTROL,
+    RED,
+    SPACE_CARD,
+    SPACE_TIGHT,
     SURFACE,
+    TAGS,
     WEIGHT_MEDIUM,
     repolish,
 )
-from .styles import BRAND_BLUE, BRAND_RED
 from .widgets import paint_keyboard_ring
 
 CAREFUL, ASK, AUTO = "careful", "ask", "auto"
@@ -89,9 +100,9 @@ DEFAULT_MODE = ASK
 
 
 MODE_VISUALS = {
-    CAREFUL: ("shield", BRAND_BLUE),
+    CAREFUL: ("shield", TAGS["info"][1]),
     ASK: ("shield_check", ACCENT),
-    AUTO: ("bolt", BRAND_RED),
+    AUTO: ("bolt", RED),
 }
 _TILE_SIZE = 26
 _TILE_GLYPH = 15
@@ -108,6 +119,7 @@ _POPOVER_WIDTH = 320
 _POPOVER_MIN_WIDTH = 260
 _CHECK_SIZE = 16
 _CHEVRON_SIZE = 12
+_CTA_PX = 24
 _SHIELD_SIZE = 16
 
 _CHIP_GLYPHS = {CAREFUL: "lu.shield", ASK: "lu.shield-check", AUTO: "lu.zap"}
@@ -154,7 +166,7 @@ def select_qss(name: str) -> str:
 
 
         f"QToolButton#{name} {{ border-color: transparent; color: {INK_2};"
-        f" padding: 0 {_CHEVRON_SIZE + 10}px 0 6px; font-size: {FONT_BODY - 1}px; }}"
+        f" padding: 0 {_CHEVRON_SIZE + 8}px 0 8px; font-size: {FONT_HINT}px; }}"
         f"QToolButton#{name}:hover {{ color: {INK}; }}"
         f'QToolButton#{name}:pressed, QToolButton#{name}[active="true"] {{ color: {INK}; }}'
     )
@@ -178,9 +190,13 @@ _POPOVER_QSS = scale_qss_font_px(
 
 
     f"QPushButton#permissionTag {{ font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; color: {OFFER_SOFT_INK};"
-    f" background: {OFFER_SOFT}; border: none; border-radius: 10px; padding: 2px 8px; min-height: 16px; }}"
+    f" background: {OFFER_SOFT}; border: none; border-radius: {RADIUS_CHIP}px; padding: 4px 8px; min-height: 16px; }}"
     f"QLabel#permissionPrice {{ font-size: {FONT_HINT}px; color: {INK_2};"
     " background: transparent; border: none; }"
+    f"QPushButton#permissionCta {{ background: {OFFER_FILL}; color: {ON_OFFER}; border: none;"
+    f" border-radius: {RADIUS_CONTROL}px; padding: 0 8px; font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; }}"
+    f"QPushButton#permissionCta:hover {{ background: {OFFER_FILL_HOVER}; }}"
+    f"QPushButton#permissionCta:pressed {{ background: {OFFER_FILL_PRESSED}; }}"
     "QLabel { background: transparent; border: none; }"
 )
 
@@ -197,10 +213,12 @@ class _ModeRow(PressSurface):
 
     picked = pyqtSignal(str)
     locked_picked = pyqtSignal(str)
+    unfolded = pyqtSignal()
 
     def __init__(self, approval: str, name: str, line: str, detail: str, parent=None):
         super().__init__(parent)
         self.approval = approval
+        self._line, self._detail = line, detail
         self.setObjectName("permissionRow")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setProperty("hover", False)
@@ -209,7 +227,7 @@ class _ModeRow(PressSurface):
         self.setToolTip(detail)
         self.setAccessibleName(name)
 
-        self.clicked.connect(self.pick)
+        self.clicked.connect(self._on_clicked)
         row = QHBoxLayout(self)
         row.setContentsMargins(_ROW_PAD_X, _ROW_PAD_Y, _ROW_PAD_X, _ROW_PAD_Y)
         row.setSpacing(_ROW_SPACING)
@@ -229,6 +247,14 @@ class _ModeRow(PressSurface):
         self._price.setObjectName("permissionPrice")
         self._price.hide()
         col.addWidget(self._price)
+        self._cta = QPushButton(self)
+        self._cta.setObjectName("permissionCta")
+        self._cta.setFixedHeight(_CTA_PX)
+        self._cta.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._cta.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._cta.clicked.connect(lambda: self.locked_picked.emit(self.approval))
+        self._cta.hide()
+        col.addWidget(self._cta, 0, Qt.AlignmentFlag.AlignLeft)
         row.addLayout(col, 1)
         self._tag = QPushButton(get_pro_label(), self)
         self._tag.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -242,13 +268,16 @@ class _ModeRow(PressSurface):
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self._current = False
         self._locked = False
+        self._unfolded = False
         self.set_current(False)
 
     def set_locked(self, locked: bool) -> None:
 
         self._locked = bool(locked)
+        if not self._locked:
+            self.fold()
         self._label_tag()
-        self._tag.setVisible(self._locked)
+        self._tag.setVisible(self._locked and not self._unfolded)
 
         price = pro_price_per_month() if self._locked else ""
         self._price.setText(price)
@@ -260,7 +289,9 @@ class _ModeRow(PressSurface):
 
     def _label_tag(self) -> None:
 
-        self._tag.setText(trial_short() if get_pro_offer() == "trial" else get_pro_label())
+        trial = get_pro_offer() == "trial"
+        self._tag.setText(trial_short() if trial else get_pro_label())
+        self._cta.setText(trial_cta() if trial else get_pro_label())
         self._describe()
 
     def _describe(self) -> None:
@@ -270,6 +301,23 @@ class _ModeRow(PressSurface):
 
     def is_locked(self) -> bool:
         return self._locked
+
+    def fold(self) -> None:
+
+        self._unfolded = False
+        self._note.setText(self._line)
+        self._cta.hide()
+        self._tag.setVisible(self._locked)
+
+    def _unfold(self) -> None:
+
+
+        self._unfolded = True
+        self._note.setText(self._detail)
+        self._tag.hide()
+        self._cta.show()
+        self._describe()
+        self.unfolded.emit()
 
     def set_current(self, current: bool) -> None:
         self._current = bool(current)
@@ -289,11 +337,11 @@ class _ModeRow(PressSurface):
 
 
 
-        for widget in (self, self._name, self._note, self._price, self._tag):
+        for widget in (self, self._name, self._note, self._price, self._tag, self._cta):
             widget.ensurePolished()
         room = width - 2 * _POPOVER_MARGIN - 2 * _ROW_PAD_X - _ROW_TILE - _ROW_SPACING
         self._label_tag()
-        trailing = self._tag.sizeHint().width() if self._locked else _CHECK_SIZE
+        trailing = (0 if self._unfolded else self._tag.sizeHint().width()) if self._locked else _CHECK_SIZE
         text_width = max(60, room - _ROW_SPACING - trailing)
         metrics = self._note.fontMetrics()
         if metrics.horizontalAdvance(self._note.text()) <= text_width - _WRAP_SLACK:
@@ -305,7 +353,8 @@ class _ModeRow(PressSurface):
                 0, 0, text_width, 0, int(Qt.TextFlag.TextWordWrap), self._note.text()).height()
         self._note.setFixedSize(text_width, note_height)
         price = (_ROW_GAP + self._price.fontMetrics().height()) if self._price.text() else 0
-        text = self._name.sizeHint().height() + _ROW_GAP + note_height + price
+        cta = (_ROW_GAP + 4 + _CTA_PX) if self._unfolded else 0
+        text = self._name.sizeHint().height() + _ROW_GAP + note_height + price + cta
         self.setFixedHeight(2 * _ROW_PAD_Y + max(_ROW_TILE, text))
 
     def enterEvent(self, event):  # noqa: N802
@@ -333,7 +382,19 @@ class _ModeRow(PressSurface):
         super().mouseReleaseEvent(event)
 
     def pick(self) -> None:
-        (self.locked_picked if self._locked else self.picked).emit(self.approval)
+
+        if not self._locked:
+            self.picked.emit(self.approval)
+        elif self._unfolded:
+            self.locked_picked.emit(self.approval)
+        else:
+            self._unfold()
+
+    def _on_clicked(self) -> None:
+        if not self._locked:
+            self.picked.emit(self.approval)
+        elif not self._unfolded:
+            self._unfold()
 
     def is_current(self) -> bool:
         return self._current
@@ -357,6 +418,7 @@ class PermissionPopover(QFrame):
 
     picked = pyqtSignal(str)
     upgrade_requested = pyqtSignal()
+    resized = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
@@ -366,13 +428,13 @@ class PermissionPopover(QFrame):
         self.setStyleSheet(_POPOVER_QSS)
         col = QVBoxLayout(self)
         col.setContentsMargins(_POPOVER_MARGIN, _POPOVER_MARGIN, _POPOVER_MARGIN, _POPOVER_MARGIN)
-        col.setSpacing(2)
+        col.setSpacing(SPACE_TIGHT)
 
 
         self._head = QLabel(QCoreApplication.translate(
             "PermissionChip", "AI permissions"), self)
         self._head.setObjectName("permissionHead")
-        self._head.setContentsMargins(_ROW_PAD_X, 8, _ROW_PAD_X, 6)
+        self._head.setContentsMargins(_ROW_PAD_X, SPACE_CARD, _ROW_PAD_X, SPACE_CARD)
         col.addWidget(self._head)
         self._rows: dict[str, _ModeRow] = {}
         lines = mode_lines()
@@ -380,6 +442,7 @@ class PermissionPopover(QFrame):
             row = _ModeRow(approval, name, lines[approval], note, self)
             row.picked.connect(self._on_picked)
             row.locked_picked.connect(self._on_locked)
+            row.unfolded.connect(self.resized.emit)
             self._rows[approval] = row
             col.addWidget(row)
 
@@ -397,6 +460,10 @@ class PermissionPopover(QFrame):
     def shows_pro_tag(self) -> bool:
         row = self._rows.get(AUTO)
         return row is not None and row.is_locked()
+
+    def fold(self) -> None:
+        for row in self._rows.values():
+            row.fold()
 
     def fit(self, width: int) -> None:
 
@@ -628,6 +695,7 @@ class PermissionChip(QToolButton):
             self._popover = PermissionPopover(self)
             self._popover.picked.connect(self._on_picked)
             self._popover.upgrade_requested.connect(self.upgrade_requested.emit)
+            self._popover.resized.connect(self._place)
             self._popover.installEventFilter(self)
         self._popover.set_paid(self._paid)
         self._popover.set_current(self._mode)
@@ -635,13 +703,19 @@ class PermissionChip(QToolButton):
 
     def _open(self) -> None:
         popover = self.popover()
-        box = self.parentWidget() or self
-        popover.fit(max(_POPOVER_MIN_WIDTH, min(_POPOVER_WIDTH, box.width())))
+        popover.fold()
         self.setProperty("active", True)
         repolish(self)
-        show_popped(popover, place_by_box(popover, box))
+        show_popped(popover, self._place())
         if popover.shows_pro_tag():
             self.upsell_shown.emit()
+
+    def _place(self) -> bool:
+
+        popover = self.popover()
+        box = self.parentWidget() or self
+        popover.fit(max(_POPOVER_MIN_WIDTH, min(_POPOVER_WIDTH, box.width())))
+        return place_by_box(popover, box)
 
     def eventFilter(self, watched, event):  # noqa: N802
         if watched is self._popover and event.type() == QEvent.Type.Hide:
@@ -670,11 +744,11 @@ class PermissionChip(QToolButton):
             title=self.tr("Turn on Autopilot?"),
             points=(
                 ("lu.navigation", self.tr("Works on its own") + "\n" + self.tr(
-                    "The AI agent runs every step without asking, even to delete a layer or run code."), accent),
+                    "Every step runs without asking, even deleting a layer or running code."), accent),
                 ("shield_check", self.tr("Still asks for what matters") + "\n" + self.tr(
                     "Spending credits or reaching an unknown site."), ACCENT),
                 ("undo", self.tr("Undo is there") + "\n" + self.tr(
-                    "It brings your project back. Files on disk are not covered."), BRAND_BLUE),
+                    "It brings your project back. Files on disk are not covered."), ACCENT_INK),
             ),
             note=self.tr("The next chat starts in Balanced again."),
             cancel_text=self.tr("Cancel"),

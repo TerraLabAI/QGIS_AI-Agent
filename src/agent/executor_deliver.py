@@ -279,6 +279,10 @@ class _ExecutorDeliver:
 
 
             self._code_release(call)
+        elif (isinstance(result, dict) and result.get("needs_permission") and not call.get("card_allowed")
+              and getattr(self._registry.get_tool(name), "reads_first", False) and run_id not in self._cancelled):
+            self._tool_tripped(call, result)
+            return
         if run_id in self._cancelled:
 
 
@@ -503,6 +507,8 @@ class _ExecutorDeliver:
             if danger == Danger.DESTRUCTIVE or mutates:
                 snapshot.backup_targets(args)
             if name == CODE_TOOL and ce.RANK.get(code_grant, ce.RANK[ce.ASK]) >= ce.RANK[ce.FW]:
+
+
 
 
 

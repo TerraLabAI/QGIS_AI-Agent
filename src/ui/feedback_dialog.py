@@ -27,6 +27,7 @@ from ..api.terralab_client import TerraLabClient
 from ..core.host_platform import os_info, os_label, plugin_version, prefers_reduced_motion
 from ..core.log_scrub import scrub_secrets, scrub_user_paths
 from ..core.logger import log_warning, recent_logs
+from ..core.privacy_notice import has_accepted_privacy_notice
 from ..core.served_state import PRODUCT_ID, SUPPORT_EMAIL, _served_text
 from .dock.about import CONTACT_QSS
 from .font_scale import apply_font_scale_to_tree, scale_px_length, scale_qss_font_px
@@ -38,11 +39,18 @@ from .style import (
     _BTN_PRIMARY,
     ACCENT,
     BTN_PILL_PX,
+    CARD_PADDING,
+    DIALOG_PADDING,
     FONT_BASE,
     FONT_HINT,
     INK,
     LINE,
+    RADIUS_CONTROL,
     RED,
+    SPACE_CARD,
+    SPACE_OUTER,
+    SPACE_STAGE,
+    SPACE_TIGHT,
     SURFACE,
     keyboard_ring,
     with_platform_font,
@@ -52,7 +60,7 @@ from .widgets import placeholder_ink
 
 _BOX_QSS = scale_qss_font_px(
     f"QPlainTextEdit#fbBox {{ font-size: {FONT_BASE}px; color: {INK}; background: {SURFACE};"
-    f" border: 1px solid {LINE}; border-radius: 8px; padding: 8px 10px; }}"
+    f" border: 1px solid {LINE}; border-radius: {RADIUS_CONTROL}px; padding: 8px 8px; }}"
     f"QPlainTextEdit#fbBox:focus {{ border-color: {ACCENT}; }}")
 
 
@@ -124,7 +132,10 @@ def _policy_line() -> str:
 
 def feedback_payload(message: str, conversation: str, run_id: str, entry: str, rating: str = "") -> dict:
 
-    lines = [_clean(line) for line in recent_logs().splitlines()][-_LOG_LINES_MAX:]
+
+    accepted = has_accepted_privacy_notice()
+    lines = [_clean(line) for line in recent_logs().splitlines()][-_LOG_LINES_MAX:] if accepted else []
+    conversation = conversation if accepted else ""
     system, release, machine = os_info()
     try:
         from qgis.core import Qgis
@@ -207,10 +218,10 @@ class FeedbackDialog(QDialog):
         self.setObjectName("feedbackDialog")
         self.setStyleSheet(CONTACT_QSS + _BOX_QSS)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 22, 24, 22)
-        layout.setSpacing(14)
+        layout.setContentsMargins(DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING)
+        layout.setSpacing(SPACE_OUTER)
         head = QHBoxLayout()
-        head.setSpacing(14)
+        head.setSpacing(SPACE_OUTER)
         self._seat = QWidget(self)
         self._seat.setFixedSize(scale_px_length(46), scale_px_length(54))
         self._mascot = Mascot(self._seat)
@@ -218,7 +229,7 @@ class FeedbackDialog(QDialog):
         self._mascot.set_mood("listen")
         head.addWidget(self._seat, 0, Qt.AlignmentFlag.AlignVCenter)
         words = QVBoxLayout()
-        words.setSpacing(2)
+        words.setSpacing(SPACE_TIGHT)
         title = QLabel(tr("Send feedback"), self)
         title.setObjectName("ctTitle")
         words.addWidget(title)
@@ -232,12 +243,12 @@ class FeedbackDialog(QDialog):
         card = QFrame(self)
         card.setObjectName("ctCard")
         inner = QVBoxLayout(card)
-        inner.setContentsMargins(16, 16, 16, 14)
-        inner.setSpacing(10)
+        inner.setContentsMargins(SPACE_STAGE, SPACE_STAGE, SPACE_STAGE, CARD_PADDING)
+        inner.setSpacing(SPACE_OUTER)
         self._text = QPlainTextEdit(card)
         self._text.setObjectName("fbBox")
-        self._text.setPlaceholderText(tr("What happened, and what did you expect? For example: the buffer came out "
-                                         "in degrees instead of metres."))
+        self._text.setPlaceholderText(tr("What happened, and what did you expect? E.g. the buffer came out in degrees, "
+                                         "not metres."))
         placeholder_ink(self._text)
         self._text.setTabChangesFocus(True)
         self._text.installEventFilter(self)
@@ -259,7 +270,7 @@ class FeedbackDialog(QDialog):
 
 
         row = QHBoxLayout()
-        row.setSpacing(8)
+        row.setSpacing(SPACE_CARD)
         row.addStretch(1)
         self._cancel = QPushButton(tr("Cancel"), card)
         self._cancel.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -281,7 +292,7 @@ class FeedbackDialog(QDialog):
             metrics.horizontalAdvance(tr("Send")), metrics.horizontalAdvance(tr("Sending...")))))
         self._send.clicked.connect(self._on_send)
         row.addWidget(self._send)
-        inner.addSpacing(2)
+        inner.addSpacing(SPACE_TIGHT)
         inner.addLayout(row)
         apply_font_scale_to_tree(self)
         self.adjustSize()
@@ -299,8 +310,10 @@ class FeedbackDialog(QDialog):
 
     def _note_text(self) -> str:
         if not self._auth():
-            return tr("Sign in to send feedback from here, or write to us at {email}.").format(
+            return tr("Sign in to send feedback here, or write to {email}.").format(
                 email=_report_email())
+        if not has_accepted_privacy_notice():
+            return tr("Sent with plugin, QGIS and system versions, without the log or this chat.")
         return tr("Sent with this conversation and the plugin's recent log.")
 
     def eventFilter(self, obj, event):  # noqa: N802
@@ -362,9 +375,9 @@ class FeedbackDialog(QDialog):
             self.accept()
             return
         if answer.get("code") == "RATE_LIMITED":
-            self._failure.setText(tr("You sent several reports in a short time. Try again in a few minutes."))
+            self._failure.setText(tr("Several reports in a short time. Try again in a few minutes."))
         else:
-            self._failure.setText(tr("Could not send. Check your connection and try again, or write to us at {email}.")
+            self._failure.setText(tr("Could not send. Check your connection, or write to {email}.")
                                   .format(email=_report_email()))
         self._failure.show()
         self._sync_send()

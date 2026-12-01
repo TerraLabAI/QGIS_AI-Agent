@@ -574,11 +574,6 @@ def note_own_paths(paths) -> None:
         _own_paths.update({_norm(full), _norm(os.path.realpath(full))})
 
 
-def written_by_agent(path: str) -> bool:
-
-    return _norm(path) in _own_paths
-
-
 def _layer_folders() -> list[str]:
 
 

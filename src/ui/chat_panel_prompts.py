@@ -31,6 +31,7 @@ from .loader import DotsLoader, ElapsedClock, ShimmerLabel, user_waiting
 from .mascot_stage import CARD, QUESTION
 from .plugin_self_update import one_click_result_tracker, start_plugin_self_update
 from .shared import AGENT_ACTION, PLUGIN_DIR
+from .style import FONT_BASE, FONT_BODY, FONT_HINT, SPACE_CARD, SPACE_STAGE, SPACE_TIGHT
 from .terralab_menu import open_plugin_manager_updates
 from .widgets import ElidedLabel, Spinner
 
@@ -519,8 +520,8 @@ class _ChatPanelPrompts:
             title = self.tr("Undo changes?")
         points = []
         if hand:
-            points.append(("pencil", self.tr("Undo would put back the AI agent's version over your changes. "
-                                             "Your version stays in Map history as Your edits.")))
+            points.append(("pencil", self.tr("Undo would put the AI agent's version over your changes. Yours stays in "
+                                             "Map history as Your edits.")))
         if discard:
             points.append(("lu.history", self.tr("Back to the project as this chat found it.") if whole
                            else self.tr("Back to the oldest version still kept.")))
@@ -693,13 +694,13 @@ class _LayerList(QWidget):
         super().__init__(parent)
 
         self._qss_label = scale_qss_font_px(
-            f"font-size: 11px; color: {S.INK_3}; background: transparent;")
-        self._qss_name = scale_qss_font_px(f"font-size: 13px; color: {S.INK}; background: transparent;")
+            f"font-size: {FONT_HINT}px; color: {S.INK_3}; background: transparent;")
+        self._qss_name = scale_qss_font_px(f"font-size: {FONT_BASE}px; color: {S.INK}; background: transparent;")
         self._ink = S.INK_2
         col = QVBoxLayout(self)
         indent = scale_px_length(BADGE_PX) + ROW_SPACING
-        col.setContentsMargins(SIDE_PAD + indent, 0, SIDE_PAD, 16)
-        col.setSpacing(3)
+        col.setContentsMargins(SIDE_PAD + indent, 0, SIDE_PAD, SPACE_STAGE)
+        col.setSpacing(SPACE_TIGHT)
         known = all(item.get("group") in ("removed", "restored") for item in items)
         if known:
 
@@ -733,8 +734,8 @@ class _LayerList(QWidget):
             self._more.setObjectName("restoreLayersMore")
             self._more.setCursor(Qt.CursorShape.PointingHandCursor)
             self._more.setStyleSheet(scale_qss_font_px(
-                "QPushButton { background: transparent; border: none; padding: 2px 0; text-align: left;"
-                f" font-size: 12px; color: {S.INK_2}; }}"
+                "QPushButton { background: transparent; border: none; padding: 4px 0; text-align: left;"
+                f" font-size: {FONT_BODY}px; color: {S.INK_2}; }}"
                 f"QPushButton:hover {{ color: {S.INK}; }}"))
             self._more.clicked.connect(self._expand)
             col.addWidget(self._more, 0, Qt.AlignmentFlag.AlignLeft)
@@ -745,7 +746,7 @@ class _LayerList(QWidget):
         row = QWidget(self)
         line = QHBoxLayout(row)
         line.setContentsMargins(0, 0, 0, 0)
-        line.setSpacing(8)
+        line.setSpacing(SPACE_CARD)
         glyph = QLabel(row)
         glyph.setFixedSize(14, 14)
         glyph.setPixmap(pixmap_for(row, _layer_glyph(name, layer_id), 14, QColor(self._ink)))

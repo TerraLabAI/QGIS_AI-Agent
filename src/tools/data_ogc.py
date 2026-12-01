@@ -467,6 +467,8 @@ def _wcs_extract(base: str, coverage: str, name: str, crs: str, bbox) -> dict:
         return tool_error(f"The WCS at {base} did not describe {coverage!r}: {failure}",
                           hint="ogc_wcs_describe_failed")
     fmt, ext, cell_bytes = ogc_inspect.pick_grid_format(described.get("formats") or [])
+    if not fmt and "version" in (described.get("exception") or "").lower():
+        return _wcs20_extract(base, coverage, name, crs, (west, south, east, north))
     if described.get("exception") or not fmt:
         reason = described.get("exception") or "it offers neither a GeoTIFF nor an ASCII grid"
         return tool_error(f"The WCS at {base} cannot hand {coverage!r} over as a GeoTIFF: {reason}",
@@ -549,6 +551,52 @@ def _wcs_extract(base: str, coverage: str, name: str, crs: str, bbox) -> dict:
     del body
     return run_on_main_thread(lambda: _add_wcs_extract(path, name, base, coverage, (west, south, east, north),
                                                        {"size_bytes": size}), timeout=60)
+
+
+_EPSG_URI = "http://www.opengis.net/def/crs/EPSG/0/"
+
+
+def _wcs20_extract(base: str, coverage: str, name: str, crs: str, box: tuple) -> dict:
+
+
+
+
+
+
+    west, south, east, north = box
+    ceiling = limits.current("MAX_DOWNLOAD_BYTES")
+    params = {"SERVICE": "WCS", "VERSION": "2.0.1", "REQUEST": "GetCoverage", "FORMAT": "image/tiff",
+              "SUBSETTINGCRS": f"{_EPSG_URI}4326"}
+    if crs.upper().startswith("EPSG:"):
+        params["OUTPUTCRS"] = _EPSG_URI + crs.split(":", 1)[1]
+    subsets = f"&SUBSET=Lat({south},{north})&SUBSET=Long({west},{east})"
+    said = ""
+
+    for candidate in dict.fromkeys([coverage.replace(":", "__", 1), coverage]):
+        request = urllib.request.Request(ogc_inspect.with_query(base, {**params, "COVERAGEID": candidate}) + subsets)
+        try:
+            answer = net.fetch(request, timeout=_WCS_TIMEOUT_S * 2, max_bytes=ceiling,
+                               total_timeout=_WCS_TIMEOUT_S * 6)
+        except net.FetchCancelled:
+            raise
+        except (urllib.error.URLError, OSError) as exc:
+            said = str(exc)
+            continue
+        body = answer.body or b""
+        if data_wcs_grid.is_grid(body, ".tif"):
+            stem = file_stem(name or coverage, "coverage")
+            path = os.path.join(create_managed_temp_dir("wcs"), f"{stem}.tif")
+            try:
+                with open(path, "wb") as handle:
+                    handle.write(body)
+            except OSError as exc:
+                return tool_error(f"Could not write the coverage to disk: {exc}", hint="ogc_wcs_write_failed")
+            facts = {"size_bytes": len(body), "wcs_version": "2.0.1"}
+            return run_on_main_thread(lambda p=path, f=facts: _add_wcs_extract(p, name, base, coverage, box, f),
+                                      timeout=60)
+        said = ogc_inspect.wcs10_description(body).get("exception") or body[:200].decode("utf-8", "replace")
+    return tool_error(f"The WCS at {base} refuses version 1.0.0, and its 2.0.1 GetCoverage of {coverage!r} "
+                      f"returned no GeoTIFF: {said}", hint="ogc_wcs_no_geotiff")
 
 
 def _add_wcs_extract(path: str, name: str, base: str, coverage: str, bbox, facts: dict) -> dict:
@@ -1010,9 +1058,11 @@ def _wfs_failure(url: str, typename: str, crs: str, qgis_message: str,
         if detail:
 
             return head + (f" {crs} is offered, so the CRS is not the problem." if offered else "")
-        return (f"{head} A smaller max_features may fit"
-                + (f"; {crs} is offered, so the CRS is not the problem." if offered else
-                   f", or a srsname other than {crs}."))
+
+
+        return (f"{head} QGIS gave no reason"
+                + (f" and the service counts {hits:,} features for this type" if hits is not None else "")
+                + (f"; {crs} is offered, so the CRS is not the problem." if offered else "."))
     return (f"No answer from the WFS at {url} that names any type. "
             + (f"QGIS said: {detail}. " if detail else "")
             + "inspect_data_source checks the URL.")
@@ -1287,6 +1337,19 @@ def _add_wfs_layer(args: dict) -> dict:
             source.removeParam("version")
             source.setParam("version", spoken)
             out = _copy()
+
+
+
+
+    for version in ("", "1.1.0"):
+        if "natural order without a primary key" not in str(out.get("_error") or ""):
+            break
+        source.removeParam("pagingEnabled")
+        source.setParam("pagingEnabled", "false")
+        if version:
+            source.removeParam("version")
+            source.setParam("version", version)
+        out = _copy()
     if out.get("_invalid"):
         said = out.get("_qgis_message") or _wfs_logged_reason(typename)
         failure = tool_error(_wfs_failure(url, typename, crs, said, hits))

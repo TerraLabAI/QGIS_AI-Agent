@@ -32,7 +32,10 @@ from .style import (
     LINE,
     LINE_STRONG,
     RADIUS_CARD,
+    RADIUS_CHIP,
     RADIUS_CONTROL,
+    SPACE_CARD,
+    SPACE_TIGHT,
     SURFACE,
     hover_pill,
     qcolor,
@@ -49,7 +52,7 @@ _POPOVER_QSS = scale_qss_font_px(
     f"QFrame#examplesPopover {{ background: {SURFACE};"
     f" border: 1px solid {LINE_STRONG}; border-radius: {RADIUS_CARD}px; }}"
     f"QLabel#examplesSection {{ font-size: {FONT_HINT}px; color: {INK_3};"
-    " padding: 8px 8px 2px 8px; background: transparent; }"
+    " padding: 8px 8px 4px 8px; background: transparent; }"
     f"QLabel#exampleTitle {{ font-size: {FONT_BODY}px; color: {INK}; background: transparent; }}"
     f"QLabel#exampleNote {{ font-size: {FONT_HINT}px; color: {INK_2}; background: transparent; }}"
     f"QLabel#exampleTag {{ font-size: {FONT_MICRO}px; color: {INK_3}; background: transparent; }}"
@@ -69,9 +72,9 @@ _POPOVER_QSS = scale_qss_font_px(
 
 
     f"QScrollBar:vertical {{ background: {LINE}; width: 10px; margin: 2px;"
-    " border: none; border-radius: 5px; }"
+    f" border: none; border-radius: {RADIUS_CHIP}px; }}"
     f"QScrollBar::handle:vertical {{ background: {INK_3};"
-    " border-radius: 4px; min-height: 28px; margin: 1px; }"
+    f" border-radius: {RADIUS_CHIP}px; min-height: 28px; margin: 1px; }}"
     f"QScrollBar::handle:vertical:hover {{ background: {INK_2}; }}"
     "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
     "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
@@ -101,7 +104,7 @@ class _Row(PressSurface):
         self._full_note = note
         row = QHBoxLayout(self)
         row.setContentsMargins(_ROW_PAD_X, _ROW_PAD_Y, _ROW_PAD_X, _ROW_PAD_Y)
-        row.setSpacing(8)
+        row.setSpacing(SPACE_CARD)
         if bare:
             mark = QLabel(self)
             mark.setFixedSize(_TILE, _TILE)
@@ -113,7 +116,7 @@ class _Row(PressSurface):
         row.addWidget(mark, 0, Qt.AlignmentFlag.AlignVCenter)
         col = QVBoxLayout()
         col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(1)
+        col.setSpacing(SPACE_TIGHT)
         self._title = QLabel(self)
         self._title.setObjectName("exampleTitle")
         self._title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)

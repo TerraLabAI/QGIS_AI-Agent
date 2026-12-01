@@ -31,7 +31,9 @@ from .style import (
     ACCENT_INK,
     ACCENT_TINT,
     BTN_PRIMARY_WIDE_PX,
+    DIALOG_PADDING,
     FONT_BODY,
+    FONT_HEADING,
     FONT_HINT,
     INK,
     INK_2,
@@ -39,7 +41,13 @@ from .style import (
     LINE,
     RADIUS_CARD,
     RADIUS_CHIP,
+    SPACE_CARD,
+    SPACE_OUTER,
+    SPACE_STAGE,
+    SPACE_TIGHT,
     SURFACE,
+    WEIGHT_MEDIUM,
+    WEIGHT_TITLE,
     keyboard_ring,
 )
 
@@ -53,9 +61,9 @@ _QSS = scale_qss_font_px(
 
 
     f" border-radius: {RADIUS_CHIP}px; }}"
-    f"QLabel#updateGateBadgeText {{ font-size: {FONT_HINT}px; font-weight: 600; color: {ACCENT_INK};"
+    f"QLabel#updateGateBadgeText {{ font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; color: {ACCENT_INK};"
     " background: transparent; border: none; }"
-    f"QLabel#updateGateTitle {{ font-size: 16px; font-weight: 600; color: {INK};"
+    f"QLabel#updateGateTitle {{ font-size: {FONT_HEADING}px; font-weight: {WEIGHT_TITLE}; color: {INK};"
     " background: transparent; border: none; }"
     f"QLabel#updateGateBody {{ font-size: {FONT_BODY}px; color: {INK_2};"
     " background: transparent; border: none; }"
@@ -76,7 +84,7 @@ class UpdateGate(QWidget):
         self.version = ""
         self.setStyleSheet(_QSS)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(16, 24, 16, 24)
+        outer.setContentsMargins(SPACE_STAGE, DIALOG_PADDING, SPACE_STAGE, DIALOG_PADDING)
         outer.setSpacing(0)
         outer.addStretch(1)
 
@@ -87,12 +95,12 @@ class UpdateGate(QWidget):
 
         self._card.setFixedWidth(_CARD_MAX_W)
         col = QVBoxLayout(self._card)
-        col.setContentsMargins(22, 22, 22, 22)
-        col.setSpacing(10)
+        col.setContentsMargins(DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING)
+        col.setSpacing(SPACE_OUTER)
 
         icon_row = QHBoxLayout()
         icon_row.setContentsMargins(0, 0, 0, 0)
-        icon_row.setSpacing(12)
+        icon_row.setSpacing(SPACE_OUTER)
         icon = QLabel(self._card)
         icon.setFixedSize(_ICON_PX, _ICON_PX)
 
@@ -112,7 +120,7 @@ class UpdateGate(QWidget):
         badge.setObjectName("updateGateBadge")
         badge.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         badge_row = QHBoxLayout(badge)
-        badge_row.setContentsMargins(9, 3, 9, 3)
+        badge_row.setContentsMargins(SPACE_CARD, SPACE_TIGHT, SPACE_CARD, SPACE_TIGHT)
         badge_row.setSpacing(0)
         badge_text = QLabel(self.tr("Update required"), badge)
         badge_text.setObjectName("updateGateBadgeText")
@@ -136,14 +144,13 @@ class UpdateGate(QWidget):
         self._note.hide()
         col.addWidget(self._note)
 
-        self._body = body = QLabel(self.tr("Update to keep using {product}. It takes one click, and the "
-                                           "plugin reloads on its own.")
+        self._body = body = QLabel(self.tr("Update to keep using {product}. One click; the plugin reloads itself.")
                                    .format(product=PRODUCT_NAME), self._card)
         body.setObjectName("updateGateBody")
         body.setWordWrap(True)
         col.addWidget(body)
 
-        col.addSpacing(4)
+        col.addSpacing(SPACE_TIGHT)
         self._button = QPushButton(self.tr("Update now"), self._card)
         self._button.setObjectName("updateGateButton")
         self._button.setCursor(Qt.CursorShape.PointingHandCursor)

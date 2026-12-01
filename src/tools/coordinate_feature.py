@@ -29,6 +29,8 @@ def register_coordinate_feature_tools(registry: ToolRegistry) -> None:
     registry.register(Tool(
         name="create_coordinate_feature",
         danger="write",
+
+        mutates_data=True, creates_layer_at=("layer_name",),
         label=QT_TRANSLATE_NOOP("AIAgent", "Create a {geometry_type} feature[ in {target_layer}]"),
         input_schema={
             "type": "object",

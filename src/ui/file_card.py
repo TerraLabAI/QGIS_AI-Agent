@@ -53,7 +53,7 @@ from .file_links import suffix_of
 from .icons import theme_pixmap
 from .layer_links import _MoreChip
 from .shared import event_pos
-from .style import FILE_BADGES, FONT_MICRO, HOVER, INK_2, RADIUS_CHIP, ROW_PX
+from .style import FILE_BADGES, FONT_MICRO, HOVER, INK_2, RADIUS_CHIP, ROW_PX, SPACE_TIGHT
 from .widgets import ElidedLabel, IconButton
 
 ROW_PAD_X = 8
@@ -246,7 +246,7 @@ class FileOutputCard(PressSurface):
             f" border-radius: {RADIUS_CHIP}px; }}")
         actions = QHBoxLayout(self._actions)
         actions.setContentsMargins(0, 0, 0, 0)
-        actions.setSpacing(2)
+        actions.setSpacing(SPACE_TIGHT)
         self._buttons: list[IconButton] = []
         if _loadable(self.path, self.kind):
             self._add_action(actions, "layers", "add", self.tr("Add to map"))
@@ -519,7 +519,7 @@ class FileCardStack(QWidget):
         listed = entries(files)
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(4)
+        column.setSpacing(SPACE_TIGHT)
         self._group = QFrame(self)
         self._group.setObjectName("fileGroup")
         self._group.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -544,7 +544,7 @@ class FileCardStack(QWidget):
         self._all = False
         footer = QHBoxLayout()
         footer.setContentsMargins(0, 0, 0, 0)
-        footer.setSpacing(2)
+        footer.setSpacing(SPACE_TIGHT)
         if len(self._rows) > FOLD_AT:
             self._more = _FilesMore(self)
             self._more.setFocusPolicy(Qt.FocusPolicy.StrongFocus)

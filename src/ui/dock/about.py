@@ -38,26 +38,34 @@ from ..style import (
     _BTN_GHOST,
     _BTN_PRIMARY,
     _BTN_PRIMARY_WIDE,
+    _UPDATE_CARD_STYLE,
+    _UPDATE_LATER_STYLE,
+    _UPDATE_NOTE_STYLE,
+    _UPDATE_TITLE_STYLE,
     BTN_PILL_PX,
     BTN_PRIMARY_WIDE_PX,
+    CARD_PADDING,
+    DIALOG_PADDING,
     FIELD,
     FONT_BODY,
+    FONT_HEADING,
     FONT_HINT,
+    FONT_PROSE,
     INK,
     INK_2,
     INK_3,
     LINE,
     PAGE,
     RADIUS_CARD,
+    RADIUS_CONTROL,
+    SPACE_CARD,
+    SPACE_OUTER,
+    SPACE_STAGE,
+    SPACE_TIGHT,
     SURFACE,
     WEIGHT_MEDIUM,
+    WEIGHT_TITLE,
     keyboard_ring,
-)
-from ..styles import (
-    _UPDATE_CARD_STYLE,
-    _UPDATE_LATER_STYLE,
-    _UPDATE_NOTE_STYLE,
-    _UPDATE_TITLE_STYLE,
 )
 
 
@@ -82,7 +90,7 @@ class UpdateBanner(QWidget):
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(12, 8, 12, 0)
+        outer.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, 0)
         outer.setSpacing(0)
         self._card = QWidget(self)
         self._card.setObjectName("updateCard")
@@ -93,12 +101,12 @@ class UpdateBanner(QWidget):
         policy.setHeightForWidth(True)
         self._card.setSizePolicy(policy)
         card = QVBoxLayout(self._card)
-        card.setContentsMargins(12, 12, 12, 12)
-        card.setSpacing(8)
+        card.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
+        card.setSpacing(SPACE_CARD)
 
         head = QHBoxLayout()
         head.setContentsMargins(0, 0, 0, 0)
-        head.setSpacing(10)
+        head.setSpacing(SPACE_OUTER)
         icon_label = QLabel(self._card)
         icon_label.setFixedSize(36, 36)
 
@@ -115,7 +123,7 @@ class UpdateBanner(QWidget):
         head.addWidget(icon_label, 0, Qt.AlignmentFlag.AlignTop)
         words = QVBoxLayout()
         words.setContentsMargins(0, 0, 0, 0)
-        words.setSpacing(2)
+        words.setSpacing(SPACE_TIGHT)
         self._title = QLabel("", self._card)
         self._title.setWordWrap(True)
         self._title.setStyleSheet(_UPDATE_TITLE_STYLE)
@@ -176,8 +184,8 @@ class UpdateBanner(QWidget):
     def offer_download(self, version: str) -> None:
 
 
-        self.offer(version, self.tr("This QGIS has no plugin repository turned on. Download the ZIP, "
-                                    "then use Install from ZIP in Plugins > Manage and Install Plugins."))
+        self.offer(version, self.tr("No plugin repository is on in this QGIS. Download the ZIP, then Plugins > Manage "
+                                    "and Install Plugins > Install from ZIP."))
         self._download = True
         self._update_btn.setText(self.tr("Download"))
 
@@ -203,12 +211,14 @@ class UpdateBanner(QWidget):
 
 CONTACT_QSS = scale_qss_font_px(
     f"QDialog#contactDialog, QDialog#feedbackDialog {{ background: {PAGE}; }}"
-    f"QLabel#ctTitle {{ font-size: 18px; font-weight: 600; color: {INK}; background: transparent; }}"
+    f"QLabel#ctTitle {{ font-size: {FONT_HEADING}px; font-weight: {WEIGHT_TITLE}; color: {INK}; background: "
+    f"transparent; }}"
     f"QLabel#ctSub {{ font-size: {FONT_BODY}px; color: {INK_2}; background: transparent; }}"
     f"QFrame#ctCard {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: {RADIUS_CARD}px; }}"
     f"QLabel#ctTopic {{ font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; color: {INK_2};"
-    f" background: {FIELD}; border: 1px solid {LINE}; border-radius: 8px; padding: 2px 9px; }}"
-    f"QLabel#ctEmail {{ font-size: 15px; font-weight: 600; color: {INK}; background: transparent; }}"
+    f" background: {FIELD}; border: 1px solid {LINE}; border-radius: {RADIUS_CONTROL}px; padding: 4px 8px; }}"
+    f"QLabel#ctEmail {{ font-size: {FONT_PROSE}px; font-weight: {WEIGHT_MEDIUM}; color: {INK}; background: "
+    f"transparent; }}"
     f"QLabel#ctNote {{ font-size: {FONT_HINT}px; color: {INK_3}; background: transparent; }}"
     f"QFrame#ctRule {{ background: {LINE}; border: none; min-height: 1px; max-height: 1px; }}"
 )
@@ -227,11 +237,11 @@ def show_contact_dialog(parent=None, support_email: str = SUPPORT_EMAIL,
     dlg.setWindowTitle(tr("Contact us"))
     dlg.setStyleSheet(CONTACT_QSS)
     lay = QVBoxLayout(dlg)
-    lay.setSpacing(14)
-    lay.setContentsMargins(24, 22, 24, 22)
+    lay.setSpacing(SPACE_OUTER)
+    lay.setContentsMargins(DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING)
 
     head = QHBoxLayout()
-    head.setSpacing(14)
+    head.setSpacing(SPACE_OUTER)
     seat = QWidget(dlg)
     seat.setFixedSize(scale_px_length(46), scale_px_length(54))
     mark = Mascot(seat)
@@ -239,7 +249,7 @@ def show_contact_dialog(parent=None, support_email: str = SUPPORT_EMAIL,
     mark.set_mood("listen")
     head.addWidget(seat, 0, Qt.AlignmentFlag.AlignVCenter)
     words = QVBoxLayout()
-    words.setSpacing(2)
+    words.setSpacing(SPACE_TIGHT)
     title = QLabel(tr("Contact us"), dlg)
     title.setObjectName("ctTitle")
     words.addWidget(title)
@@ -252,10 +262,10 @@ def show_contact_dialog(parent=None, support_email: str = SUPPORT_EMAIL,
     card = QFrame(dlg)
     card.setObjectName("ctCard")
     inner = QVBoxLayout(card)
-    inner.setContentsMargins(18, 16, 18, 16)
-    inner.setSpacing(14)
+    inner.setContentsMargins(SPACE_STAGE, SPACE_STAGE, SPACE_STAGE, SPACE_STAGE)
+    inner.setSpacing(SPACE_OUTER)
     topics = QHBoxLayout()
-    topics.setSpacing(6)
+    topics.setSpacing(SPACE_CARD)
     for word in (tr("Bugs"), tr("Questions"), tr("Ideas"), tr("Team needs")):
         chip = QLabel(word, card)
         chip.setObjectName("ctTopic")
@@ -266,9 +276,9 @@ def show_contact_dialog(parent=None, support_email: str = SUPPORT_EMAIL,
     inner.addLayout(topics)
 
     line = QHBoxLayout()
-    line.setSpacing(12)
+    line.setSpacing(SPACE_OUTER)
     address = QVBoxLayout()
-    address.setSpacing(2)
+    address.setSpacing(SPACE_TIGHT)
     email_label = QLabel(support_email, card)
     email_label.setObjectName("ctEmail")
     email_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -300,7 +310,7 @@ def show_contact_dialog(parent=None, support_email: str = SUPPORT_EMAIL,
         rule.setObjectName("ctRule")
         inner.addWidget(rule)
         team = QHBoxLayout()
-        team.setSpacing(12)
+        team.setSpacing(SPACE_OUTER)
         note = QLabel(tr("For a team, a call is quickest."), card)
         note.setObjectName("ctSub")
         note.setWordWrap(True)

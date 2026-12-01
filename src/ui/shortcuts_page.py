@@ -19,11 +19,11 @@ from . import tokens
 from .font_scale import scale_px_length, scale_qss_font_px
 from .settings_pages import Page, SettingGroup, SettingRow
 from .shared import CHECKPOINTS_KEYS, STEP_BACK_KEYS, STEP_FORWARD_KEYS, toggle_panel_key_text, tr
-from .style import DARK
+from .style import DARK, FONT_HINT, SPACE_TIGHT, WEIGHT_MEDIUM
 
 _T = tokens.DARK if DARK else tokens.LIGHT
 _OR_QSS = scale_qss_font_px(
-    f"QLabel {{ font-size: 11px; color: {_T['text_tertiary']}; background: transparent; padding: 0 4px; }}")
+    f"QLabel {{ font-size: {FONT_HINT}px; color: {_T['text_tertiary']}; background: transparent; padding: 0 4px; }}")
 
 
 
@@ -50,7 +50,8 @@ def _cap_qss(label: str) -> str:
     return scale_qss_font_px(
         f"QLabel {{ color: {_T['text_primary']}; background: {_T['surface_raised']};"
         f" border: 1px solid {_T['border_default']}; border-bottom: 2px solid {_T['border_strong']};"
-        f" border-radius: {tokens.RADIUS_CHIP}px; padding: 0 6px; font-size: {size}px; font-weight: 600; }}")
+        f" border-radius: {tokens.RADIUS_CHIP}px; padding: 0 8px; font-size: {size}px; font-weight: {WEIGHT_MEDIUM}; "
+        f"}}")
 
 
 def key_caps(parent: QWidget, combos: tuple) -> QWidget:
@@ -58,7 +59,7 @@ def key_caps(parent: QWidget, combos: tuple) -> QWidget:
     box = QWidget(parent)
     line = QHBoxLayout(box)
     line.setContentsMargins(0, 0, 0, 0)
-    line.setSpacing(4)
+    line.setSpacing(SPACE_TIGHT)
     height = scale_px_length(22)
     spoken = []
     for index, combo in enumerate(combos):

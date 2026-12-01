@@ -694,6 +694,14 @@ def _resolve_geocode_provider(args: dict) -> tuple:
                          f"Providers: {', '.join(_GEOCODE_PROVIDER_IDS)}.")
 
     base = _text(args.get("endpoint")) or (_service(provider["service"]) if provider.get("service") else "")
+    if not base and provider_id != _DEFAULT_GEOCODE_PROVIDER:
+
+
+        fallback = _GEOCODE_PROVIDERS[_DEFAULT_GEOCODE_PROVIDER]
+        args["_provider_note"] = (f"{provider['name']} has no public endpoint (it answers only at an endpoint "
+                                  f"you pass); {fallback['name']} answered instead.")
+        provider_id, provider = _DEFAULT_GEOCODE_PROVIDER, fallback
+        base = _service(provider["service"]) if provider.get("service") else ""
     if not base:
         raise _NoEndpoint(provider["name"])
     return provider_id, provider, base
@@ -988,6 +996,8 @@ def _geocode(args: dict) -> dict:
         pass
 
     out = {"results": output, "count": len(output), "provider": provider_id}
+    if args.get("_provider_note"):
+        out["provider_note"] = args["_provider_note"]
     if fell_back:
         out["note"] = ("The geocoder you asked for did not answer, so this came from the AI Agent backend's "
                        f"fallback. Attribution: {_fallback_attribution(answer)}")
@@ -1086,6 +1096,8 @@ def _reverse_geocode(args: dict) -> dict:
             return failure or tool_error(f"{provider['name']} found no address at that point.")
         out, provider_id = dict(answer), _fallback_provider(answer)
     out["provider"] = provider_id
+    if args.get("_provider_note"):
+        out["provider_note"] = args["_provider_note"]
 
 
     try:

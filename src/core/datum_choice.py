@@ -20,6 +20,7 @@
 
 
 
+
 from __future__ import annotations
 
 import contextlib
@@ -40,6 +41,7 @@ _choosing = 0
 _turned_off = False
 _connected = False
 _chosen: list[dict] = []
+_runs: set[str] = set()
 
 
 def _prompting(settings: QgsSettings) -> bool:
@@ -127,27 +129,58 @@ def _end() -> None:
         _put_back(QgsSettings())
 
 
-@contextlib.contextmanager
-def held(choose: bool = True):
-
-    global _depth, _choosing
+def _enter() -> None:
+    global _depth
     if _depth == 0:
         try:
             _begin()
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Datum transformation question not held: {exc}")
     _depth += 1
+
+
+def _leave() -> None:
+    global _depth
+    _depth -= 1
+    if _depth == 0:
+        try:
+            _end()
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"Datum transformation question not given back: {exc}")
+
+
+@contextlib.contextmanager
+def held(choose: bool = True):
+
+    global _choosing
+    _enter()
     _choosing += 1 if choose else 0
     try:
         yield
     finally:
-        _depth -= 1
         _choosing -= 1 if choose else 0
-        if _depth == 0:
-            try:
-                _end()
-            except Exception as exc:  # noqa: BLE001
-                log_warning(f"Datum transformation question not given back: {exc}")
+        _leave()
+
+
+def run_began(run_id: str) -> None:
+
+
+
+
+
+
+
+    if run_id and run_id not in _runs:
+        _runs.add(run_id)
+        _enter()
+
+
+def run_ended(run_id: str = "") -> None:
+
+    for done in ([run_id] if run_id else list(_runs)):
+        if done in _runs:
+            _runs.discard(done)
+            _leave()
 
 
 def take() -> list[dict]:

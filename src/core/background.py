@@ -688,6 +688,10 @@ def run_on_main_thread(fn, *args, timeout=10):
             result_queue.put(("err", _without_locals(exc)))
         finally:
             _WAITS.pop()
+            if not _WAITS and _AFTER_HANDED:
+                from qgis.PyQt.QtCore import QTimer
+
+                QTimer.singleShot(0, _after_handed)
             spent = time.perf_counter() - started
             if spent > SLOW_MAIN_THREAD_S:
                 log_warning(f"Main thread held {spent * 1000:.0f} ms by {_describe(fn)}: "
@@ -797,7 +801,30 @@ def marshalled() -> bool:
 
 
 
+
+
     return bool(_WAITS)
+
+
+_AFTER_HANDED: list = []
+
+
+def when_handed_done(fn) -> None:
+
+    if fn not in _AFTER_HANDED:
+        _AFTER_HANDED.append(fn)
+
+
+def _after_handed() -> None:
+    if _WAITS:
+        return
+    waiting = list(_AFTER_HANDED)
+    _AFTER_HANDED.clear()
+    for fn in waiting:
+        try:
+            fn()
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"Main-line resume failed after handed-over work: {type(exc).__name__}: {exc}")
 
 
 def _release_later(task) -> None:

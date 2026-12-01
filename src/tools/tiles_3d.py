@@ -13,7 +13,10 @@ try:
 except ImportError:  # pragma: no cover
     QgsTiledSceneLayer = None
 
-from ..core import security_urls
+import urllib.error
+
+from ..core import background, net, security_urls
+from ..core.background import run_on_main_thread
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
 from ._layers import error_summary
 
@@ -36,7 +39,48 @@ def register_3d_tiles_tools(registry: ToolRegistry):
             },
             "required": ["url"],
         },
+        background=_loads_a_tileset,
         handler=_configure_3d_tiles))
+
+
+def _loads_a_tileset(args: dict) -> bool:
+
+
+
+    return str((args or {}).get("action") or "load") == "load"
+
+
+def _probe(url: str):
+
+
+
+
+
+
+
+
+
+    import ssl
+
+    from .data_common import provider_may_try
+
+    try:
+        net.fetch(url, timeout=10, connect_timeout=10, total_timeout=30, max_bytes=_PROBE_BYTES)
+    except (urllib.error.HTTPError, net.FetchTooLarge):
+        return None
+    except net.FetchCancelled:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        if isinstance(getattr(exc, "reason", exc), ssl.SSLError) and provider_may_try(exc, url):
+            return None
+        why = net.describe_failure(exc) or str(exc) or type(exc).__name__
+        return tool_error(f"The 3D Tiles source could not be read: {why}", "NETWORK_ERROR",
+                          hint="tiles3d_source_failed")
+    return None
+
+
+
+_PROBE_BYTES = 32 * 1024 * 1024
 
 
 def _with_token(url: str, token: str | None) -> str:
@@ -69,6 +113,17 @@ def _new_3d_renderer():
 
 
 def _configure_3d_tiles(args: dict) -> dict:
+    if background.on_main_thread():
+        return _configure_on_main(args)
+    url = str(args.get("url") or "").strip()
+    if url and urlsplit(url).scheme in {"http", "https"} and not security_urls.validate_url(url):
+        refused = _probe(_with_token(url, str(args.get("token") or "").strip() or None))
+        if refused:
+            return refused
+    return run_on_main_thread(_configure_on_main, args, timeout=60)
+
+
+def _configure_on_main(args: dict) -> dict:
     url = str(args.get("url") or "").strip()
     if not url or urlsplit(url).scheme not in {"http", "https"}:
         return tool_error("url must be an explicit http(s) 3D Tiles or Cesium Ion tileset URL.", "INVALID_ARGS")
@@ -103,6 +158,8 @@ def _configure_3d_tiles(args: dict) -> dict:
         if args.get("show_bounding_boxes") is not None:
             renderer.setShowBoundingBoxes(bool(args["show_bounding_boxes"]))
         layer.setRenderer3D(renderer)
+    if not background.still_awaited():
+        return tool_error("Stopped before the 3D Tiles layer was added.", "CANCELLED")
     QgsProject.instance().addMapLayer(layer)
     result = {"layer_name": layer.name(), "layer_id": layer.id(), "provider": "cesiumtiles", "style": "textured"}
     if renderer is None:

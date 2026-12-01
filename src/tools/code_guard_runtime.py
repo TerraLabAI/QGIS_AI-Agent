@@ -32,7 +32,7 @@ from ..core.security import anchor, local_part, unwrap_vsi, validate_path, valid
 from ..core.serialization import coded_like
 from . import code_tripwire
 from .code_guard_files import GUARDED_MODULES, _probe
-from .code_guard_io import _NO_FILE_CHANGE, WRITTEN_FILES, _guarded_open, note_written, read_refusal
+from .code_guard_io import _NO_FILE_CHANGE, WRITTEN_FILES, _guarded_open, note_written, read_refusal, replaceable
 
 DENIED_MODULES = frozenset({
     "subprocess", "ctypes", "socket", "multiprocessing", "importlib", "signal", "pty", "tty", "marshal",
@@ -116,7 +116,8 @@ DENIED_NAMES = frozenset({
 })
 DENIED_ATTRS = frozenset({
     "authManager", "masterPasswordIsSet", "setMasterPassword", "authMethodConfig", "storeAuthenticationConfig",
-    "loadAuthenticationConfig", "environ", "getenv", "putenv", "unsetenv", "system", "popen", "execv", "execve",
+    "loadAuthenticationConfig", "environ", "getenv", "putenv", "unsetenv", "systemEnvVars", "systemEnvironment",
+    "system", "popen", "execv", "execve",
     "execl", "execlp", "execvp", "execvpe", "spawnl", "spawnv", "spawnve", "spawnlp", "spawnvp", "fork",
     "forkpty", "modules", "_getframe", "settrace", "setprofile", "b64decode", "fromhex", "decodebytes",
     "a85decode", "b32decode", "b16decode", "unlink", "rmdir", "removedirs", "rmtree", "fdopen",
@@ -481,7 +482,8 @@ def _guarded_copy(copier: Callable):
         for candidate, writing in ((src, False), (dst, True)):
 
             remedy = "This call has no overwrite option; a new destination name avoids it." if writing else None
-            error = validate_path(str(candidate), write=writing, overwrite=False if writing else None,
+            overwrite = (None if replaceable(candidate) else False) if writing else None
+            error = validate_path(str(candidate), write=writing, overwrite=overwrite,
                                    overwrite_remedy=remedy, scoped=not writing)
             if error:
                 raise PermissionError(error)

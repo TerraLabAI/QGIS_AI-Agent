@@ -70,12 +70,18 @@ def track_plugin_error(stage: str, error_code: str, run_id: str = "", module: st
 
 def innermost_frame(error: BaseException) -> str:
 
+
+
     try:
         frames = traceback.extract_tb(error.__traceback__)
         if not frames:
             return ""
-        frame = frames[-1]
-        return f"{os.path.basename(frame.filename)}:{frame.lineno}:{frame.name}"
+        names = [f"{os.path.basename(f.filename)}:{f.lineno}:{f.name}" for f in frames]
+        ours = [i for i, f in enumerate(frames)
+                if os.path.normcase(os.path.abspath(f.filename)).startswith(_PLUGIN_DIR)]
+        if ours and ours[-1] != len(frames) - 1:
+            return f"{names[-1]}<{names[ours[-1]]}"
+        return names[-1]
     except Exception:  # nosec B110
         return ""
 
@@ -95,8 +101,9 @@ def report_exception(error: BaseException, stage: str, module: str = "", run_id:
 
 
     missing = (getattr(error, "name", None) or "").split(".")[0] if isinstance(error, ImportError) else ""
+    os_error = (getattr(error, "winerror", None) or error.errno) if isinstance(error, OSError) else None
     track_plugin_error(stage, code, run_id, module, fingerprint, slot=slot, where=where,
-                       missing_module=missing if missing.isidentifier() else "")
+                       missing_module=missing if missing.isidentifier() else "", os_error=os_error)
     detail = scrub_secrets(scrub_user_paths(str(error).splitlines()[0] if str(error) else ""))
     log_warning(f"Unhandled {code} in {module or 'unknown'}{'.' + slot if slot else ''} ({stage}) at {where or '?'} "
                 f"[{fingerprint or '-'}]: {detail[:160]}")

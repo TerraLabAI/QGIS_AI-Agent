@@ -10,9 +10,6 @@
 from __future__ import annotations
 
 
-MOMENTS = ("payment_failed", "trial_running", "pro", "out", "trial", "return", "none")
-
-
 def trial_days(raw) -> int | None:
 
     if raw is None or isinstance(raw, bool):
@@ -44,6 +41,7 @@ def is_low(left: int | None, limit: int | None) -> bool:
 
 def moment(offer: str, subscriber: bool, left: int | None, limit: int | None,
            payment_failed: bool = False, trial_ends_on: str | None = None) -> str:
+
 
     if payment_failed:
         return "payment_failed"

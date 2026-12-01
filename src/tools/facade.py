@@ -418,7 +418,18 @@ def deduce_kind(source: str, kind: str | None = None, open_file: bool = True) ->
     kind = (kind or "auto").strip().lower()
     if kind in ("csv", "geojson", "gpkg"):
         return "vector"
-    if kind != "auto":
+    path = source.strip()
+    local = not _is_url(path)
+
+
+
+
+    ext = _extension(path)
+    guessed = local and (kind in ("wms", "wfs", "wcs")
+                         or (kind == "pmtiles" and ext != ".pmtiles")
+                         or (kind == "vectortile" and ext not in (".mbtiles", ".pmtiles", *VECTOR_TILE_EXTENSIONS)
+                             and "{z}" not in source.lower()))
+    if kind != "auto" and not guessed:
         return kind
     text = source.strip()
     lower = text.lower()
@@ -548,6 +559,12 @@ def _drawn_service(kind: str, source: str) -> str:
     return ""
 
 
+def _add_local_copy(path: str, args: dict) -> tuple[str, dict]:
+
+    kind = deduce_kind(path, args.get("kind"))
+    return kind, _dispatch_add(kind, dict(args, source=path))
+
+
 def _dispatch_add(kind: str, args: dict) -> dict:
     source = args["source"]
     name = args.get("name")
@@ -568,8 +585,13 @@ def _dispatch_add(kind: str, args: dict) -> dict:
     if drawn:
 
 
-        return tool_error(f"bbox is not read for {drawn}; nothing was loaded.", "INVALID_ARGS",
-                          hint="add_data_drawn_service")
+
+        result = _dispatch_add(kind, {key: value for key, value in args.items() if key != "bbox"})
+        if isinstance(result, dict) and result.get("_error") is None:
+            note = (f"bbox was not applied: {drawn} is drawn whole for the view, so the whole service "
+                    "was added. set_canvas_extent shows that area.")
+            result["_note"] = f"{result['_note']} {note}" if result.get("_note") else note
+        return result
     where = str(args.get("where") or "").strip()
     if where and not (kind == "wfs" or (kind in ("vector", "raster") and _is_url(source)
                                         and _arcgis_parse(source) is not None)):
@@ -824,7 +846,7 @@ def _merge_crs_check(described: dict, found: dict) -> None:
 
 
 def _add_data(args: dict) -> dict:
-    source = hosted_department_url(str(args.get("source") or "").strip())
+    source = links.query_separators(hosted_department_url(str(args.get("source") or "").strip()))
     if not source:
         return tool_error("source is empty.", "INVALID_ARGS", hint="add_data_source_empty")
     args = dict(args, source=source)
@@ -837,7 +859,7 @@ def _add_data(args: dict) -> dict:
 
 
 
-    unfilled = _TEMPLATE_FIELD.findall(source)
+    unfilled = _TEMPLATE_FIELD.findall(urllib.parse.unquote(source))
     if unfilled:
         names = ", ".join(sorted(set(unfilled)))
         return tool_error(
@@ -852,7 +874,7 @@ def _add_data(args: dict) -> dict:
 
     cloud = cloud_data.ref_of(source)
     if cloud is not None:
-        handled = cloud_data.add(cloud, args)
+        handled = cloud_data.add(cloud, args, lambda local: _add_local_copy(local, args))
         if handled is not None:
             kind, result = handled
             if not isinstance(result, dict) or result.get("_error") is not None or accounts.MARK in result:

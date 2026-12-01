@@ -113,7 +113,7 @@ def hard_max_features() -> int:
 
 
 
-FOOTPRINTS_MAX_KM2 = 25.0
+FOOTPRINTS_MAX_KM2 = 200.0
 
 LABEL = "data volume"
 

@@ -339,7 +339,8 @@ def _referenced_names(names: set[str], project_paths: list[str], stop=None) -> f
 
 
 def prune_agent_scratch_dirs(max_age_days: float = PRUNE_MAX_AGE_DAYS,
-                             max_total_bytes: int = PRUNE_MAX_TOTAL_BYTES) -> None:
+                             max_total_bytes: int = PRUNE_MAX_TOTAL_BYTES,
+                             run_off_thread=None) -> None:
 
 
 
@@ -391,9 +392,7 @@ def prune_agent_scratch_dirs(max_age_days: float = PRUNE_MAX_AGE_DAYS,
             log_warning(f"Scratch prune failed: {error_text.splitlines()[0]}")
 
     try:
-        from . import background
-
-        task = background.run_off_thread("AI Agent: prune scratch folders", work, done)
+        task = run_off_thread("AI Agent: prune scratch folders", work, done) if run_off_thread else None
     except Exception:  # noqa: BLE001
         task = None
     if task is None:

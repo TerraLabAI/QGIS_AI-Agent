@@ -109,9 +109,10 @@ def _ceiling():
 
 def _plan(project) -> list:
 
-    from qgis.core import QgsVectorLayer, QgsVectorLayerFeatureSource, QgsWkbTypes
+    from qgis.core import QgsVectorLayer, QgsWkbTypes
 
     from .layer_order import is_remote_vector
+    from .snapshot_features import expression_fields, worker_source
 
     ceiling = _ceiling()
     budget = ceiling
@@ -144,8 +145,9 @@ def _plan(project) -> list:
                 "provider": layer.providerType(), "count": count,
                 "wkb": QgsWkbTypes.displayString(layer.wkbType()),
                 "crs": layer.crs().toWkt(), "fields": [fields.at(i).name() for i in range(fields.count())],
+                "virtual": expression_fields(fields),
                 "table": "m_" + uuid.uuid4().hex[:20],
-                "_source": QgsVectorLayerFeatureSource(layer), "_fields": fields,
+                "_source": worker_source(layer), "_fields": fields,
             })
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Recovery copy cannot plan a layer: {exc}")
@@ -279,6 +281,15 @@ def shutdown() -> None:
         with contextlib.suppress(RuntimeError):
             state.timer.stop()
         state.timer = None
+
+    from qgis.core import QgsProject
+
+    for lid in list(_WATCHED):
+        layer = QgsProject.instance().mapLayer(lid)
+        if layer is not None:
+            with contextlib.suppress(RuntimeError, TypeError):
+                layer.editingStopped.disconnect(_editing_stopped)
+    _WATCHED.clear()
     folder = _own_folder()
     if os.path.isdir(folder):
         remove_tree(folder)
@@ -364,11 +375,11 @@ def offer(iface=None) -> int:
             if total:
                 iface.messageBar().pushInfo(
                     "AI Agent",
-                    tr("QGIS closed during a run. {n} layer(s) of unsaved work came back "
-                       'in the group "{group}". Save them to keep them.').format(n=total, group=tr(GROUP_NAME)))
+                    tr('QGIS closed during a run. {n} layer(s) of unsaved work are back in "{group}". Save them to '
+                       "keep them.").format(n=total, group=tr(GROUP_NAME)))
             if kept_in:
                 iface.messageBar().pushWarning(
-                    "AI Agent", tr("Some unsaved work could not be put back. Its copy is kept in {folder}.")
+                    "AI Agent", tr("Some unsaved work could not be restored. A copy is in {folder}.")
                     .format(folder=kept_in))
     return total
 
@@ -438,9 +449,11 @@ def _give_back(project, folder: str, manifest: dict) -> int:
                 raise OSError("copy not readable")
             fields = QgsFields()
             names = list(entry.get("fields") or [])
+
+            virtual = set(entry.get("virtual") or [])
             for field in copy.fields():
                 hit = _FIELD.match(field.name())
-                if hit and int(hit.group(1)) < len(names):
+                if hit and int(hit.group(1)) < len(names) and int(hit.group(1)) not in virtual:
                     field.setName(names[int(hit.group(1))])
                     fields.append(field)
             del copy

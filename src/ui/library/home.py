@@ -308,14 +308,14 @@ class ExamplesHome(QWidget):
                             lambda k=first: self.group_requested.emit(k)))
         actions.append((tr("Try in chat"), lambda q=query: self.ask_requested.emit(q)))
         return EmptyState(self._content, query,
-                          tr("No example matches these words. The AI agent may still do it."), actions)
+                          tr("No example matches. The AI agent may still do it."), actions)
 
     def _clear_and_focus(self) -> None:
         self.clear_search()
         self._search.setFocus()
 
     def _home_line(self) -> str:
-        return tr("Real tasks the AI agent does from one sentence.")
+        return tr("Real tasks done from one sentence.")
 
     def _grid(self, title: str, cases: list) -> None:
         holder = QWidget(self._content)

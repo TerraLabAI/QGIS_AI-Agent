@@ -18,6 +18,9 @@
 
 
 
+
+
+
 from __future__ import annotations
 
 import copy
@@ -246,8 +249,8 @@ def _error_shaped(body: dict, fallback_code: str, fallback_msg: str) -> dict:
 
 def _unreadable_answer() -> dict:
     return {
-        "error": tr("The reply did not come from the service. If this network shows a "
-                    "sign-in page, open it in your browser first, then try again."),
+        "error": tr("The reply did not come from the service. If this network has a sign-in page, open it in your "
+                    "browser, then retry."),
         "code": "UNREADABLE_RESPONSE",
     }
 
@@ -304,7 +307,7 @@ def _classify_qt_error(qt_error, error_string: str, http_status: int | None,
             return "NO_INTERNET", tr("Network error. Check your internet connection.")
         return "TIMEOUT", tr("Request timed out. Check your connection or try again.")
     if qt_error == _SslFailed:
-        return "SSL_ERROR", tr("SSL certificate error. Your network may be blocking secure connections.")
+        return "SSL_ERROR", tr("Certificate error. Your network may block secure connections.")
 
 
 
@@ -314,13 +317,12 @@ def _classify_qt_error(qt_error, error_string: str, http_status: int | None,
     if qt_error in (_ContentDenied, _AuthRequired) and http_status == 401:
         return "AUTH_ERROR", tr("Authentication failed. Please sign in again.")
     if http_status is not None and http_status >= 500:
-        return "SERVER_ERROR", tr("The service is temporarily unavailable (server error). "
-                                  "Your connection is fine, please try again in a few minutes.")
+        return "SERVER_ERROR", tr("The service is down for now. Your connection is fine: try again in a few minutes.")
     if http_status is not None:
-        return "SERVER_ERROR", tr("The server returned an unexpected response. Please try again.")
+        return "SERVER_ERROR", tr("Unexpected server response. Try again.")
     if qt_error in _CONNECT_FAILURE_ERRORS:
         return "NO_INTERNET", tr("Network error. Check your internet connection.")
-    return "SERVER_ERROR", tr("The connection to the server was interrupted. Please try again.")
+    return "SERVER_ERROR", tr("Connection interrupted. Try again.")
 
 
 def _went_through_proxy(reply) -> bool:

@@ -1653,7 +1653,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>No example matches these words. The AI agent may still do it.</source>
-            <translation>これらの言葉に一致する例はありません。AIアシスタントなら対応できるかもしれません。</translation>
+            <translation>これらの言葉に一致する例はありません。AIエージェントなら対応できるかもしれません。</translation>
         </message>
         <message>
             <source>Save the report {title}</source>
@@ -2072,6 +2072,106 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Shown in QGIS</source>
             <translation>QGISで表示中</translation>
         </message>
+        <message>
+            <source>A lighter request (smaller area, fewer layers, lower resolution) is more likely to finish.</source>
+            <translation>より軽いリクエスト（狭い範囲、少ないレイヤ、低い解像度）のほうが完了しやすくなります。</translation>
+        </message>
+        <message>
+            <source>Address copied: paste it into a browser to continue.</source>
+            <translation>アドレスをコピーしました。ブラウザに貼り付けて続行してください。</translation>
+        </message>
+        <message>
+            <source>Could not send. Check your connection, or write to {email}.</source>
+            <translation>送信できませんでした。接続を確認するか、{email}へご連絡ください。</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. A lighter request (smaller area, lower resolution) is more likely to finish.</source>
+            <translation>前のステップは保持されています。より軽いリクエスト（狭い範囲、低い解像度）のほうが完了しやすくなります。</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Rephrase or add a detail (a layer, a place, a value), then send again.</source>
+            <translation>前のステップは保持されています。言い換えるか、詳細（レイヤ、場所、値）を足して、もう一度送信してください。</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Report sends us the details.</source>
+            <translation>前のステップは保持されています。報告を押すと詳細が届きます。</translation>
+        </message>
+        <message>
+            <source>Folder copied: paste it into your file manager.</source>
+            <translation>フォルダをコピーしました。ファイルマネージャに貼り付けてください。</translation>
+        </message>
+        <message>
+            <source>It may still be busy. Once QGIS responds, try a lighter request (smaller area, fewer layers).</source>
+            <translation>まだ処理中かもしれません。QGISが応答したら、より軽いリクエスト（狭い範囲、少ないレイヤ）を試してください。</translation>
+        </message>
+        <message>
+            <source>No example matches. The AI agent may still do it.</source>
+            <translation>一致する例はありません。AIエージェントなら実行できるかもしれません。</translation>
+        </message>
+        <message>
+            <source>No output of its own: it changes its input in place.</source>
+            <translation>独自の出力はありません。入力をそのまま変更します。</translation>
+        </message>
+        <message>
+            <source>Not a web page link, so it was not opened.</source>
+            <translation>Webページのリンクではないため、開きませんでした。</translation>
+        </message>
+        <message>
+            <source>Real tasks done from one sentence.</source>
+            <translation>一文から実際の作業を実行します。</translation>
+        </message>
+        <message>
+            <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
+            <translation>プラグイン、QGIS、システムのバージョンと一緒に送信されます。ログとこのチャットは含まれません。</translation>
+        </message>
+        <message>
+            <source>Several reports in a short time. Try again in a few minutes.</source>
+            <translation>短時間に報告が重なりました。数分後にもう一度お試しください。</translation>
+        </message>
+        <message>
+            <source>Sign in to send feedback here, or write to {email}.</source>
+            <translation>ここからフィードバックを送るにはサインインしてください。または{email}へご連絡ください。</translation>
+        </message>
+        <message>
+            <source>Speak, then edit the text before sending.</source>
+            <translation>話してから、送信前にテキストを編集できます。</translation>
+        </message>
+        <message>
+            <source>Support address copied: paste it into your email app.</source>
+            <translation>サポートのアドレスをコピーしました。メールアプリに貼り付けてください。</translation>
+        </message>
+        <message>
+            <source>That card's step has not run. Earlier steps are kept; send the message again to bring it back.</source>
+            <translation>そのカードのステップは実行されていません。前のステップは保持されています。メッセージをもう一度送ると復元できます。</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may close QGIS again: try a smaller area or fewer layers.</source>
+            <translation>そのステップは完了しませんでした。書き込んだファイルはディスクに残りますが、未保存のレイヤと一時レイヤは失われます。QGISがまた閉じる可能性があります。範囲を狭くするか、レイヤを減らしてください。</translation>
+        </message>
+        <message>
+            <source>The connection to QGIS dropped mid-step. Files written stay on disk; unsaved layers may be gone. Reopen QGIS if needed, then Retry.</source>
+            <translation>ステップの途中でQGISとの接続が切れました。書き込んだファイルはディスクに残りますが、未保存のレイヤは失われた可能性があります。必要ならQGISを開き直して、再試行してください。</translation>
+        </message>
+        <message>
+            <source>The model kept sending an unreadable step. Earlier steps are kept.</source>
+            <translation>モデルが読み取れないステップを送り続けました。前のステップは保持されています。</translation>
+        </message>
+        <message>
+            <source>The project then uses the saved copy; the original stays unchanged.</source>
+            <translation>その後、プロジェクトは保存されたコピーを使います。元のファイルは変更されません。</translation>
+        </message>
+        <message>
+            <source>To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI model, hosted in the EU.</source>
+            <translation>回答するために、AIエージェントは必要な属性、ジオメトリ、マップ画像を読み取り、EUでホストされているAIモデルに送信します。</translation>
+        </message>
+        <message>
+            <source>We read a chat only if Help improve is on</source>
+            <translation>「改善に協力する」がオンのときだけ、チャットを読みます</translation>
+        </message>
+        <message>
+            <source>What happened, and what did you expect? E.g. the buffer came out in degrees, not metres.</source>
+            <translation>何が起きましたか。何を期待していましたか。例：バッファがメートルではなく度で出ました。</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentDock</name>
@@ -2148,6 +2248,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Open the panel with {key}, or type "ai" followed by a question in the locator bar ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
             <translation>{key}でパネルを開くか、ロケータバー({locator})に「ai」に続けて質問を入力します。レイヤ、地物、地図を右クリックすると、それについて質問できます。</translation>
         </message>
+        <message>
+            <source>Open the panel with {key}, or type "ai" and a question in the locator ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
+            <translation>{key}でパネルを開くか、ロケータ（{locator}）に"ai"と質問を入力します。レイヤ、フィーチャ、マップを右クリックすると、それについて質問できます。</translation>
+        </message>
+        <message>
+            <source>Your AI agent inside QGIS: it loads data, styles layers, runs analyses and builds layouts. It asks before risky changes; every run can be undone.</source>
+            <translation>QGISの中のあなたのAIエージェント。データの読み込み、レイヤのスタイル設定、解析の実行、レイアウトの作成を行います。リスクのある変更の前に確認し、すべての実行は元に戻せます。</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentPlugin</name>
@@ -2215,6 +2323,22 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>This layer's file can no longer be read, so the map cannot zoom to it.</source>
             <translation>このレイヤのファイルを読み込めなくなったため、地図をそのレイヤにズームできません。</translation>
+        </message>
+        <message>
+            <source>AI Agent was updated. Restart QGIS to open its settings.</source>
+            <translation>AI Agentが更新されました。設定を開くにはQGISを再起動してください。</translation>
+        </message>
+        <message>
+            <source>Can't zoom: this layer's file can no longer be read.</source>
+            <translation>ズームできません。このレイヤのファイルは読み取れなくなりました。</translation>
+        </message>
+        <message>
+            <source>Open AI Agent: ask, and it does the work in QGIS.</source>
+            <translation>AI Agentを開く：頼むだけで、QGISで作業します。</translation>
+        </message>
+        <message>
+            <source>QGIS changed theme. Reload AI Agent to follow it.</source>
+            <translation>QGISのテーマが変わりました。AI Agentを再読み込みして反映してください。</translation>
         </message>
     </context>
     <context>
@@ -2393,6 +2517,60 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>QGIS could not save your sign-in on this computer. Click Sign in to try again.</source>
             <translation>QGIS はこのコンピューターにサインイン情報を保存できませんでした。［サインイン］をクリックしてもう一度お試しください。</translation>
         </message>
+        <message>
+            <source>Already scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai to cancel.</source>
+            <translation>すでに削除が予約されています。すべて{date}に消去されます。取り消すにはterra-lab.aiでサインインしてください。</translation>
+        </message>
+        <message>
+            <source>Could not check your account. If this lasts, sign out and in again.</source>
+            <translation>アカウントを確認できませんでした。続く場合は、サインアウトしてからもう一度サインインしてください。</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. Open this address to sign in, then come back. It works once:
+{}</source>
+            <translation>QGISがブラウザを開けませんでした。このアドレスを開いてサインインし、戻ってください。一度だけ有効です：
+{}</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. The sign-in link is copied: paste it into a browser, then come back. It works once.</source>
+            <translation>QGISがブラウザを開けませんでした。サインインのリンクをコピーしました。ブラウザに貼り付けてから戻ってください。一度だけ有効です。</translation>
+        </message>
+        <message>
+            <source>QGIS could not save your sign-in. Click Sign in to retry.</source>
+            <translation>QGISがサインイン情報を保存できませんでした。サインインをクリックして再試行してください。</translation>
+        </message>
+        <message>
+            <source>Signed in, but QGIS needs its master password to read your sign-in. Click Sign in to enter it.</source>
+            <translation>サインインしましたが、サインイン情報を読み取るにはQGISのマスターパスワードが必要です。サインインをクリックして入力してください。</translation>
+        </message>
+        <message>
+            <source>Still waiting for the sign-in page. No browser? Open browser also copies the link.</source>
+            <translation>サインインページを待っています。ブラウザがない場合は、ブラウザを開くでもリンクをコピーできます。</translation>
+        </message>
+        <message>
+            <source>Subscription problem. Update your payment method in your TerraLab dashboard.</source>
+            <translation>サブスクリプションに問題があります。TerraLabのダッシュボードで支払い方法を更新してください。</translation>
+        </message>
+        <message>
+            <source>This code expired. Cancel, then Sign in for a new one.</source>
+            <translation>このコードは期限切れです。キャンセルして、サインインで新しいコードを取得してください。</translation>
+        </message>
+        <message>
+            <source>This computer is not signed in to that account. Sign in, then delete it.</source>
+            <translation>このコンピュータはそのアカウントにサインインしていません。サインインしてから削除してください。</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion. Sign in on terra-lab.ai before the grace period ends to cancel.</source>
+            <translation>アカウントは削除が予約されています。取り消すには、猶予期間が終わる前にterra-lab.aiでサインインしてください。</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai before then to cancel.</source>
+            <translation>アカウントは削除が予約されています。すべて{date}に消去されます。取り消すには、それまでにterra-lab.aiでサインインしてください。</translation>
+        </message>
+        <message>
+            <source>Your plan is in use on its maximum number of computers. Close AI Agent on one, then retry.</source>
+            <translation>プランは上限台数のコンピュータで使用中です。1台でAI Agentを閉じてから再試行してください。</translation>
+        </message>
     </context>
     <context>
         <name>AccountSettingsDialog</name>
@@ -2563,6 +2741,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>The AI agent loads data, styles layers, runs analyses and edits features for you.</source>
             <translation>AIエージェントが、データの読み込み、レイヤのスタイル設定、解析の実行、フィーチャの編集を代行します。</translation>
+        </message>
+        <message>
+            <source>Loads data, styles layers, runs analyses and edits features for you.</source>
+            <translation>データの読み込み、レイヤのスタイル設定、解析の実行、フィーチャの編集を代行します。</translation>
+        </message>
+        <message>
+            <source>Only type a code shown on terra-lab.ai, in a page opened from this QGIS.</source>
+            <translation>terra-lab.aiに表示されたコードだけを、このQGISから開いたページで入力してください。</translation>
         </message>
     </context>
     <context>
@@ -3188,6 +3374,78 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Your note was sent.</source>
             <translation>メモを送信しました。</translation>
         </message>
+        <message>
+            <source>Lost the connection to TerraLab. The run ended; retry once you are online.</source>
+            <translation>TerraLabとの接続が切れました。実行は終了しました。オンラインに戻ってから再試行してください。</translation>
+        </message>
+        <message>
+            <source>Message not sent. Retry, or reload the plugin if it keeps failing.</source>
+            <translation>メッセージを送信できませんでした。再試行するか、失敗が続く場合はプラグインを再読み込みしてください。</translation>
+        </message>
+        <message>
+            <source>Message not sent: the connection to TerraLab is down.</source>
+            <translation>メッセージを送信できませんでした。TerraLabへの接続が切れています。</translation>
+        </message>
+        <message>
+            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
+            <translation>TerraLabに接続されておらず、何も送信されていません。再接続中です。再試行すると、保持されたメッセージが接続後に送信されます。</translation>
+        </message>
+        <message>
+            <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
+            <translation>変更はありません。QGISがまだ{layer}のファイルを保持しています。1分待って再試行するか、QGISを再起動してください。</translation>
+        </message>
+        <message>
+            <source>Nothing changed: the file of {layer} is read-only. Make it writable, then retry.</source>
+            <translation>変更はありません。{layer}のファイルは読み取り専用です。書き込み可能にしてから再試行してください。</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is in use by another program. Close it there, then retry.</source>
+            <translation>変更はありません。{layer}は別のプログラムが使用中です。そちらで閉じてから再試行してください。</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is open in {program}. Close it there, then retry.</source>
+            <translation>変更はありません。{layer}は{program}で開かれています。そちらで閉じてから再試行してください。</translation>
+        </message>
+        <message>
+            <source>QGIS closed mid-restore: some files are at that step, others not. Go back to it again in Map history to finish; those files may show as your changes.</source>
+            <translation>復元の途中でQGISが閉じました。そのステップにあるファイルとないファイルがあります。完了するには、マップ履歴からもう一度そこに戻ってください。それらのファイルはあなたの変更として表示される場合があります。</translation>
+        </message>
+        <message>
+            <source>Still saving {layers}. Nothing changed: retry in a few seconds.</source>
+            <translation>{layers}をまだ保存中です。変更はありません。数秒後に再試行してください。</translation>
+        </message>
+        <message>
+            <source>Stopped. The version before this request is gone, so nothing was undone.</source>
+            <translation>停止しました。このリクエストより前のバージョンは失われているため、元に戻したものはありません。</translation>
+        </message>
+        <message>
+            <source>TerraLab stopped answering. The run ended; you can retry it.</source>
+            <translation>TerraLabが応答を停止しました。実行は終了しました。再試行できます。</translation>
+        </message>
+        <message>
+            <source>The connection dropped and the run was lost. You can retry it.</source>
+            <translation>接続が切れ、実行が失われました。再試行できます。</translation>
+        </message>
+        <message>
+            <source>This point belongs to a closed unsaved project: it cannot be restored here.</source>
+            <translation>この時点は、閉じた未保存のプロジェクトのものです。ここでは復元できません。</translation>
+        </message>
+        <message>
+            <source>Your changes since this point could not be saved, so nothing was restored. Save the project and retry.</source>
+            <translation>この時点以降の変更を保存できなかったため、何も復元されませんでした。プロジェクトを保存して再試行してください。</translation>
+        </message>
+        <message>
+            <source>Your unsaved edits on {layer} could not be saved, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>{layer}の未保存の編集を保存できなかったため、何も復元されませんでした。保存するか破棄してから再試行してください。</translation>
+        </message>
+        <message>
+            <source>{layer} could not be copied before saving its edits, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>編集を保存する前に{layer}をコピーできなかったため、何も復元されませんでした。保存するか破棄してから再試行してください。</translation>
+        </message>
+        <message>
+            <source>{layer} lost its file, and saving would close QGIS, so nothing was restored. Remove {layer}, or put its file back and toggle its editing once, then retry.</source>
+            <translation>{layer}のファイルが失われており、保存するとQGISが閉じるため、何も復元されませんでした。{layer}を削除するか、ファイルを元に戻して編集を一度切り替えてから再試行してください。</translation>
+        </message>
     </context>
     <context>
         <name>AgentSession</name>
@@ -3255,6 +3513,34 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>The proxy refused the connection to TerraLab.</source>
             <translation>プロキシがTerraLabへの接続を拒否しました。</translation>
+        </message>
+        <message>
+            <source>A gateway blocked the connection (HTTP {code}). If this network has a sign-in page, open it in your browser first.</source>
+            <translation>ゲートウェイが接続をブロックしました（HTTP {code}）。このネットワークにサインインページがある場合は、先にブラウザで開いてください。</translation>
+        </message>
+        <message>
+            <source>Server certificate not verified. If your network inspects traffic, add its certificate in QGIS (Settings &gt; Options &gt; Authentication).</source>
+            <translation>サーバー証明書を確認できません。ネットワークが通信を検査している場合は、その証明書をQGISに追加してください（設定 &gt; オプション &gt; 認証）。</translation>
+        </message>
+        <message>
+            <source>Server name not found. Check your internet connection.</source>
+            <translation>サーバー名が見つかりません。インターネット接続を確認してください。</translation>
+        </message>
+        <message>
+            <source>The QGIS proxy (Settings &gt; Options &gt; Network) cannot be reached.</source>
+            <translation>QGISのプロキシ（設定 &gt; オプション &gt; ネットワーク）に接続できません。</translation>
+        </message>
+        <message>
+            <source>The proxy needs a login. Set it in QGIS (Settings &gt; Options &gt; Network).</source>
+            <translation>プロキシにはログインが必要です。QGISで設定してください（設定 &gt; オプション &gt; ネットワーク）。</translation>
+        </message>
+        <message>
+            <source>The server redirected (HTTP {code}). Check the server URL in settings.</source>
+            <translation>サーバーがリダイレクトしました（HTTP {code}）。設定のサーバーURLを確認してください。</translation>
+        </message>
+        <message>
+            <source>This AI Agent version is no longer supported. Update the plugin.</source>
+            <translation>このバージョンのAI Agentはサポートが終了しました。プラグインを更新してください。</translation>
         </message>
     </context>
     <context>
@@ -3615,6 +3901,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Queue a message for after this run</source>
             <translation>この実行のあとに送るメッセージを待機に追加</translation>
+        </message>
+        <message>
+            <source>Earlier exchanges are now a shorter record that keeps your requests and results.</source>
+            <translation>以前のやり取りは、リクエストと結果を残した短い記録になりました。</translation>
+        </message>
+        <message>
+            <source>Undo would put the AI agent's version over your changes. Yours stays in Map history as Your edits.</source>
+            <translation>元に戻すと、AIエージェントのバージョンがあなたの変更の上に置かれます。あなたの変更は、マップ履歴にあなたの編集として残ります。</translation>
         </message>
     </context>
     <context>
@@ -4004,6 +4298,42 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>{n} layers</source>
             <translation>{n} レイヤ</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
+            <translation>ファイルやレイヤを追加します。レイヤパネルからレイヤをドラッグします。Ctrl+Vで画像を貼り付けます。</translation>
+        </message>
+        <message>
+            <source>Attachments too large for one message. Remove {name} or another.</source>
+            <translation>添付ファイルが大きすぎて1通に収まりません。{name}か他のファイルを外してください。</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Press to retry; your message is kept.</source>
+            <translation>TerraLabに接続できません。押して再試行してください。メッセージは保持されています。</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Retrying; your message is kept.</source>
+            <translation>TerraLabに接続できません。再試行中です。メッセージは保持されています。</translation>
+        </message>
+        <message>
+            <source>Connecting to TerraLab. Your message goes out once connected.</source>
+            <translation>TerraLabに接続中です。メッセージは接続後に送信されます。</translation>
+        </message>
+        <message>
+            <source>Queue it for the next step (Enter)</source>
+            <translation>次のステップのためにキューに入れる（Enter）</translation>
+        </message>
+        <message>
+            <source>Sent as plain words, without a link to the layer.</source>
+            <translation>レイヤへのリンクなしで、通常の文として送信されます。</translation>
+        </message>
+        <message>
+            <source>This message is {n} characters, over the {cap} limit. Shorten it.</source>
+            <translation>このメッセージは{n}文字で、上限の{cap}を超えています。短くしてください。</translation>
+        </message>
+        <message>
+            <source>Your message is kept and goes out once the connection is back.</source>
+            <translation>メッセージは保持され、接続が戻ったら送信されます。</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -4175,6 +4505,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>{first} and %n more licences</source>
             <translation>{first}ほか%n件のライセンス</translation>
         </message>
+        <message>
+            <source>Free, but run by volunteers: expect it slower or stricter on limits.</source>
+            <translation>無料ですが、ボランティアが運営しています。遅かったり、制限が厳しかったりする場合があります。</translation>
+        </message>
     </context>
     <context>
         <name>ConnectorsPage</name>
@@ -4221,7 +4555,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <source>No data source matches these words. The AI agent may still find the data.</source>
-            <translation>これらの言葉に一致するデータソースはありません。AIアシスタントなら見つけられるかもしれません。</translation>
+            <translation>これらの言葉に一致するデータソースはありません。AIエージェントなら見つけられるかもしれません。</translation>
         </message>
         <message>
             <source>See all</source>
@@ -4266,6 +4600,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Africa and Middle East</source>
             <translation>アフリカ・中東</translation>
+        </message>
+        <message>
+            <source>No source matches. The AI agent may still find the data.</source>
+            <translation>一致するソースはありません。AIエージェントならデータを見つけられるかもしれません。</translation>
         </message>
     </context>
     <context>
@@ -4909,6 +5247,18 @@ Click to open its page.</source>
             <source>Can't reach TerraLab. Check your internet connection, then click Sign in to try again.</source>
             <translation>TerraLabに接続できません。インターネット接続を確認してから、「サインイン」をクリックして再試行してください。</translation>
         </message>
+        <message>
+            <source>Can't reach TerraLab. Check your connection, then click Sign in.</source>
+            <translation>TerraLabに接続できません。接続を確認してから、サインインをクリックしてください。</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>このアカウントに有効なAI Agentプランがありません。terra-lab.aiで有効にしてから、もう一度サインインしてください。</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>ブラウザでサインインがキャンセルされました。サインインをクリックして再試行してください。</translation>
+        </message>
     </context>
     <context>
         <name>PermissionCard</name>
@@ -5016,11 +5366,11 @@ Click to open its page.</source>
         </message>
         <message>
             <source>The page links to sites the AI agent does not know: {hosts}.</source>
-            <translation>このページには、AIアシスタントが知らないサイトへのリンクがあります: {hosts}。</translation>
+            <translation>このページには、AIエージェントが知らないサイトへのリンクがあります: {hosts}。</translation>
         </message>
         <message>
             <source>The page links to {hosts}, a site the AI agent does not know.</source>
-            <translation>このページには、AIアシスタントが知らないサイト{hosts}へのリンクがあります。</translation>
+            <translation>このページには、AIエージェントが知らないサイト{hosts}へのリンクがあります。</translation>
         </message>
         <message>
             <source>Adds: {}</source>
@@ -5149,6 +5499,22 @@ Click to open its page.</source>
         <message>
             <source>Allow lets AI Agent read and write in {folder} for this project.</source>
             <translation>許可すると、AI Agent はこのプロジェクトで {folder} の読み取りと書き込みができます。</translation>
+        </message>
+        <message>
+            <source>Also covers this tool on the same layers in this answer</source>
+            <translation>この回答内の同じレイヤでの、このツールも対象になります</translation>
+        </message>
+        <message>
+            <source>Changes the data on its server; Undo cannot bring it back</source>
+            <translation>サーバー上のデータを変更します。元に戻すでは戻せません</translation>
+        </message>
+        <message>
+            <source>Hatched in red. Its data source stays; nothing removed yet.</source>
+            <translation>赤の斜線で表示。データソースは残り、まだ何も削除されていません。</translation>
+        </message>
+        <message>
+            <source>Its features live only in this project. Hatched in red; nothing removed yet.</source>
+            <translation>フィーチャはこのプロジェクト内にのみあります。赤の斜線で表示。まだ何も削除されていません。</translation>
         </message>
     </context>
     <context>
@@ -5283,6 +5649,10 @@ Click to open its page.</source>
         <message>
             <source>Works on its own and rarely asks.</source>
             <translation>自分で進め、ほとんど確認しません。</translation>
+        </message>
+        <message>
+            <source>Every step runs without asking, even deleting a layer or running code.</source>
+            <translation>すべてのステップが確認なしで実行されます。レイヤの削除やコードの実行も含みます。</translation>
         </message>
     </context>
     <context>
@@ -5862,6 +6232,10 @@ Thank you</source>
         <message>
             <source>{price}/month excl. VAT. Cancel anytime.</source>
             <translation>{price}/月（税抜）。いつでも解約できます。</translation>
+        </message>
+        <message>
+            <source>Upgrade to Pro to keep going. Shared computer or a mistake? Write to {email}.</source>
+            <translation>続けるにはProにアップグレードしてください。共有コンピュータや間違いですか？{email}へご連絡ください。</translation>
         </message>
     </context>
     <context>
@@ -7124,8 +7498,8 @@ Thank you</source>
             <translation>利用統計：アプリを使ったことと、その日時のみ。チャットは、履歴の保存期間の設定に従って保管されるため、更新後も会話が残ります。バグの修正のためにチャットを読んだり、モデルに評価させたりすることがありますが、AIの学習には使いません。履歴を0日にすると何も保存されません。</translation>
         </message>
         <message>
-            <source>Grey text in the message box. Tab takes it.</source>
-            <translation>メッセージ欄にグレーの文字で表示されます。Tabキーで確定します。</translation>
+            <source>Tab takes the grey text. To write it, what you type and your layer names go to TerraLab's server, which does not keep them.</source>
+            <translation>Tabキーでグレーの文字を確定します。文字を作成するため、入力中のテキストとレイヤ名がTerraLabのサーバーに送信されますが、保存はされません。</translation>
         </message>
         <message>
             <source>Typing suggestions</source>
@@ -7138,6 +7512,70 @@ Thank you</source>
         <message>
             <source>Reset settings</source>
             <translation>設定をリセット</translation>
+        </message>
+        <message>
+            <source>Added by the AI agent</source>
+            <translation>AIエージェントが追加</translation>
+        </message>
+        <message>
+            <source>Delete all {n} notes? They will not be added back.</source>
+            <translation>{n}件のメモをすべて削除しますか？ 再び追加されることはありません。</translation>
+        </message>
+        <message>
+            <source>Delete this note? It will not be added back.</source>
+            <translation>このメモを削除しますか？ 再び追加されることはありません。</translation>
+        </message>
+        <message>
+            <source>Detect objects on imagery and turn them into polygons you can edit.</source>
+            <translation>画像上のオブジェクトを検出し、編集できるポリゴンに変換します。</translation>
+        </message>
+        <message>
+            <source>Edit your imagery with one sentence.</source>
+            <translation>一文で画像を編集します。</translation>
+        </message>
+        <message>
+            <source>How it looks, what it knows about you, how it reaches you.</source>
+            <translation>見た目、あなたについて知っていること、連絡の方法。</translation>
+        </message>
+        <message>
+            <source>More plugins</source>
+            <translation>その他のプラグイン</translation>
+        </message>
+        <message>
+            <source>Off on Pro until you turn it on. Usage stats: only that you used the app and when. Chats are kept as your History retention says, so a conversation survives an update; with this on we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
+            <translation>Proではオンにするまでオフです。利用統計：アプリを使ったことと日時のみ。チャットは履歴の保存期間に従って保持されるため、会話は更新後も残ります。オンにすると、バグ修正のためにチャットを読んだり、モデルに評価させたりすることがありますが、AIの学習には決して使いません。履歴0日は何も保存しません。</translation>
+        </message>
+        <message>
+            <source>One task is one message, however many steps it takes. Tasks that fail on our side are given back.</source>
+            <translation>1つのタスクは1つのメッセージで、ステップ数は関係ありません。当方の側で失敗したタスクは返却されます。</translation>
+        </message>
+        <message>
+            <source>Opens the plugin manager on it. Free to install.</source>
+            <translation>そのプラグインでプラグインマネージャを開きます。インストールは無料です。</translation>
+        </message>
+        <message>
+            <source>Saves notes on its own</source>
+            <translation>メモを自動で保存</translation>
+        </message>
+        <message>
+            <source>Tab accepts the suggestion. Your text and layer names are sent, never stored.</source>
+            <translation>Tabで候補を受け入れます。入力したテキストとレイヤ名は送信されますが、保存されません。</translation>
+        </message>
+        <message>
+            <source>Two more plugins for QGIS, from the makers of AI Agent.</source>
+            <translation>AI Agentの開発元による、QGIS用のプラグインがあと2つあります。</translation>
+        </message>
+        <message>
+            <source>Usage stats: errors, versions and features used, never your prompts, layers or files. We may read a chat, or have a model score it, to fix bugs, never to train AI.</source>
+            <translation>利用統計：エラー、バージョン、使った機能。プロンプト、レイヤ、ファイルは含みません。バグ修正のためにチャットを読んだり、モデルに評価させたりすることがありますが、AIの学習には決して使いません。</translation>
+        </message>
+        <message>
+            <source>What the AI agent remembers between chats, on this computer.</source>
+            <translation>チャットの合間にAIエージェントが覚えていること。このコンピュータ上にあります。</translation>
+        </message>
+        <message>
+            <source>Who you are and the rules the AI agent follows. Included in Pro.</source>
+            <translation>あなたが誰かと、AIエージェントが従うルール。Proに含まれます。</translation>
         </message>
     </context>
     <context>
@@ -7288,6 +7726,26 @@ Thank you</source>
             <source>The service is temporarily unavailable (server error). Your connection is fine, please try again in a few minutes.</source>
             <translation>サービスは一時的に利用できません（サーバーエラー）。接続に問題はありません。数分後にもう一度お試しください。</translation>
         </message>
+        <message>
+            <source>Certificate error. Your network may block secure connections.</source>
+            <translation>証明書エラーです。ネットワークが安全な接続をブロックしている可能性があります。</translation>
+        </message>
+        <message>
+            <source>Connection interrupted. Try again.</source>
+            <translation>接続が中断されました。もう一度お試しください。</translation>
+        </message>
+        <message>
+            <source>The reply did not come from the service. If this network has a sign-in page, open it in your browser, then retry.</source>
+            <translation>応答がサービスから届きませんでした。このネットワークにサインインページがある場合は、ブラウザで開いてから再試行してください。</translation>
+        </message>
+        <message>
+            <source>The service is down for now. Your connection is fine: try again in a few minutes.</source>
+            <translation>サービスは現在停止中です。接続は問題ありません。数分後にもう一度お試しください。</translation>
+        </message>
+        <message>
+            <source>Unexpected server response. Try again.</source>
+            <translation>サーバーから予期しない応答がありました。もう一度お試しください。</translation>
+        </message>
     </context>
     <context>
         <name>ToolCard</name>
@@ -7402,6 +7860,14 @@ Thank you</source>
         <message>
             <source>no reason given</source>
             <translation>理由は示されていません</translation>
+        </message>
+        <message>
+            <source>Copy the code with its setup lines, ready for the console.</source>
+            <translation>セットアップ行を含めてコードをコピーします。コンソールにそのまま使えます。</translation>
+        </message>
+        <message>
+            <source>Show that plugin's panel again. Nothing runs or is spent.</source>
+            <translation>そのプラグインのパネルをもう一度表示します。実行も消費もされません。</translation>
         </message>
     </context>
     <context>
@@ -7564,6 +8030,14 @@ Thank you</source>
             <source>Allow AI Agent to write in {folder}?</source>
             <translation>AI Agent が {folder} に書き込むことを許可しますか?</translation>
         </message>
+        <message>
+            <source>QGIS restarted during this request, so this step was not rerun. The project may already hold its changes.</source>
+            <translation>このリクエストの途中でQGISが再起動したため、このステップは再実行されていません。プロジェクトにはすでに変更が反映されている可能性があります。</translation>
+        </message>
+        <message>
+            <source>saves the edit to '{layer}' on its server ({provider})</source>
+            <translation>'{layer}'への編集をそのサーバー（{provider}）に保存します</translation>
+        </message>
     </context>
     <context>
         <name>TraceSteps</name>
@@ -7601,6 +8075,10 @@ Thank you</source>
         <message>
             <source>This QGIS has no plugin repository turned on. Download the ZIP, then use Install from ZIP in Plugins &gt; Manage and Install Plugins.</source>
             <translation>この QGIS ではプラグインリポジトリが有効になっていません。ZIP をダウンロードし、プラグイン &gt; プラグインの管理とインストール の「ZIP からインストール」を使ってください。</translation>
+        </message>
+        <message>
+            <source>No plugin repository is on in this QGIS. Download the ZIP, then Plugins &gt; Manage and Install Plugins &gt; Install from ZIP.</source>
+            <translation>このQGISではプラグインリポジトリがオンになっていません。ZIPをダウンロードし、プラグイン &gt; プラグインの管理とインストール &gt; ZIPからインストールの順に進んでください。</translation>
         </message>
     </context>
     <context>
@@ -7747,6 +8225,18 @@ Thank you</source>
             <source>Source details</source>
             <translation>出典の詳細</translation>
         </message>
+        <message>
+            <source>New layer, %n features. Click to select it.</source>
+            <translation>新しいレイヤ、%n個のフィーチャ。クリックして選択します。</translation>
+        </message>
+        <message>
+            <source>New layer, 1 feature. Click to select it.</source>
+            <translation>新しいレイヤ、1個のフィーチャ。クリックして選択します。</translation>
+        </message>
+        <message>
+            <source>Written to disk. Click to select it in the Layers panel.</source>
+            <translation>ディスクに書き込みました。クリックしてレイヤパネルで選択します。</translation>
+        </message>
     </context>
     <context>
         <name>_MoreLabel</name>
@@ -7862,6 +8352,10 @@ Thank you</source>
         <message>
             <source>Update {product} to continue</source>
             <translation>続けるには{product}を更新してください</translation>
+        </message>
+        <message>
+            <source>Update to keep using {product}. One click; the plugin reloads itself.</source>
+            <translation>{product}を使い続けるには更新してください。ワンクリックで、プラグインが自身を再読み込みします。</translation>
         </message>
     </context>
     <context>
@@ -8128,6 +8622,10 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{count} pages</source>
             <translation>{count}ページ</translation>
+        </message>
+        <message>
+            <source>First {shown} of {total} pages. Open the file for the rest.</source>
+            <translation>{total}ページ中、最初の{shown}ページです。残りはファイルを開いて確認してください。</translation>
         </message>
     </context>
     <context>
@@ -8437,6 +8935,18 @@ This file is no longer where the run wrote it.</source>
             <source>1 day</source>
             <translation>1日</translation>
         </message>
+        <message>
+            <source>Nothing is written. Chats stay on this computer.</source>
+            <translation>何も書き込まれません。チャットはこのコンピュータに残ります。</translation>
+        </message>
+        <message>
+            <source>Older history, files included, is deleted for good within two days.</source>
+            <translation>それより古い履歴は、ファイルを含めて2日以内に完全に削除されます。</translation>
+        </message>
+        <message>
+            <source>Zero data retention: nothing kept beyond your contract.</source>
+            <translation>データ保持ゼロ：契約の範囲を超えて保持されるものはありません。</translation>
+        </message>
     </context>
     <context>
         <name>PairingV2</name>
@@ -8475,6 +8985,18 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>Wrong code. Check it and try again.</source>
             <translation>コードが正しくありません。確認して、もう一度お試しください。</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>このアカウントに有効なAI Agentプランがありません。terra-lab.aiで有効にしてから、もう一度サインインしてください。</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>ブラウザでサインインがキャンセルされました。サインインをクリックして再試行してください。</translation>
+        </message>
+        <message>
+            <source>Too many wrong codes. Click Sign in to start again.</source>
+            <translation>誤ったコードが多すぎます。サインインをクリックしてやり直してください。</translation>
         </message>
     </context>
     <context>
@@ -8648,6 +9170,22 @@ This file is no longer where the run wrote it.</source>
             <source>{n} layer(s) are still being written to the GeoPackage beside the project. If QGIS quits now, they are lost. Quit anyway?</source>
             <translation>{n}個のレイヤが、プロジェクトと同じ場所のGeoPackageにまだ書き込まれています。今QGISを終了すると失われます。それでも終了しますか？</translation>
         </message>
+        <message>
+            <source>QGIS's temporary folder was deleted: labels or diagrams moved since the last save were not saved. Move them again, then save.</source>
+            <translation>QGISの一時フォルダが削除されました。最後の保存以降に動かしたラベルや図は保存されていません。もう一度動かしてから保存してください。</translation>
+        </message>
+        <message>
+            <source>Your request is not finished. Quit QGIS and stop it?</source>
+            <translation>リクエストが完了していません。QGISを終了して停止しますか？</translation>
+        </message>
+        <message>
+            <source>{n} layer(s) are still being written beside the project. Quitting now loses them. Quit anyway?</source>
+            <translation>{n}個のレイヤがプロジェクトの隣にまだ書き込み中です。今終了すると失われます。それでも終了しますか？</translation>
+        </message>
+        <message>
+            <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
+            <translation>{n}個の一時レイヤ（{names}）はディスク上にありません。プロジェクトを閉じると失われます。</translation>
+        </message>
     </context>
     <context>
         <name>RatingWords</name>
@@ -8713,6 +9251,10 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>Yes</source>
             <translation>はい</translation>
+        </message>
+        <message>
+            <source>Open this algorithm's dialog with the same settings. The output goes to a new temporary layer.</source>
+            <translation>同じ設定でこのアルゴリズムのダイアログを開きます。出力は新しい一時レイヤに入ります。</translation>
         </message>
     </context>
     <context>
@@ -8941,6 +9483,10 @@ This file is no longer where the run wrote it.</source>
             <source>Always allowed</source>
             <translation>常に許可済み</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>このコンピュータのQGIS内で暗号化されています。TerraLabやAIエージェントには送信されません。</translation>
+        </message>
     </context>
     <context>
         <name>ConnectedAccountsPage</name>
@@ -9060,6 +9606,18 @@ This file is no longer where the run wrote it.</source>
             <source>Used with no card each time. Off: the AI agent asks first.</source>
             <translation>毎回カードを出さずに使います。オフの場合は、AIエージェントが先に確認します。</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Neither TerraLab nor the AI agent sees them.</source>
+            <translation>このコンピュータのQGIS内で暗号化されています。TerraLabもAIエージェントも見ることはできません。</translation>
+        </message>
+        <message>
+            <source>No account yet. Access you save when a source asks appears here.</source>
+            <translation>アカウントはまだありません。ソースに求められて保存したアクセスがここに表示されます。</translation>
+        </message>
+        <message>
+            <source>QGIS deletes it. Layers using it stop loading, and the AI agent asks again next time {host} needs it.</source>
+            <translation>QGISが削除します。それを使うレイヤは読み込まれなくなり、{host}が必要とするとき、AIエージェントが次回また確認します。</translation>
+        </message>
     </context>
     <context>
         <name>KeysDialog</name>
@@ -9162,6 +9720,26 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host}はこれらの情報を拒否しました。内容を確認して、もう一度お試しください。</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>このコンピュータのQGIS内で暗号化されています。TerraLabやAIエージェントには送信されません。</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>保存されていません。項目を入力し、QGISの保管庫のロックを解除してください。</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste both keys and unlock QGIS's vault.</source>
+            <translation>保存されていません。両方のキーを貼り付け、QGISの保管庫のロックを解除してください。</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGISがマスターパスワードを求めています。保存済みのサインイン情報すべてをロックし、復元はできません。大切に保管してください。</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, add a credential, paste both keys.</source>
+            <translation>無料アカウントでサインインし、認証情報を追加して、両方のキーを貼り付けます。</translation>
         </message>
     </context>
     <context>
@@ -9309,6 +9887,18 @@ This file is no longer where the run wrote it.</source>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host}はこれらの情報を拒否しました。内容を確認して、もう一度お試しください。</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>このコンピュータのQGIS内で暗号化されています。TerraLabやAIエージェントには送信されません。</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>保存されていません。項目を入力し、QGISの保管庫のロックを解除してください。</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGISがマスターパスワードを求めています。保存済みのサインイン情報すべてをロックし、復元はできません。大切に保管してください。</translation>
+        </message>
     </context>
     <context>
         <name>TasksPanel</name>
@@ -9454,6 +10044,34 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host}はこれらの情報を拒否しました。内容を確認して、もう一度お試しください。</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>このコンピュータのQGIS内で暗号化されています。TerraLabやAIエージェントには送信されません。</translation>
+        </message>
+        <message>
+            <source>Esri's API key guide</source>
+            <translation>EsriのAPIキーのガイド</translation>
+        </message>
+        <message>
+            <source>In ArcGIS: Content &gt; New item &gt; Developer credentials &gt; API key, with access to this layer. With SSO or without that privilege, ask your administrator. Sent only to this organization's ArcGIS, never to the AI.</source>
+            <translation>ArcGISで：コンテンツ &gt; 新しいアイテム &gt; 開発者の資格情報 &gt; APIキー。このレイヤへのアクセス権を付けてください。SSOの場合や権限がない場合は、管理者に依頼してください。この組織のArcGISにのみ送信され、AIには送信されません。</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>保存されていません。項目を入力し、QGISの保管庫のロックを解除してください。</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste the token and unlock QGIS's vault.</source>
+            <translation>保存されていません。トークンを貼り付け、QGISの保管庫のロックを解除してください。</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGISがマスターパスワードを求めています。保存済みのサインイン情報すべてをロックし、復元はできません。大切に保管してください。</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, choose Generate Token, paste it here.</source>
+            <translation>無料アカウントでサインインし、Generate Tokenを選んで、ここに貼り付けます。</translation>
         </message>
     </context>
     <context>
@@ -9688,6 +10306,42 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>Earth Engine could not be reached ({error}). Check your connection or the proxy in QGIS (Settings &gt; Options &gt; Network).</source>
             <translation>Earth Engineに到達できませんでした（{error}）。接続、またはQGISのプロキシ設定（「設定」→「オプション」→「ネットワーク」）を確認してください。</translation>
+        </message>
+        <message>
+            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
+            <translation>Earth EngineにはGoogleのearthengine-apiが必要です。1分ほどでインストールされ、その後Googleでサインインします。</translation>
+        </message>
+        <message>
+            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
+            <translation>Earth Engineが{project}を拒否しました（{error}）。IDとあなたのロールを確認してください。</translation>
+        </message>
+        <message>
+            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
+            <translation>Earth Engineに接続できません（{error}）。接続またはQGISのプロキシを確認してください（設定 &gt; オプション &gt; ネットワーク）。</translation>
+        </message>
+        <message>
+            <source>Next to the project name at the top of console.cloud.google.com.</source>
+            <translation>console.cloud.google.comの上部、プロジェクト名の隣です。</translation>
+        </message>
+        <message>
+            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
+            <translation>保存されていません。QGISの保管庫がロックされたままでした。もう一度接続して、マスターパスワードを設定してください。</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGISがマスターパスワードを求めています。保存済みのサインイン情報すべてをロックし、復元はできません。大切に保管してください。</translation>
+        </message>
+        <message>
+            <source>The Google Cloud project ID Earth Engine runs on.</source>
+            <translation>Earth Engineが動作するGoogle CloudプロジェクトのID。</translation>
+        </message>
+        <message>
+            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>Googleのサインイン情報はQGIS内で暗号化されたままです。TerraLabやAIエージェントには送信されません。</translation>
+        </message>
+        <message>
+            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
+            <translation>ブラウザでGoogleのサインインが開きます。その後Earth Engineは、あなた自身のGoogle Cloudプロジェクト上で、その規約に従って動作します。</translation>
         </message>
     </context>
     <context>
@@ -9939,6 +10593,30 @@ This file is no longer where the run wrote it.</source>
             <source>{where} refused these keys.</source>
             <translation>{where} がこれらのキーを拒否しました。</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>このコンピュータのQGIS内で暗号化されています。TerraLabやAIエージェントには送信されません。</translation>
+        </message>
+        <message>
+            <source>For {address}. A read-only key is enough.</source>
+            <translation>{address}用。読み取り専用のキーで十分です。</translation>
+        </message>
+        <message>
+            <source>Not a service account key. In Google Cloud console: service account &gt; Keys &gt; Add key &gt; JSON.</source>
+            <translation>サービスアカウントのキーではありません。Google Cloudコンソールで：サービスアカウント &gt; キー &gt; 鍵を追加 &gt; JSON。</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>保存されていません。項目を入力し、QGISの保管庫のロックを解除してください。</translation>
+        </message>
+        <message>
+            <source>Opens only with your account key or a SAS token.</source>
+            <translation>アカウントキーまたはSASトークンでのみ開けます。</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGISがマスターパスワードを求めています。保存済みのサインイン情報すべてをロックし、復元はできません。大切に保管してください。</translation>
+        </message>
     </context>
     <context>
         <name>AccountDrive</name>
@@ -10009,6 +10687,26 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{name} no longer accepts your saved sign-in.</source>
             <translation>{name} は、保存されているサインイン情報を受け付けなくなりました。</translation>
+        </message>
+        <message>
+            <source>Read-only: the AI agent can open your files, never change them.</source>
+            <translation>読み取り専用：AIエージェントはファイルを開けますが、変更はできません。</translation>
+        </message>
+        <message>
+            <source>SharePoint needs one more permission, which your admin may have to approve.</source>
+            <translation>SharePointにはもう1つ権限が必要で、管理者の承認が必要な場合があります。</translation>
+        </message>
+        <message>
+            <source>The AI agent sees only the files you pick. Pick this one to open it.</source>
+            <translation>AIエージェントが見られるのは、あなたが選んだファイルだけです。開くにはこれを選んでください。</translation>
+        </message>
+        <message>
+            <source>You pick the files the AI agent may open. Nothing else.</source>
+            <translation>AIエージェントが開けるファイルはあなたが選びます。それ以外は開けません。</translation>
+        </message>
+        <message>
+            <source>Your sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>サインイン情報はQGIS内で暗号化されたままです。TerraLabやAIエージェントには送信されません。</translation>
         </message>
     </context>
     <context>
@@ -10286,6 +10984,42 @@ This file is no longer where the run wrote it.</source>
             <source>macOS asked to use the microphone and got no answer. Press the microphone to see the question again.</source>
             <translation>macOSがマイクの使用を確認しましたが、応答がありませんでした。マイクを押すと、もう一度確認が表示されます。</translation>
         </message>
+        <message>
+            <source>Microphone is off for "AI Agent for QGIS". Turn it on in System Settings &gt; Privacy &amp; Security &gt; Microphone.</source>
+            <translation>"AI Agent for QGIS"のマイクがオフです。システム設定 &gt; プライバシーとセキュリティ &gt; マイクでオンにしてください。</translation>
+        </message>
+        <message>
+            <source>No microphone found. Plug one in or check sound settings.</source>
+            <translation>マイクが見つかりません。接続するか、サウンド設定を確認してください。</translation>
+        </message>
+        <message>
+            <source>No sound. In Windows Settings &gt; Privacy &gt; Microphone, let desktop apps use it.</source>
+            <translation>音が入りません。Windowsの設定 &gt; プライバシー &gt; マイクで、デスクトップアプリの使用を許可してください。</translation>
+        </message>
+        <message>
+            <source>Nothing heard. Speak closer and try again.</source>
+            <translation>何も聞こえませんでした。近づいて話し、もう一度お試しください。</translation>
+        </message>
+        <message>
+            <source>Recording too long. Record a shorter one.</source>
+            <translation>録音が長すぎます。もっと短く録音してください。</translation>
+        </message>
+        <message>
+            <source>The microphone could not be opened. Close apps using it, then retry.</source>
+            <translation>マイクを開けませんでした。使用中のアプリを閉じてから再試行してください。</translation>
+        </message>
+        <message>
+            <source>This QGIS cannot record sound: dictation is unavailable.</source>
+            <translation>このQGISでは録音できません。音声入力は利用できません。</translation>
+        </message>
+        <message>
+            <source>Today's dictation limit is reached. Back tomorrow.</source>
+            <translation>今日の音声入力の上限に達しました。明日また使えます。</translation>
+        </message>
+        <message>
+            <source>macOS asked about the microphone and got no answer. Press the microphone to ask again.</source>
+            <translation>macOSがマイクについて確認しましたが、応答がありませんでした。マイクを押してもう一度確認してください。</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -10340,6 +11074,10 @@ This file is no longer where the run wrote it.</source>
             <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
             <translation>{layer}は{operation}で{source}から{target}へ変換されます。精度は不明です。</translation>
         </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
+            <translation>より高精度なもの（{accuracy}）には、QGISにないグリッドファイルが必要です。</translation>
+        </message>
     </context>
     <context>
         <name>SelectionLine</name>
@@ -10358,6 +11096,10 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{layer} · {n} features selected</source>
             <translation>{layer} · 地物{n}件を選択中</translation>
+        </message>
+        <message>
+            <source>The AI agent sees this selection with your message, the map view and the layers.</source>
+            <translation>AIエージェントは、この選択をメッセージ、マップビュー、レイヤと一緒に見ます。</translation>
         </message>
     </context>
     <context>
@@ -10613,6 +11355,10 @@ This file is no longer where the run wrote it.</source>
             <source>What AI Agent reads there is sent to the AI model. Kept for this project.</source>
             <translation>AI Agent がそこで読み取った内容は AI モデルに送信されます。このプロジェクトでは保持されます。</translation>
         </message>
+        <message>
+            <source>What AI Agent reads there goes to the AI model. Kept for this project.</source>
+            <translation>AI Agentがそこで読んだ内容はAIモデルに送られます。このプロジェクトのために保持されます。</translation>
+        </message>
     </context>
     <context>
         <name>FolderChip</name>
@@ -10642,6 +11388,10 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>The project folder and its layers' folders are always open for reading.</source>
             <translation>プロジェクトのフォルダとそのレイヤのフォルダは、常に読み取り用に開かれています。</translation>
+        </message>
+        <message>
+            <source>The project folder and its layers' folders are always readable.</source>
+            <translation>プロジェクトフォルダと、そのレイヤのフォルダは常に読み取れます。</translation>
         </message>
     </context>
     <context>
@@ -10695,6 +11445,14 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{name} (unsaved edits kept)</source>
             <translation>{name}（未保存の編集を保持）</translation>
+        </message>
+        <message>
+            <source>QGIS closed during a run. {n} layer(s) of unsaved work are back in "{group}". Save them to keep them.</source>
+            <translation>実行中にQGISが閉じました。未保存の作業の{n}個のレイヤが"{group}"に戻りました。保存して残してください。</translation>
+        </message>
+        <message>
+            <source>Some unsaved work could not be restored. A copy is in {folder}.</source>
+            <translation>未保存の作業の一部を復元できませんでした。コピーは{folder}にあります。</translation>
         </message>
     </context>
 </TS>

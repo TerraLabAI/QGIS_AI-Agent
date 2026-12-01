@@ -20,14 +20,22 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import threading
 import time
 import urllib.request
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
-from qgis.core import QgsApplication, QgsAuthMethodConfig, QgsSettings
+from qgis.core import (
+    QgsApplication,
+    QgsAuthMethodConfig,
+    QgsDataSourceUri,
+    QgsProject,
+    QgsProviderRegistry,
+    QgsSettings,
+)
 
-from . import background, link_vault
+from . import background, link_vault, log_scrub
 from .host_platform import IS_WINDOWS
 from .logger import log_warning
 from .settings import GROUP
@@ -62,8 +70,10 @@ _transient: set[str] = set()
 
 
 
+
+
 ENABLED_SETTING = f"{GROUP}/connectedAccountsOn"
-ON_BY_DEFAULT: frozenset = frozenset()
+ON_BY_DEFAULT: frozenset = frozenset({"arcgis"})
 
 
 def enabled(provider: str = "") -> bool:
@@ -80,7 +90,7 @@ def enabled(provider: str = "") -> bool:
     said = "" if value is None else str(value).strip().lower()
     if said:
         return said in ("1", "true", "yes", "on")
-    return provider in ON_BY_DEFAULT
+    return provider.split(":", 1)[0] in ON_BY_DEFAULT
 
 
 def any_enabled() -> bool:
@@ -269,9 +279,67 @@ def provider_of(url: str) -> str:
     return ""
 
 
+
+
+
+
+_ARCGIS_HOSTS = re.compile(r"(services|tiles|vectortileservices)\d*\.arcgis\.com")
+_ARCGIS_ORG = re.compile(r"[A-Za-z0-9]{8,32}")
+_org_names: dict[str, str] = {}
+
+
+def arcgis_org(url: str) -> str:
+
+    try:
+        parts = urlsplit(str(url or "").strip())
+    except ValueError:
+        return ""
+    if parts.scheme != "https" or parts.port or not _ARCGIS_HOSTS.fullmatch(_host(url)):
+        return ""
+    segments = [s for s in parts.path.split("/") if s]
+    if segments[:1] == ["tiles"]:
+        segments = segments[1:]
+    if len(segments) < 2 or segments[1] != "arcgis" or not _ARCGIS_ORG.fullmatch(segments[0]):
+        return ""
+    return segments[0]
+
+
+def gate(url: str) -> str:
+
+
+    provider = provider_of(url)
+    if provider:
+        return provider
+    try:
+        path = urlsplit(str(url or "")).path.lower()
+    except ValueError:
+        return ""
+    return "arcgis" if arcgis_org(url) or "/rest/services" in path else ""
+
+
+def arcgis_org_name(org: str, fetch: bool = False) -> str:
+
+
+    if org in _org_names or not fetch or background.on_main_thread():
+        return _org_names.get(org, "")
+    from . import net
+    name = ""
+    try:
+        reply = net.fetch(f"https://www.arcgis.com/sharing/rest/portals/{org}?f=json",
+                          timeout=4, total_timeout=6, max_bytes=200_000)
+        data = json.loads(reply.body.decode("utf-8", "replace"))
+        name = str(data.get("name") or "").strip()[:80] if isinstance(data, dict) else ""
+    except Exception as exc:  # noqa: BLE001
+        log_warning(f"ArcGIS org {org} name not read: {exc}")
+    _org_names[org] = name
+    return name
+
+
 def key_for(url: str) -> str:
 
-    return provider_of(url) or _origin(url)
+
+    org = arcgis_org(url)
+    return provider_of(url) or (f"arcgis:{org}" if org else "") or _origin(url)
 
 
 def entry_for(url: str) -> tuple[str, dict] | tuple[str, None]:
@@ -281,9 +349,14 @@ def entry_for(url: str) -> tuple[str, dict] | tuple[str, None]:
     return key, entry
 
 
-def _shown_host(url: str) -> str:
+def _shown_host(url: str, fetch: bool = False) -> str:
     provider = provider_of(url)
-    return PROVIDERS[provider]["label"] if provider else _shown(_origin(url))
+    if provider:
+        return PROVIDERS[provider]["label"]
+    org = arcgis_org(url)
+    if org:
+        return f"ArcGIS · {arcgis_org_name(org, fetch) or 'arcgis.com'}"
+    return _shown(_origin(url))
 
 
 
@@ -350,7 +423,7 @@ def check(url: str, what: str = "") -> dict | None:
 
 
     provider = provider_of(url)
-    if not enabled(provider or ""):
+    if not enabled(gate(url)):
         return None
     if provider and not PROVIDERS[provider].get("own"):
 
@@ -364,7 +437,7 @@ def check(url: str, what: str = "") -> dict | None:
 
 def consent(url: str, what: str = "") -> dict:
     key, entry = entry_for(url)
-    return {MARK: {"kind": "consent", "key": key, "host": _shown_host(url),
+    return {MARK: {"kind": "consent", "key": key, "gate": gate(url), "host": _shown_host(url),
                    "label": label_of(key, entry), "what": str(what or "")[:200]},
             "failure": tool_error("The user did not allow their saved access to this service.",
                                   "PERMISSION_DENIED", hint="account_consent_denied", host=_host(url))}
@@ -409,7 +482,8 @@ def refused(url: str, status: int, failure: dict, service: str = "", token_heade
     if used:
         _note(key, state="refused")
 
-    return {MARK: {"kind": kind, "key": key or _host(url), "host": _shown_host(url), "provider": provider,
+    return {MARK: {"kind": kind, "key": key or _host(url), "gate": gate(url), "host": _shown_host(url, fetch=True),
+                   "provider": provider,
                    "url": url, "expired": bool(used and expired(entry)),
                    "token_header": str(token_header or ""),
                    "connector": str(connector or PROVIDERS.get(provider, {}).get("connector") or ""),
@@ -762,7 +836,109 @@ def _secret_strings() -> list[str]:
                 found.add(value)
                 if value.lower().startswith(("bearer ", "token ")):
                     found.add(value.split(" ", 1)[1].strip())
-    return sorted((v for v in found if len(v) >= 8), key=len, reverse=True)
+    found = {v for v in found if len(v) >= 8}
+    try:
+        found |= _layer_secrets()
+    except Exception as exc:  # noqa: BLE001
+        log_warning(f"Layer credentials not read for hiding: {type(exc).__name__}")
+    secrets = sorted(_encoded_forms(found), key=len, reverse=True)
+
+    log_scrub.remember_secrets(secrets)
+    return secrets
+
+
+
+
+_SOURCE_SECRET_NAMES = ("password", "passwd", "pwd", "token", "access_token", "api_key", "apikey", "api-key",
+                        "secret", "client_secret", "authkey", "sig", "signature")
+_SOURCE_HINTS = ("pass", "pwd", "token", "key", "secret", "sig", "@")
+
+
+def _saved_connection_uris() -> list[str]:
+
+
+
+
+    registry = QgsProviderRegistry.instance()
+    uris = []
+    for key in registry.providerList():
+        metadata = registry.providerMetadata(key)
+        try:
+            connections = metadata.connections() if metadata is not None else {}
+        except Exception:  # noqa: BLE001
+            connections = {}
+        uris.extend(connection.uri() for connection in connections.values())
+    return uris
+
+
+def _layer_secrets() -> set[str]:
+
+
+
+
+    found: set[str] = set()
+    names: set[str] = set()
+    try:
+        sources = [layer.source() for layer in QgsProject.instance().mapLayers().values()]
+    except Exception:  # noqa: BLE001
+        sources = []
+    try:
+        sources += _saved_connection_uris()
+    except Exception as exc:  # noqa: BLE001
+        log_warning(f"Saved connections not read for hiding: {type(exc).__name__}")
+    for source in sources:
+        if not source or not any(hint in source.lower() for hint in _SOURCE_HINTS):
+            continue
+        uri = QgsDataSourceUri(source)
+        password = uri.password()
+        names.update((uri.username().lower(), uri.database().lower()))
+        if password:
+            found.add(password)
+            found.add(base64.b64encode(f"{uri.username()}:{password}".encode()).decode("ascii"))
+
+
+        encoded = QgsDataSourceUri()
+        encoded.setEncodedUri(source)
+        urls = [source]
+        for parsed in (uri, encoded):
+            for name in _SOURCE_SECRET_NAMES + ("url",):
+                for value in parsed.params(name) or [parsed.param(name)]:
+                    if value and name == "url":
+                        urls.append(value)
+                    elif value:
+                        found.add(value)
+        for url in urls:
+            url = url.strip("'\"")
+
+            for spelling in {url, unquote(url)} if "%3" in url.upper() else {url}:
+                try:
+                    parts = urlsplit(spelling)
+                    userinfo_password = parts.password
+                except ValueError:
+                    continue
+                if userinfo_password:
+                    found.add(unquote(userinfo_password))
+                for name, value in parse_qsl(parts.query):
+                    if name.lower() in _SOURCE_SECRET_NAMES + ("key",):
+                        found.add(value)
+
+
+    return {value.strip() for value in found if len(value.strip()) >= 8 and value.strip().lower() not in names}
+
+
+def _encoded_forms(secrets: set[str]) -> set[str]:
+
+
+    forms = set(secrets)
+    for secret in secrets:
+        raw = secret.encode()
+
+        forms.update((quote(secret, safe=""), raw.hex(), json.dumps(secret)[1:-1]))
+        if not secret.isdigit():
+            forms.add(secret[::-1])
+        for encoded in (base64.b64encode(raw).decode("ascii"), base64.urlsafe_b64encode(raw).decode("ascii")):
+            forms.update((encoded, encoded.rstrip("=")))
+    return forms
 
 
 def hide_also(token: str) -> None:
@@ -815,7 +991,8 @@ def store_token(provider: str, token: str, host: str = "", header: str = "Author
     if provider in PROVIDERS:
         return store(f"https://{provider}/", HEADER, values, PROVIDERS[provider]["label"], key=provider, facts=facts)
     origin = host if "://" in host else f"https://{host}"
-    return store(origin, HEADER, values, _shown(_origin(origin)), facts=facts)
+    shown = "arcgis.com" if arcgis_org(origin) else _shown(_origin(origin))
+    return store(origin, HEADER, values, _shown_host(origin), facts=facts, meta={"host": shown})
 
 
 def store_s3_keys(provider: str, access_key: str, secret_key: str, extra: dict | None = None, via: str = "",

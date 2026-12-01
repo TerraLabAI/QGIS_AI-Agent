@@ -43,6 +43,25 @@ _OTHER_COLOR = "#9e9e9e"
 _MAX_COLOURED_CATEGORIES = 10_000
 
 
+def _field_as_expression(fields, field) -> str:
+
+
+
+
+
+
+    text = str(field or "").strip()
+    if not text or fields.indexOf(text) >= 0 or text.isidentifier():
+        return ""
+    from qgis.core import QgsExpression, QgsFeatureRequest
+
+    parsed = QgsExpression(text)
+    if parsed.hasParserError():
+        return ""
+    columns = [column for column in parsed.referencedColumns() if column != QgsFeatureRequest.ALL_ATTRIBUTES]
+    return text if columns and all(fields.lookupField(column) >= 0 for column in columns) else ""
+
+
 def _style_to_put_back(layer) -> str:
 
 
@@ -345,7 +364,7 @@ def _plan_categorized(layer, args: dict, plan: dict, rows) -> dict | None:
         attribute = plan["field"]
     else:
 
-        expression = str(args.get("value_expression") or "").strip()
+        expression = str(args.get("value_expression") or "").strip() or _field_as_expression(fields, args.get("field"))
         field = expression or args.get("field")
         if not field:
             return tool_error("Field (or value_expression) is required for categorized style", "INVALID_ARGS")
@@ -389,7 +408,7 @@ def _plan_graduated(layer, args: dict, plan: dict, rows) -> dict | None:
 
     fields = layer.fields()
 
-    expression = str(args.get("value_expression") or "").strip()
+    expression = str(args.get("value_expression") or "").strip() or _field_as_expression(fields, args.get("field"))
     field = expression or args.get("field")
     if not field:
         return tool_error("Field (or value_expression) is required for graduated style", "INVALID_ARGS")
@@ -690,14 +709,17 @@ def _style_apply(plan: dict, facts: dict) -> dict:
         other_catch_all = decided["other_catch_all"]
         shown = len(unique_values)
         categories = []
+        from .style_defaults import category_colors
+
+        scheme = category_colors(shown, areas=layer.geometryType() == enum_member(
+            QgsWkbTypes, "GeometryType", "PolygonGeometry")) if ramp is None else []
         for i, value in enumerate(unique_values):
             symbol = QgsSymbol.defaultSymbol(layer.geometryType())
             if ramp is not None:
                 frac = i / (shown - 1) if shown > 1 else 0.0
                 symbol.setColor(ramp.color(frac))
             else:
-                hue = (i * 37) % 360
-                symbol.setColor(QColor.fromHsl(hue, 178, 128))
+                symbol.setColor(scheme[i])
             categories.append(QgsRendererCategory(value, symbol, _category_label(value)))
         if folded or folded is None:
 
@@ -761,6 +783,17 @@ def _style_apply(plan: dict, facts: dict) -> dict:
         if len(renderer.ranges()) == 0:
             return tool_error(f"Field {field!r} has no values to classify.", "INVALID_ARGS",
                               hint="style_field_no_values", field=field)
+        if not (args.get("color_ramp") or args.get("color_stops") or args.get("invert_ramp")):
+            from .style_defaults import diverging_colours
+
+            ranges = renderer.ranges()
+            centred_ramp, centred = diverging_colours([(r.lowerValue(), r.upperValue()) for r in ranges])
+            for index, colour in enumerate(centred):
+                symbol = ranges[index].symbol().clone()
+                symbol.setColor(colour)
+                renderer.updateRangeSymbol(index, symbol)
+            if centred:
+                color_ramp_name, invert_ramp = f"{centred_ramp} (centred on 0)", False
         _readable_range_labels(renderer, args.get("units"))
 
     else:
@@ -769,17 +802,23 @@ def _style_apply(plan: dict, facts: dict) -> dict:
             return renderer
 
     marker_note: dict = {}
-    if str(args.get("symbol") or "").strip():
-        if style_type == "cluster":
-            marker_note = {"symbol_not_applied": "a cluster draws its own marker"}
-        else:
-            picked = _picked_symbol(layer, str(args["symbol"]).strip())
-            if isinstance(picked, dict):
-                return picked
-            symbol, source = picked
-            _put_symbol(renderer, symbol, keep_own_colour=(style_type == "single" and not args.get("color")
-                                                           and source == "style_library"))
-            marker_note = {"symbol": str(args["symbol"]).strip(), "symbol_source": source}
+    picked = None
+    if str(args.get("symbol") or "").strip() and style_type != "cluster":
+        picked = _picked_symbol(layer, str(args["symbol"]).strip())
+        if isinstance(picked, dict):
+            return picked
+    if style_type == "cluster" and str(args.get("symbol") or "").strip():
+        marker_note = {"symbol_not_applied": "a cluster draws its own marker"}
+    elif picked is not None:
+        symbol, source = picked
+        _put_symbol(renderer, symbol, keep_own_colour=(style_type == "single" and not args.get("color")
+                                                       and source == "style_library"))
+        marker_note = {"symbol": str(args["symbol"]).strip(), "symbol_source": source}
+    elif str(args.get("symbol") or "").strip():
+
+
+        marker_note = {"symbol_not_applied": (f"{str(args['symbol']).strip()!r} is a point marker and "
+                                              f"{layer.name()!r} draws no points")}
 
 
     bounds = ([(float(r.lowerValue()), float(r.upperValue())) for r in renderer.ranges()]
@@ -872,6 +911,8 @@ def _style_apply(plan: dict, facts: dict) -> dict:
             result[key] = args[key]
         else:
             not_applied.append(key)
+    if str(args.get("label_field") or "").strip() and style_type != "categorized":
+        not_applied.append("label_field")
     if not_applied:
         result["not_applied"] = not_applied
         note = coded_fact(hint="style_args_not_applied")
@@ -1156,6 +1197,7 @@ def _picked_symbol(layer, text: str):
 
 
 
+
     import difflib
     import os
 
@@ -1185,8 +1227,7 @@ def _picked_symbol(layer, text: str):
     extension = os.path.splitext(text)[1].lower()
     if extension in (".svg", ".png", ".jpg", ".jpeg"):
         if not points:
-            return tool_error(f"An image marker draws points, and {layer.name()!r} holds {_kind_word(wanted)}.",
-                              "INVALID_ARGS", hint="style_symbol_points_only")
+            return None
 
         if security.refused_share(text) or "://" in text:
             return tool_error(f"{text!r} is on a network share or the web; symbol reads a local file.",
@@ -1214,8 +1255,7 @@ def _picked_symbol(layer, text: str):
     _shape, ok = QgsSimpleMarkerSymbolLayerBase.decodeShape(text.lower())
     if ok:
         if not points:
-            return tool_error(f"A marker shape draws points, and {layer.name()!r} holds {_kind_word(wanted)}.",
-                              "INVALID_ARGS", hint="style_symbol_points_only")
+            return None
 
         return QgsMarkerSymbol.createSimple({"name": text.lower(), "size": "3"}), "shape"
 
@@ -2240,10 +2280,12 @@ def _style_args_error(layer, args: dict) -> dict | None:
         if bad:
             return bad
     label_field = str(args.get("label_field") or "").strip()
+    if str(args.get("style_type") or "").strip() != "categorized":
+
+
+
+        label_field = ""
     if label_field:
-        if str(args.get("style_type") or "").strip() != "categorized":
-            return tool_error("label_field names the legend labels of a categorized style.", "INVALID_ARGS",
-                              hint="style_label_field_needs_categorized")
         if layer.fields().indexOf(label_field) < 0:
             return _field_not_found_error(layer, label_field)
         if layer_order.is_remote_vector(layer):
@@ -2312,7 +2354,9 @@ def _set_layer_labels(args: dict) -> dict:
 
 def _set_layer_labels_2d(args: dict) -> dict:
     from qgis.core import Qgis, QgsPalLayerSettings, QgsTextFormat, QgsVectorLayerSimpleLabeling, QgsWkbTypes
-    from qgis.PyQt.QtGui import QFont
+    from qgis.PyQt.QtGui import QColor, QFont
+
+    from .style_defaults import _rules
 
     layer, error = require_vector(args["layer_name"])
     if error:
@@ -2379,8 +2423,13 @@ def _set_layer_labels_2d(args: dict) -> dict:
             settings.isExpression = is_expression
         placement = str(spec.get("placement", args.get("placement", ""))).lower().replace("-", "_")
         geometry = layer.geometryType()
+        label_rules = _rules("labels")
         if not placement and fresh and geometry == enum_member(QgsWkbTypes, "GeometryType", "LineGeometry"):
-            placement = "line"
+            placement = label_rules.get("line_placement", "line")
+        if (not placement and fresh and label_rules.get("polygon_inside")
+                and geometry == enum_member(QgsWkbTypes, "GeometryType", "PolygonGeometry")
+                and spec.get("offset", args.get("offset")) is None):
+            settings.centroidInside = True
         if (not placement and fresh and geometry == enum_member(QgsWkbTypes, "GeometryType", "PointGeometry")
                 and spec.get("offset", args.get("offset")) is None):
 
@@ -2439,6 +2488,15 @@ def _set_layer_labels_2d(args: dict) -> dict:
             halo.setEnabled(True)
             halo.setSize(float(buffer_size))
             halo.setColor(qcolor_from_text(buffer_color or "#ffffff"))
+        elif buffer_size is None and fresh and {"halo_mm", "halo_light", "halo_dark"} <= label_rules.keys():
+
+            ink = text_format.color()
+            halo.setEnabled(True)
+            halo.setSize(float(label_rules["halo_mm"]))
+            dark_ink = ink.lightnessF() < label_rules.get("halo_switch_lightness", 0.5)
+            halo.setColor(qcolor_from_text(buffer_color) if buffer_color
+                          else QColor(label_rules["halo_light"] if dark_ink else label_rules["halo_dark"]))
+            halo.setOpacity(float(label_rules.get("halo_opacity", 1.0)))
         elif buffer_size is not None and not fresh:
             halo.setEnabled(False)
         elif buffer_color and not fresh:
@@ -2519,6 +2577,12 @@ def _set_layer_labels_2d(args: dict) -> dict:
         sample = _label_sample(layer, settings)
         if sample:
             out["label_sample"] = sample
+
+
+        label_format = settings.format()
+        halo = label_format.buffer()
+        if halo.enabled() and args.get("buffer_size") is None:
+            out["halo_mm"] = round(halo.size(), 2)
     extras = [key for key in ("line_position", "distance", "offset", "data_defined", "font", "italic", "bold",
                               "merge_lines", "priority", "z_index", "obstacle", "letter_spacing", "capitalization",
                               "opacity", "repeat_distance", "color", "size", "buffer_color", "buffer_size",

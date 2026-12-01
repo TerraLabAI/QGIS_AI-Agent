@@ -58,7 +58,22 @@ from .font_scale import scale_qss_font_px, widget_pixel_ratio
 from .icons import pixmap_for
 from .image_preview import open_image_preview
 from .shared import lightbox_window
-from .style import FONT_BASE, FONT_HINT, INK, INK_2, LINE, SURFACE, with_platform_font
+from .style import (
+    CARD_PADDING,
+    DIALOG_PADDING,
+    FONT_BASE,
+    FONT_BODY,
+    FONT_PROSE,
+    INK,
+    INK_2,
+    LINE,
+    RADIUS_CONTROL,
+    RADIUS_SHEET,
+    SPACE_OUTER,
+    SURFACE,
+    WEIGHT_MEDIUM,
+    with_platform_font,
+)
 from .widgets import ElidedLabel, IconButton, break_anywhere
 
 
@@ -332,19 +347,19 @@ class _Panel(QFrame):
 
 _PANEL_QSS = scale_qss_font_px(
     f"QFrame#filePreviewPanel {{ background: {SURFACE}; border: 1px solid {LINE};"
-    " border-radius: 14px; }"
-    f"QLabel#filePreviewName {{ color: {INK}; font-size: {FONT_BASE + 1}px; font-weight: 600;"
+    f" border-radius: {RADIUS_SHEET}px; }}"
+    f"QLabel#filePreviewName {{ color: {INK}; font-size: {FONT_PROSE}px; font-weight: {WEIGHT_MEDIUM};"
     " background: transparent; }"
     f"QLabel#filePreviewMeta, QLabel#filePreviewNote {{ color: {INK_2};"
-    f" font-size: {FONT_HINT + 1}px; background: transparent; }}"
-    f"QLabel#filePreviewTile {{ border-radius: 8px; }}"
+    f" font-size: {FONT_BODY}px; background: transparent; }}"
+    f"QLabel#filePreviewTile {{ border-radius: {RADIUS_CONTROL}px; }}"
     "QScrollArea#filePreviewPages { background: #e9e9e7; border: none;"
-    " border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; }"
+    f" border-bottom-left-radius: {RADIUS_SHEET}px; border-bottom-right-radius: {RADIUS_SHEET}px; }}"
     "QWidget#filePreviewPagesInner { background: #e9e9e7; }"
     f"QPlainTextEdit#filePreviewText {{ background: {SURFACE}; color: {INK}; border: none;"
     f" border-top: 1px solid {LINE}; padding: 12px 16px; font-size: {FONT_BASE}px; }}"
     f"QPushButton#filePreviewOpen {{ background: {INK}; color: {SURFACE}; border: none;"
-    f" border-radius: 8px; padding: 5px 14px; font-size: {FONT_BASE}px; font-weight: 600; }}"
+    f" border-radius: {RADIUS_CONTROL}px; padding: 4px 12px; font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; }}"
 )
 _BTN_PANEL_CLOSE = (
     "QToolButton { background: transparent; border: none; border-radius: 15px; }"
@@ -391,15 +406,15 @@ class FilePreview(QDialog):
     def _header(self) -> QWidget:
         head = QWidget(self._panel)
         row = QHBoxLayout(head)
-        row.setContentsMargins(14, 12, 10, 12)
-        row.setSpacing(10)
+        row.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
+        row.setSpacing(SPACE_OUTER)
         tile = QLabel(head)
         tile.setObjectName("filePreviewTile")
         tile.setFixedSize(32, 32)
         tile.setAlignment(Qt.AlignmentFlag.AlignCenter)
         glyph, color = self._tile or tile_art(tile, self.name, 16)
         tile.setPixmap(glyph)
-        tile.setStyleSheet(f"QLabel {{ background: {color}; border-radius: 8px; }}")
+        tile.setStyleSheet(f"QLabel {{ background: {color}; border-radius: {RADIUS_CONTROL}px; }}")
         row.addWidget(tile)
         lines = QVBoxLayout()
         lines.setSpacing(0)
@@ -484,14 +499,14 @@ class FilePreview(QDialog):
         inner = QWidget(scroll)
         inner.setObjectName("filePreviewPagesInner")
         col = QVBoxLayout(inner)
-        col.setContentsMargins(24, 20, 24, 20)
+        col.setContentsMargins(DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING)
         col.setSpacing(_PAGE_GAP)
         for index in range(count):
             page = _Page(pdf, index, inner)
             self._pages.append(page)
             col.addWidget(page, 0, Qt.AlignmentFlag.AlignHCenter)
         if pdf.pages > count:
-            more = QLabel(self.tr("The first {shown} of {total} pages. Open the file to read the rest.")
+            more = QLabel(self.tr("First {shown} of {total} pages. Open the file for the rest.")
                           .format(shown=count, total=pdf.pages), inner)
             more.setObjectName("filePreviewNote")
             more.setAlignment(Qt.AlignmentFlag.AlignHCenter)
@@ -522,15 +537,15 @@ class FilePreview(QDialog):
     def _note(self, words: str) -> QWidget:
         box = QWidget(self._panel)
         col = QVBoxLayout(box)
-        col.setContentsMargins(24, 32, 24, 40)
-        col.setSpacing(12)
+        col.setContentsMargins(DIALOG_PADDING, 32, DIALOG_PADDING, 40)
+        col.setSpacing(SPACE_OUTER)
         col.addStretch(1)
         tile = QLabel(box)
         tile.setFixedSize(64, 64)
         tile.setAlignment(Qt.AlignmentFlag.AlignCenter)
         glyph, color = tile_art(tile, self.name, 30)
         tile.setPixmap(glyph)
-        tile.setStyleSheet(f"QLabel {{ background: {color}; border-radius: 14px; }}")
+        tile.setStyleSheet(f"QLabel {{ background: {color}; border-radius: {RADIUS_SHEET}px; }}")
         col.addWidget(tile, 0, Qt.AlignmentFlag.AlignHCenter)
 
         note = QLabel(break_anywhere(words), box)

@@ -132,6 +132,10 @@ class Mascot(QWidget):
         self._playful = False
         self._base = "idle"
         self._over = None
+        self._over_at = (0.0, None)
+        self._landed = ("", -1e9)
+        self._prior = ""
+        self._base_since = 0.0
         self._burst = None
         self._react = None
         self._cur = "idle"
@@ -146,6 +150,8 @@ class Mascot(QWidget):
         now = time.perf_counter()
         self._t0 = self._last = self._active = now
         self._switched = -1e9
+        self._blinked = -1e9
+        self._shut = False
         self._attention = 0.0
         self._pointer = (None, -1e9)
         self._on_me_since = None
@@ -190,6 +196,7 @@ class Mascot(QWidget):
         if self._base not in table["moods"]:
             self._base = "idle"
         self._over = self._burst = self._react = None
+        self._over_at = (0.0, None)
         self._drawn = None
         self.update()
 
@@ -210,6 +217,8 @@ class Mascot(QWidget):
     def set_lively(self, lively: bool) -> None:
 
         self._lively = bool(lively)
+        if self._lively:
+            self._over = None
         self.stir()
 
     def set_playful(self, playful: bool) -> None:
@@ -310,6 +319,7 @@ class Mascot(QWidget):
         if mood not in self._table["moods"]:
             return
         self._base = mood
+        self._base_since = time.perf_counter()
         resting = bool(self._table["moods"][mood]["wander"])
         if resting or mood in ("ask", "curious"):
             self._run_since = None
@@ -324,7 +334,16 @@ class Mascot(QWidget):
         if self._burst:
             return self._burst[0]
         if self._over:
-            return self._over[0]
+            lands, left = self._over_at
+            now = time.perf_counter()
+            if left is not None and now - left >= self._table["params"]["hover"]["linger"]:
+                self._over = None
+            elif now >= lands:
+                if self._landed[1] != lands:
+                    self._landed = (self._over[0], lands)
+                return self._over[0]
+            elif self._prior:
+                return self._prior
         if self._asleep is not None:
             return self._event_mood("sleep", "idle")
         params = self._table["params"]
@@ -333,9 +352,31 @@ class Mascot(QWidget):
             return params["patience_mood"]
         return self._base
 
-    def hover(self, mood, look=None) -> None:
+    def hover(self, mood, look=None, intent: bool = False) -> None:
 
-        self._over = (mood, look) if mood in self._table["moods"] else None
+
+
+        now, hover = time.perf_counter(), self._table["params"]["hover"]
+        if intent and self._lively and self._run_since is not None and mood is not None:
+            self._over = None
+        elif mood in self._table["moods"]:
+            if self._over and self._over[0] == mood and self._over_at[1] is not None:
+                self._over_at = (self._over_at[0], None)
+            elif intent:
+                if self._over and now >= self._over_at[0]:
+                    self._prior = self._over[0]
+                elif not self._over:
+                    self._prior = ""
+                last, at = self._landed
+                lands = max(now + hover["dwell"], at + (hover["again"] if mood == last else hover["gap"]))
+                self._over_at = (lands, None)
+            else:
+                self._over_at = (now, None)
+            self._over = (mood, look)
+        elif intent and self._over and now >= self._over_at[0]:
+            self._over_at = (self._over_at[0], now)
+        else:
+            self._over = None
         self.stir()
 
     def burst(self, mood: str, ms: float = 1300) -> None:
@@ -358,7 +399,8 @@ class Mascot(QWidget):
 
         self._look = widget
 
-    def fire(self, event: str, look=None) -> None:
+    def fire(self, event: str, look=None, intent: bool = False) -> None:
+
 
         action = self._table["events"].get(event)
         self.stir()
@@ -370,7 +412,7 @@ class Mascot(QWidget):
             self.set_mood(action["mood"])
             self._look = look
         if "hover" in action:
-            self.hover(action["hover"], look)
+            self.hover(action["hover"], look, intent)
         if "burst" in action:
             self.burst(*action["burst"])
         if "react" in action:
@@ -434,7 +476,9 @@ class Mascot(QWidget):
     def _gaze(self, now: float):
 
         try:
-            look = self._over[1] if self._over and self._over[1] is not None else self._look
+
+            lingering = self._over_at[1] is not None
+            look = self._over[1] if self._over and self._over[1] is not None and not lingering else self._look
             parent = self.parentWidget()
             if self._at is None or parent is None:
                 return None, False
@@ -462,7 +506,9 @@ class Mascot(QWidget):
         m = self.mood()
         if m != self._cur:
 
-            if "sleep" not in (m, self._cur) and m != "wake":
+
+            rest = self._table["params"]["blink"]["rest"]
+            if "sleep" not in (m, self._cur) and m != "wake" and now - self._blinked >= rest:
                 self._switched = now
             self._cur, self._t0 = m, now
         if self._mode == STILL:
@@ -492,6 +538,9 @@ class Mascot(QWidget):
         self._last = now
         if self._burst and now > self._burst[1]:
             self._burst = None
+        hold = self._table["params"]["hold_s"].get(self._base)
+        if hold is not None and not self._lively and now - self._base_since > hold:
+            self.set_mood("idle")
         if self.on_tick is not None:
             self.on_tick()
         self._spring_home(dt)
@@ -508,6 +557,10 @@ class Mascot(QWidget):
                 and now - self._active > params["sleep_after_s"]:
             self._asleep = now
         o = self._target(now, dt)
+        shut = o["blink"] > 0.05
+        if shut and not self._shut:
+            self._blinked = now
+        self._shut = shut
         s = self._s
         o["stem"] += _clamp(s["lift"][1] * 0.05, -30, 30) + _clamp(s["gx"][1] * 4, -14, 14)
         steps = max(1, math.ceil(dt / 0.009))

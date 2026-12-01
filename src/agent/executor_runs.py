@@ -12,6 +12,7 @@ import time
 from ..core import (
     background,
     crash_recovery,
+    datum_choice,
     layer_egress,
     licence,
     limits,
@@ -314,6 +315,7 @@ class _ExecutorRuns:
                   prompt: str = "") -> None:
         self._wake_watchdog()
         stalls.run_began(run_id)
+        datum_choice.run_began(run_id)
 
 
         self._refresh_proxy()
@@ -443,9 +445,12 @@ class _ExecutorRuns:
         self._held.clear()
         self._queued.clear()
         self._main_line.clear()
+
+        self._questions.clear()
         self._listen_tasks(False)
         self.watchdog.stop()
         stalls.run_ended()
+        datum_choice.run_ended()
         background.cancel_all()
 
 
@@ -493,6 +498,7 @@ class _ExecutorRuns:
             self.cancel_run(run_id, halt=False)
         layer_egress.end_run(run_id)
         stalls.run_ended(run_id)
+        datum_choice.run_ended(run_id)
         licence.note_project_run(run_id)
         self._run_mode.pop(run_id, None)
         self._touched.pop(run_id, None)

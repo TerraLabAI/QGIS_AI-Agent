@@ -1273,7 +1273,6 @@ class Follower:
         self._timer: QTimer | None = None
         self.enabled = True
         self.last_action = ""
-        self.last_rect: QgsRectangle | None = None
 
 
         self._approached_at: float | None = None
@@ -1373,7 +1372,6 @@ class Follower:
             return ""
         if action in ("panned", "zoomed", "reframed"):
             self._approached_at = time.monotonic()
-            self.last_rect = QgsRectangle(rect)
         return action
 
     def request(self, layers=()) -> None:
@@ -1424,7 +1422,6 @@ class Follower:
             rect = layers_rect(named)
         if rect is None:
             return ""
-        self.last_rect = QgsRectangle(rect)
         self.last_action = move_to(rect)
         return self.last_action
 

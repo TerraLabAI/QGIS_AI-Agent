@@ -76,6 +76,7 @@ from .style import (
     RED_TINT,
     SPACE_CARD,
     SPACE_OUTER,
+    SPACE_TIGHT,
     SURFACE,
     WEIGHT_MEDIUM,
     qcolor,
@@ -103,7 +104,7 @@ _CONFIDENCE_QSS = scale_qss_font_px(
     " background: transparent; border: none; }"
 )
 _ALTERNATIVES_QSS = scale_qss_font_px(
-    _MENU_QSS + "QMenu::item { min-height: 32px; padding: 0 10px; }"
+    _MENU_QSS + "QMenu::item { min-height: 32px; padding: 0 8px; }"
 )
 
 
@@ -213,7 +214,7 @@ def _entity_chip(parent: QWidget, name: str) -> QWidget:
     chip.setStyleSheet(_ENTITY_CHIP_QSS.replace("{name}", chip.objectName()))
     chip.setFixedHeight(scale_px_length(CHIP_PX))
     lay = QHBoxLayout(chip)
-    lay.setContentsMargins(3, 0, 6, 0)
+    lay.setContentsMargins(SPACE_TIGHT, 0, SPACE_CARD, 0)
     lay.setSpacing(SPACE_CARD - 2)
     lay.addWidget(_EntityMark(name, chip), 0, Qt.AlignmentFlag.AlignVCenter)
     label = ElidedLabel(name, chip)
@@ -228,7 +229,7 @@ def _value_pill(parent: QWidget, text: str) -> QLabel:
     pill.setStyleSheet(scale_qss_font_px(
         f"QLabel {{ background: {GREEN_TINT}; color: {GREEN};"
         f" border: 1px solid {_alpha(GREEN, 0.30)}; border-radius: {RADIUS_CHIP}px;"
-        f" padding: 0 6px; font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; }}"))
+        f" padding: 0 8px; font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; }}"))
     pill.setFixedHeight(scale_px_length(CHIP_PX - 2))
     return pill
 
@@ -408,9 +409,6 @@ class RecommendationCard(_DecidedCard):
             pixmap_for(self, "dash" if dismissed else "check", 11, qcolor(INK_3)))
         self._fold_to(self.decision_text())
 
-    def to_markdown(self) -> str:
-        decision = self.decision_text() if self.decision else self.tr("pending")
-        return f"- **{self.tr('Proposal')}:** {self.title} ({decision})"
 
 
 _DIFF_HEAD_QSS = (
@@ -475,7 +473,7 @@ def _pill_cell(parent: QWidget, text: str, colour: str) -> QWidget:
     pill.setStyleSheet(_DIFF_PILL_QSS.replace("{name}", pill.objectName()))
     pill.setFixedHeight(scale_px_length(CHIP_PX))
     lay = QHBoxLayout(pill)
-    lay.setContentsMargins(8, 0, 8, 0)
+    lay.setContentsMargins(SPACE_CARD, 0, SPACE_CARD, 0)
     lay.setSpacing(SPACE_CARD)
     dot = QLabel(pill)
     dot.setFixedSize(_DIFF_DOT_PX, _DIFF_DOT_PX)
@@ -808,8 +806,3 @@ class DiffTableCard(_DecidedCard):
                 else self.tr("Applied {n} changes").format(n=count))
         self._fold_to(text)
 
-    def to_markdown(self) -> str:
-        removed, added = self._counts()
-        state = (self.tr("applied {n}").format(n=len(self.applied_ids))
-                 if self.applied_ids is not None else self.tr("pending"))
-        return f"- **{self.tr('Proposed changes')}:** {self.title}, +{added} -{removed} ({state})"

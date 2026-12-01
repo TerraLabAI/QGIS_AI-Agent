@@ -1779,6 +1779,31 @@ def _pmtiles_cancelled() -> bool:
         return False
 
 
+_PMTILES_UNREAD_TILE = re.compile(r"Cannot read tile data of length (\d+) at offset (\d+)")
+
+
+def _pmtiles_truncated(gdal, url: str, detail: str) -> dict | None:
+
+
+
+
+
+
+    found = _PMTILES_UNREAD_TILE.search(detail or "")
+    if not found:
+        return None
+    stat = None
+    with contextlib.suppress(RuntimeError):
+        stat = gdal.VSIStatL(f"/vsicurl/{url}")
+    if stat is None or int(found[1]) + int(found[2]) <= stat.size:
+        return None
+    return tool_error(
+        f"The archive at {url} is shorter than its own index: a tile of this box starts at byte "
+        f"{int(found[2]):,}, and the host serves {stat.size:,} bytes. The host's copy is cut short, "
+        "so this box fails on every retry, at any zoom; boxes whose tiles lie in the part it serves still load.",
+        "EXECUTION_FAILED", hint="pmtiles_archive_truncated", url=url, served_bytes=stat.size)
+
+
 def _pmtiles_stopped(url: str) -> dict:
     return tool_error("Stopped before the extract finished.", "CANCELLED", hint="stac_stopped_nothing_added",
                       url=url)
@@ -1849,8 +1874,9 @@ def _pmtiles_read_blocks(gdal, dataset, url: str, bbox: list, chosen: str, zoom:
                 stopped = _pmtiles_cancelled()
                 break
             if not index:
-                return tool_error(f"The extract from {url} failed: {exc}", "EXECUTION_FAILED",
-                                  hint="pmtiles_extract_failed", url=url)
+                return _pmtiles_truncated(gdal, url, str(exc)) or tool_error(
+                    f"The extract from {url} failed: {exc}", "EXECUTION_FAILED",
+                    hint="pmtiles_extract_failed", url=url)
             break
         if written is None:
             if not index:
@@ -1949,8 +1975,9 @@ def _extract_pmtiles(url: str, bbox: list, sublayer: str | None, name: str | Non
                 layers=[chosen],
             )
         except RuntimeError as exc:
-            return tool_error(f"The extract from {url} failed: {exc}", "EXECUTION_FAILED",
-                              hint="pmtiles_extract_failed", url=url)
+            return _pmtiles_truncated(gdal, url, str(exc)) or tool_error(
+                f"The extract from {url} failed: {exc}", "EXECUTION_FAILED",
+                hint="pmtiles_extract_failed", url=url)
         if written is None:
             return tool_error(f"The extract from {url} produced nothing.", "EXECUTION_FAILED",
                               hint="pmtiles_extract_failed", url=url)

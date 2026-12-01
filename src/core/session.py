@@ -32,10 +32,11 @@ from typing import Callable
 
 from qgis.PyQt.QtCore import QCoreApplication, QObject, QTimer, pyqtSignal
 
-from . import crash_note, data_access, protocol, stalls, trace, tuning, tuning_frame
+from . import accounts, crash_note, data_access, protocol, stalls, trace, tuning, tuning_frame
 from .host_platform import remove_quietly, retry_file_op
 from .logger import log, log_warning
 from .policy import state_dir
+from .privacy_notice import has_accepted_privacy_notice
 from .protocol import ProtocolError, ServerErrorCode
 from .qt_compat import one_shot
 from .security_urls import host_name
@@ -287,6 +288,16 @@ def _improve_enabled() -> bool:
         return False
 
 
+def _improve_chosen() -> bool:
+
+    try:
+        from .improve import is_improve_chosen
+
+        return bool(is_improve_chosen())
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _telemetry_enabled() -> bool:
 
 
@@ -323,6 +334,31 @@ HELD_CLOSED = "closed"
 _HOLD_ORDER = (NOT_HELD, HELD_KEY_REFUSED, HELD_UPDATE_REQUIRED, HELD_CLOSED)
 
 
+
+
+_TLS_REASONS = (
+    ("unable to get local issuer", "unknown_issuer"),
+    ("self-signed certificate in certificate chain", "self_signed_in_chain"),
+    ("self signed certificate in certificate chain", "self_signed_in_chain"),
+    ("self-signed certificate", "self_signed"),
+    ("self signed certificate", "self_signed"),
+    ("hostname mismatch", "hostname_mismatch"),
+    ("doesn't match", "hostname_mismatch"),
+    ("certificate has expired", "expired"),
+    ("not yet valid", "not_yet_valid"),
+    ("certificate verification failed", "verify_other"),
+    ("closed the connection during the tls handshake", "reset"),
+    ("eof", "eof"),
+    ("alert", "alert"),
+    ("wrong version number", "wrong_version"),
+)
+
+
+def tls_reason(message: str) -> str:
+    lowered = str(message or "").lower()
+    return next((code for needle, code in _TLS_REASONS if needle in lowered), "other")
+
+
 class AgentSession(QObject):
     session_started = pyqtSignal(object)
     token = pyqtSignal(str, str)
@@ -341,6 +377,7 @@ class AgentSession(QObject):
 
     memory_note = pyqtSignal(str, str, str, str, str, str, str)
     status_line = pyqtSignal(str, str, object)
+    compaction = pyqtSignal(str, str, str)
     state_changed = pyqtSignal(str, str)
 
 
@@ -400,6 +437,7 @@ class AgentSession(QObject):
 
 
         self._crash_note: dict | None = None
+        self.facts_held = False
         self.crashed_chat: tuple = ("", "")
 
 
@@ -728,7 +766,7 @@ class AgentSession(QObject):
         sent = self._send(protocol.user_message(
             run_id, thread_id, text, attachments, context, mode, approval, effort, example,
             replaces_run_id if self.edit_last_available else "", turns, _analytics_session(),
-            telemetry=_telemetry_enabled(), improve=_improve_enabled()))
+            telemetry=_telemetry_enabled(), improve=_improve_enabled(), improve_chosen=_improve_chosen()))
         if sent:
             self._threads_told.add(thread_id)
         return sent
@@ -762,6 +800,8 @@ class AgentSession(QObject):
 
     def send_tool_error(self, tool_call_id: str, run_id: str, code: str, message: str, suggestion: str = "",
                         code_class: str = "", detail: str = "") -> bool:
+
+        message, suggestion, detail = accounts.hide_secrets([message, suggestion, detail])
         return self._send(protocol.tool_error(tool_call_id, run_id, code, message, suggestion, code_class, detail,
                                               stalls.run_totals(run_id)),
                           self._answer_clock(tool_call_id))
@@ -1068,7 +1108,12 @@ class AgentSession(QObject):
             last_seq = self._last_seq if self._session_id else 0
 
 
-            if self._crash_note is None:
+
+
+
+            accepted = has_accepted_privacy_notice()
+            self.facts_held = not accepted
+            if accepted and self._crash_note is None:
                 self._crash_note = crash_note.take(str(identity.get("plugin_version", ""))) or {}
             if self._disk_tag is None:
                 tag = _held_catalog_tag()
@@ -1088,16 +1133,17 @@ class AgentSession(QObject):
                 resume_session_id=self._session_id,
                 telemetry=_telemetry_enabled(),
                 improve=_improve_enabled(),
+                improve_chosen=_improve_chosen(),
                 last_seq=last_seq,
-                python_version=str(identity.get("python_version", "")),
-                libraries=list(identity.get("libraries") or ()),
-                crash=self._crash_note or None,
+                python_version=str(identity.get("python_version", "")) if accepted else "",
+                libraries=list(identity.get("libraries") or ()) if accepted else None,
+                crash=(self._crash_note or None) if accepted else None,
                 catalog_tag=self._catalog_tag,
                 last_drop=self._drop_report() if self._session_id else None,
 
 
                 sends_on_ask=["manifest"],
-                machine=identity.get("machine") or None,
+                machine=(identity.get("machine") or None) if accepted else None,
                 account_ticket=self._account_ticket(key),
             )
         except Exception as exc:  # noqa: BLE001
@@ -1304,7 +1350,7 @@ class AgentSession(QObject):
 
 
 
-        kind, _message, status = self._last_failure or ("", "", 0)
+        kind, message, status = self._last_failure or ("", "", 0)
         user_side = kind in USER_SIDE_FAILURES or (kind == "http_status" and int(status or 0) not in (502, 503, 504))
         cause = self._failure_text(code, reason) if user_side else ""
         return cause or tr("Can't reach TerraLab. Retrying.")
@@ -1315,7 +1361,7 @@ class AgentSession(QObject):
 
 
 
-        kind, _message, status = self._last_failure or ("", "", 0)
+        kind, message, status = self._last_failure or ("", "", 0)
         try:
             from .settings import DEFAULT_SERVER_URL, alternate_server_url
             url = str(self._settings.server_url or "")
@@ -1323,13 +1369,16 @@ class AgentSession(QObject):
                       else "alternate" if url == alternate_server_url() else "custom")
         except Exception:  # noqa: BLE001
             server = "default"
-        return {
+        facts = {
             "error_code": (kind or (f"CLOSE_{int(code)}" if code else "OFFLINE")).upper(),
             "http_status": int(status or 0),
             "route": "proxy" if getattr(self._ws, "proxy_label", "") else "direct",
             "server": server,
             "ws_close_code": int(code or 0),
         }
+        if kind == "tls":
+            facts["tls_reason"] = tls_reason(message)
+        return facts
 
     def _report_failure(self, code: int) -> None:
         facts = self.failure_facts(code)
@@ -1357,31 +1406,29 @@ class AgentSession(QObject):
 
 
 
-        kind, _message, status = self._last_failure or ("", "", 0)
+        kind, message, status = self._last_failure or ("", "", 0)
         if kind == "dns":
-            return tr("The server name could not be resolved. Check your internet connection.")
+            return tr("Server name not found. Check your internet connection.")
         if kind == "timeout":
             return tr("The server did not answer in time.")
         if kind == "proxy_auth":
-            return tr("The proxy asks for a login. Set the proxy user and password in QGIS "
-                      "(Settings > Options > Network).")
+            return tr("The proxy needs a login. Set it in QGIS (Settings > Options > Network).")
         if kind == "proxy_refused":
             return tr("The proxy refused the connection to TerraLab.")
         if kind == "proxy_unreachable":
-            return tr("The proxy set in QGIS (Settings > Options > Network) cannot be reached.")
+            return tr("The QGIS proxy (Settings > Options > Network) cannot be reached.")
         if kind == "tls":
-            return tr("The server certificate could not be verified. If your network inspects secure "
-                      "traffic, add its certificate in QGIS (Settings > Options > Authentication).")
+            return tr("Server certificate not verified. If your network inspects traffic, add its certificate in QGIS "
+                      "(Settings > Options > Authentication).")
         if kind == "redirect":
-            return tr("The server redirected the connection (HTTP {code}). Check the server URL in the "
-                      "plugin settings.").format(code=status)
+            return tr("The server redirected (HTTP {code}). Check the server URL in settings.").format(code=status)
         if kind == "url":
             return tr("The server URL in the plugin settings is not valid.")
         if kind == "http_status":
             if status in (502, 503, 504):
                 return tr("TerraLab is unavailable right now (HTTP {code}).").format(code=status)
-            return tr("A gateway blocked the connection (HTTP {code}). If this network shows a sign-in "
-                      "page, open it in your browser first.").format(code=status)
+            return tr("A gateway blocked the connection (HTTP {code}). If this network has a sign-in page, open it in "
+                      "your browser first.").format(code=status)
         if code in (1008, 1011) or 4000 <= code < 5000:
             return tr("The server closed the connection ({code}).").format(code=code)
         return ""
@@ -1695,6 +1742,11 @@ class AgentSession(QObject):
         self.status_line.emit(str(frame.get("run_id") or ""), str(frame.get("text") or ""),
                               progress if isinstance(progress, dict) else {})
 
+    def _on_compaction(self, frame: dict) -> None:
+        state = frame.get("state")
+        if state in ("started", "done", "failed"):
+            self.compaction.emit(str(frame.get("run_id") or ""), state, str(frame.get("kind") or ""))
+
     def _on_error(self, frame: dict) -> None:
         code = str(frame.get("code") or ServerErrorCode.INTERNAL)
 
@@ -1707,7 +1759,7 @@ class AgentSession(QObject):
             self._ws.close(1000, "auth failed")
         if code == ServerErrorCode.PLUGIN_UPDATE_REQUIRED:
             self._refused_build = str(frame.get("message") or "") or tr(
-                "This version of AI Agent is no longer supported. Update the plugin to continue.")
+                "This AI Agent version is no longer supported. Update the plugin.")
             self._hold(HELD_UPDATE_REQUIRED, self._refused_build)
             self._heartbeat.stop()
             self._ws.close(1000, "plugin update required")

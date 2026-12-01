@@ -189,13 +189,20 @@ class ExampleTile(PictureHover, Pressable):
             return
         self._laid_width = width
         room = max(1, width - 2 * _INSET)
+        title_wraps = False
         if self._pictured:
             self._title.ensurePolished()
             first, second = elide_two_lines(self._title.fontMetrics(), self._title_text, room)
             self._title.setText(first + ("\n" + second if second else ""))
+            title_wraps = bool(second)
         self._note.ensurePolished()
-        self._note.setText(_lines_html(*elide_two_lines(self._note.fontMetrics(),
-                                                        self._note_text, room)))
+        metrics = self._note.fontMetrics()
+
+        if title_wraps:
+            self._note.setText(_lines_html(metrics.elidedText(
+                " ".join(self._note_text.split()), Qt.TextElideMode.ElideRight, room), ""))
+        else:
+            self._note.setText(_lines_html(*elide_two_lines(metrics, self._note_text, room)))
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)

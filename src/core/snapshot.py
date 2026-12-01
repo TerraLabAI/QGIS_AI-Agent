@@ -40,6 +40,7 @@ from qgis.core import QgsProject, QgsVectorLayer
 
 from . import background, designer_guard, net, snapshot_watch, tuning
 from .host_platform import (
+    THIS_PROCESS,
     file_error_kind,
     in_synced_folder,
     is_transient_refusal,
@@ -83,6 +84,7 @@ from .snapshot_files import (
     write_blockers,
 )
 from .snapshot_paths import (
+    DEFINITION_ONLY_PROVIDERS,
     _canvas_held,
     _ordered_layers,
     _project_state,
@@ -186,9 +188,6 @@ REASON_UNSAVED_EDITS = "unsaved_edits"
 
 
 RESTORE_COPY_WAIT_S = 60.0
-
-
-_DEFINITION_ONLY_PROVIDERS = frozenset({"wms", "xyz", "wcs", "arcgismapserver", "vectortile", "mbtilesvectortiles"})
 
 
 def _is_project_file(path: str) -> bool:
@@ -1062,7 +1061,7 @@ class RunSnapshot:
 
                 return lid not in self.unbacked
             try:
-                definition_only = str(layer.providerType() or "").lower() in _DEFINITION_ONLY_PROVIDERS
+                definition_only = str(layer.providerType() or "").lower() in DEFINITION_ONLY_PROVIDERS
             except Exception:  # noqa: BLE001
                 definition_only = False
             if definition_only:
@@ -1951,13 +1950,21 @@ class RunSnapshot:
                 "memory_layers_refilled": refilled,
                 "memory_layers_incomplete": refill_errors, "message": message}
 
-    def files_blocked_now(self, extra_copies=()) -> dict | None:
+    def files_blocked_now(self, extra_copies=(), strict: bool = False) -> dict | None:
 
 
 
 
 
-        blockers = write_blockers(self._groups_to_put_back(extra_copies))
+
+
+
+        freed = set()
+        for layer in () if strict else QgsProject.instance().mapLayers().values():
+            path = source_path(layer)
+            if path:
+                freed.add(os.path.normcase(os.path.abspath(path)))
+        blockers = write_blockers(self._groups_to_put_back(extra_copies), frozenset(freed), wait=not strict)
         if not blockers:
             return None
         names = {self._path_key(record["path"]): str(record.get("name") or "")
@@ -1971,7 +1978,9 @@ class RunSnapshot:
                           "programs": programs})
         said = []
         for item in files[:3]:
-            if item["programs"]:
+            if item["programs"] == [THIS_PROCESS]:
+                said.append(f"QGIS itself still holds the file of {item['layer']}")
+            elif item["programs"]:
                 said.append(f"{item['layer']} is open in {', '.join(item['programs'][:2])}")
             elif item["kind"] == "read_only":
                 said.append(f"the file of {item['layer']} is read-only")

@@ -168,6 +168,81 @@ def _apply(export_settings, changed) -> None:
         setattr(export_settings, name, value)
 
 
+def _read_flags() -> tuple:
+
+
+
+    from qgis.core import Qgis
+
+    kind = getattr(Qgis, "ProjectReadFlag", None)
+    flags = None
+    for name in ("TrustLayerMetadata", "DontLoad3DViews", "DontStoreOriginalStyles", "DontUpgradeAnnotations"):
+        member = getattr(kind, name, None)
+        if member is not None:
+            flags = member if flags is None else flags | member
+    return () if flags is None else (flags,)
+
+
+
+
+
+_PANEL_SECTIONS = frozenset({"layer-tree-group", "layerorder", "legend", "visibility-presets",
+                             "snapping-settings", "ProjectGpsSettings", "projectlayers"})
+
+
+def _prune(path: str, keep: list) -> int:
+
+
+
+
+
+
+
+    import xml.etree.ElementTree as ET  # nosec B405
+    from xml.sax.saxutils import escape, quoteattr  # nosec B406
+
+    tree = ET.parse(path)  # nosec B314
+    root = tree.getroot()
+    layers = root.find("projectlayers")
+    top_tree = root.find("layer-tree-group")
+    if layers is None or top_tree is None or any(node.get("embedded") for node in top_tree.iter()):
+        return 0
+    elements = {}
+    for element in layers.findall("maplayer"):
+        layer_id = (element.findtext("id") or "").strip()
+        if layer_id:
+            elements[layer_id] = element
+    kept = {layer_id for layer_id in keep if layer_id in elements}
+    elsewhere = "".join(ET.tostring(child, encoding="unicode") for child in root
+                        if child.tag not in _PANEL_SECTIONS)
+    text = elsewhere + "".join(ET.tostring(elements[layer_id], encoding="unicode") for layer_id in kept)
+    while True:
+        named = set()
+        for layer_id, element in elements.items():
+            if layer_id in kept:
+                continue
+            name = element.findtext("layername") or ""
+            if layer_id in text or (name and (escape(name) in text or quoteattr(name)[1:-1] in text)):
+                named.add(layer_id)
+        if not named:
+            break
+        kept |= named
+        text += "".join(ET.tostring(elements[layer_id], encoding="unicode") for layer_id in named)
+    dropped = set(elements) - kept
+    if not dropped:
+        return 0
+    for layer_id in dropped:
+        layers.remove(elements[layer_id])
+    for group in [top_tree, *top_tree.iter("layer-tree-group")]:
+        for node in list(group.findall("layer-tree-layer")):
+            if node.get("id") in dropped:
+                group.remove(node)
+
+    tree.write(path + ".pruned", encoding="utf-8", xml_declaration=True)
+    os.replace(path + ".pruned", path)
+    return len(dropped)
+
+
 def _export(job: dict, held: dict) -> dict:
     started = time.monotonic()
     from qgis.core import QgsLayoutExporter, QgsProject, QgsSettings
@@ -176,7 +251,14 @@ def _export(job: dict, held: dict) -> dict:
     for key, value in {**(job.get("settings") or {}), **held}.items():
         settings.setValue(key, value)
     project = QgsProject.instance()
-    if not project.read(job["project_path"]):
+
+    pruned = 0
+    if job.get("keep_layers") and not job.get("layout_xml"):
+        try:
+            pruned = _prune(job["project_path"], job["keep_layers"])
+        except Exception:  # noqa: BLE001
+            pruned = 0
+    if not project.read(job["project_path"], *_read_flags()):
         return {"ok": False, "error": f"the project copy did not open: {project.error()}"}
     read = time.monotonic()
     if job.get("layout_xml"):
@@ -199,6 +281,7 @@ def _export(job: dict, held: dict) -> dict:
         image = exporter.renderPageToImage(index, QSize(width, height), 0)
         saved = not image.isNull() and image.save(path, "PNG")
         return {"ok": bool(saved), "error": "" if saved else "the page did not draw", "simplified": simplified,
+                "layers_left_out": pruned,
                 "read_s": round(read - started, 2), "simplify_s": round(simplified_at - read, 2),
                 "export_s": round(time.monotonic() - simplified_at, 2)}
     if fmt == "pdf":
@@ -220,24 +303,46 @@ def _export(job: dict, held: dict) -> dict:
         result = exporter.exportToImage(path, export_settings)
     message = exporter.errorMessage() if hasattr(exporter, "errorMessage") else ""
     return {"ok": True, "result": int(getattr(result, "value", result)), "error_text": str(message or ""),
-            "simplified": simplified, "read_s": round(read - started, 2),
+            "simplified": simplified, "layers_left_out": pruned, "read_s": round(read - started, 2),
             "simplify_s": round(simplified_at - read, 2), "export_s": round(time.monotonic() - simplified_at, 2)}
 
 
+def _spare_job():
+
+
+    line = sys.stdin.readline()
+    if not line.strip():
+        return None
+    job_path, status_path, held = json.loads(line)
+    os.chdir(os.path.dirname(job_path))
+    return job_path, status_path, held or {}
+
+
 def main() -> int:
-    job_path, status_path = sys.argv[1], sys.argv[2]
+    spare = sys.argv[1:] == ["--spare"]
+    status_path = "" if spare else sys.argv[2]
     try:
+        if spare:
+            held = {}
+        else:
+            job_path = sys.argv[1]
 
 
-        held = json.loads(os.environ.pop("QGIS_AI_AGENT_LAYOUT_SETTINGS", "") or "{}")
-        with open(job_path, encoding="utf-8") as handle:
-            job = json.load(handle)
+            held = json.loads(os.environ.pop("QGIS_AI_AGENT_LAYOUT_SETTINGS", "") or "{}")
         from qgis.core import QgsApplication
 
         started = time.monotonic()
         application = QgsApplication([], False)
         QgsApplication.initQgis()
         try:
+            if spare:
+                taken = _spare_job()
+                if taken is None:
+                    return 0
+                job_path, status_path, held = taken
+                started = time.monotonic()
+            with open(job_path, encoding="utf-8") as handle:
+                job = json.load(handle)
             report = _export(job, held)
             report["init_s"] = round(time.monotonic() - started - report.get("read_s", 0)
                                      - report.get("simplify_s", 0) - report.get("export_s", 0), 2)
@@ -249,7 +354,8 @@ def main() -> int:
                 pass
             del application
     except Exception as exc:  # noqa: BLE001
-        _write(status_path, {"ok": False, "error": str(exc), "trace": traceback.format_exc()[-1500:]})
+        if status_path:
+            _write(status_path, {"ok": False, "error": str(exc), "trace": traceback.format_exc()[-1500:]})
         return 1
     return 0
 

@@ -1954,6 +1954,106 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <source>Kept until you delete it</source>
             <translation>Được giữ cho đến khi bạn xóa</translation>
         </message>
+        <message>
+            <source>A lighter request (smaller area, fewer layers, lower resolution) is more likely to finish.</source>
+            <translation>Yêu cầu nhẹ hơn (vùng nhỏ hơn, ít lớp hơn, độ phân giải thấp hơn) dễ hoàn tất hơn.</translation>
+        </message>
+        <message>
+            <source>Address copied: paste it into a browser to continue.</source>
+            <translation>Đã sao chép địa chỉ: dán vào trình duyệt để tiếp tục.</translation>
+        </message>
+        <message>
+            <source>Could not send. Check your connection, or write to {email}.</source>
+            <translation>Không gửi được. Kiểm tra kết nối hoặc viết tới {email}.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. A lighter request (smaller area, lower resolution) is more likely to finish.</source>
+            <translation>Các bước trước được giữ lại. Yêu cầu nhẹ hơn (vùng nhỏ hơn, độ phân giải thấp hơn) dễ hoàn tất hơn.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Rephrase or add a detail (a layer, a place, a value), then send again.</source>
+            <translation>Các bước trước được giữ lại. Diễn đạt lại hoặc thêm một chi tiết (một lớp, một nơi, một giá trị) rồi gửi lại.</translation>
+        </message>
+        <message>
+            <source>Earlier steps are kept. Report sends us the details.</source>
+            <translation>Các bước trước được giữ lại. Báo cáo sẽ gửi cho chúng tôi các chi tiết.</translation>
+        </message>
+        <message>
+            <source>Folder copied: paste it into your file manager.</source>
+            <translation>Đã sao chép thư mục: dán vào trình quản lý tệp của bạn.</translation>
+        </message>
+        <message>
+            <source>It may still be busy. Once QGIS responds, try a lighter request (smaller area, fewer layers).</source>
+            <translation>Có thể nó vẫn đang bận. Khi QGIS phản hồi, hãy thử yêu cầu nhẹ hơn (vùng nhỏ hơn, ít lớp hơn).</translation>
+        </message>
+        <message>
+            <source>No example matches. The AI agent may still do it.</source>
+            <translation>Không có ví dụ nào khớp. Tác nhân AI vẫn có thể làm được.</translation>
+        </message>
+        <message>
+            <source>No output of its own: it changes its input in place.</source>
+            <translation>Không có đầu ra riêng: nó sửa trực tiếp dữ liệu đầu vào.</translation>
+        </message>
+        <message>
+            <source>Not a web page link, so it was not opened.</source>
+            <translation>Không phải liên kết trang web nên không được mở.</translation>
+        </message>
+        <message>
+            <source>Real tasks done from one sentence.</source>
+            <translation>Việc thật, làm từ một câu.</translation>
+        </message>
+        <message>
+            <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
+            <translation>Gửi kèm phiên bản plugin, QGIS và hệ thống, không có nhật ký hay cuộc trò chuyện này.</translation>
+        </message>
+        <message>
+            <source>Several reports in a short time. Try again in a few minutes.</source>
+            <translation>Nhiều báo cáo trong thời gian ngắn. Thử lại sau vài phút.</translation>
+        </message>
+        <message>
+            <source>Sign in to send feedback here, or write to {email}.</source>
+            <translation>Đăng nhập để gửi phản hồi tại đây, hoặc viết tới {email}.</translation>
+        </message>
+        <message>
+            <source>Speak, then edit the text before sending.</source>
+            <translation>Hãy nói, rồi chỉnh văn bản trước khi gửi.</translation>
+        </message>
+        <message>
+            <source>Support address copied: paste it into your email app.</source>
+            <translation>Đã sao chép địa chỉ hỗ trợ: dán vào ứng dụng email của bạn.</translation>
+        </message>
+        <message>
+            <source>That card's step has not run. Earlier steps are kept; send the message again to bring it back.</source>
+            <translation>Bước của thẻ đó chưa chạy. Các bước trước được giữ lại; gửi lại tin nhắn để đưa nó trở lại.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may close QGIS again: try a smaller area or fewer layers.</source>
+            <translation>Bước đó chưa hoàn tất. Tệp đã ghi vẫn nằm trên ổ đĩa; lớp chưa lưu và lớp tạm đã mất. Nó có thể làm QGIS đóng lại: thử vùng nhỏ hơn hoặc ít lớp hơn.</translation>
+        </message>
+        <message>
+            <source>The connection to QGIS dropped mid-step. Files written stay on disk; unsaved layers may be gone. Reopen QGIS if needed, then Retry.</source>
+            <translation>Kết nối tới QGIS bị ngắt giữa chừng. Tệp đã ghi vẫn nằm trên ổ đĩa; lớp chưa lưu có thể đã mất. Mở lại QGIS nếu cần, rồi Thử lại.</translation>
+        </message>
+        <message>
+            <source>The model kept sending an unreadable step. Earlier steps are kept.</source>
+            <translation>Mô hình cứ gửi một bước không đọc được. Các bước trước được giữ lại.</translation>
+        </message>
+        <message>
+            <source>The project then uses the saved copy; the original stays unchanged.</source>
+            <translation>Khi đó dự án dùng bản đã lưu; bản gốc không đổi.</translation>
+        </message>
+        <message>
+            <source>To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI model, hosted in the EU.</source>
+            <translation>Để trả lời, tác nhân AI đọc các thuộc tính, hình học và ảnh bản đồ cần thiết rồi gửi tới mô hình AI, được lưu trữ tại EU.</translation>
+        </message>
+        <message>
+            <source>We read a chat only if Help improve is on</source>
+            <translation>Chúng tôi chỉ đọc cuộc trò chuyện nếu Giúp cải thiện đang bật</translation>
+        </message>
+        <message>
+            <source>What happened, and what did you expect? E.g. the buffer came out in degrees, not metres.</source>
+            <translation>Chuyện gì đã xảy ra và bạn mong đợi gì? Ví dụ: vùng đệm ra theo độ, không phải mét.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentContext</name>
@@ -2132,6 +2232,14 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <source>Open the panel with {key}, or type "ai" followed by a question in the locator bar ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
             <translation>Mở bảng điều khiển bằng {key}, hoặc gõ "ai" kèm một câu hỏi trong thanh định vị ({locator}). Nhấp chuột phải vào một lớp, một đối tượng hoặc bản đồ để hỏi về nó.</translation>
         </message>
+        <message>
+            <source>Open the panel with {key}, or type "ai" and a question in the locator ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
+            <translation>Mở bảng bằng {key}, hoặc gõ "ai" và một câu hỏi trong bộ định vị ({locator}). Nhấp chuột phải vào một lớp, một đối tượng hoặc bản đồ để hỏi về nó.</translation>
+        </message>
+        <message>
+            <source>Your AI agent inside QGIS: it loads data, styles layers, runs analyses and builds layouts. It asks before risky changes; every run can be undone.</source>
+            <translation>Tác nhân AI của bạn trong QGIS: nạp dữ liệu, tạo kiểu cho lớp, chạy phân tích và dựng bố cục. Nó hỏi trước các thay đổi rủi ro; mọi lần chạy đều có thể hoàn tác.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentPlugin</name>
@@ -2194,6 +2302,22 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
         <message>
             <source>This layer's file can no longer be read, so the map cannot zoom to it.</source>
             <translation>Không thể đọc tệp của lớp này nữa, nên bản đồ không thể thu phóng tới lớp.</translation>
+        </message>
+        <message>
+            <source>AI Agent was updated. Restart QGIS to open its settings.</source>
+            <translation>AI Agent đã được cập nhật. Khởi động lại QGIS để mở cài đặt của nó.</translation>
+        </message>
+        <message>
+            <source>Can't zoom: this layer's file can no longer be read.</source>
+            <translation>Không thể thu phóng: tệp của lớp này không còn đọc được.</translation>
+        </message>
+        <message>
+            <source>Open AI Agent: ask, and it does the work in QGIS.</source>
+            <translation>Mở AI Agent: hãy yêu cầu, nó sẽ làm việc trong QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS changed theme. Reload AI Agent to follow it.</source>
+            <translation>QGIS đã đổi giao diện. Tải lại AI Agent để theo kịp.</translation>
         </message>
     </context>
     <context>
@@ -2363,6 +2487,60 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <source>QGIS could not save your sign-in on this computer. Click Sign in to try again.</source>
             <translation>QGIS không thể lưu thông tin đăng nhập trên máy tính này. Nhấp vào Đăng nhập để thử lại.</translation>
         </message>
+        <message>
+            <source>Already scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai to cancel.</source>
+            <translation>Đã lên lịch xóa: mọi thứ sẽ bị xóa vào {date}. Đăng nhập tại terra-lab.ai để hủy.</translation>
+        </message>
+        <message>
+            <source>Could not check your account. If this lasts, sign out and in again.</source>
+            <translation>Không kiểm tra được tài khoản. Nếu kéo dài, hãy đăng xuất rồi đăng nhập lại.</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. Open this address to sign in, then come back. It works once:
+{}</source>
+            <translation>QGIS không mở được trình duyệt. Mở địa chỉ này để đăng nhập, rồi quay lại. Chỉ dùng được một lần:
+{}</translation>
+        </message>
+        <message>
+            <source>QGIS could not open a browser. The sign-in link is copied: paste it into a browser, then come back. It works once.</source>
+            <translation>QGIS không mở được trình duyệt. Liên kết đăng nhập đã được sao chép: dán vào trình duyệt rồi quay lại. Chỉ dùng được một lần.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save your sign-in. Click Sign in to retry.</source>
+            <translation>QGIS không lưu được thông tin đăng nhập của bạn. Nhấp Đăng nhập để thử lại.</translation>
+        </message>
+        <message>
+            <source>Signed in, but QGIS needs its master password to read your sign-in. Click Sign in to enter it.</source>
+            <translation>Đã đăng nhập, nhưng QGIS cần mật khẩu chính để đọc thông tin đăng nhập của bạn. Nhấp Đăng nhập để nhập.</translation>
+        </message>
+        <message>
+            <source>Still waiting for the sign-in page. No browser? Open browser also copies the link.</source>
+            <translation>Vẫn đang chờ trang đăng nhập. Không có trình duyệt? Mở trình duyệt cũng sao chép liên kết.</translation>
+        </message>
+        <message>
+            <source>Subscription problem. Update your payment method in your TerraLab dashboard.</source>
+            <translation>Có vấn đề với gói đăng ký. Cập nhật phương thức thanh toán trong bảng điều khiển TerraLab của bạn.</translation>
+        </message>
+        <message>
+            <source>This code expired. Cancel, then Sign in for a new one.</source>
+            <translation>Mã này đã hết hạn. Hủy, rồi nhấp Đăng nhập để lấy mã mới.</translation>
+        </message>
+        <message>
+            <source>This computer is not signed in to that account. Sign in, then delete it.</source>
+            <translation>Máy tính này chưa đăng nhập vào tài khoản đó. Đăng nhập, rồi xóa nó.</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion. Sign in on terra-lab.ai before the grace period ends to cancel.</source>
+            <translation>Tài khoản của bạn đã được lên lịch xóa. Đăng nhập tại terra-lab.ai trước khi hết thời gian gia hạn để hủy.</translation>
+        </message>
+        <message>
+            <source>Your account is scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai before then to cancel.</source>
+            <translation>Tài khoản của bạn đã được lên lịch xóa: mọi thứ sẽ bị xóa vào {date}. Đăng nhập tại terra-lab.ai trước đó để hủy.</translation>
+        </message>
+        <message>
+            <source>Your plan is in use on its maximum number of computers. Close AI Agent on one, then retry.</source>
+            <translation>Gói của bạn đang dùng trên số máy tính tối đa. Đóng AI Agent trên một máy, rồi thử lại.</translation>
+        </message>
     </context>
     <context>
         <name>ActivationCard</name>
@@ -2445,6 +2623,14 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
         <message>
             <source>The AI agent loads data, styles layers, runs analyses and edits features for you.</source>
             <translation>AI agent tải dữ liệu, tạo kiểu cho lớp, chạy phân tích và chỉnh sửa đối tượng giúp bạn.</translation>
+        </message>
+        <message>
+            <source>Loads data, styles layers, runs analyses and edits features for you.</source>
+            <translation>Nạp dữ liệu, tạo kiểu cho lớp, chạy phân tích và sửa đối tượng giúp bạn.</translation>
+        </message>
+        <message>
+            <source>Only type a code shown on terra-lab.ai, in a page opened from this QGIS.</source>
+            <translation>Chỉ nhập mã hiển thị trên terra-lab.ai, trong trang mở từ QGIS này.</translation>
         </message>
     </context>
     <context>
@@ -3003,6 +3189,78 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <source>Your note was sent.</source>
             <translation>Ghi chú của bạn đã được gửi.</translation>
         </message>
+        <message>
+            <source>Lost the connection to TerraLab. The run ended; retry once you are online.</source>
+            <translation>Mất kết nối tới TerraLab. Lần chạy đã kết thúc; hãy thử lại khi có mạng.</translation>
+        </message>
+        <message>
+            <source>Message not sent. Retry, or reload the plugin if it keeps failing.</source>
+            <translation>Chưa gửi tin nhắn. Thử lại, hoặc tải lại plugin nếu cứ lỗi.</translation>
+        </message>
+        <message>
+            <source>Message not sent: the connection to TerraLab is down.</source>
+            <translation>Chưa gửi tin nhắn: kết nối tới TerraLab đang gián đoạn.</translation>
+        </message>
+        <message>
+            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
+            <translation>Chưa kết nối tới TerraLab, chưa gửi gì. Đang kết nối lại; Thử lại sẽ gửi tin nhắn đã giữ khi có mạng.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
+            <translation>Không có gì thay đổi: QGIS vẫn đang giữ tệp của {layer}. Chờ một phút rồi thử lại, hoặc khởi động lại QGIS.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: the file of {layer} is read-only. Make it writable, then retry.</source>
+            <translation>Không có gì thay đổi: tệp của {layer} chỉ đọc. Cho phép ghi, rồi thử lại.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is in use by another program. Close it there, then retry.</source>
+            <translation>Không có gì thay đổi: {layer} đang được chương trình khác dùng. Đóng nó ở đó, rồi thử lại.</translation>
+        </message>
+        <message>
+            <source>Nothing changed: {layer} is open in {program}. Close it there, then retry.</source>
+            <translation>Không có gì thay đổi: {layer} đang mở trong {program}. Đóng nó ở đó, rồi thử lại.</translation>
+        </message>
+        <message>
+            <source>QGIS closed mid-restore: some files are at that step, others not. Go back to it again in Map history to finish; those files may show as your changes.</source>
+            <translation>QGIS đã đóng giữa lúc khôi phục: một số tệp ở bước đó, số khác thì không. Quay lại bước đó lần nữa trong Lịch sử bản đồ để hoàn tất; các tệp này có thể hiện như thay đổi của bạn.</translation>
+        </message>
+        <message>
+            <source>Still saving {layers}. Nothing changed: retry in a few seconds.</source>
+            <translation>Vẫn đang lưu {layers}. Không có gì thay đổi: thử lại sau vài giây.</translation>
+        </message>
+        <message>
+            <source>Stopped. The version before this request is gone, so nothing was undone.</source>
+            <translation>Đã dừng. Phiên bản trước yêu cầu này đã mất, nên không có gì được hoàn tác.</translation>
+        </message>
+        <message>
+            <source>TerraLab stopped answering. The run ended; you can retry it.</source>
+            <translation>TerraLab ngừng phản hồi. Lần chạy đã kết thúc; bạn có thể thử lại.</translation>
+        </message>
+        <message>
+            <source>The connection dropped and the run was lost. You can retry it.</source>
+            <translation>Kết nối bị ngắt và lần chạy đã mất. Bạn có thể thử lại.</translation>
+        </message>
+        <message>
+            <source>This point belongs to a closed unsaved project: it cannot be restored here.</source>
+            <translation>Điểm này thuộc về một dự án chưa lưu đã đóng: không thể khôi phục tại đây.</translation>
+        </message>
+        <message>
+            <source>Your changes since this point could not be saved, so nothing was restored. Save the project and retry.</source>
+            <translation>Không lưu được các thay đổi của bạn từ điểm này, nên không có gì được khôi phục. Lưu dự án rồi thử lại.</translation>
+        </message>
+        <message>
+            <source>Your unsaved edits on {layer} could not be saved, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>Không lưu được các chỉnh sửa chưa lưu của bạn trên {layer}, nên không có gì được khôi phục. Lưu hoặc bỏ chúng, rồi thử lại.</translation>
+        </message>
+        <message>
+            <source>{layer} could not be copied before saving its edits, so nothing was restored. Save or discard them, then retry.</source>
+            <translation>Không sao chép được {layer} trước khi lưu các chỉnh sửa, nên không có gì được khôi phục. Lưu hoặc bỏ chúng, rồi thử lại.</translation>
+        </message>
+        <message>
+            <source>{layer} lost its file, and saving would close QGIS, so nothing was restored. Remove {layer}, or put its file back and toggle its editing once, then retry.</source>
+            <translation>{layer} mất tệp, và việc lưu sẽ làm QGIS đóng, nên không có gì được khôi phục. Gỡ {layer}, hoặc đặt lại tệp của nó và bật tắt chế độ chỉnh sửa một lần, rồi thử lại.</translation>
+        </message>
     </context>
     <context>
         <name>AgentSession</name>
@@ -3061,6 +3319,34 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
         <message>
             <source>This version of AI Agent is no longer supported. Update the plugin to continue.</source>
             <translation>Phiên bản AI Agent này không còn được hỗ trợ. Hãy cập nhật plugin để tiếp tục.</translation>
+        </message>
+        <message>
+            <source>A gateway blocked the connection (HTTP {code}). If this network has a sign-in page, open it in your browser first.</source>
+            <translation>Một cổng mạng đã chặn kết nối (HTTP {code}). Nếu mạng này có trang đăng nhập, hãy mở nó trong trình duyệt trước.</translation>
+        </message>
+        <message>
+            <source>Server certificate not verified. If your network inspects traffic, add its certificate in QGIS (Settings &gt; Options &gt; Authentication).</source>
+            <translation>Chưa xác minh được chứng chỉ máy chủ. Nếu mạng của bạn kiểm tra lưu lượng, hãy thêm chứng chỉ của nó vào QGIS (Cài đặt &gt; Tùy chọn &gt; Xác thực).</translation>
+        </message>
+        <message>
+            <source>Server name not found. Check your internet connection.</source>
+            <translation>Không tìm thấy tên máy chủ. Kiểm tra kết nối internet của bạn.</translation>
+        </message>
+        <message>
+            <source>The QGIS proxy (Settings &gt; Options &gt; Network) cannot be reached.</source>
+            <translation>Không kết nối được tới proxy của QGIS (Cài đặt &gt; Tùy chọn &gt; Mạng).</translation>
+        </message>
+        <message>
+            <source>The proxy needs a login. Set it in QGIS (Settings &gt; Options &gt; Network).</source>
+            <translation>Proxy cần đăng nhập. Đặt nó trong QGIS (Cài đặt &gt; Tùy chọn &gt; Mạng).</translation>
+        </message>
+        <message>
+            <source>The server redirected (HTTP {code}). Check the server URL in settings.</source>
+            <translation>Máy chủ đã chuyển hướng (HTTP {code}). Kiểm tra URL máy chủ trong cài đặt.</translation>
+        </message>
+        <message>
+            <source>This AI Agent version is no longer supported. Update the plugin.</source>
+            <translation>Phiên bản AI Agent này không còn được hỗ trợ. Hãy cập nhật plugin.</translation>
         </message>
     </context>
     <context>
@@ -3421,6 +3707,14 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <source>Queue a message for after this run</source>
             <translation>Xếp một tin nhắn để gửi sau lượt chạy này</translation>
         </message>
+        <message>
+            <source>Earlier exchanges are now a shorter record that keeps your requests and results.</source>
+            <translation>Các trao đổi trước giờ là một bản ghi ngắn hơn, giữ lại các yêu cầu và kết quả của bạn.</translation>
+        </message>
+        <message>
+            <source>Undo would put the AI agent's version over your changes. Yours stays in Map history as Your edits.</source>
+            <translation>Hoàn tác sẽ đặt phiên bản của tác nhân AI lên trên các thay đổi của bạn. Phiên bản của bạn vẫn nằm trong Lịch sử bản đồ với tên Chỉnh sửa của bạn.</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3747,7 +4041,7 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
         <message>
             <location filename="src/ui/composer.py" />
             <source>Sent as plain words: the AI agent gets no link to the layer.</source>
-            <translation>Được gửi dưới dạng chữ thường: tác tử AI không có liên kết tới lớp.</translation>
+            <translation>Được gửi dưới dạng văn bản thuần: tác tử AI không có liên kết tới lớp.</translation>
         </message>
         <message>
             <location filename="src/ui/composer.py" />
@@ -3789,6 +4083,42 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
         <message>
             <source>{n} layers</source>
             <translation>{n} lớp</translation>
+        </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
+            <translation>Thêm tệp hoặc lớp. Kéo một lớp từ bảng Lớp; Ctrl+V dán một ảnh.</translation>
+        </message>
+        <message>
+            <source>Attachments too large for one message. Remove {name} or another.</source>
+            <translation>Tệp đính kèm quá lớn cho một tin nhắn. Gỡ {name} hoặc tệp khác.</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Press to retry; your message is kept.</source>
+            <translation>Không kết nối được TerraLab. Nhấn để thử lại; tin nhắn của bạn được giữ lại.</translation>
+        </message>
+        <message>
+            <source>Can't reach TerraLab. Retrying; your message is kept.</source>
+            <translation>Không kết nối được TerraLab. Đang thử lại; tin nhắn của bạn được giữ lại.</translation>
+        </message>
+        <message>
+            <source>Connecting to TerraLab. Your message goes out once connected.</source>
+            <translation>Đang kết nối tới TerraLab. Tin nhắn của bạn sẽ gửi khi đã kết nối.</translation>
+        </message>
+        <message>
+            <source>Queue it for the next step (Enter)</source>
+            <translation>Xếp hàng cho bước tiếp theo (Enter)</translation>
+        </message>
+        <message>
+            <source>Sent as plain words, without a link to the layer.</source>
+            <translation>Gửi dưới dạng chữ thường, không có liên kết tới lớp.</translation>
+        </message>
+        <message>
+            <source>This message is {n} characters, over the {cap} limit. Shorten it.</source>
+            <translation>Tin nhắn này dài {n} ký tự, vượt giới hạn {cap}. Hãy rút gọn.</translation>
+        </message>
+        <message>
+            <source>Your message is kept and goes out once the connection is back.</source>
+            <translation>Tin nhắn của bạn được giữ lại và sẽ gửi khi có lại kết nối.</translation>
         </message>
     </context>
     <context>
@@ -3928,6 +4258,10 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <source>Use in chat</source>
             <translation>Dùng trong chat</translation>
         </message>
+        <message>
+            <source>Free, but run by volunteers: expect it slower or stricter on limits.</source>
+            <translation>Miễn phí, nhưng do tình nguyện viên vận hành: có thể chậm hơn hoặc giới hạn chặt hơn.</translation>
+        </message>
     </context>
     <context>
         <name>ConnectorsPage</name>
@@ -4002,6 +4336,10 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
         <message>
             <source>Africa and Middle East</source>
             <translation>Châu Phi và Trung Đông</translation>
+        </message>
+        <message>
+            <source>No source matches. The AI agent may still find the data.</source>
+            <translation>Không có nguồn nào khớp. Tác nhân AI vẫn có thể tìm ra dữ liệu.</translation>
         </message>
     </context>
     <context>
@@ -4257,6 +4595,10 @@ Tập tin này không còn ở nơi lần chạy đã ghi.</translation>
         <message>
             <source>{count} pages</source>
             <translation>{count} trang</translation>
+        </message>
+        <message>
+            <source>First {shown} of {total} pages. Open the file for the rest.</source>
+            <translation>{shown} trang đầu trong {total}. Mở tệp để xem phần còn lại.</translation>
         </message>
     </context>
     <context>
@@ -4682,6 +5024,18 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <source>Unexpected response from the server. Please try again.</source>
             <translation>Máy chủ trả về phản hồi không mong đợi. Vui lòng thử lại.</translation>
         </message>
+        <message>
+            <source>Can't reach TerraLab. Check your connection, then click Sign in.</source>
+            <translation>Không kết nối được TerraLab. Kiểm tra kết nối, rồi nhấp Đăng nhập.</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>Tài khoản này chưa có gói AI Agent đang hoạt động. Kích hoạt tại terra-lab.ai, rồi đăng nhập lại.</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>Đã hủy đăng nhập trong trình duyệt. Nhấp Đăng nhập để thử lại.</translation>
+        </message>
     </context>
     <context>
         <name>PairingV2</name>
@@ -4720,6 +5074,18 @@ Nhấn để hiện trong bảng Lớp.</translation>
         <message>
             <source>Wrong code. Check it and try again.</source>
             <translation>Mã sai. Hãy kiểm tra và thử lại.</translation>
+        </message>
+        <message>
+            <source>No active AI Agent plan on this account. Activate it on terra-lab.ai, then sign in again.</source>
+            <translation>Tài khoản này chưa có gói AI Agent đang hoạt động. Kích hoạt tại terra-lab.ai, rồi đăng nhập lại.</translation>
+        </message>
+        <message>
+            <source>Sign-in cancelled in the browser. Click Sign in to retry.</source>
+            <translation>Đã hủy đăng nhập trong trình duyệt. Nhấp Đăng nhập để thử lại.</translation>
+        </message>
+        <message>
+            <source>Too many wrong codes. Click Sign in to start again.</source>
+            <translation>Quá nhiều mã sai. Nhấp Đăng nhập để bắt đầu lại.</translation>
         </message>
     </context>
     <context>
@@ -4952,6 +5318,22 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <source>Allow lets AI Agent read and write in {folder} for this project.</source>
             <translation>Cho phép sẽ để AI Agent đọc và ghi trong {folder} cho dự án này.</translation>
         </message>
+        <message>
+            <source>Also covers this tool on the same layers in this answer</source>
+            <translation>Cũng áp dụng cho công cụ này trên cùng các lớp trong câu trả lời này</translation>
+        </message>
+        <message>
+            <source>Changes the data on its server; Undo cannot bring it back</source>
+            <translation>Thay đổi dữ liệu trên máy chủ của nó; Hoàn tác không khôi phục được</translation>
+        </message>
+        <message>
+            <source>Hatched in red. Its data source stays; nothing removed yet.</source>
+            <translation>Gạch chéo đỏ. Nguồn dữ liệu của nó vẫn còn; chưa gỡ gì.</translation>
+        </message>
+        <message>
+            <source>Its features live only in this project. Hatched in red; nothing removed yet.</source>
+            <translation>Các đối tượng của nó chỉ có trong dự án này. Gạch chéo đỏ; chưa gỡ gì.</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5074,6 +5456,10 @@ Nhấn để hiện trong bảng Lớp.</translation>
         <message>
             <source>Works on its own and rarely asks.</source>
             <translation>Tự làm việc và hiếm khi hỏi.</translation>
+        </message>
+        <message>
+            <source>Every step runs without asking, even deleting a layer or running code.</source>
+            <translation>Mọi bước chạy không hỏi, kể cả xóa một lớp hay chạy mã.</translation>
         </message>
     </context>
     <context>
@@ -5628,6 +6014,10 @@ Cảm ơn</translation>
             <source>{price}/month excl. VAT. Cancel anytime.</source>
             <translation>{price}/tháng chưa gồm VAT. Hủy bất cứ lúc nào.</translation>
         </message>
+        <message>
+            <source>Upgrade to Pro to keep going. Shared computer or a mistake? Write to {email}.</source>
+            <translation>Nâng cấp lên Pro để tiếp tục. Máy dùng chung hoặc nhầm lẫn? Viết tới {email}.</translation>
+        </message>
     </context>
     <context>
         <name>QuotaPauseCard</name>
@@ -5780,6 +6170,18 @@ Cảm ơn</translation>
         <message>
             <source>1 day</source>
             <translation>1 ngày</translation>
+        </message>
+        <message>
+            <source>Nothing is written. Chats stay on this computer.</source>
+            <translation>Không ghi gì cả. Cuộc trò chuyện ở lại trên máy tính này.</translation>
+        </message>
+        <message>
+            <source>Older history, files included, is deleted for good within two days.</source>
+            <translation>Lịch sử cũ hơn, gồm cả tệp, bị xóa vĩnh viễn trong vòng hai ngày.</translation>
+        </message>
+        <message>
+            <source>Zero data retention: nothing kept beyond your contract.</source>
+            <translation>Không lưu giữ dữ liệu: không giữ gì ngoài hợp đồng của bạn.</translation>
         </message>
     </context>
     <context>
@@ -6903,8 +7305,8 @@ Cảm ơn</translation>
             <translation>Thống kê sử dụng: chỉ việc bạn đã dùng ứng dụng và vào lúc nào. Cuộc trò chuyện được giữ theo cài đặt Thời gian lưu giữ lịch sử của bạn để không mất sau khi cập nhật; chúng tôi có thể đọc một cuộc trò chuyện, hoặc nhờ một mô hình chấm điểm nó, để sửa lỗi, không bao giờ để huấn luyện AI. Lịch sử 0 ngày nghĩa là không lưu gì cả.</translation>
         </message>
         <message>
-            <source>Grey text in the message box. Tab takes it.</source>
-            <translation>Chữ xám trong khung tin nhắn. Nhấn Tab để chấp nhận.</translation>
+            <source>Tab takes the grey text. To write it, what you type and your layer names go to TerraLab's server, which does not keep them.</source>
+            <translation>Nhấn Tab để chấp nhận chữ xám. Để soạn chữ này, nội dung bạn gõ và tên các lớp của bạn được gửi đến máy chủ của TerraLab, và máy chủ không lưu lại.</translation>
         </message>
         <message>
             <source>Typing suggestions</source>
@@ -6917,6 +7319,70 @@ Cảm ơn</translation>
         <message>
             <source>Reset settings</source>
             <translation>Đặt lại cài đặt</translation>
+        </message>
+        <message>
+            <source>Added by the AI agent</source>
+            <translation>Do tác nhân AI thêm</translation>
+        </message>
+        <message>
+            <source>Delete all {n} notes? They will not be added back.</source>
+            <translation>Xóa tất cả {n} ghi chú? Chúng sẽ không được thêm lại.</translation>
+        </message>
+        <message>
+            <source>Delete this note? It will not be added back.</source>
+            <translation>Xóa ghi chú này? Nó sẽ không được thêm lại.</translation>
+        </message>
+        <message>
+            <source>Detect objects on imagery and turn them into polygons you can edit.</source>
+            <translation>Phát hiện đối tượng trên ảnh và biến chúng thành đa giác bạn có thể chỉnh sửa.</translation>
+        </message>
+        <message>
+            <source>Edit your imagery with one sentence.</source>
+            <translation>Chỉnh sửa ảnh của bạn bằng một câu.</translation>
+        </message>
+        <message>
+            <source>How it looks, what it knows about you, how it reaches you.</source>
+            <translation>Trông thế nào, biết gì về bạn, tiếp cận bạn ra sao.</translation>
+        </message>
+        <message>
+            <source>More plugins</source>
+            <translation>Thêm plugin</translation>
+        </message>
+        <message>
+            <source>Off on Pro until you turn it on. Usage stats: only that you used the app and when. Chats are kept as your History retention says, so a conversation survives an update; with this on we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
+            <translation>Tắt trên Pro cho đến khi bạn bật. Thống kê sử dụng: chỉ việc bạn đã dùng ứng dụng và khi nào. Cuộc trò chuyện được giữ theo thời hạn lưu lịch sử của bạn, nên một cuộc trò chuyện còn lại sau khi cập nhật; khi bật, chúng tôi có thể đọc một cuộc, hoặc nhờ một mô hình chấm điểm, để sửa lỗi, không bao giờ để huấn luyện AI. 0 ngày lịch sử thì không lưu gì.</translation>
+        </message>
+        <message>
+            <source>One task is one message, however many steps it takes. Tasks that fail on our side are given back.</source>
+            <translation>Một tác vụ là một tin nhắn, dù qua bao nhiêu bước. Tác vụ lỗi từ phía chúng tôi sẽ được hoàn lại.</translation>
+        </message>
+        <message>
+            <source>Opens the plugin manager on it. Free to install.</source>
+            <translation>Mở trình quản lý plugin tại đó. Cài đặt miễn phí.</translation>
+        </message>
+        <message>
+            <source>Saves notes on its own</source>
+            <translation>Tự lưu ghi chú</translation>
+        </message>
+        <message>
+            <source>Tab accepts the suggestion. Your text and layer names are sent, never stored.</source>
+            <translation>Tab chấp nhận gợi ý. Văn bản và tên lớp của bạn được gửi đi, không bao giờ được lưu.</translation>
+        </message>
+        <message>
+            <source>Two more plugins for QGIS, from the makers of AI Agent.</source>
+            <translation>Thêm hai plugin cho QGIS, từ nhà phát triển AI Agent.</translation>
+        </message>
+        <message>
+            <source>Usage stats: errors, versions and features used, never your prompts, layers or files. We may read a chat, or have a model score it, to fix bugs, never to train AI.</source>
+            <translation>Thống kê sử dụng: lỗi, phiên bản và tính năng đã dùng, không bao giờ gồm lời nhắc, lớp hay tệp của bạn. Chúng tôi có thể đọc một cuộc trò chuyện, hoặc nhờ một mô hình chấm điểm, để sửa lỗi, không bao giờ để huấn luyện AI.</translation>
+        </message>
+        <message>
+            <source>What the AI agent remembers between chats, on this computer.</source>
+            <translation>Những gì tác nhân AI nhớ giữa các cuộc trò chuyện, trên máy tính này.</translation>
+        </message>
+        <message>
+            <source>Who you are and the rules the AI agent follows. Included in Pro.</source>
+            <translation>Bạn là ai và các quy tắc tác nhân AI tuân theo. Có sẵn trong Pro.</translation>
         </message>
     </context>
     <context>
@@ -7076,6 +7542,26 @@ Cảm ơn</translation>
             <source>The service is temporarily unavailable (server error). Your connection is fine, please try again in a few minutes.</source>
             <translation>Dịch vụ tạm thời không khả dụng (lỗi máy chủ). Kết nối của bạn vẫn ổn, vui lòng thử lại sau vài phút.</translation>
         </message>
+        <message>
+            <source>Certificate error. Your network may block secure connections.</source>
+            <translation>Lỗi chứng chỉ. Mạng của bạn có thể đang chặn kết nối an toàn.</translation>
+        </message>
+        <message>
+            <source>Connection interrupted. Try again.</source>
+            <translation>Kết nối bị gián đoạn. Hãy thử lại.</translation>
+        </message>
+        <message>
+            <source>The reply did not come from the service. If this network has a sign-in page, open it in your browser, then retry.</source>
+            <translation>Phản hồi không đến từ dịch vụ. Nếu mạng này có trang đăng nhập, hãy mở nó trong trình duyệt, rồi thử lại.</translation>
+        </message>
+        <message>
+            <source>The service is down for now. Your connection is fine: try again in a few minutes.</source>
+            <translation>Dịch vụ tạm thời ngừng. Kết nối của bạn vẫn ổn: thử lại sau vài phút.</translation>
+        </message>
+        <message>
+            <source>Unexpected server response. Try again.</source>
+            <translation>Phản hồi bất ngờ từ máy chủ. Hãy thử lại.</translation>
+        </message>
     </context>
     <context>
         <name>Toast</name>
@@ -7173,6 +7659,14 @@ Cảm ơn</translation>
         <message>
             <source>{what} in the area</source>
             <translation>{what} trong khu vực</translation>
+        </message>
+        <message>
+            <source>Copy the code with its setup lines, ready for the console.</source>
+            <translation>Sao chép mã cùng các dòng thiết lập, sẵn sàng cho bảng điều khiển.</translation>
+        </message>
+        <message>
+            <source>Show that plugin's panel again. Nothing runs or is spent.</source>
+            <translation>Hiện lại bảng của plugin đó. Không có gì chạy hay bị tốn.</translation>
         </message>
     </context>
     <context>
@@ -7325,6 +7819,14 @@ Cảm ơn</translation>
             <source>Allow AI Agent to write in {folder}?</source>
             <translation>Cho phép AI Agent ghi vào {folder}?</translation>
         </message>
+        <message>
+            <source>QGIS restarted during this request, so this step was not rerun. The project may already hold its changes.</source>
+            <translation>QGIS đã khởi động lại trong yêu cầu này, nên bước này không chạy lại. Dự án có thể đã chứa các thay đổi của nó.</translation>
+        </message>
+        <message>
+            <source>saves the edit to '{layer}' on its server ({provider})</source>
+            <translation>lưu chỉnh sửa vào '{layer}' trên máy chủ của nó ({provider})</translation>
+        </message>
     </context>
     <context>
         <name>UpdateBanner</name>
@@ -7351,6 +7853,10 @@ Cảm ơn</translation>
         <message>
             <source>This QGIS has no plugin repository turned on. Download the ZIP, then use Install from ZIP in Plugins &gt; Manage and Install Plugins.</source>
             <translation>QGIS này chưa bật kho plugin nào. Hãy tải tệp ZIP, rồi dùng Cài đặt từ ZIP trong Plugin &gt; Quản lý và Cài đặt Plugin.</translation>
+        </message>
+        <message>
+            <source>No plugin repository is on in this QGIS. Download the ZIP, then Plugins &gt; Manage and Install Plugins &gt; Install from ZIP.</source>
+            <translation>Không có kho plugin nào đang bật trong QGIS này. Tải ZIP, rồi Plugin &gt; Quản lý và Cài đặt Plugin &gt; Cài từ ZIP.</translation>
         </message>
     </context>
     <context>
@@ -7382,6 +7888,10 @@ Cảm ơn</translation>
         <message>
             <source>Update {product} to continue</source>
             <translation>Cập nhật {product} để tiếp tục</translation>
+        </message>
+        <message>
+            <source>Update to keep using {product}. One click; the plugin reloads itself.</source>
+            <translation>Cập nhật để tiếp tục dùng {product}. Một cú nhấp; plugin tự tải lại.</translation>
         </message>
     </context>
     <context>
@@ -7537,6 +8047,18 @@ Cảm ơn</translation>
         <message>
             <source>{n:+d} features. Click to select it in the Layers panel.</source>
             <translation>{n:+d} đối tượng. Nhấp để chọn trong bảng Lớp.</translation>
+        </message>
+        <message>
+            <source>New layer, %n features. Click to select it.</source>
+            <translation>Lớp mới, %n đối tượng. Nhấp để chọn nó.</translation>
+        </message>
+        <message>
+            <source>New layer, 1 feature. Click to select it.</source>
+            <translation>Lớp mới, 1 đối tượng. Nhấp để chọn nó.</translation>
+        </message>
+        <message>
+            <source>Written to disk. Click to select it in the Layers panel.</source>
+            <translation>Đã ghi vào ổ đĩa. Nhấp để chọn nó trong bảng Lớp.</translation>
         </message>
     </context>
     <context>
@@ -7702,6 +8224,22 @@ Cảm ơn</translation>
             <source>{n} layer(s) are still being written to the GeoPackage beside the project. If QGIS quits now, they are lost. Quit anyway?</source>
             <translation>{n} lớp vẫn đang được ghi vào GeoPackage bên cạnh dự án. Nếu thoát QGIS bây giờ, các lớp này sẽ bị mất. Vẫn thoát?</translation>
         </message>
+        <message>
+            <source>QGIS's temporary folder was deleted: labels or diagrams moved since the last save were not saved. Move them again, then save.</source>
+            <translation>Thư mục tạm của QGIS đã bị xóa: nhãn hoặc biểu đồ đã di chuyển từ lần lưu cuối chưa được lưu. Di chuyển lại, rồi lưu.</translation>
+        </message>
+        <message>
+            <source>Your request is not finished. Quit QGIS and stop it?</source>
+            <translation>Yêu cầu của bạn chưa xong. Thoát QGIS và dừng nó?</translation>
+        </message>
+        <message>
+            <source>{n} layer(s) are still being written beside the project. Quitting now loses them. Quit anyway?</source>
+            <translation>{n} lớp vẫn đang được ghi bên cạnh dự án. Thoát ngay sẽ mất chúng. Vẫn thoát?</translation>
+        </message>
+        <message>
+            <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
+            <translation>{n} lớp tạm ({names}) không có trên ổ đĩa: chúng mất khi dự án đóng.</translation>
+        </message>
     </context>
     <context>
         <name>RatingWords</name>
@@ -7767,6 +8305,10 @@ Cảm ơn</translation>
         <message>
             <source>Yes</source>
             <translation>Có</translation>
+        </message>
+        <message>
+            <source>Open this algorithm's dialog with the same settings. The output goes to a new temporary layer.</source>
+            <translation>Mở hộp thoại của thuật toán này với cùng cài đặt. Đầu ra vào một lớp tạm mới.</translation>
         </message>
     </context>
     <context>
@@ -7889,11 +8431,11 @@ Cảm ơn</translation>
         </message>
         <message>
             <source>{host} refused your saved access ({user}).</source>
-            <translation>{host} đã từ chối quyền truy cập bạn lưu ({user}).</translation>
+            <translation>{host} đã từ chối quyền truy cập đã lưu của bạn ({user}).</translation>
         </message>
         <message>
             <source>{host} refused your saved access.</source>
-            <translation>{host} đã từ chối quyền truy cập bạn lưu.</translation>
+            <translation>{host} đã từ chối quyền truy cập đã lưu của bạn.</translation>
         </message>
         <message>
             <source>{label} answers only a signed-in user.</source>
@@ -7994,6 +8536,10 @@ Cảm ơn</translation>
         <message>
             <source>Always allowed</source>
             <translation>Đã luôn cho phép</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Được mã hóa trong QGIS trên máy tính này. Không bao giờ gửi tới TerraLab hay tác nhân AI.</translation>
         </message>
     </context>
     <context>
@@ -8114,6 +8660,18 @@ Cảm ơn</translation>
             <source>Used with no card each time. Off: the AI agent asks first.</source>
             <translation>Dùng mà không hiện thẻ xác nhận mỗi lần. Tắt: AI agent sẽ hỏi trước.</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Neither TerraLab nor the AI agent sees them.</source>
+            <translation>Được mã hóa trong QGIS trên máy tính này. Cả TerraLab lẫn tác nhân AI đều không thấy chúng.</translation>
+        </message>
+        <message>
+            <source>No account yet. Access you save when a source asks appears here.</source>
+            <translation>Chưa có tài khoản. Quyền truy cập bạn lưu khi một nguồn yêu cầu sẽ hiện ở đây.</translation>
+        </message>
+        <message>
+            <source>QGIS deletes it. Layers using it stop loading, and the AI agent asks again next time {host} needs it.</source>
+            <translation>QGIS xóa nó. Các lớp dùng nó ngừng tải, và tác nhân AI hỏi lại lần sau khi {host} cần đến nó.</translation>
+        </message>
     </context>
     <context>
         <name>KeysDialog</name>
@@ -8216,6 +8774,26 @@ Cảm ơn</translation>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} đã từ chối các thông tin này. Hãy kiểm tra và thử lại.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Được mã hóa trong QGIS trên máy tính này. Không bao giờ gửi tới TerraLab hay tác nhân AI.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Chưa lưu. Điền các trường và mở khóa kho của QGIS.</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste both keys and unlock QGIS's vault.</source>
+            <translation>Chưa lưu. Dán cả hai khóa và mở khóa kho của QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS yêu cầu một mật khẩu chính. Nó khóa mọi thông tin đăng nhập đã lưu và không thể khôi phục: hãy giữ cẩn thận.</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, add a credential, paste both keys.</source>
+            <translation>Đăng nhập bằng tài khoản miễn phí, thêm một thông tin xác thực, dán cả hai khóa.</translation>
         </message>
     </context>
     <context>
@@ -8363,6 +8941,18 @@ Cảm ơn</translation>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} đã từ chối các thông tin này. Hãy kiểm tra và thử lại.</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Được mã hóa trong QGIS trên máy tính này. Không bao giờ gửi tới TerraLab hay tác nhân AI.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Chưa lưu. Điền các trường và mở khóa kho của QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS yêu cầu một mật khẩu chính. Nó khóa mọi thông tin đăng nhập đã lưu và không thể khôi phục: hãy giữ cẩn thận.</translation>
+        </message>
     </context>
     <context>
         <name>TasksPanel</name>
@@ -8508,6 +9098,34 @@ Cảm ơn</translation>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
             <translation>{host} đã từ chối các thông tin này. Hãy kiểm tra và thử lại.</translation>
+        </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Được mã hóa trong QGIS trên máy tính này. Không bao giờ gửi tới TerraLab hay tác nhân AI.</translation>
+        </message>
+        <message>
+            <source>Esri's API key guide</source>
+            <translation>Hướng dẫn khóa API của Esri</translation>
+        </message>
+        <message>
+            <source>In ArcGIS: Content &gt; New item &gt; Developer credentials &gt; API key, with access to this layer. With SSO or without that privilege, ask your administrator. Sent only to this organization's ArcGIS, never to the AI.</source>
+            <translation>Trong ArcGIS: Nội dung &gt; Mục mới &gt; Thông tin xác thực nhà phát triển &gt; Khóa API, có quyền truy cập lớp này. Với SSO hoặc khi không có đặc quyền đó, hãy hỏi quản trị viên. Chỉ gửi tới ArcGIS của tổ chức này, không bao giờ tới AI.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Chưa lưu. Điền các trường và mở khóa kho của QGIS.</translation>
+        </message>
+        <message>
+            <source>Not saved. Paste the token and unlock QGIS's vault.</source>
+            <translation>Chưa lưu. Dán mã thông báo và mở khóa kho của QGIS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS yêu cầu một mật khẩu chính. Nó khóa mọi thông tin đăng nhập đã lưu và không thể khôi phục: hãy giữ cẩn thận.</translation>
+        </message>
+        <message>
+            <source>Sign in with a free account, choose Generate Token, paste it here.</source>
+            <translation>Đăng nhập bằng tài khoản miễn phí, chọn Tạo mã thông báo, dán vào đây.</translation>
         </message>
     </context>
     <context>
@@ -8742,6 +9360,42 @@ Cảm ơn</translation>
         <message>
             <source>Earth Engine could not be reached ({error}). Check your connection or the proxy in QGIS (Settings &gt; Options &gt; Network).</source>
             <translation>Không thể kết nối tới Earth Engine ({error}). Hãy kiểm tra kết nối của bạn hoặc proxy trong QGIS (Cài đặt &gt; Tùy chọn &gt; Mạng).</translation>
+        </message>
+        <message>
+            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
+            <translation>Earth Engine cần earthengine-api của Google. Nó cài trong khoảng một phút, rồi bạn đăng nhập bằng Google.</translation>
+        </message>
+        <message>
+            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
+            <translation>Earth Engine từ chối {project} ({error}). Kiểm tra ID và vai trò của bạn.</translation>
+        </message>
+        <message>
+            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
+            <translation>Không truy cập được Earth Engine ({error}). Kiểm tra kết nối hoặc proxy của QGIS (Cài đặt &gt; Tùy chọn &gt; Mạng).</translation>
+        </message>
+        <message>
+            <source>Next to the project name at the top of console.cloud.google.com.</source>
+            <translation>Cạnh tên dự án ở đầu trang console.cloud.google.com.</translation>
+        </message>
+        <message>
+            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
+            <translation>Chưa lưu: kho của QGIS vẫn bị khóa. Kết nối lại và đặt mật khẩu chính.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS yêu cầu một mật khẩu chính. Nó khóa mọi thông tin đăng nhập đã lưu và không thể khôi phục: hãy giữ cẩn thận.</translation>
+        </message>
+        <message>
+            <source>The Google Cloud project ID Earth Engine runs on.</source>
+            <translation>ID dự án Google Cloud mà Earth Engine chạy trên đó.</translation>
+        </message>
+        <message>
+            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>Thông tin đăng nhập Google của bạn vẫn được mã hóa trong QGIS. Không bao giờ gửi tới TerraLab hay tác nhân AI.</translation>
+        </message>
+        <message>
+            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
+            <translation>Trình duyệt của bạn mở trang đăng nhập Google. Sau đó Earth Engine chạy trên dự án Google Cloud của riêng bạn, theo điều khoản của nó.</translation>
         </message>
     </context>
     <context>
@@ -8993,6 +9647,30 @@ Cảm ơn</translation>
             <source>{where} refused these keys.</source>
             <translation>{where} đã từ chối các khóa này.</translation>
         </message>
+        <message>
+            <source>Encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
+            <translation>Được mã hóa trong QGIS trên máy tính này. Không bao giờ gửi tới TerraLab hay tác nhân AI.</translation>
+        </message>
+        <message>
+            <source>For {address}. A read-only key is enough.</source>
+            <translation>Cho {address}. Khóa chỉ đọc là đủ.</translation>
+        </message>
+        <message>
+            <source>Not a service account key. In Google Cloud console: service account &gt; Keys &gt; Add key &gt; JSON.</source>
+            <translation>Không phải khóa tài khoản dịch vụ. Trong bảng điều khiển Google Cloud: tài khoản dịch vụ &gt; Khóa &gt; Thêm khóa &gt; JSON.</translation>
+        </message>
+        <message>
+            <source>Not saved. Fill in the fields and unlock QGIS's vault.</source>
+            <translation>Chưa lưu. Điền các trường và mở khóa kho của QGIS.</translation>
+        </message>
+        <message>
+            <source>Opens only with your account key or a SAS token.</source>
+            <translation>Chỉ mở được bằng khóa tài khoản của bạn hoặc mã SAS.</translation>
+        </message>
+        <message>
+            <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
+            <translation>QGIS yêu cầu một mật khẩu chính. Nó khóa mọi thông tin đăng nhập đã lưu và không thể khôi phục: hãy giữ cẩn thận.</translation>
+        </message>
     </context>
     <context>
         <name>AccountDrive</name>
@@ -9063,6 +9741,26 @@ Cảm ơn</translation>
         <message>
             <source>{name} no longer accepts your saved sign-in.</source>
             <translation>{name} không còn chấp nhận thông tin đăng nhập đã lưu của bạn.</translation>
+        </message>
+        <message>
+            <source>Read-only: the AI agent can open your files, never change them.</source>
+            <translation>Chỉ đọc: tác nhân AI có thể mở tệp của bạn, không bao giờ sửa chúng.</translation>
+        </message>
+        <message>
+            <source>SharePoint needs one more permission, which your admin may have to approve.</source>
+            <translation>SharePoint cần thêm một quyền, mà quản trị viên của bạn có thể phải phê duyệt.</translation>
+        </message>
+        <message>
+            <source>The AI agent sees only the files you pick. Pick this one to open it.</source>
+            <translation>Tác nhân AI chỉ thấy các tệp bạn chọn. Chọn tệp này để mở nó.</translation>
+        </message>
+        <message>
+            <source>You pick the files the AI agent may open. Nothing else.</source>
+            <translation>Bạn chọn các tệp mà tác nhân AI được mở. Không gì khác.</translation>
+        </message>
+        <message>
+            <source>Your sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
+            <translation>Thông tin đăng nhập của bạn vẫn được mã hóa trong QGIS. Không bao giờ gửi tới TerraLab hay tác nhân AI.</translation>
         </message>
     </context>
     <context>
@@ -9340,6 +10038,42 @@ Cảm ơn</translation>
             <source>macOS asked to use the microphone and got no answer. Press the microphone to see the question again.</source>
             <translation>macOS đã hỏi quyền dùng micro nhưng chưa nhận được câu trả lời. Nhấn vào micro để xem lại câu hỏi.</translation>
         </message>
+        <message>
+            <source>Microphone is off for "AI Agent for QGIS". Turn it on in System Settings &gt; Privacy &amp; Security &gt; Microphone.</source>
+            <translation>Micrô đang tắt với "AI Agent for QGIS". Bật trong Cài đặt hệ thống &gt; Quyền riêng tư và bảo mật &gt; Micrô.</translation>
+        </message>
+        <message>
+            <source>No microphone found. Plug one in or check sound settings.</source>
+            <translation>Không tìm thấy micrô. Cắm một cái hoặc kiểm tra cài đặt âm thanh.</translation>
+        </message>
+        <message>
+            <source>No sound. In Windows Settings &gt; Privacy &gt; Microphone, let desktop apps use it.</source>
+            <translation>Không có âm thanh. Trong Cài đặt Windows &gt; Quyền riêng tư &gt; Micrô, cho phép ứng dụng máy tính dùng nó.</translation>
+        </message>
+        <message>
+            <source>Nothing heard. Speak closer and try again.</source>
+            <translation>Không nghe thấy gì. Nói gần hơn và thử lại.</translation>
+        </message>
+        <message>
+            <source>Recording too long. Record a shorter one.</source>
+            <translation>Bản ghi quá dài. Hãy ghi bản ngắn hơn.</translation>
+        </message>
+        <message>
+            <source>The microphone could not be opened. Close apps using it, then retry.</source>
+            <translation>Không mở được micrô. Đóng các ứng dụng đang dùng nó, rồi thử lại.</translation>
+        </message>
+        <message>
+            <source>This QGIS cannot record sound: dictation is unavailable.</source>
+            <translation>QGIS này không ghi âm được: không dùng được tính năng đọc chính tả.</translation>
+        </message>
+        <message>
+            <source>Today's dictation limit is reached. Back tomorrow.</source>
+            <translation>Đã hết giới hạn đọc chính tả hôm nay. Mai quay lại.</translation>
+        </message>
+        <message>
+            <source>macOS asked about the microphone and got no answer. Press the microphone to ask again.</source>
+            <translation>macOS đã hỏi về micrô và không nhận được trả lời. Nhấn vào micrô để hỏi lại.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -9394,6 +10128,10 @@ Cảm ơn</translation>
             <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
             <translation>{layer} được chuyển từ {source} sang {target} qua {operation}, không rõ độ chính xác.</translation>
         </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
+            <translation>Một phép chính xác hơn ({accuracy}) cần tệp lưới mà QGIS không có.</translation>
+        </message>
     </context>
     <context>
         <name>SelectionLine</name>
@@ -9412,6 +10150,10 @@ Cảm ơn</translation>
         <message>
             <source>{layer} · {n} features selected</source>
             <translation>{layer} · đã chọn {n} đối tượng</translation>
+        </message>
+        <message>
+            <source>The AI agent sees this selection with your message, the map view and the layers.</source>
+            <translation>Tác nhân AI thấy vùng chọn này cùng tin nhắn của bạn, khung nhìn bản đồ và các lớp.</translation>
         </message>
     </context>
     <context>
@@ -9667,6 +10409,10 @@ Cảm ơn</translation>
             <source>What AI Agent reads there is sent to the AI model. Kept for this project.</source>
             <translation>Nội dung AI Agent đọc ở đó sẽ được gửi đến mô hình AI. Được lưu cho dự án này.</translation>
         </message>
+        <message>
+            <source>What AI Agent reads there goes to the AI model. Kept for this project.</source>
+            <translation>Những gì AI Agent đọc ở đó sẽ gửi tới mô hình AI. Được giữ cho dự án này.</translation>
+        </message>
     </context>
     <context>
         <name>FolderChip</name>
@@ -9697,6 +10443,10 @@ Cảm ơn</translation>
             <source>The project folder and its layers' folders are always open for reading.</source>
             <translation>Thư mục dự án và thư mục của các lớp luôn được mở để đọc.</translation>
         </message>
+        <message>
+            <source>The project folder and its layers' folders are always readable.</source>
+            <translation>Thư mục dự án và thư mục của các lớp trong đó luôn đọc được.</translation>
+        </message>
     </context>
     <context>
         <name>_FolderRow</name>
@@ -9726,6 +10476,14 @@ Cảm ơn</translation>
         <message>
             <source>{name} (unsaved edits kept)</source>
             <translation>{name} (giữ các chỉnh sửa chưa lưu)</translation>
+        </message>
+        <message>
+            <source>QGIS closed during a run. {n} layer(s) of unsaved work are back in "{group}". Save them to keep them.</source>
+            <translation>QGIS đã đóng giữa một lần chạy. {n} lớp công việc chưa lưu đã trở lại trong "{group}". Hãy lưu để giữ chúng.</translation>
+        </message>
+        <message>
+            <source>Some unsaved work could not be restored. A copy is in {folder}.</source>
+            <translation>Một phần công việc chưa lưu không khôi phục được. Có một bản sao trong {folder}.</translation>
         </message>
     </context>
 </TS>

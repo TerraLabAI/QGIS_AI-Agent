@@ -59,6 +59,8 @@ def register_postgis_import_tools(registry: ToolRegistry):
     registry.register(Tool(
         name="import_to_postgis",
         danger="destructive",
+
+        always_confirm=True,
         label=QT_TRANSLATE_NOOP("AIAgent", "Import {layer_name} into PostGIS[ table {table}]"),
         input_schema={
             "type": "object",

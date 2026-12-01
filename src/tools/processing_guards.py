@@ -1033,6 +1033,171 @@ def _type_of(definition) -> str:
         return ""
 
 
+def _static_enum_repair(alg, parameters: dict) -> list[str]:
+
+
+
+
+
+
+    notes = []
+    for definition in _definitions(alg):
+        name = definition.name()
+        value = parameters.get(name)
+        if value is None or isinstance(value, bool) or _type_of(definition) != "enum":
+            continue
+        try:
+            if not definition.usesStaticStrings():
+                continue
+            options = [str(option) for option in definition.options()]
+        except (AttributeError, TypeError, RuntimeError):
+            continue
+        items = list(value) if isinstance(value, (list, tuple)) else [value]
+        chosen = []
+        for item in items:
+            text = str(item).strip()
+            if text in options:
+                chosen.append(text)
+            elif text.lstrip("-").isdigit() and 0 <= int(text) < len(options):
+                chosen.append(options[int(text)])
+            else:
+                chosen.append(next((o for o in options if o.casefold() == text.casefold()), item))
+        if chosen != items:
+            parameters[name] = chosen if isinstance(value, (list, tuple)) else chosen[0]
+            notes.append(f"{name} sent as {parameters[name]!r}: this enum takes its choice's text, "
+                         f"and {value!r} named that choice")
+    return notes
+
+
+def _gdal_calc_formula_repair(alg, parameters: dict) -> list[str]:
+
+
+
+
+
+
+
+
+
+
+    import ast
+
+    try:
+        if alg is None or alg.id() != "gdal:rastercalculator":
+            return []
+    except (AttributeError, RuntimeError):
+        return []
+    formula = parameters.get("FORMULA")
+    if not isinstance(formula, str) or not set("<>|&^") & set(formula) or any(c.isspace() for c in formula.strip()) \
+            or not hasattr(ast, "unparse"):
+        return []
+    try:
+        spaced = ast.unparse(ast.parse(formula.strip(), mode="eval"))
+    except (SyntaxError, ValueError, RecursionError):
+        return []
+    if " " not in spaced:
+        return []
+    parameters["FORMULA"] = spaced
+    return [f"FORMULA sent as {spaced!r}, the same expression spaced out: QGIS quotes a formula on "
+            "gdal_calc's command line only when it holds a space, and on Windows an unquoted < > | & "
+            "is a redirect or a pipe"]
+
+
+def _clip_tap_repair(alg, parameters: dict) -> list[str]:
+
+
+
+
+
+
+
+    try:
+        if alg is None or alg.id() != "gdal:cliprasterbymasklayer":
+            return []
+    except (AttributeError, RuntimeError):
+        return []
+
+    def on(key):
+        value = parameters.get(key)
+        return value is True or str(value).strip().lower() in ("true", "1", "yes")
+
+    notes = []
+    if on("KEEP_RESOLUTION") and on("SET_RESOLUTION"):
+        parameters["KEEP_RESOLUTION"] = False
+        notes.append("KEEP_RESOLUTION sent as false: SET_RESOLUTION gives the resolution, and the two each "
+                     "write -tr and -tap, which gdalwarp refuses twice")
+    extra = parameters.get("EXTRA")
+    if (on("KEEP_RESOLUTION") or on("SET_RESOLUTION")) and isinstance(extra, str) and "-tap" in extra.split():
+        kept = " ".join(flag for flag in extra.split() if flag != "-tap")
+        parameters["EXTRA"] = kept
+        notes.append(f"EXTRA sent as {kept!r}: QGIS already writes -tap with the resolution, and gdalwarp "
+                     "refuses it twice")
+    return notes
+
+
+
+
+_CUTLINE_MAX_FEATURES = 20000
+
+
+def _linear_cutline(alg, parameters: dict) -> list[str]:
+
+
+
+
+
+
+
+
+    from qgis.core import QgsFeature, QgsGeometry, QgsVectorFileWriter, QgsWkbTypes
+
+    try:
+        if alg is None or alg.id() != "gdal:cliprasterbymasklayer":
+            return []
+    except (AttributeError, RuntimeError):
+        return []
+    value = parameters.get("MASK")
+    project = QgsProject.instance()
+    named = project.mapLayersByName(value) if isinstance(value, str) else []
+    layer = (project.mapLayer(value) if isinstance(value, str) else None) or (named[0] if len(named) == 1 else None)
+    if not isinstance(layer, QgsVectorLayer) or not layer.isValid() \
+            or layer.providerType() not in ("ogr", "memory", "spatialite") \
+            or "/vsicurl" in layer.source().lower() or "://" in layer.source() \
+            or layer.geometryType() != enum_member(QgsWkbTypes, "GeometryType", "PolygonGeometry") \
+            or not 0 <= layer.featureCount() <= _CUTLINE_MAX_FEATURES:
+        return []
+    features = list(layer.getFeatures())
+    if not QgsWkbTypes.isCurvedType(layer.wkbType()) and not any(
+            f.hasGeometry() and QgsWkbTypes.isCurvedType(f.geometry().wkbType()) for f in features):
+        return []
+    straight = QgsVectorLayer("MultiPolygon", "cutline", "memory")
+    straight.setCrs(layer.crs())
+    written = []
+    for feature in features:
+        if not feature.hasGeometry():
+            continue
+        geometry = feature.geometry()
+        if QgsWkbTypes.isCurvedType(geometry.wkbType()):
+            geometry = QgsGeometry(geometry.constGet().segmentize())
+        geometry.convertToMultiType()
+        copy = QgsFeature()
+        copy.setGeometry(geometry)
+        written.append(copy)
+    straight.dataProvider().addFeatures(written)
+    path = os.path.join(create_managed_temp_dir("cutline"), "cutline.gpkg")
+    options = QgsVectorFileWriter.SaveVectorOptions()
+    options.driverName = "GPKG"
+    options.layerName = "cutline"
+    result = QgsVectorFileWriter.writeAsVectorFormatV3(
+        straight, path, QgsProject.instance().transformContext(), options)
+    if result[0] != enum_member(QgsVectorFileWriter, "WriterError", "NoError") or not os.path.exists(path):
+        return []
+    parameters["MASK"] = path
+    return [f"MASK given to gdalwarp as {layer.name()}'s polygons in straight segments: it holds curved "
+            f"polygons ({QgsWkbTypes.displayString(layer.wkbType())}), and gdalwarp clips by Polygon or "
+            "MultiPolygon only"]
+
+
 def _enum_problem(definition, value) -> str:
 
     try:

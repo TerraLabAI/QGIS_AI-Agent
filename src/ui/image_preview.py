@@ -21,7 +21,7 @@ from .cards_click import LabelButton
 from .font_scale import scale_qss_font_px, widget_pixel_ratio
 from .image_guard import read_bounded_image
 from .shared import lightbox_window
-from .style import FONT_HINT, with_platform_font
+from .style import FONT_BODY, RADIUS_SHEET, with_platform_font
 from .widgets import IconButton
 
 _MAX_IMAGE_BASE64 = 16 * 1024 * 1024
@@ -34,11 +34,11 @@ _CAPTION_GAP = 10
 
 _BTN_LIGHTBOX_CLOSE = (
     "QToolButton { background: rgba(255, 255, 255, 0.12); border: none;"
-    " border-radius: 16px; }"
+    f" border-radius: {RADIUS_SHEET}px; }}"
     "QToolButton:hover { background: rgba(255, 255, 255, 0.28); }"
 )
 _CAPTION_QSS = scale_qss_font_px(
-    f"QLabel {{ color: rgba(255, 255, 255, 0.92); font-size: {FONT_HINT + 1}px;"
+    f"QLabel {{ color: rgba(255, 255, 255, 0.92); font-size: {FONT_BODY}px;"
     " background: transparent; border: none; }"
 )
 

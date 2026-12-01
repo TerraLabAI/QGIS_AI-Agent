@@ -52,6 +52,8 @@ class _ControllerAccount:
         self._settings.signed_out_mark = ""
         telemetry.track(ev.PLUGIN_ACTIVATED, {
             "activation_method": "sibling" if sibling else "pairing",
+
+            "duration_ms": self._since_pairing_ms(),
             "after_sign_out": ("at_run_limit" if at_limit == "1" else "other") if signed_out_at else "none",
             "minutes_since_sign_out": (max(0, int((time.time() - int(signed_out_at)) // 60))
                                        if signed_out_at.isdigit() else None)})
@@ -177,6 +179,10 @@ class _ControllerAccount:
             bring_qgis_window_to_front(window, self._panel.window())
         except Exception as exc:  # noqa: BLE001
             log_warning(f"QGIS could not be raised after the sign-in: {exc}")
+
+    def _cancel_pairing(self, trigger: str) -> None:
+        telemetry.track(ev.PAIRING_CANCELLED, {"trigger": trigger, "duration_ms": self._since_pairing_ms()})
+        self._account.cancel_pairing()
 
     def _since_pairing_ms(self) -> int | None:
         started = self._pairing_started

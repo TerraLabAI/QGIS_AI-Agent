@@ -25,6 +25,7 @@ from ..core.host_platform import prefers_reduced_motion
 from ..core.i18n import day_pattern, words_locale
 from ..core.policy import PLUGIN_CACHE_DIR
 from ..core.served_state import SITE_URL, TUTORIAL_URL, get_served_learn_items
+from . import tokens
 
 PRODUCT_NAME = "AI Agent"
 
@@ -428,8 +429,6 @@ def keep_on_screen(x: int, y: int, width: int, height: int, area) -> tuple:
 
 
 
-_POP_MS = 160
-
 
 class _PopIn(QVariantAnimation):
 
@@ -437,8 +436,8 @@ class _PopIn(QVariantAnimation):
 
     def __init__(self, popover):
         super().__init__(popover)
-        self.setDuration(_POP_MS)
-        self.setEasingCurve(QEasingCurve.Type.OutQuint)
+        self.setDuration(tokens.MOTION_POP_MS)
+        self.setEasingCurve(getattr(QEasingCurve.Type, tokens.EASE_ENTER))
         self.setStartValue(0.0)
         self.setEndValue(1.0)
         self._at = popover.pos()

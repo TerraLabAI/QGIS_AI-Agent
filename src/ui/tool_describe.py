@@ -630,7 +630,7 @@ def _processing_effect(name: str, args: dict) -> str:
         return ""
     inputs = [path for k, path in named.items() if (outputs is None or k not in outputs) and os.path.isfile(path)]
     if outputs is not None and not outputs:
-        return tr("This algorithm has no output of its own: it changes its input in place.")
+        return tr("No output of its own: it changes its input in place.")
     parts = []
     replaces_input = False
     for path in targets:
@@ -681,7 +681,7 @@ def _gpkg_effect(name: str, args: dict) -> str:
             where = tr("It replaces the layer's table in the existing GeoPackage {path}.").format(path=shown)
         else:
             where = tr("It adds the layer to the existing GeoPackage {path}.").format(path=shown)
-    return where + " " + tr("The project then uses the saved copy; the original file is not changed.")
+    return where + " " + tr("The project then uses the saved copy; the original stays unchanged.")
 
 
 

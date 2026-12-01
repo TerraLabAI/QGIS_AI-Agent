@@ -22,6 +22,7 @@ from ..core.settings import Settings
 from .confirm_dialog import ask_confirm
 from .font_scale import scale_px_length
 from .settings_pages import GHOST_BTN_QSS, ROW_NOTE_QSS, SettingRow, combo_qss
+from .style import SPACE_CARD
 
 _CHOICES = (0, 30, 90, 180, 365, None)
 _UNSET = object()
@@ -60,7 +61,7 @@ class RetentionRow(QObject):
         self._control = QWidget(group)
         self._box = QHBoxLayout(self._control)
         self._box.setContentsMargins(0, 0, 0, 0)
-        self._box.setSpacing(8)
+        self._box.setSpacing(SPACE_CARD)
         self.row = SettingRow(self.tr("History retention"), "", self._control, group)
         self.divider = None
         self._set_visible(False)
@@ -161,13 +162,11 @@ class RetentionRow(QObject):
             combo.setEnabled(data.get("can_change") is not False and self._pending is _UNSET)
             combo.currentIndexChanged.connect(lambda i, c=combo: self._on_pick(c.itemData(i)))
             self._box.addWidget(combo)
-            self.row.set_note(error or (self.tr("No copy of your work is written. Your "
-                                                "chats stay on this computer.") if days == 0
+            self.row.set_note(error or (self.tr("Nothing is written. Chats stay on this computer.") if days == 0
                                         else self._pro_note()))
         elif tier == "zero":
             self._text(self.tr("Set by your contract"))
-            self.row.set_note(self.tr("Zero data retention: no copy of your work is kept "
-                                      "beyond what your contract allows."))
+            self.row.set_note(self.tr("Zero data retention: nothing kept beyond your contract."))
         elif days is None:
             self._text(self.tr("Until you delete it"))
             self.row.set_note(self.tr("Free plan. Pro lets you choose 30 days to 1 year."))
@@ -193,8 +192,7 @@ class RetentionRow(QObject):
             return
         if _rank(days) < _rank(current) and not ask_confirm(
                 self._dialog, title=self.tr("Shorten history retention?"),
-                note=self.tr("Older history will be deleted for good, files included, "
-                             "within two days. Continue?"),
+                note=self.tr("Older history, files included, is deleted for good within two days."),
                 confirm_text=self.tr("Continue"), glyph="trash",
                 object_name="retentionConfirm"):
             self._render()

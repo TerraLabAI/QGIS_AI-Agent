@@ -42,6 +42,22 @@ URL_STOP = "\\s<>\"'`\\x00\\u2010-\\u206f\\u3000-\\u303f\\u3040-\\u30ff\\u3400-\
 _STOP_RE = re.compile("[" + URL_STOP + "]")
 
 
+
+
+
+
+
+_ESCAPED_SEPARATOR = re.compile(r"%26(?=[A-Za-z_][A-Za-z0-9_.]*=)")
+
+
+def query_separators(url: str) -> str:
+
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("http", "https") or not _ESCAPED_SEPARATOR.search(parts.query):
+        return url
+    return urllib.parse.urlunsplit(parts._replace(query=_ESCAPED_SEPARATOR.sub("&", parts.query)))
+
+
 def clean(url: str) -> str:
 
 
@@ -58,7 +74,7 @@ def clean(url: str) -> str:
             text = text[:-1]
         else:
             break
-    return text
+    return query_separators(text)
 
 
 def host_of(url) -> str:
@@ -418,9 +434,11 @@ def _portal_page(parts, host: str, segments: list) -> Resolved | None:
         return Resolved(f"{base}{parts.path.rstrip('/')}?f=json", "listing",
                         "An ArcGIS item: the item says which service or file it is.",
                         listing="arcgis_item", optional=not host_is(host, "arcgis.com"))
-    if host_is(host, "hub.arcgis.com") and len(segments) >= 2 and segments[0] == "datasets":
+    if len(segments) >= 2 and segments[0] == "datasets":
         slug = segments[1]
         item, underscore, layer = slug.partition("_")
+
+
         if underscore and _spelled(item, _HEX, 32, 32) and layer.isdecimal():
             return Resolved(f"https://www.arcgis.com/sharing/rest/content/items/{item}?f=json"
                             f"#layer={layer}", "listing",
@@ -552,7 +570,7 @@ def listing_files(listing: str, api_url: str, payload) -> list[dict]:
         if kind in _served("arcgis_services", []) and payload.get("url"):
             url = str(payload["url"]).rstrip("/")
             _service, slash, last = url.rpartition("/")
-            if layer and kind == "Feature Service" and not (slash and last.isdecimal()):
+            if layer and kind in ("Feature Service", "Map Service") and not (slash and last.isdecimal()):
                 url = f"{url}/{layer}"
             files.append(dict(_file(title, url), service=kind))
         elif kind == "Web Map":

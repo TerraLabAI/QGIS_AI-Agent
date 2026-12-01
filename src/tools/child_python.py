@@ -139,6 +139,34 @@ def _qgis_python() -> str:
 _QT_PLATFORM = "windows" if IS_WINDOWS else "offscreen"
 
 
+def _python_home(python_executable: str, frameworks: str) -> str:
+
+
+
+
+
+
+
+
+    name = os.path.basename(python_executable)
+    version = (name[len("python"):] if name.startswith("python3.")
+               else f"{sys.version_info.major}.{sys.version_info.minor}")
+    for home in (frameworks, sys.base_prefix, sys.prefix):
+        if home and os.path.isdir(os.path.join(home, "lib", f"python{version}", "encodings")):
+            return home
+    return ""
+
+
+def _qgis_package_parent() -> list:
+
+    try:
+        import qgis
+
+        return [os.path.dirname(os.path.dirname(os.path.abspath(qgis.__file__)))]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def _child_environment(python_executable: str, work_dir: str) -> dict[str, str]:
     env = dict(os.environ)
     env.update({
@@ -159,25 +187,25 @@ def _child_environment(python_executable: str, work_dir: str) -> dict[str, str]:
         frameworks = os.path.join(contents, "Frameworks")
         qgis_resources = os.path.join(contents, "Resources", "qgis")
         env.update({
-            "PYTHONHOME": frameworks,
             "PYTHONNOUSERSITE": "1",
             "DYLD_FRAMEWORK_PATH": frameworks,
             "PROJ_DATA": os.path.join(qgis_resources, "proj"),
-            "PYTHONPATH": os.path.join(qgis_resources, "python", "plugins"),
+            "PYTHONPATH": os.pathsep.join(
+                [os.path.join(qgis_resources, "python", "plugins")] + _qgis_package_parent()),
         })
+        home = _python_home(python_executable, frameworks)
+        if home:
+            env["PYTHONHOME"] = home
+        else:
+            env.pop("PYTHONHOME", None)
     elif IS_WINDOWS:
 
 
 
-        try:
-            import qgis
-
-            qgis_python = os.path.dirname(os.path.dirname(os.path.abspath(qgis.__file__)))
-        except Exception:  # noqa: BLE001
-            qgis_python = ""
-        if qgis_python:
-            existing = env.get("PYTHONPATH", "")
-            env["PYTHONPATH"] = os.pathsep.join([qgis_python] + ([existing] if existing else []))
+        existing = env.get("PYTHONPATH", "")
+        parts = _qgis_package_parent() + ([existing] if existing else [])
+        if parts:
+            env["PYTHONPATH"] = os.pathsep.join(parts)
     return env
 
 

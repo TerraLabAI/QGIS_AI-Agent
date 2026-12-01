@@ -53,11 +53,12 @@
 
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QEasingCurve, QEvent, QSize, Qt, QVariantAnimation, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QSize, Qt, QVariantAnimation, pyqtSignal
 from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ..core.served_state import offer_text
+from . import tokens
 from .card_base import reduced_motion
 from .cards_click import PressSurface
 from .checkpoint_sheet import CheckpointSheet, history_rows, row_target
@@ -69,18 +70,24 @@ from .shared import AGENT_ACTION, CHECKPOINTS_KEYS
 from .style import (
     _BTN_PRO_PILL,
     _HEADER_QSS,
+    DOCK_MARGIN,
+    EASE_ENTER,
+    HEADER_PX,
+    ICON_BTN_PX,
+    MOTION_MOVE_MS,
     PRO_PILL_PX,
-    SPACE_CARD,
+    RADIUS_CONTROL,
+    SPACE_TIGHT,
     repolish,
 )
 from .widgets import IconButton
 
-HEADER_HEIGHT = 36
+HEADER_HEIGHT = HEADER_PX
 
 
 
-_MARK = 24
-_MARK_GAP = 6
+_MARK = tokens.MARK_HEADER
+_MARK_GAP = tokens.MARK_HEADER_GAP
 
 
 class _Wordmark(PressSurface):
@@ -152,9 +159,9 @@ class Header(QWidget):
 
 
 
+        row.setContentsMargins(DOCK_MARGIN, 0, SPACE_TIGHT, 0)
 
-        row.setContentsMargins(11, 2, 4, 2)
-        row.setSpacing(SPACE_CARD)
+        row.setSpacing(SPACE_TIGHT)
 
 
 
@@ -203,7 +210,7 @@ class Header(QWidget):
         self._pro_pill.installEventFilter(self)
         pill_px = scale_px_length(PRO_PILL_PX)
         self._pro_pill.setStyleSheet(
-            _BTN_PRO_PILL + f"QPushButton#hdrProPill {{ border-radius: {pill_px // 2}px; }}")
+            _BTN_PRO_PILL + f"QPushButton#hdrProPill {{ border-radius: {RADIUS_CONTROL}px; }}")
         self._pro_pill.setFixedHeight(pill_px)
         self._pro_pill.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -224,7 +231,7 @@ class Header(QWidget):
             self, "lu.history", 18,
             self.tr("Map history ({key})").format(
                 key=QKeySequence(CHECKPOINTS_KEYS).toString(QKeySequence.SequenceFormat.NativeText)))
-        self._restore_btn.setFixedSize(26, 26)
+        self._restore_btn.setFixedSize(ICON_BTN_PX, ICON_BTN_PX)
         self._sheet = CheckpointSheet(self)
         self._sheet.restore_requested.connect(self.restore_requested.emit)
         self._sheet.discard_all_requested.connect(self.discard_all_requested.emit)
@@ -239,12 +246,12 @@ class Header(QWidget):
         self._new_btn = IconButton(self, "new_chat", 18, self.tr("New chat"))
         self._new_btn.setObjectName("agentNewChat")
         self._new_btn.setProperty(AGENT_ACTION, "new_chat")
-        self._new_btn.setFixedSize(26, 26)
+        self._new_btn.setFixedSize(ICON_BTN_PX, ICON_BTN_PX)
         self._new_btn.clicked.connect(self.new_thread_requested.emit)
         row.addWidget(self._new_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self._history_btn = IconButton(self, "clock", 18, self.tr("Chat history"))
-        self._history_btn.setFixedSize(26, 26)
+        self._history_btn.setFixedSize(ICON_BTN_PX, ICON_BTN_PX)
         self._history_popup = HistoryPopup(self)
         self._history_popup.thread_selected.connect(self.thread_selected.emit)
         self._history_popup.new_thread_requested.connect(self.new_thread_requested.emit)
@@ -256,14 +263,14 @@ class Header(QWidget):
 
         self._feedback_btn = IconButton(self, "lu.bug", 18, self.tr("Send feedback"))
         self._feedback_btn.setObjectName("agentFeedback")
-        self._feedback_btn.setFixedSize(26, 26)
+        self._feedback_btn.setFixedSize(ICON_BTN_PX, ICON_BTN_PX)
         self._feedback_btn.clicked.connect(self.feedback_clicked.emit)
         row.addWidget(self._feedback_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self._settings_btn = IconButton(self, "gear", 18, self.tr("Settings"))
 
         self._settings_btn.setAccessibleName(self.tr("AI Agent settings"))
-        self._settings_btn.setFixedSize(26, 26)
+        self._settings_btn.setFixedSize(ICON_BTN_PX, ICON_BTN_PX)
         self._settings_btn.clicked.connect(self.settings_clicked.emit)
         row.addWidget(self._settings_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
@@ -272,13 +279,13 @@ class Header(QWidget):
 
         self._float_btn = IconButton(self, "float_window", 18, self.tr("Dock or undock this panel"))
         self._float_btn.setAccessibleName(self.tr("Dock or undock AI Agent"))
-        self._float_btn.setFixedSize(26, 26)
+        self._float_btn.setFixedSize(ICON_BTN_PX, ICON_BTN_PX)
         self._float_btn.clicked.connect(self._toggle_floating)
         self._float_btn.hide()
         row.addWidget(self._float_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         self._close_btn = IconButton(self, "close", 18, self.tr("Close this panel"))
         self._close_btn.setAccessibleName(self.tr("Close AI Agent"))
-        self._close_btn.setFixedSize(26, 26)
+        self._close_btn.setFixedSize(ICON_BTN_PX, ICON_BTN_PX)
         self._close_btn.clicked.connect(self._close_dock)
         self._close_btn.hide()
         row.addWidget(self._close_btn, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -324,8 +331,8 @@ class Header(QWidget):
             self._logo.setFixedWidth(end)
             return
         glide = self._mark_glide = QVariantAnimation(self)
-        glide.setDuration(180)
-        glide.setEasingCurve(QEasingCurve.Type.OutCubic)
+        glide.setDuration(MOTION_MOVE_MS)
+        glide.setEasingCurve(EASE_ENTER)
         glide.setStartValue(self._logo.width())
         glide.setEndValue(end)
         glide.valueChanged.connect(self._mark_glides)

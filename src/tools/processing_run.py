@@ -49,6 +49,7 @@ from ..core.layer_release import (
     watch_removals,
 )
 from ..core.logger import log_warning
+from ..core.numbers import as_int
 from ..core.output_paths import gpkg_sink_uri, gpkg_table_target
 from ..core.policy import create_managed_temp_dir
 from ..core.postcondition import read_ahead
@@ -57,7 +58,7 @@ from ..core.security import validate_path
 from ..core.serialization import cut_string
 from ..core.tool_registry import coded_fact, tool_error
 from ..core.vsi import STREAMED_PREFIXES
-from . import processing_child
+from . import processing_child, select_by_location
 from ._layers import resolve_layer
 from .crs_at_load import normalise_crs
 from .data_common import built_here, worker_options
@@ -85,6 +86,7 @@ from .processing_destinations import (
     _ensure_proj_env,
     _input_file_paths,
     _inputs_as_layers,
+    _is_optional,
     _missing_destinations,
     _missing_inputs,
     _output_names,
@@ -97,15 +99,19 @@ from .processing_destinations import (
     output_evidence_problem,
 )
 from .processing_guards import (
+    _clip_tap_repair,
     _distance_sanity,
     _empty_input_check,
+    _gdal_calc_formula_repair,
     _gone_input_check,
     _grid_sanity,
     _ground_measure_repair,
     _hillshade_input_check,
+    _linear_cutline,
     _parameter_sanity,
     _raster_size_sanity,
     _resolve_layer_inputs,
+    _static_enum_repair,
     _takes_rasters,
     _undeclared_nodata_check,
     _unresolved_input_check,
@@ -461,6 +467,8 @@ def _run_processing(args: dict, algorithm=None) -> dict:
 
 
 
+    enum_repairs = (_static_enum_repair(alg, parameters) + _gdal_calc_formula_repair(alg, parameters)
+                    + _linear_cutline(alg, parameters) + _clip_tap_repair(alg, parameters))
     wrong_parameters = _parameter_sanity(alg, parameters)
     if wrong_parameters:
         return wrong_parameters
@@ -573,6 +581,8 @@ def _run_processing(args: dict, algorithm=None) -> dict:
 
 
     in_project = args.get("add_to_project") is not False
+    grass = algorithm_id.split(":", 1)[0].lower() in ("grass", "grass7", "grass8")
+    names_an_output = any(parameters.get(name) not in (None, "") for name in destination_names)
     try:
         for definition in alg.parameterDefinitions():
             name = definition.name()
@@ -580,6 +590,14 @@ def _run_processing(args: dict, algorithm=None) -> dict:
                 continue
 
             current_value = sanitized_parameters.get(name)
+            if name not in parameters and _is_optional(definition) and (
+                    not getattr(definition, "createByDefault", lambda: True)() or (grass and names_an_output)):
+
+
+
+
+
+                continue
             if current_value in (None, "", "TEMPORARY_OUTPUT") or (
                     not in_project and isinstance(current_value, str) and current_value.startswith("memory:")):
                 plans.append(("temp", name, definition))
@@ -712,26 +730,18 @@ def _run_processing(args: dict, algorithm=None) -> dict:
 
     measurement = ground.processing_measurement(context, sanitized_parameters, measured_on)
     invalid_geometry_filter = args.get("invalid_geometry_filter", "default")
-    if invalid_geometry_filter in ("skip", "abort"):
-        from qgis.core import QgsFeatureRequest
-
-
-
-
-        holder = getattr(Qgis, "InvalidGeometryCheck", None) or QgsFeatureRequest
-        member = "GeometrySkipInvalid" if invalid_geometry_filter == "skip" else "GeometryAbortOnInvalid"
-        check = getattr(holder, member, None)
-        if check is None and invalid_geometry_filter == "skip":
-            if managed_output_dir is not None:
-                remove_tree(managed_output_dir)
-            return tool_error("This QGIS version cannot skip invalid geometries through Processing.")
-        if check is not None:
-            context.setInvalidGeometryCheck(check)
+    check = invalid_geometry_check(invalid_geometry_filter)
+    if check is None and invalid_geometry_filter == "skip":
+        if managed_output_dir is not None:
+            remove_tree(managed_output_dir)
+        return tool_error("This QGIS version cannot skip invalid geometries through Processing.")
+    if check is not None:
+        context.setInvalidGeometryCheck(check)
 
 
 
     repairs: list[str] = (renamed_outputs + ground_repairs + streamed_copies + renamed_for_provider
-                          + streamed_addresses)
+                          + streamed_addresses + enum_repairs)
     if algorithm_id.startswith("gdal:"):
         _ensure_proj_env()
         _inject_gdal_crs(alg, sanitized_parameters)
@@ -831,11 +841,13 @@ def _run_processing(args: dict, algorithm=None) -> dict:
 
     threaded = _threadable(alg)
     child_job = None if threaded else processing_child.plan(alg, algorithm_id, run_parameters, context)
+    select_job = select_by_location.plan(run_parameters, context) if (
+        algorithm_id == select_by_location.ALGORITHM and child_job is None) else None
     if child_job is None:
         if run_parameters is sanitized_parameters:
             run_parameters = dict(sanitized_parameters)
         repairs += fid_keyed_destinations(alg, plans, run_parameters, input_ids)
-    if child_job is not None or threaded:
+    if child_job is not None or threaded or select_job is not None:
         started = _start_async_processing(
             alg,
             algorithm_id,
@@ -849,6 +861,7 @@ def _run_processing(args: dict, algorithm=None) -> dict:
             run_parameters=run_parameters,
             path_aliases=path_aliases,
             child_job=child_job,
+            select_job=select_job,
         )
         if dropped:
             repairs += dropped
@@ -866,6 +879,13 @@ def _run_processing(args: dict, algorithm=None) -> dict:
 
     target = algorithm if algorithm is not None else algorithm_id
     held_since = time.monotonic()
+    run_parameters, prefilters = _prefiltered(run_parameters)
+    for key, expression, extract in prefilters:
+        try:
+            processing.run("native:extractbyexpression", extract, feedback=feedback, context=context)
+        except Exception as e:
+            return tool_error(f"Selecting the features of {key} that match {expression} failed, so "
+                              f"{algorithm_id} did not run: {e}")
     try:
         result = processing.run(target, run_parameters, feedback=feedback, context=context)
     except Exception as e:
@@ -1568,6 +1588,37 @@ def _heavy_inputs(parameters: dict) -> bool:
     return False
 
 
+def invalid_geometry_check(choice: str):
+
+
+
+
+
+
+
+
+
+
+    from qgis.core import QgsFeatureRequest
+
+
+    holder = getattr(Qgis, "InvalidGeometryCheck", None) or getattr(QgsFeatureRequest, "InvalidGeometryCheck", None)
+    if choice in ("skip", "abort"):
+        member = "GeometrySkipInvalid" if choice == "skip" else "GeometryAbortOnInvalid"
+        return getattr(holder, member, None) or getattr(QgsFeatureRequest, member, None)
+    try:
+        from processing.core.ProcessingConfig import ProcessingConfig
+
+        chosen = ProcessingConfig.getSetting(ProcessingConfig.FILTER_INVALID_GEOMETRIES)
+    except Exception:  # noqa: BLE001
+        chosen = None
+    index = 2 if chosen is None else as_int(chosen, 2)
+    try:
+        return holder(index) if holder is not None else None
+    except (TypeError, ValueError):
+        return getattr(holder, "GeometryAbortOnInvalid", None)
+
+
 def _start_async_processing(
     alg,
     algorithm_id: str,
@@ -1581,6 +1632,7 @@ def _start_async_processing(
     add_to_project=True,
     existed=None,
     child_job=None,
+    select_job=None,
 ) -> dict:
     sweep_consumed_tasks()
     task_id = "proc-" + uuid.uuid4().hex[:12]
@@ -1598,24 +1650,21 @@ def _start_async_processing(
 
     context.setExpressionContext(QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(None)))
     ground.measure_processing_on_ellipsoid(context)
-    if invalid_geometry_filter == "skip":
-        check = getattr(getattr(Qgis, "InvalidGeometryCheck", object), "GeometrySkipInvalid", None)
-        if check is not None:
-            context.setInvalidGeometryCheck(check)
-    elif invalid_geometry_filter == "abort":
-        check = getattr(getattr(Qgis, "InvalidGeometryCheck", object), "GeometryAbortOnInvalid", None)
-        if check is not None:
-            context.setInvalidGeometryCheck(check)
+    check = invalid_geometry_check(invalid_geometry_filter)
+    if check is not None:
+        context.setInvalidGeometryCheck(check)
     feedback = _CapturingFeedback()
 
 
-    if child_job is not None:
+    if select_job is not None:
+        task, prefilters = select_by_location.SelectTask(select_job, feedback), []
+    elif child_job is not None:
         task = processing_child.ChildRun(
             f"Running {algorithm_id}", child_job,
             lambda ok, report, tid=task_id, ctx=context, fb=feedback: _on_child_done(tid, ok, report, ctx, fb))
     else:
-        task = QgsProcessingAlgRunnerTask(alg, run_parameters if run_parameters is not None else parameters,
-                                          context, feedback)
+        given, prefilters = _prefiltered(run_parameters if run_parameters is not None else parameters)
+        task = None if prefilters else QgsProcessingAlgRunnerTask(alg, given, context, feedback)
     PROCESSING_TASKS[task_id] = {
         "status": "running",
         "progress": 0,
@@ -1640,25 +1689,13 @@ def _start_async_processing(
         PROCESSING_TASKS[task_id]["path_aliases"] = path_aliases
     if child_job is not None:
         PROCESSING_TASKS[task_id]["separate_qgis"] = True
-    task.progressChanged.connect(lambda p, tid=task_id: on_proc_progress(tid, p))
     watch_removals()
-
-
-
-
-
-
-    if child_job is None:
-        task.executed.connect(
-            lambda ok, results, tid=task_id, ctx=context, fb=feedback: _on_proc_done(tid, ok, results, ctx))
-
-
-
-
-
-
-    task.taskTerminated.connect(lambda tid=task_id: on_proc_terminated(tid))
-    QgsApplication.taskManager().addTask(task)
+    if task is None:
+        _run_prefilters(task_id, prefilters, context, feedback,
+                        lambda: _launch(task_id, QgsProcessingAlgRunnerTask(alg, given, context, feedback),
+                                        context, feedback, False))
+    else:
+        _launch(task_id, task, context, feedback, child_job is not None)
     return {
         "task_id": task_id,
         "status": "running",
@@ -1669,6 +1706,113 @@ def _start_async_processing(
         "poll": {"tool": "get_task_status", "args": {"task_id": task_id},
                  "interval_s": _POLL_INTERVAL_S, "label": _shown_name(alg, algorithm_id)},
     }
+
+
+def _launch(task_id: str, task, context, feedback, child: bool) -> None:
+
+    entry = PROCESSING_TASKS.get(task_id)
+    if entry is None or entry.get("status") != "running":
+        return
+    entry["task"] = task
+    task.progressChanged.connect(lambda p, tid=task_id: on_proc_progress(tid, p))
+
+
+
+
+
+
+    if not child:
+        task.executed.connect(
+            lambda ok, results, tid=task_id, ctx=context, fb=feedback: _on_proc_done(tid, ok, results, ctx))
+
+
+
+
+
+
+    task.taskTerminated.connect(lambda tid=task_id: on_proc_terminated(tid))
+    QgsApplication.taskManager().addTask(task)
+
+
+def _prefiltered(parameters: dict) -> tuple[dict, list]:
+
+
+
+
+
+
+
+
+
+
+
+
+    jobs = []
+    out = parameters
+    for key, value in parameters.items():
+        expression = getattr(value, "filterExpression", "") if isinstance(
+            value, QgsProcessingFeatureSourceDefinition) else ""
+        if not expression:
+            continue
+        layer = QgsProject.instance().mapLayer(value.source.staticValue())
+        if not isinstance(layer, QgsVectorLayer) or not layer.isSpatial():
+            continue
+        if out is parameters:
+            out = dict(parameters)
+            folder = create_managed_temp_dir("prefilter")
+        path = os.path.join(folder, f"{str(key).lower()}.fgb")
+        source = QgsProcessingFeatureSourceDefinition(layer.id(), value.selectedFeaturesOnly)
+        jobs.append((key, expression, {"INPUT": source, "EXPRESSION": expression, "OUTPUT": path}))
+        out[key] = path
+    return out, jobs
+
+
+def _run_prefilters(task_id: str, jobs: list, run_context, feedback, start) -> None:
+
+
+    entry = PROCESSING_TASKS.get(task_id)
+    if entry is None or entry.get("status") != "running":
+        if entry is not None and entry.get("status") == "canceled":
+            on_proc_terminated(task_id)
+        return
+    if not jobs:
+        start()
+        return
+    (key, expression, parameters), rest = jobs[0], jobs[1:]
+    context = QgsProcessingContext()
+    context.setProject(QgsProject.instance())
+    from qgis.core import QgsExpressionContext, QgsExpressionContextUtils
+
+    context.setExpressionContext(QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(None)))
+    ground.measure_processing_on_ellipsoid(context)
+    context.setInvalidGeometryCheck(run_context.invalidGeometryCheck())
+    task = QgsProcessingAlgRunnerTask(
+        QgsApplication.processingRegistry().algorithmById("native:extractbyexpression"),
+        parameters, context, feedback)
+    over = []
+
+    def failed(tid=task_id):
+        if over:
+            return
+        over.append(True)
+        on_proc_terminated(tid)
+        failed_entry = PROCESSING_TASKS.get(tid)
+        if failed_entry is not None and failed_entry.get("status") == "error":
+            failed_entry["error"] = (f"Selecting the features of {key} that match {expression} failed, "
+                                     f"so {failed_entry.get('algorithm')} did not run. "
+                                     + str(failed_entry.get("error") or ""))
+
+    def done(ok, _results, ctx=context):
+        if ok and not over:
+            over.append(True)
+            _run_prefilters(task_id, rest, run_context, feedback, start)
+        elif not ok:
+            failed()
+
+    entry["task"] = task
+    task.executed.connect(done)
+    task.taskTerminated.connect(failed)
+    QgsApplication.taskManager().addTask(task)
 
 
 def _shown_name(alg, algorithm_id: str) -> str:

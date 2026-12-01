@@ -75,9 +75,9 @@ from .style import (
     RADIUS_CONTROL,
     SPACE_CARD,
     SPACE_OUTER,
+    SPACE_TIGHT,
 )
 from .tool_describe import call_title, card_effect, source_text, spec
-from .transcript import fence
 from .widgets import ChatLabel, ElidedLabel, Spinner
 
 
@@ -146,7 +146,7 @@ _REASON_QSS = scale_qss_font_px(
 )
 _ADDRESS_QSS = scale_qss_font_px(
     f"QLabel {{ font-size: {FONT_HINT}px; color: {INK_2}; background: {INSET};"
-    f" border: 1px solid {LINE}; border-radius: {RADIUS_CONTROL}px; padding: 6px 8px; }}"
+    f" border: 1px solid {LINE}; border-radius: {RADIUS_CONTROL}px; padding: 8px 8px; }}"
 )
 
 
@@ -364,7 +364,7 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
 
         self._decision_row = QWidget(self)
         line = QHBoxLayout(self._decision_row)
-        line.setContentsMargins(2, 0, 2, 0)
+        line.setContentsMargins(SPACE_TIGHT, 0, SPACE_TIGHT, 0)
         self._decision_line = ElidedLabel("", self._decision_row, mode=Qt.TextElideMode.ElideMiddle)
         self._decision_line.setObjectName("decisionLine")
         self._decision_line.setStyleSheet(_ASK_DONE_LINE_QSS)
@@ -529,8 +529,11 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
         notes = [reasons] if reasons else []
         offers, _, folder = str(self._grant or "").partition("\n")
         offers = offers.split()
+        if "server" in offers:
+            notes.append(self.tr("Changes the data on its server; Undo cannot bring it back"))
         if "answer" in offers:
-            notes.append(self.tr("Also covers the next calls of this kind in this answer"))
+            notes.append(self.tr("Also covers this tool on the same layers in this answer") if "server" in offers
+                         else self.tr("Also covers the next calls of this kind in this answer"))
         if "folder" in offers and folder:
             notes.append(self.tr("Allow lets AI Agent read and write in {folder} for this project.").format(
                 folder=folder))
@@ -880,16 +883,6 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
         self.set_margins(0, 0, 0, 0)
         self.setMaximumWidth(_UNBOUNDED_PX)
 
-    def to_markdown(self) -> str:
-        decision = self.decision_text() if self.decision else self.tr("pending")
-        if len(self._calls) == 1:
-            where = "".join(f" `{url}`" for url in self.addresses)
-            return f"- **{self.tr('Permission')}:** {self.sentence}{where} ({decision})"
-        lines = [f"- **{self.tr('Permission')}:** {self.sentence} ({decision})"]
-        for call in self._calls:
-            where = "".join(f" `{url}`" for url in call["addresses"])
-            lines.append(f"  - {call['sentence']}{where}")
-        return "\n".join(lines)
 
 
 
@@ -979,35 +972,27 @@ def run_ending(code: str, reason: str, fallback: str) -> tuple[str, str]:
     key = (str(code or ""), str(reason or ""))
     if key == ("PLUGIN_GONE", "gone"):
         return (tr("QGIS stopped responding during a step."),
-                tr("The connection to QGIS dropped and did not come back, so that step did not finish. "
-                   "If QGIS is still open, the project is as the run left it. If it closed, files the run "
-                   "wrote are still on disk, and its layers come back only if the project was saved after "
-                   "them. Reopen QGIS if it closed, then press Retry."))
+                tr("The connection to QGIS dropped mid-step. Files written stay on disk; unsaved layers may be gone. "
+                   "Reopen QGIS if needed, then Retry."))
     if key == ("PLUGIN_GONE", "crashed"):
         return (tr("QGIS closed during a step. Your saved work is safe."),
-                tr("That step did not finish. Files the run had already written are still on disk. Layers "
-                   "it added come back only if the project was saved after them, and a temporary layer is "
-                   "gone. The same step may close QGIS again: ask for something lighter (a smaller area, "
-                   "fewer layers)."))
+                tr("That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It "
+                   "may close QGIS again: try a smaller area or fewer layers."))
     if key == ("TIMEOUT", "preview_lost"):
         return (tr("Done. Only the map preview did not draw."),
                 tr("QGIS stopped answering while drawing the preview. The result is on the map."))
     if key == ("TIMEOUT", "dropped"):
         return (tr("QGIS stopped responding. Your earlier steps are kept."),
-                tr("A lighter request (fewer layers, a smaller area, a lower resolution) is more likely "
-                   "to finish than the same one again."))
+                tr("A lighter request (smaller area, fewer layers, lower resolution) is more likely to finish."))
     if key == ("TIMEOUT", "card_silent"):
         return (tr("QGIS stopped responding while a card waited."),
-                tr("The step on that card has not run, unless it was clicked just before. Earlier steps "
-                   "are kept; sending the same message again brings the card back."))
+                tr("That card's step has not run. Earlier steps are kept; send the message again to bring it back."))
     if key == ("TIMEOUT", "unanswered"):
         return (tr("QGIS stopped responding. Your earlier steps are kept."),
-                tr("It may still be working on an earlier step. Once QGIS responds again, a lighter request "
-                   "(fewer layers, a smaller area, a lower resolution) is more likely to finish."))
+                tr("It may still be busy. Once QGIS responds, try a lighter request (smaller area, fewer layers)."))
     if key == ("LOOP_DETECTED", "loop"):
         return (tr("The AI agent got stuck on the same step."),
-                tr("What it did before is kept. Rephrase the request or add a detail (a layer, a place, "
-                   "a value), then send it again."))
+                tr("Earlier steps are kept. Rephrase or add a detail (a layer, a place, a value), then send again."))
     if key == ("MODEL_UNAVAILABLE", "stream_dropped"):
         return (tr("The answer was cut off. Ask again to carry on."), "")
     if key == ("MODEL_INCOMPLETE", "incomplete"):
@@ -1015,19 +1000,19 @@ def run_ending(code: str, reason: str, fallback: str) -> tuple[str, str]:
                 tr("A shorter or more precise request gets an answer sooner."))
     if key == ("MODEL_INCOMPLETE", "unexpected"):
         return (tr("Something went wrong on our side. Try again."),
-                tr("The model kept sending a step the AI agent could not read. Earlier steps are kept."))
+                tr("The model kept sending an unreadable step. Earlier steps are kept."))
     if key == ("RATE_LIMITED", "rate_limited"):
         return (tr("Too many requests right now. Try again in a minute."),
                 tr("A smaller area, or one task at a time, gets through sooner."))
     if key == ("INTERNAL", "internal"):
         return (tr("Something went wrong on our side. Try again."),
-                tr("What the run did before is kept. Report sends us the details."))
+                tr("Earlier steps are kept. Report sends us the details."))
     if key == ("CONTEXT_TOO_LARGE", "context_too_large"):
         return (tr("This conversation is too long."), "")
     if key == ("RESTARTED", "restart_loop"):
         return (tr("The AI agent service restarted twice during a step."),
-                tr("What the run did before that step is kept. A lighter request (a smaller area, a lower "
-                   "resolution) is more likely to finish than the same one again."))
+                tr("Earlier steps are kept. A lighter request (smaller area, lower resolution) is more likely to "
+                   "finish."))
     return _first_sentence(fallback)
 
 
@@ -1157,14 +1142,6 @@ class ErrorCard(_Card):
     def _on_continue(self) -> None:
         self.continue_requested.emit(self.run_id)
 
-    def to_markdown(self) -> str:
-        head = f"> **{self.tr('Error')}**"
-        if self.code:
-            head += f" `{self.code}`"
-        lines = [f"{head}: {' '.join(p for p in (self.message, self.more) if p)}"]
-        if self.details:
-            lines.append(fence(self.details[-2000:]))
-        return "\n".join(lines)
 
 
 class InstallWaitCard(_Card):
@@ -1226,8 +1203,6 @@ class InstallWaitCard(_Card):
     def cleanup(self) -> None:
         self._spinner.stop()
 
-    def to_markdown(self) -> str:
-        return ""
 
 
 class QuotaPauseCard(_Card):
@@ -1252,8 +1227,6 @@ class QuotaPauseCard(_Card):
         row.addStretch(1)
         self._col.addLayout(row)
 
-    def to_markdown(self) -> str:
-        return f"> **{self.tr('Paused')}:** {self.message}"
 
 
 class RunSummaryCard(_Card):
@@ -1324,7 +1297,3 @@ class RunSummaryCard(_Card):
                     if v not in (None, "")]
         return [str(verification)]
 
-    def to_markdown(self) -> str:
-        lines = [f"**{self._status_word}**" + (f": {self.summary}" if self.summary else "")]
-        lines.extend(f"- {c}" for c in self.lines())
-        return "\n".join(lines)
