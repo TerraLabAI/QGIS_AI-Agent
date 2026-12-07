@@ -757,12 +757,7 @@ class PanelActionsMixin:
             "offered_version": version, "action": "marketplace_page"})
 
     def _on_help_requested(self, kind: str) -> None:
-        if kind == "report":
-
-
-            has_error = bool(self._panel._last_error)
-            telemetry.track(ev.ERROR_REPORT_OPENED, {"has_error": has_error})
-        elif kind == "contact":
+        if kind == "contact":
             telemetry.track(ev.CONTACT_OPENED)
         elif kind == "tutorial":
             telemetry.track(ev.TUTORIAL_OPENED, {"source": "empty_state", "destination": "settings_learn"})
@@ -831,6 +826,7 @@ class PanelActionsMixin:
         log("Start my plan now opened from the panel")
 
     def _on_pro_contact_requested(self, where: str) -> None:
+
 
         telemetry.track(ev.SUBSCRIBE_LINK_CLICKED, {"source": "pro_contact", "where": where, "checkout_link": "contact",
                                                     "offer": get_pro_offer()})
@@ -954,6 +950,55 @@ class PanelActionsMixin:
             att["layer_name"] = str(result.get("name") or result.get("layer_name") or att.get("name") or "")
             chips.append({"kind": "layer", "label": att["layer_name"], "value": att["layer_id"]})
         return chips
+
+    def has_chat(self) -> bool:
+
+        return bool(self._thread_id)
+
+    def export_chat(self, parent=None) -> list:
+
+
+
+        import re
+
+        from qgis.core import QgsProject
+        from qgis.PyQt.QtWidgets import QFileDialog
+
+        from ..ui import session_export
+
+        thread = self._store.load(self._thread_id) if self._thread_id else None
+        runs = session_export.chat_runs(thread) if thread else []
+        if not runs:
+            return []
+        title = str(thread.get("title") or "")
+        slug = re.sub(r"[^\w-]+", "-", title.lower(), flags=re.UNICODE).strip("-")[:60] or "chat"
+        folder = QgsProject.instance().homePath() or os.path.expanduser("~")
+        name = f"ai-agent-{slug}-{time.strftime('%Y-%m-%d')}.md"
+        path, _filter = QFileDialog.getSaveFileName(
+            parent, tr("Export this chat"), os.path.join(folder, name), tr("Markdown (*.md)"))
+        if not path:
+            return []
+        if not path.lower().endswith(".md"):
+            path += ".md"
+        written = []
+        with open(path, "w", encoding="utf-8") as page:
+            page.write(session_export.render_chat(title, runs))
+        written.append(path)
+        script = session_export.chat_script(title, runs)
+        if script:
+            script_path = path[:-3] + ".py"
+            if os.path.exists(script_path):
+
+                script_path = path[:-3] + time.strftime("-%H%M%S") + ".py"
+            try:
+                with open(script_path, "w", encoding="utf-8") as out:
+                    out.write(script)
+                written.append(script_path)
+            except OSError as exc:
+
+
+                log_warning(f"export_chat: script not written: {exc}")
+        return written
 
     def session_report(self, run_id: str = "", error_message: str = "") -> dict:
 

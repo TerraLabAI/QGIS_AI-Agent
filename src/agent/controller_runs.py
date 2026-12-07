@@ -88,6 +88,7 @@ class _ControllerRuns:
         text = (text or "").strip()
         if not text:
             return
+        pressed = time.perf_counter()
         if self._restoring:
 
 
@@ -174,55 +175,6 @@ class _ControllerRuns:
                            lambda roots: self._store.set_layer_roots(thread_id, roots, project),
                            project)
         run_id = uuid.uuid4().hex
-
-
-        prep_began = time.perf_counter()
-        try:
-
-
-            omit = hold_selection(selection)
-            context = build_context(chips, text=text, thread_id=self._thread_id, omit_selection=omit)
-        except Exception as exc:  # noqa: BLE001
-            log_warning(f"Context build failed: {exc}")
-            context = {"error": str(exc)[:200], "layers": [], "chips": chips}
-        try:
-            user = profile_context(self._settings, open_project_file())
-        except Exception as exc:  # noqa: BLE001
-            log_warning(f"Profile context failed: {exc}")
-            user = {}
-        if "memory_notes" in user:
-
-
-
-            try:
-                recent = self._store.recent_prompts(self._thread_id)
-            except Exception as exc:  # noqa: BLE001
-                log_warning(f"Recent prompts not read: {exc}")
-                recent = []
-            if recent:
-                user["recent_prompts"] = recent
-            if driven_session():
-                user["driven"] = True
-        if user:
-            context["user"] = user
-        try:
-
-
-            undone = self._executor.history.undone_requests(self._thread_id)
-        except Exception as exc:  # noqa: BLE001
-            log_warning(f"Undone requests not read: {exc}")
-            undone = []
-        if undone:
-            context["undone_requests"] = undone
-        try:
-            kept = code_runtime.kept_names(self._thread_id or "")
-        except Exception as exc:  # noqa: BLE001
-            log_warning(f"Kept names not read: {exc}")
-            kept = []
-        if kept:
-            context["kept_names"] = kept
-        prep_ms = int((time.perf_counter() - prep_began) * 1000)
-        _dump_context(context, run_id)
         record = user_message_record(run_id, text, chips, attachments, mode=mode, approval=approval)
         shown = shown_selection(selection)
         if shown:
@@ -234,29 +186,81 @@ class _ControllerRuns:
                           "example": example, "replaces": replaces if self._session.edit_last_available else "",
 
 
-                          "sent": (attachments, context), "resends": 0})
+                          "sent": (attachments, {}), "resends": 0})
         self._sync_effort_live()
         began = False
         try:
-            telemetry.track(ev.AGENT_RUN_STARTED, {
-                "run_id": run_id, "mode": mode, "approval": approval, "effort": effort,
-                "attachment_count": len(attachments), "chip_count": len(chips), "new_thread": new_thread,
-                "prep_ms": prep_ms, "context_bytes": _context_bytes(context),
-
-
-                **(getattr(self._session, "connect_facts", None) or {})})
             self._last_run = {"text": text, "mode": mode, "approval": approval, "chips": chips,
                               "attachments": attachments}
             self._agent_text[run_id] = ""
             self._remember_run_project(run_id)
             self._session.refresh_heartbeat()
-            self._executor.begin_run(run_id, mode, approval, self._thread_id or "", text)
             self._panel_call("begin_run", run_id)
 
             self._panel_call("set_steer_available",
                              self._session.steer_available and self._session.unsteer_available)
             began = True
             self._panel_call("append_user_message", run_id, text, chips, attachments, shown)
+
+            self._panel_call("show_sent")
+            shown_ms = int((time.perf_counter() - pressed) * 1000)
+            self._executor.begin_run(run_id, mode, approval, self._thread_id or "", text)
+            prep_began = time.perf_counter()
+            try:
+
+
+                omit = hold_selection(selection)
+                context = build_context(chips, text=text, thread_id=self._thread_id, omit_selection=omit)
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"Context build failed: {exc}")
+                context = {"error": str(exc)[:200], "layers": [], "chips": chips}
+            try:
+                user = profile_context(self._settings, open_project_file())
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"Profile context failed: {exc}")
+                user = {}
+            if "memory_notes" in user:
+
+
+
+                try:
+                    recent = self._store.recent_prompts(self._thread_id)
+                except Exception as exc:  # noqa: BLE001
+                    log_warning(f"Recent prompts not read: {exc}")
+                    recent = []
+                if recent:
+                    user["recent_prompts"] = recent
+                if driven_session():
+                    user["driven"] = True
+            if user:
+                context["user"] = user
+            try:
+
+
+                undone = self._executor.history.undone_requests(self._thread_id)
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"Undone requests not read: {exc}")
+                undone = []
+            if undone:
+                context["undone_requests"] = undone
+            try:
+                kept = code_runtime.kept_names(self._thread_id or "")
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"Kept names not read: {exc}")
+                kept = []
+            if kept:
+                context["kept_names"] = kept
+            prep_ms = int((time.perf_counter() - prep_began) * 1000)
+            if self._run is not None and self._run["run_id"] == run_id:
+                self._run["sent"] = (attachments, context)
+            _dump_context(context, run_id)
+            telemetry.track(ev.AGENT_RUN_STARTED, {
+                "run_id": run_id, "mode": mode, "approval": approval, "effort": effort,
+                "attachment_count": len(attachments), "chip_count": len(chips), "new_thread": new_thread,
+                "prep_ms": prep_ms, "shown_ms": shown_ms, "context_bytes": _context_bytes(context),
+
+
+                **(getattr(self._session, "connect_facts", None) or {})})
             self._store.append_message(self._thread_id, record)
             self._store.update_agent_message(self._thread_id, run_id, {"status": "running"})
             self._note_project_before(run_id)

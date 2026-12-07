@@ -16,6 +16,8 @@
 
 from __future__ import annotations
 
+import math
+
 from qgis.PyQt.QtCore import QLocale, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QFont
 from qgis.PyQt.QtWidgets import (
@@ -67,8 +69,8 @@ from .style import (
     FONT_BODY,
     FONT_FIGURE,
     FONT_HINT,
-    FONT_PROSE,
     FONT_TITLE,
+    HIT_PX,
     RADIUS_CHIP,
     RADIUS_CONTROL,
     SPACE_CARD,
@@ -77,7 +79,9 @@ from .style import (
     SPACE_TIGHT,
     WEIGHT_MEDIUM,
     WEIGHT_TITLE,
+    keyboard_ring,
 )
+from .trace_tools import feature_look, tag_tile
 from .widgets import ElidedLabel, placeholder_ink
 
 T = tokens.DARK if DARK_UI else tokens.LIGHT
@@ -93,11 +97,13 @@ _INFO_PAGES = ("general", "usage", "privacy", "account")
 
 _PEEK_ROOM_PX = 34
 _PEEK_PAGES = ("account", "privacy")
-_EXTRAS = ("shortcuts", "learn", "contact", "report", "more", "sources")
-_NAV = (("general", "memory", "connected"),
+_EXTRAS = ("shortcuts", "learn", "contact", "sources")
+_NAV = (("general", "personalization", "tools"),
         ("usage", "account", "privacy"), _EXTRAS)
 
 _FIELD_W = 248
+
+_TEXT_BOX_H = 136
 
 _INK, _INK2, _LINE = T["text_primary"], T["text_secondary"], T["border_default"]
 _TITLE_QSS = f"font-size: {FONT_BASE}px; color: {_INK}; background: transparent;"
@@ -159,6 +165,14 @@ def _tag(text: str, kind: str, parent: QWidget) -> QLabel:
     return label
 
 
+
+def _km2_text(value: float) -> str:
+
+
+    places = 1 if value >= 1 else 2
+    floored = math.floor(value * 10 ** places + 1e-9) / 10 ** places
+    return f"{floored:.{places}f}".rstrip("0").rstrip(".") or "0"
+
 class _Tile(PressSurface):
 
 
@@ -201,32 +215,25 @@ class ShellMixin:
         self._nav_by_code = False
         self._viewed_page = ""
 
-        from .settings_connected import ConnectedAccountsPage
-
         built = {
             "general": ("lu.sliders-horizontal", self.tr("General"), self._build_general_page()),
-            "memory": ("lu.bookmark", self.tr("Memory"), self._build_memory_page()),
-            "usage": ("lu.chart-column", self.tr("Usage"), self._build_usage_page()),
+            "personalization": ("lu.wand-sparkles", self.tr("Personalization"), self._build_personalization_page()),
+            "usage": ("lu.gauge", self.tr("Usage"), self._build_usage_page()),
             "privacy": ("lu.shield", self.tr("Privacy"), self._build_privacy_page()),
             "account": ("lu.user", self.tr("Account"), self._build_account()),
             "shortcuts": ("lu.keyboard", self.tr("Keyboard shortcuts"), self._build_shortcuts()),
             "learn": ("lu.book-open", self.tr("Learn"), self._build_learn()),
-            "more": ("lu.grid-2x2", self.tr("More plugins"), self._build_more_page()),
+            "tools": ("lu.wrench", self.tr("Tools"), self._build_tools_page()),
         }
-        from ..core import accounts
-
-        if accounts.any_enabled():
-            built["connected"] = ("lu.lock", self.tr("Connected accounts"), ConnectedAccountsPage(self))
 
         built["learn"][2].siblings.hide()
         for block_index, block in enumerate(_NAV):
             if block_index:
                 self._add_separator()
             for key in block:
-                if key in ("sources", "contact", "report"):
-                    glyph, label = {"sources": ("lu.globe", self.tr("Data sources")),
-                                    "contact": ("lu.message-circle", self.tr("Contact us")),
-                                    "report": ("lu.triangle-alert", self.tr("Report a problem"))}[key]
+                if key in ("sources", "contact"):
+                    glyph, label = (("lu.globe", self.tr("Data sources")) if key == "sources"
+                                    else ("lu.message-circle", self.tr("Contact us")))
                     self._add_action(glyph, label, key)
                     self._nav.item(self._nav.count() - 1).setSizeHint(QSize(0, scale_px_length(_ITEM_H)))
                 elif key in built:
@@ -271,8 +278,15 @@ class ShellMixin:
 
     def open_on(self, key: str) -> None:
 
+
+        from ..core.qt_compat import qt_deleted
+
+        if key == "memory":
+            self._land("personalization")
+            QTimer.singleShot(200, lambda: None if qt_deleted(self) else self.open_memory_notes())
+            return
         self._land(key)
-        QTimer.singleShot(0, self._focus_first_card)
+        QTimer.singleShot(0, lambda: None if qt_deleted(self) else self._focus_first_card())
 
     def _focus_first_card(self) -> None:
         from .learn_page import LearnCard
@@ -291,6 +305,8 @@ class ShellMixin:
             self._landing_pending = False
         self._sync_upgrade_item()
         key = self._current_key()
+        if key == "tools":
+            self._tools_page.refresh()
         if key and key != self._viewed_page:
             self._viewed_page = key
 
@@ -315,7 +331,8 @@ class ShellMixin:
         from ..core import telemetry_events as ev
         from ..core.qt_compat import qt_deleted
 
-        if qt_deleted(self) or not self._viewed_page or self._viewed_page == getattr(self, "_tracked_page", ""):
+        if (qt_deleted(self) or self._viewed_page == ""
+                or self._viewed_page == getattr(self, "_tracked_page", "")):
             return
         self._tracked_page = self._viewed_page
         telemetry.track(ev.SETTINGS_PAGE_VIEWED, {"page": self._viewed_page})
@@ -429,6 +446,7 @@ class ShellMixin:
             if index:
                 legal_line.addWidget(_label("\u00a0\u00b7\u00a0", small, legal))
             link = LabelButton(_label(words, small, legal), legal, Qt.FocusPolicy.TabFocus)
+            link.setMinimumHeight(scale_px_length(HIT_PX))
             link.setAccessibleName(words)
             link.clicked.connect(lambda _checked=False, url=url: open_external_url(str(url), parent=self))
             legal_line.addWidget(link)
@@ -487,15 +505,15 @@ class ShellMixin:
                 continue
             button.setProperty("shellFocus", True)
 
-            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            keyboard_ring(button)
             qss = button.styleSheet()
             if qss and final.UPGRADE_FILL in qss:
 
-                button.setStyleSheet(qss + f"QPushButton:focus {{ border: 2px solid {final.FOCUS_RING_ON_FILL};"
-                                           " padding: 8px 16px; }")
+                ring = f'QPushButton[ring="true"]:focus {{ border: 2px solid {final.FOCUS_RING_ON_FILL};'
+                button.setStyleSheet(qss + ring + " padding: 8px 16px; }")
             elif qss and ":focus" not in qss:
                 button.setStyleSheet(qss.replace("border: none;", "border: 1px solid transparent;", 1)
-                                     + f"QPushButton:focus {{ border: 1px solid {FOCUS_RING}; }}")
+                                     + f'QPushButton[ring="true"]:focus {{ border: 1px solid {FOCUS_RING}; }}')
             if qss in (PRIMARY_BTN_QSS, GHOST_BTN_QSS, DANGER_GHOST_BTN_QSS):
                 button.setFixedHeight(scale_px_length(CONTROL_PX))
 
@@ -587,12 +605,15 @@ class ShellMixin:
 
     def _avatar(self, parent: QWidget, email: str, d: int, account: dict | None = None) -> QLabel:
         d = scale_px_length(d)
-        avatar = QLabel(email[:1].upper() if email and email != "-" else "?", parent)
+        has_initial = bool(email and email != "-")
+        avatar = QLabel(email[:1].upper() if has_initial else "", parent)
         avatar.setFixedSize(d, d)
         avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
         avatar.setStyleSheet(f"background: {T['accent_tint_on']}; color: {T['accent_text']};"
                              f" border-radius: {d // 2}px; font-size: {max(13, d * 2 // 5)}px; font-weight: "
                              f"{WEIGHT_MEDIUM};")
+        if not has_initial:
+            avatar.setPixmap(pixmap_for(avatar, "lu.user", max(14, d // 2), QColor(T["accent_text"])))
         self._avatar_label = avatar
         if account:
             self._show_account_picture(account.get("avatar_url"), d)
@@ -745,18 +766,6 @@ class ShellMixin:
         left = max(0, limit - used) if used is not None and limit is not None else None
         moment = self._moment = self._plan_moment(plan, left, limit)
         tint = {"payment_failed": "danger", "out": "alert"}.get(moment)
-        if tint:
-
-            edge = QColor(T[tint])
-            edge.setAlphaF(0.22 if DARK_UI else 0.18)
-            group.setProperty("shellOwn", True)
-            group.setStyleSheet(
-                f"QFrame#settingsGroup {{ background: {T[tint + '_tint']}; border: 1px solid"
-                f" rgba({edge.red()}, {edge.green()}, {edge.blue()}, {edge.alphaF():.2f});"
-                f" border-radius: {RADIUS_CARD_PX}px; }}"
-                "QFrame#settingsGroup > QFrame#settingsRow { border: none; background: transparent; }")
-            group.layout().setContentsMargins(SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
-            final.lift(group)
         row, col = self._row_frame(group)
         row.setProperty("shellFixedPad", True)
         col.setContentsMargins(SPACE_STAGE, CARD_PADDING, SPACE_STAGE, SPACE_STAGE)
@@ -777,8 +786,9 @@ class ShellMixin:
         if said is not None:
             lines = QVBoxLayout()
             lines.setSpacing(SPACE_TIGHT)
+            head_color = T[tint] if tint else _INK
             lines.addWidget(_tabular(_label(said[0], f"font-size: {FONT_TITLE}px; font-weight: {WEIGHT_TITLE}; color: "
-                                                     f"{_INK};"
+                                                     f"{head_color};"
                                                      " background: transparent; letter-spacing: -0.3px;",
                                             row, wrap=True)))
             if said[1]:
@@ -798,7 +808,7 @@ class ShellMixin:
                 figure.addWidget(_tabular(_label(
                     self.tr("of {limit} this month").format(limit=_count(limit)),
                     f"font-size: {FONT_BASE}px; color: {_INK2}; background: transparent;"
-                    " padding-bottom: 8px;", row)), 0, Qt.AlignmentFlag.AlignBottom)
+                    " padding-bottom: 4px;", row)), 0, Qt.AlignmentFlag.AlignBottom)
                 figure.addStretch(1)
                 col.addLayout(figure)
             meter = QVBoxLayout()
@@ -827,16 +837,13 @@ class ShellMixin:
             reset_label.setToolTip(reset)
             small.addWidget(reset_label)
             small.addStretch(1)
-
-            share = round(100 * left / limit)
-            share = min(max(share, 1), 99) if 0 < left < limit else share
-            small.addWidget(_tabular(_label(self.tr("{p}% left").format(p=_count(share)),
-                                            f"font-size: {FONT_HINT}px; color: {_INK2}; background: "
-                                            "transparent;", row)))
             meter.addLayout(small)
             bar = final.UsageBar(row, left, limit)
             meter.addWidget(bar)
             col.addLayout(meter)
+        others = self._other_capabilities(plan, row)
+        if others is not None:
+            col.addWidget(others)
         group.add_row(row)
         student = None if moment in ("payment_failed", "trial_running") else self._student_row(group)
         if student is not None:
@@ -861,6 +868,52 @@ class ShellMixin:
         self._usage_mascot.mascot.set_mood("sleep" if moment == "out" else final.quota_mood(left, limit))
         self._usage_moments(plan, left, limit, action, bar)
         self._last_usage = (plan.is_subscriber, left)
+
+    def _other_capabilities(self, plan, row) -> QWidget | None:
+
+
+        rows = []
+        limit = getattr(plan, "images_limit", None)
+        if limit is not None and limit > 0:
+            left = max(0, limit - max(0, int(plan.images_used or 0)))
+            rows.append(("generate_image", left, limit,
+                         self.tr("{left} of {limit}").format(left=_count(left), limit=_count(limit))))
+        km2 = getattr(plan, "detection_limit_km2", None)
+        if km2 is not None and km2 > 0:
+            left_km2 = max(0.0, km2 - max(0.0, float(plan.detection_used_km2 or 0)))
+            rows.append(("segment_objects", left_km2, km2,
+                         self.tr("{left} of {limit} km²").format(left=_km2_text(left_km2), limit=_km2_text(km2))))
+        if not rows:
+            return None
+        box = QWidget(row)
+        col = QVBoxLayout(box)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
+        rule = QFrame(box)
+        rule.setFixedHeight(1)
+        rule.setStyleSheet(f"background: {T['border_weak']}; border: none;")
+        col.addWidget(rule)
+        col.addSpacing(SPACE_OUTER)
+        col.addWidget(_label(self.tr("Other capabilities"),
+                             f"font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; color: {T['text_tertiary']};"
+                             " background: transparent;", box))
+        for index, (tool, left, limit, text) in enumerate(rows):
+            col.addSpacing(SPACE_TIGHT if index == 0 else SPACE_OUTER)
+            line = QHBoxLayout()
+            line.setSpacing(scale_px_length(8))
+            glyph, tone, name = feature_look(tool)
+            line.addWidget(tag_tile(box, 20, glyph, tone), 0, Qt.AlignmentFlag.AlignVCenter)
+            line.addWidget(_label(name, f"font-size: {FONT_BODY}px; color: {_INK}; background: transparent;", box),
+                           0, Qt.AlignmentFlag.AlignVCenter)
+            line.addStretch(1)
+            line.addWidget(_tabular(_label(text, f"font-size: {FONT_BODY}px; color: {_INK2}; background: transparent;",
+                                           box)), 0, Qt.AlignmentFlag.AlignVCenter)
+            col.addLayout(line)
+            col.addSpacing(SPACE_TIGHT + 2)
+
+            scale = 1 if isinstance(limit, int) else 100
+            col.addWidget(final.UsageBar(box, round(left * scale), round(limit * scale), thickness=2))
+        return box
 
     def _moment_lines(self, plan, moment, left, limit, reset) -> tuple[str, str] | None:
 
@@ -939,131 +992,14 @@ class ShellMixin:
 
         open_external_url(build_utm_url("/dashboard", "settings_usage"), parent=self)
 
+    def _build_tools_page(self):
+        from .settings_tools import ToolsPage
 
-
-    def _siblings(self) -> tuple:
-
-        return (
-            ("ai-segmentation", "AI Segmentation", "lu.scan",
-             self.tr("Detect objects on imagery and turn them into polygons you can edit.")),
-            ("ai-edit", "AI Edit", "lu.wand-sparkles",
-             self.tr("Edit your imagery with one sentence.")),
-        )
-
-    def _sibling_mark(self, parent: QWidget, product_id: str, glyph: str, px: int) -> QLabel:
-        from ..core.qgis_plugins import plugin_logo
-        from ..core.siblings import sibling_info
-        from .logo_tile import logo_pixmap
-
-        mark = QLabel(parent)
-        side = scale_px_length(px)
-        mark.setFixedSize(side, side)
-        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        path = plugin_logo(str((sibling_info(product_id) or {}).get("folder") or ""))
-        picture = logo_pixmap(path, side, mark.devicePixelRatioF()) if path else None
-        if picture is not None:
-            mark.setPixmap(picture)
-        else:
-            mark.setPixmap(pixmap_for(mark, glyph, max(12, px // 2), QColor(_INK)))
-            mark.setStyleSheet(f"background: {T['surface_field']}; border-radius: {max(4, side // 4)}px;")
-        return mark
-
-    def _sibling_button(self, parent: QWidget, product_id: str, name: str):
-        from ..core.siblings import is_sibling_installed
-
-        installed = is_sibling_installed(product_id)
-        button = self._btn(self.tr("Open") if installed else self.tr("Install"),
-                           GHOST_BTN_QSS if installed else PRIMARY_BTN_QSS,
-                           lambda pid=product_id: self._on_sibling(pid), parent)
-        button.setAccessibleName((self.tr("Open {plugin}") if installed
-                                  else self.tr("Install {plugin}")).format(plugin=name))
-        button.setToolTip(self.tr("Show its panel.") if installed
-                          else self.tr("Opens the plugin manager on it. Free to install."))
-        return button
-
-    def _on_sibling(self, product_id: str) -> None:
-        from .cross_plugin_discovery import open_sibling
-
-        self._on_sibling_opened(product_id, open_sibling(product_id))
-
-    def _build_more_page(self) -> Page:
-
-        page = Page(self.tr("More plugins"),
-                    self.tr("Two more plugins for QGIS, from the makers of AI Agent."), self)
-        intro = _label(self.tr("One TerraLab account signs you in to all three plugins."),
-                       f"font-size: {FONT_BODY}px; color: {_INK2}; background: transparent;", page, wrap=True)
-        intro.setContentsMargins(0, 0, 0, SPACE_TIGHT)
-        page.add(intro)
-        cards = QWidget(page)
-        cards.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        row = QHBoxLayout(cards)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(SPACE_OUTER)
-        for product_id, name, glyph, line in self._siblings():
-            row.addWidget(self._sibling_card(cards, product_id, name, glyph, line), 1)
-        page.add(cards)
-        return page
-
-    def _sibling_card(self, parent: QWidget, product_id: str, name: str, glyph: str, line: str) -> QWidget:
-        from ..core.siblings import sibling_info
-        from .learn_page import Thumbnail, ThumbnailLoader
-        from .thumbnail_cache import cached_thumbnail, is_picture_url_usable
-
-        group = SettingGroup(parent)
-
-        group.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        card, col = self._row_frame(group)
-        card.setProperty("shellFixedPad", True)
-        card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
-        col.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
-        col.setSpacing(0)
-        thumb = Thumbnail(glyph, T["border_strong"], card)
-        thumb.setFixedHeight(scale_px_length(120))
-
-
-        thumb.hide()
-        gap = QWidget(card)
-        gap.setFixedHeight(12)
-        gap.hide()
-
-        def show_picture(image, thumb=thumb, gap=gap):
-            thumb.set_image(image)
-            thumb.show()
-            gap.show()
-
-        url = str((sibling_info(product_id) or {}).get("thumbnail_url") or "")
-        if is_picture_url_usable(url):
-            cached = cached_thumbnail(url)
-            if cached is not None:
-                show_picture(cached)
-            else:
-                loader = ThumbnailLoader(card)
-                loader.loaded.connect(show_picture)
-                loader.fetch(url)
-        col.addWidget(thumb)
-        col.addWidget(gap)
-        button = self._sibling_button(card, product_id, name)
-        title = _label(name, f"font-size: {FONT_PROSE}px; font-weight: {WEIGHT_MEDIUM}; color: {_INK}; background: "
-                             "transparent;", card)
-        words = _label(line, f"font-size: {FONT_BODY}px; color: {_INK2}; background: transparent;", card, wrap=True)
-        head = QHBoxLayout()
-        head.setContentsMargins(SPACE_TIGHT, 0, SPACE_TIGHT, 0)
-        head.setSpacing(SPACE_CARD)
-        head.addWidget(self._sibling_mark(card, product_id, glyph, 22), 0, Qt.AlignmentFlag.AlignVCenter)
-        head.addWidget(title, 1, Qt.AlignmentFlag.AlignVCenter)
-        col.addLayout(head)
-        col.addSpacing(SPACE_CARD)
-        words.setContentsMargins(SPACE_TIGHT, 0, SPACE_TIGHT, 0)
-        col.addWidget(words)
-        col.addStretch(1)
-        col.addSpacing(SPACE_OUTER)
-        button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        foot = QHBoxLayout()
-        foot.setContentsMargins(SPACE_TIGHT, 0, SPACE_TIGHT, 0)
-        foot.addWidget(button)
-        col.addLayout(foot)
-        group.add_row(card)
-        return group
+        self._tools_page = ToolsPage(self, dress=self._dress)
+        self._tools_page.example_opened.connect(self._open_example_case)
+        self._tools_page.examples_requested.connect(self._open_filtered_examples)
+        self._tools_page.prompt_chosen.connect(self._on_library_prompt)
+        return self._tools_page
 
 
 
@@ -1138,9 +1074,6 @@ class ShellMixin:
         danger = getattr(self, "_delete_account_row", None)
         if danger is not None:
             danger.parentWidget().setVisible(not signed_out)
-        for row in getattr(self, "_from_account_rows", ()):
-            row.set_note(self.tr("Saved on this computer.") if signed_out
-                         else self.tr("From your TerraLab account."))
 
     def _signed_out_row(self, parent: QWidget) -> QWidget:
 
@@ -1154,8 +1087,7 @@ class ShellMixin:
 
     def _build_general_page(self) -> Page:
 
-        page = Page(self.tr("General"),
-                    self.tr("How it looks, what it knows about you, how it reaches you."), self)
+        page = Page(self.tr("General"), self.tr("How it looks and how it reaches you."), self)
         self._answer_rows = self._build_answers(page)
         self._sync_language_combo()
 
@@ -1171,9 +1103,7 @@ class ShellMixin:
                                          "stored."),
                                  self._suggest_switch, first))
         page.add(first)
-
         self._add_notifications(page)
-        self._add_profile(page)
         reset = SettingGroup(page)
         reset.add_row(SettingRow(
             self.tr("Reset settings"),
@@ -1183,6 +1113,14 @@ class ShellMixin:
         return page
 
     def _on_reset_preferences(self) -> None:
+        from .confirm_dialog import ask_confirm
+
+        if not ask_confirm(
+                self, title=self.tr("Reset settings?"),
+                note=self.tr("Language, response style, suggestions and notifications go back to their defaults."),
+                confirm_text=self.tr("Reset"), glyph="lu.rotate-ccw",
+                object_name="resetSettingsConfirm"):
+            return
         self._store.reset_preferences()
         self._sync_language_combo()
         self._style_segments.set_value(self._store.reply_style)
@@ -1206,7 +1144,44 @@ class ShellMixin:
         group = self._build_privacy_group(page)
         page.add(group)
         self._privacy_peek = final.Peek(group.parentWidget(), group, self._store, 30, at=0.5)
+        self._add_data_location(page)
         return page
+
+    def _add_data_location(self, page: Page) -> None:
+
+
+
+
+
+
+        from ..core.plan import org_eu_only, org_zero_retention
+
+        page.add_group_title(self.tr("Where your data lives"))
+        group = SettingGroup(page)
+
+        def value(text: str, flag: bool = False) -> QWidget:
+            box = QWidget(group)
+            row = QHBoxLayout(box)
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(SPACE_CARD)
+            if flag:
+                row.addWidget(final.EuFlag(box), 0, Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(_label(text, _VALUE_QSS, box))
+            return box
+
+        hosting = (self.tr("All AI processing stays in the EU.") if org_eu_only() else
+                   self.tr("Your conversations, files and account are stored in the EU. "
+                           "Some AI processing may take place outside the EU."))
+        if org_zero_retention():
+            hosting += " " + self.tr(
+                "Your organisation keeps no AI Agent chat history at TerraLab: chats stay on this computer.")
+        group.add_row(SettingRow(self.tr("Hosting"), hosting,
+                                 value(self.tr("European Union"), flag=True), group))
+        group.add_row(SettingRow(self.tr("Company"), "", value(self.tr("TerraLab, France")), group))
+        group.add_row(SettingRow(
+            self.tr("Data questions?"), "",
+            self._btn(self.tr("Contact us"), GHOST_BTN_QSS, lambda: self._on_help("contact"), group), group))
+        page.add(group)
 
     def _build_privacy_group(self, page: Page) -> SettingGroup:
 
@@ -1226,7 +1201,27 @@ class ShellMixin:
         divider = group.layout().itemAt(group.layout().count() - 2)
         self._retention.divider = divider.widget() if divider is not None else None
         self._retention.load()
+        if self._chat_open:
+
+            self._export_row = SettingRow(
+                self.tr("Export this chat"),
+                self.tr("Every step with its settings and code, as a Markdown file and a Python script."),
+                self._btn(self.tr("Export…"), GHOST_BTN_QSS, self.export_chat_requested.emit, group), group)
+            self._export_row.setProperty("keepNote", True)
+            group.add_row(self._export_row)
         return group
+
+    def show_chat_exported(self, paths: list, error: str = "") -> None:
+
+        import os
+
+        row = getattr(self, "_export_row", None)
+        if row is None:
+            return
+        if error:
+            row.set_note(self.tr("Could not save: {error}").format(error=error))
+        elif paths:
+            row.set_note(self.tr("Saved: {files}").format(files=", ".join(os.path.basename(p) for p in paths)))
 
     def _add_notifications(self, page: Page) -> None:
 
@@ -1249,9 +1244,15 @@ class ShellMixin:
             picker = self._sound_picker(self._sounds_group, key)
             pickers.append(picker)
             self._sounds_group.add_row(SettingRow(title, note, picker, self._sounds_group))
-        self._sounds_summary = SettingRow(self.tr("Sounds"), "", self._btn(
-            self.tr("Change"), GHOST_BTN_QSS,
-            lambda: self._sounds_group.setVisible(not self._sounds_group.isVisible()), main), main)
+        sounds_btn = self._btn(self.tr("Change"), GHOST_BTN_QSS, lambda: None, main)
+
+        def _toggle_sounds() -> None:
+            showing = self._sounds_group.isHidden()
+            self._sounds_group.setVisible(showing)
+            sounds_btn.setText(self.tr("Hide") if showing else self.tr("Change"))
+
+        sounds_btn.clicked.connect(_toggle_sounds)
+        self._sounds_summary = SettingRow(self.tr("Sounds"), "", sounds_btn, main)
         self._sounds_summary.setProperty("keepNote", True)
         main.add_row(self._sounds_summary)
         self._sync_sounds_summary()
@@ -1288,30 +1289,26 @@ class ShellMixin:
             peek.rest_at(0.0 if on else 0.22)
         self._on_notify_mode_changed("sound" if on else "off")
 
-    def _add_profile(self, page: Page) -> None:
+    def _build_personalization_page(self) -> Page:
 
 
-        page.add_group_title(self.tr("Profile"))
+        page = Page(self.tr("Personalization"), self.tr("What the AI agent knows about you and remembers."), self)
         profile = SettingGroup(page)
         self._name_edit = self._shell_line(profile, self._store.profile_name, self.tr("Your first name"))
         self._name_edit.editingFinished.connect(self._on_name_changed)
-        name_row = SettingRow(self.tr("Name"), self.tr("From your TerraLab account."), self._name_edit, profile)
-        profile.add_row(name_row)
+        profile.add_row(SettingRow(self.tr("Name"), "", self._name_edit, profile))
         self._role_edit = self._shell_line(profile, self._store.profile_role, self.tr("Urban planner"))
         self._role_edit.editingFinished.connect(self._on_role_changed)
-        role_row = SettingRow(self.tr("Job"), self.tr("From your TerraLab account."), self._role_edit, profile)
-        profile.add_row(role_row)
-        self._from_account_rows = (name_row, role_row)
+        profile.add_row(SettingRow(self.tr("Job"), "", self._role_edit, profile))
         page.add(profile)
 
-        self._context_title = page.add_group_title(self.tr("Context for every task"))
         context = SettingGroup(page)
         self._about_edit, self._about_count = self._text_row(
-            context, self.tr("About you"), self.tr("What you work on, your data, your area."),
+            context, self.tr("About you"),
             self.tr("Urban planner at the city of Lyon, cadastre and PLU layers in EPSG:2154"),
             self._store.profile_about, "about")
         self._instructions_edit, self._instructions_count = self._text_row(
-            context, self.tr("Instructions"), self.tr("Rules the AI agent always follows."),
+            context, self.tr("Instructions"),
             self.tr("Always answer in French, never delete a layer without asking"),
             self._store.profile_instructions, "instructions")
         page.add(context)
@@ -1325,13 +1322,13 @@ class ShellMixin:
         page.add(upsell)
         self._context_upsell = upsell
         self._shell_apply_plan(self._memory_locked())
+        self._add_memory(page)
+        return page
 
     def _shell_apply_plan(self, locked: bool) -> None:
 
         self._context_group.setVisible(not locked)
         self._context_upsell.setVisible(locked)
-        if self._context_title is not None:
-            self._context_title.setVisible(not locked)
 
     def _shell_line(self, parent: QWidget, text: str, placeholder: str) -> QLineEdit:
         from ..core.profile import PROFILE_LINE_MAX_CHARS
@@ -1344,31 +1341,22 @@ class ShellMixin:
         edit.setFixedWidth(scale_px_length(_FIELD_W))
         return edit
 
-    def _text_row(self, group: SettingGroup, title: str, note: str, placeholder: str, text: str, key: str):
+    def _text_row(self, group: SettingGroup, title: str, placeholder: str, text: str, key: str):
+
 
         row = QFrame(group)
         row.setObjectName("settingsRow")
         row.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         col = QVBoxLayout(row)
         col.setSpacing(SPACE_CARD)
-        head = QHBoxLayout()
-        head.setSpacing(SPACE_CARD)
-        name = _label(title, _TITLE_QSS, row)
-        head.addWidget(name)
-        if group.property("hasInfo"):
-            name.setToolTip(note)
-            name.setAccessibleDescription(note)
-        else:
-            group.setProperty("hasInfo", True)
-            head.addWidget(final.InfoButton(row, note, title), 0, Qt.AlignmentFlag.AlignVCenter)
-        head.addStretch(1)
-        col.addLayout(head)
+        col.addWidget(_label(title, _TITLE_QSS, row))
         edit = QPlainTextEdit(row)
+        edit.setAccessibleName(title)
         edit.setStyleSheet(TEXTAREA_QSS)
         edit.setPlaceholderText(placeholder)
         placeholder_ink(edit)
         edit.setPlainText(text or "")
-        edit.setFixedHeight(scale_px_length(48))
+        edit.setFixedHeight(scale_px_length(_TEXT_BOX_H))
         edit.setTabChangesFocus(True)
         col.addWidget(edit)
         count = QLabel(row)

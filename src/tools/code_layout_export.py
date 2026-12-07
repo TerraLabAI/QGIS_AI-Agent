@@ -107,6 +107,10 @@ def _drawn_by_child(job: dict, target: str, context):
     if not (report.get("ok") and report.get("result") == int(getattr(success, "value", success))
             and os.path.exists(staged)):
         reason = str(report.get("error") or report.get("error_text") or f"export result {report.get('result')}")
+        if report.get("timed_out") or report.get("crashed"):
+            log(f"layout export from code aborted in isolated worker (not replayed on main thread): {reason[:300]}")
+            return enum_member(QgsLayoutExporter, "ExportResult",
+                               "Canceled" if report.get("timed_out") else "MemoryError")
         log(f"layout export from code drawn in QGIS after all: {reason[:300]}")
         return AS_WRITTEN
     try:
@@ -117,7 +121,7 @@ def _drawn_by_child(job: dict, target: str, context):
     log("layout export from code drawn in a separate QGIS: "
         + ", ".join(f"{key} {report[key]}" for key in ("read_s", "simplify_s", "export_s", "wall_s") if key in report))
     if float(report.get("simplify_s") or 0) + float(report.get("export_s") or 0) < _QUICK_PAGE_S:
-        _quick_call = weakref.ref(context)
+        _quick_call = (weakref.ref(context), job["format"], int(job.get("dpi") or 0))
     return success
 
 
@@ -147,8 +151,6 @@ def _plan(method: str, args: tuple, kwargs: dict):
     context = code_processing.call_context()
     if context is None or code_clock.clock_ran_out():
         return None
-    if _quick_call is not None and _quick_call() is context:
-        return None
     layout = exporter.layout()
     project = QgsProject.instance()
     if not isinstance(layout, QgsPrintLayout) or layout.project() is not project:
@@ -158,11 +160,6 @@ def _plan(method: str, args: tuple, kwargs: dict):
         return None
     fmt = "pdf" if method == "exportToPdf" else os.path.splitext(target)[1][1:].lower()
     fmt = {"jpeg": "jpg", "tiff": "tif"}.get(fmt, fmt)
-    asked = {"format": fmt, "output_path": target, "georeference": bool(getattr(settings, "generateWorldFile", False))}
-    refusal = layout_child.why_not(asked, layout)
-    if refusal:
-        log(f"layout export from code stays in QGIS: {refusal}")
-        return None
     changed = _changed(settings)
     if changed is None:
         return None
@@ -170,6 +167,15 @@ def _plan(method: str, args: tuple, kwargs: dict):
     if dpi <= 0:
         dpi = float(layout.renderContext().dpi())
     changed["dpi"] = dpi
+    if (isinstance(_quick_call, tuple) and len(_quick_call) == 3
+            and _quick_call[0]() is context and _quick_call[1] == fmt
+            and int(round(dpi)) <= _quick_call[2]):
+        return None
+    asked = {"format": fmt, "output_path": target, "georeference": bool(getattr(settings, "generateWorldFile", False))}
+    refusal = layout_child.why_not(asked, layout)
+    if refusal:
+        log(f"layout export from code stays in QGIS: {refusal}")
+        return None
     copy = layout_child.write_copy()
     folder = os.path.dirname(copy)
     job = {"project_path": copy, "layout_name": layout.name(), "format": fmt,
@@ -205,6 +211,16 @@ def _changed(settings) -> dict | None:
             continue
         if type(value) in (bool, int, float):
             out[name] = value
+            continue
+        if isinstance(value, list) and all(type(item) is int for item in value):
+            out[name] = {"ints": list(value)}
+            continue
+        if type(value).__name__ == "QSize":
+            out[name] = {"qsize": [int(value.width()), int(value.height())]}
+            continue
+        if type(value).__name__ == "QgsMargins":
+            out[name] = {"margins": [float(value.left()), float(value.top()),
+                                     float(value.right()), float(value.bottom())]}
             continue
         if type(value) is not type(base):
             return None

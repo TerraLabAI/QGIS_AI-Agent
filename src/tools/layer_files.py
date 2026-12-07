@@ -17,8 +17,10 @@ from qgis.core import QgsProject, QgsVectorLayer, QgsWkbTypes
 from ..core import security
 from ..core.attribute_tables import close_tables, reopen_tables
 from ..core.host_platform import IS_WINDOWS, file_holders, release_pooled_handles, remove_quietly, retry_file_op
+from ..core.layer_order import canvas_frozen
 from ..core.layer_release import remove_layers
 from ..core.logger import log_warning
+from ..core.qt_compat import qt_deleted
 from ..core.snapshot_files import _sidecars
 from ..core.tool_registry import tool_error
 
@@ -353,40 +355,49 @@ def detach_vector_layers_at_path(path: str) -> tuple[list[dict], dict]:
         })
 
     detached = []
-    for state in matches:
-        layer = state["layer"]
-        geometry = QgsWkbTypes.displayString(layer.wkbType()) or "None"
-        crs = layer.crs().authid()
-        temporary = geometry + (f"?crs={crs}" if crs else "")
-        detached.append(state)
+    with canvas_frozen():
+        for state in matches:
+            layer = state["layer"]
+            if qt_deleted(layer):
+                continue
+            geometry = QgsWkbTypes.displayString(layer.wkbType()) or "None"
+            crs = layer.crs().authid()
+            temporary = geometry + (f"?crs={crs}" if crs else "")
+            detached.append(state)
 
 
-        release_pooled_handles(layer)
-        state["tables"] = close_tables(layer)
-        layer.setDataSource(temporary, state["name"], "memory")
-        if not layer.isValid() or layer.providerType() != "memory":
-            restore_detached_layers(detached)
-            return [], tool_error(f"Could not release layer '{state['name']}' before replacing "
-                                  f"{os.path.basename(path)}.")
+            release_pooled_handles(layer)
+            state["tables"] = close_tables(layer)
+            layer.setDataSource(temporary, state["name"], "memory")
+            if not layer.isValid() or layer.providerType() != "memory":
+                restore_detached_layers(detached)
+                return [], tool_error(f"Could not release layer '{state['name']}' before replacing "
+                                      f"{os.path.basename(path)}.")
     return detached, {}
 
 
 def restore_detached_layers(states: list[dict]) -> list[str]:
 
     failed = []
-    for state in states:
-        layer = state["layer"]
-        layer.setDataSource(state["source"], state["name"], state["provider"])
-        if not layer.isValid():
-            failed.append(state["name"])
-            continue
-        if state["subset"]:
-            layer.setSubsetString(state["subset"])
-        state["style"].writeToLayer(layer)
-        if state["selection"]:
-            layer.selectByIds(state["selection"])
-        layer.triggerRepaint()
-        reopen_tables(layer, state.get("tables") or [])
+    with canvas_frozen():
+        for state in states:
+            layer = state["layer"]
+            if qt_deleted(layer):
+                continue
+            try:
+                layer.setDataSource(state["source"], state["name"], state["provider"])
+                if not layer.isValid():
+                    failed.append(state["name"])
+                    continue
+                if state["subset"]:
+                    layer.setSubsetString(state["subset"])
+                state["style"].writeToLayer(layer)
+                if state["selection"]:
+                    layer.selectByIds(state["selection"])
+                layer.triggerRepaint()
+                reopen_tables(layer, state.get("tables") or [])
+            except RuntimeError:
+                failed.append(state["name"])
     return failed
 
 

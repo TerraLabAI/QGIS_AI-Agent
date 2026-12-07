@@ -4,26 +4,69 @@ from __future__ import annotations
 
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 
-from ..core import code_effects
 from ..core.tool_registry import Tool, ToolRegistry
-from . import isolated_code, layout_child, raster_overviews
-from .advanced_code import (
-    _execute_code,
-)
 from .advanced_debug import (
     _connect_message_log,
     _get_debug_info,
     _get_message_log,
 )
-from .advanced_layouts import _export_layout, _list_layouts, prepare_export
-from .advanced_render import _render_map
+
+
+def _execute_code(args: dict) -> dict:
+    from .advanced_code import _execute_code as run
+
+    return run(args)
+
+
+def _code_runs_in_task(args: dict) -> bool:
+    from . import isolated_code
+
+    return isolated_code.runs_in_task(args)
 
 
 def _code_only_reads(args: dict) -> bool:
 
 
 
+    from ..core import code_effects
+
     return code_effects.classify(args.get("code"), kept_names=None).cls == code_effects.R
+
+
+def _render_map(args: dict) -> dict:
+    from .advanced_render import _render_map as run
+
+    return run(args)
+
+
+def _prepare_render(args: dict):
+    from . import raster_overviews
+
+    return raster_overviews.prepare_render(args)
+
+
+def _list_layouts(args: dict) -> dict:
+    from .advanced_layouts import _list_layouts as run
+
+    return run(args)
+
+
+def _export_layout(args: dict) -> dict:
+    from .advanced_layouts import _export_layout as run
+
+    return run(args)
+
+
+def _export_layout_separate(args: dict) -> bool:
+    from . import layout_child
+
+    return layout_child.separate(args)
+
+
+def _prepare_export(args: dict):
+    from .advanced_layouts import prepare_export
+
+    return prepare_export(args)
 
 
 def _export_layout_label(args: dict) -> str:
@@ -111,7 +154,7 @@ def register_advanced_tools(registry: ToolRegistry):
             "required": ["code"],
         },
         handler=_execute_code,
-        background=isolated_code.runs_in_task,
+        background=_code_runs_in_task,
         reads_when=_code_only_reads,
     ))
 
@@ -199,7 +242,7 @@ def register_advanced_tools(registry: ToolRegistry):
 
 
 
-        prepare=raster_overviews.prepare_render,
+        prepare=_prepare_render,
     ))
     registry.register(Tool(
         name="list_layouts",
@@ -261,12 +304,12 @@ def register_advanced_tools(registry: ToolRegistry):
         handler=_export_layout,
 
 
-        background=layout_child.separate,
+        background=_export_layout_separate,
         replaces_file_at="output_path",
         replaces_on_main=True,
 
 
-        prepare=prepare_export,
+        prepare=_prepare_export,
     ))
 
     registry.register(Tool(

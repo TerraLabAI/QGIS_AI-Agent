@@ -67,6 +67,7 @@ class _ControllerAccount:
         self._panel_call("set_connection_state", "connecting", "")
         self._session.connect_to_server()
         if sibling is None:
+            self._panel_call("focus_after_sign_in")
             self.notice.emit("info", tr("Signed in to TerraLab."))
         elif sibling[0]:
             self.notice.emit("info", tr("Signed in as {} (from {}).").format(*sibling))

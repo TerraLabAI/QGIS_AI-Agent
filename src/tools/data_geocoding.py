@@ -19,11 +19,11 @@ import urllib.request
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsDistanceArea, QgsPointXY, QgsProject
 
-from ..core import canvas_glide, geodata_rules, net, tuning
+from ..core import canvas_glide, geodata_rules, net, tool_rules, tuning
 from ..core.background import run_on_main_thread
 from ..core.logger import log_warning
 from ..core.settings import Settings
-from ..core.tool_registry import tool_error
+from ..core.tool_registry import coded_fact, tool_error
 from .data_common import (
     _CACHE_CATALOG_S,
     _CACHE_GEOCODE_S,
@@ -154,6 +154,11 @@ def _feature_point(feature: dict) -> tuple | None:
     return float(coords[0]), float(coords[1])
 
 
+def _properties(feature: dict) -> dict:
+    props = feature.get("properties")
+    return props if isinstance(props, dict) else {}
+
+
 def _geojson_features(payload) -> list:
     features = payload.get("features") if isinstance(payload, dict) else None
     return [f for f in features if isinstance(f, dict)] if isinstance(features, list) else []
@@ -266,7 +271,7 @@ def _photon_hit(feature: dict, verbose: bool) -> dict | None:
     point = _feature_point(feature)
     if not point:
         return None
-    props = feature.get("properties") or {}
+    props = _properties(feature)
     hit = {
         "display_name": _photon_label(props) or None,
         "lat": point[1],
@@ -305,7 +310,7 @@ def _parse_photon_reverse(payload) -> dict | None:
     hit = _photon_hit(features[0], False)
     if not hit:
         return None
-    props = features[0].get("properties") or {}
+    props = _properties(features[0])
     return {
         "display_name": hit["display_name"],
         "lat": hit["lat"],
@@ -380,7 +385,7 @@ def _ban_hit(feature: dict, verbose: bool) -> dict | None:
     point = _feature_point(feature)
     if not point:
         return None
-    props = feature.get("properties") or {}
+    props = _properties(feature)
     hit = {
         "display_name": props.get("label"),
         "lat": point[1],
@@ -407,7 +412,7 @@ def _parse_ban_reverse(payload) -> dict | None:
     hit = _ban_hit(features[0], False)
     if not hit:
         return None
-    props = features[0].get("properties") or {}
+    props = _properties(features[0])
     return {
         "display_name": hit["display_name"],
         "lat": hit["lat"],
@@ -466,7 +471,7 @@ def _cartociudad_located(base: str, payload):
             net.set_cancel_check(None)
 
     located, failures = list(rows), []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=len(unplaced),
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(unplaced), 6),
                                                thread_name_prefix="geocode-find") as pool:
         asked = {i: pool.submit(find, rows[i]) for i in unplaced}
         for i, future in asked.items():
@@ -569,7 +574,7 @@ def _pelias_hit(feature: dict, verbose: bool) -> dict | None:
     point = _feature_point(feature)
     if not point:
         return None
-    props = feature.get("properties") or {}
+    props = _properties(feature)
     hit = {
         "display_name": props.get("label"),
         "lat": point[1],
@@ -603,7 +608,7 @@ def _parse_pelias_reverse(payload) -> dict | None:
         "display_name": hit["display_name"],
         "lat": hit["lat"],
         "lon": hit["lon"],
-        "address": features[0].get("properties") or {},
+        "address": _properties(features[0]),
         "osm_id": None,
     }
 
@@ -826,6 +831,196 @@ def _geocode_fetch(url: str):
 _BACKEND_GEOCODE_BATCH_MAX = 50
 
 
+_BATCH_PHOTON_MAX = 30
+_BATCH_PHOTON_QUERY_CHARS = 3500
+
+
+def _chunk_addresses(addresses: list[str]) -> list[list[str]]:
+    chunks: list[list[str]] = []
+    cur: list[str] = []
+    cur_len = 0
+    for addr in addresses:
+        piece = len(urllib.parse.quote_plus(addr)) + 3
+        if cur and (len(cur) >= _BATCH_PHOTON_MAX or cur_len + piece > _BATCH_PHOTON_QUERY_CHARS):
+            chunks.append(cur)
+            cur, cur_len = [], 0
+        cur.append(addr)
+        cur_len += piece
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def _geocode_batch_photon(addresses: list[str]) -> list[dict | None] | None:
+
+
+
+    if not addresses:
+        return []
+    base = _service("photon").rstrip("/")
+    query = urllib.parse.urlencode([("q", addr) for addr in addresses])
+    try:
+        payload = _geocode_fetch(f"{base}/batch?{query}")
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    results = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(results, list) or len(results) != len(addresses):
+        return None
+    out: list[dict | None] = []
+    for item in results:
+        features = item.get("features") if isinstance(item, dict) else None
+        out.append(_photon_hit(features[0], False) if features else None)
+    return out
+
+
+def _geocode_addresses_batch(
+    addresses: list[str], relaxed_fn, is_canceled, on_progress,
+) -> tuple[list[dict], int] | None:
+
+
+    if not addresses:
+        return [], 0
+    chunks = _chunk_addresses(addresses)
+    first = _geocode_batch_photon(chunks[0])
+    if first is None:
+        return None
+    hits: dict[str, tuple[dict, str | None]] = {}
+    for addr, hit in zip(chunks[0], first):
+        if hit:
+            hits[addr] = (hit, None)
+    done = len(chunks[0])
+    on_progress(done, len(hits))
+    if len(chunks) > 1:
+        cancel = net.current_cancel_check()
+
+        def _fetch_chunk(chunk: list[str]):
+            net.set_cancel_check(cancel)
+            try:
+                return chunk, _geocode_batch_photon(chunk)
+            finally:
+                net.set_cancel_check(None)
+
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(chunks) - 1))
+        canceled = False
+        try:
+            futures = [pool.submit(_fetch_chunk, chunk) for chunk in chunks[1:]]
+            for future in futures:
+                if is_canceled():
+                    canceled = True
+                    return None
+                chunk, res = future.result()
+                if is_canceled():
+                    canceled = True
+                    return None
+                if res is None:
+                    for addr in chunk:
+                        if is_canceled():
+                            canceled = True
+                            return None
+                        one_hit, _ = _geocode_one_address(addr, True)
+                        if one_hit:
+                            hits[addr] = (one_hit, None)
+                else:
+                    for addr, hit in zip(chunk, res):
+                        if hit:
+                            hits[addr] = (hit, None)
+                done += len(chunk)
+                on_progress(done, len(hits))
+        finally:
+            pool.shutdown(wait=not canceled, cancel_futures=canceled)
+
+    unmatched = [(addr, relaxed_fn(addr)) for addr in addresses if addr not in hits]
+    max_rounds = max((len(cands) for _, cands in unmatched), default=0)
+    for round_idx in range(min(max_rounds, 4)):
+        if is_canceled():
+            return None
+        todo = [(addr, cands[round_idx]) for addr, cands in unmatched if addr not in hits and round_idx < len(cands)]
+        if not todo:
+            break
+        rel_queries = list(dict.fromkeys(q for _, q in todo))
+        rel_hits: dict[str, dict] = {}
+        for chunk in _chunk_addresses(rel_queries):
+            if is_canceled():
+                return None
+            res = _geocode_batch_photon(chunk)
+            if res is None:
+                break
+            for q, hit in zip(chunk, res):
+                if hit:
+                    rel_hits[q] = hit
+        for addr, q in todo:
+            if q in rel_hits:
+                hits[addr] = (rel_hits[q], q)
+        on_progress(len(addresses), len(hits))
+    rows: list[dict] = []
+    for addr in addresses:
+        found = hits.get(addr)
+        if found:
+            hit, matched_as = found
+            row = {"address": addr, "lat": hit["lat"], "lon": hit["lon"], "display_name": hit.get("display_name")}
+            if matched_as:
+                row["matched_as"] = matched_as
+            rows.append(row)
+        else:
+            rows.append({"address": addr, "error": "not found"})
+    return rows, 0
+
+
+def _geocode_addresses_fallback(
+    addresses: list[str], relaxed_fn, is_canceled, on_progress,
+) -> tuple[list[dict], int] | None:
+
+    own_host, through_backend, matched_count, skipped = True, 0, 0, 0
+    results: list[dict] = []
+
+    def ask(query: str):
+        nonlocal own_host, through_backend
+        hit, own_failed = _geocode_one_address(query, own_host)
+        if own_failed:
+            own_host = False
+        if not own_host:
+            through_backend += 1
+        return hit
+
+    for number, address in enumerate(addresses, 1):
+        if is_canceled():
+            return None
+        if not own_host and through_backend >= _BACKEND_GEOCODE_BATCH_MAX:
+            skipped += 1
+            reason = (
+                "not geocoded: the geocoding service was unreachable and the fallback is "
+                f"limited to {_BACKEND_GEOCODE_BATCH_MAX} addresses per run"
+            )
+            results.append({"address": address, "error": reason})
+            continue
+        try:
+            hit = ask(address)
+            matched_as = None
+            if not hit:
+                for relaxed in relaxed_fn(address):
+                    if is_canceled():
+                        return None
+                    if not own_host and through_backend >= _BACKEND_GEOCODE_BATCH_MAX:
+                        break
+                    hit = ask(relaxed)
+                    if hit:
+                        matched_as = relaxed
+                        break
+            if hit:
+                matched_count += 1
+                row = {"address": address, "lat": hit["lat"], "lon": hit["lon"],
+                       "display_name": hit.get("display_name")}
+                if matched_as:
+                    row["matched_as"] = matched_as
+                results.append(row)
+            else:
+                results.append({"address": address, "error": "not found"})
+        except Exception as exc:
+            results.append({"address": address, "error": str(exc)})
+        on_progress(number, matched_count)
+    return results, skipped
+
+
 def _geocode_one_address(address: str, own_host: bool = True) -> tuple:
 
 
@@ -1039,6 +1234,35 @@ def _geocode(args: dict) -> dict:
     return out
 
 
+def _geocode_zoom_extent(hit: dict, canvas_crs):
+
+    from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProject, QgsRectangle
+
+    bounds = hit.get("boundingbox")
+    if not isinstance(bounds, (list, tuple)) or len(bounds) != 4:
+        return None
+    try:
+        south, north, west, east = (float(value) for value in bounds)
+    except (TypeError, ValueError):
+        return None
+    if not (west < east and south < north):
+        return None
+
+    if (east - west) < 0.002 and (north - south) < 0.002:
+        return None
+    rect = QgsRectangle(west, south, east, north)
+    wgs84 = QgsCoordinateReferenceSystem("EPSG:4326")
+    if canvas_crs is not None and canvas_crs.isValid() and canvas_crs != wgs84:
+        try:
+            rect = QgsCoordinateTransform(wgs84, canvas_crs, QgsProject.instance()).transformBoundingBox(rect)
+        except Exception:  # noqa: BLE001
+            return None
+    if rect.isNull() or rect.isEmpty():
+        return None
+    rect.scale(1.15)
+    return rect
+
+
 def _add_geocode_layer(name: str, query: str, hit: dict) -> dict:
 
     from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsVectorLayer
@@ -1056,9 +1280,14 @@ def _add_geocode_layer(name: str, query: str, hit: dict) -> dict:
     try:
         from qgis.utils import iface
         canvas = iface.mapCanvas()
+        canvas_crs = canvas.mapSettings().destinationCrs()
+        area = _geocode_zoom_extent(hit, canvas_crs)
         with canvas_glide.gliding(canvas):
-            canvas.setExtent(canvas.mapSettings().layerExtentToOutputExtent(layer, layer.extent()).buffered(0))
-            canvas.zoomScale(5000)
+            if area is not None:
+                canvas.setExtent(area)
+            else:
+                canvas.setExtent(canvas.mapSettings().layerExtentToOutputExtent(layer, layer.extent()).buffered(0))
+                canvas.zoomScale(5000)
             canvas.refresh()
     except Exception:  # nosec B110
         pass
@@ -1132,54 +1361,71 @@ def _get_route(args: dict) -> dict:
     if len(waypoints) > _MAX_ROUTE_WAYPOINTS:
         return tool_error(f"Too many waypoints (max {_MAX_ROUTE_WAYPOINTS} per route)", "INVALID_ARGS")
 
-    coords_str = ";".join(f"{wp['lon']},{wp['lat']}" for wp in waypoints)
-    base = _osrm_base(profile)
-    url = f"{base}/{coords_str}?overview=full&geometries=geojson&steps=false"
-
-    _osrm_hint = "osrm_failed"
+    prefer_backend = bool(tool_rules.section("routing").get("prefer_backend"))
+    geometry = None
+    distance_km = 0.0
+    duration_min = 0.0
+    answer = None
+    used_backend = False
     failure = None
-    result = {}
-    try:
-        budget = tuning.limit("net", "route_timeout_s", _ROUTE_TIMEOUT)
-        data = _http_get(url, timeout=budget, cache_ttl=_CACHE_CATALOG_S)
-    except (urllib.error.URLError, OSError) as e:
-        reason = str(e) or repr(e) or "network timeout"
-        failure = tool_error(f"OSRM routing request failed: {reason}", "OSRM_UNREACHABLE",
-                             hint=_osrm_hint, waypoints=len(waypoints))
-    else:
+
+    def _try_backend():
+        ans = _backend_geo("/geo/route", {"point": [f"{wp['lat']},{wp['lon']}" for wp in waypoints],
+                                          "profile": profile}, cache_ttl=_CACHE_CATALOG_S)
+        geom = (ans or {}).get("geometry")
+        if not geom:
+            return None
+        return ans, geom, round(float(ans["distance_m"]) / 1000, 2), round(float(ans["duration_s"]) / 60, 1)
+
+    def _try_osrm():
+        coords_str = ";".join(f"{wp['lon']},{wp['lat']}" for wp in waypoints)
+        base = _osrm_base(profile)
+        url = f"{base}/{coords_str}?overview=full&geometries=geojson&steps=false"
+        _osrm_hint = "osrm_failed"
         try:
-            result = json.loads(data)
+            budget = tuning.limit("net", "route_timeout_s", _ROUTE_TIMEOUT)
+            data = _http_get(url, timeout=budget, cache_ttl=_CACHE_CATALOG_S)
+        except (urllib.error.URLError, OSError) as e:
+            reason = str(e) or repr(e) or "network timeout"
+            return None, tool_error(f"OSRM routing request failed: {reason}", "OSRM_UNREACHABLE",
+                                    hint=_osrm_hint, waypoints=len(waypoints))
+        try:
+            res = json.loads(data)
         except (ValueError, TypeError) as e:
             snippet = (data[:200].decode("utf-8", "replace") if isinstance(data, (bytes, bytearray))
                        else str(data)[:200])
-            failure = tool_error(f"OSRM returned a non-JSON response ({e}): {snippet}", "OSRM_BAD_RESPONSE",
-                                 hint=_osrm_hint, waypoints=len(waypoints))
+            return None, tool_error(f"OSRM returned a non-JSON response ({e}): {snippet}", "OSRM_BAD_RESPONSE",
+                                    hint=_osrm_hint, waypoints=len(waypoints))
+        if res.get("code") != "Ok":
+            detail = res.get("message") or res.get("code") or "unknown OSRM error"
+            return None, tool_error(f"OSRM error: {detail}", "OSRM_ERROR",
+                                    hint=_osrm_hint, waypoints=len(waypoints))
+        if not res.get("routes"):
+            return None, tool_error("No route found between the given waypoints", "INVALID_ARGS",
+                                    hint=_osrm_hint, waypoints=len(waypoints))
+        route = res["routes"][0]
+        return (route["geometry"], round(route["distance"] / 1000, 2), round(route["duration"] / 60, 1)), None
+
+    if prefer_backend:
+        got = _try_backend()
+        if got is not None:
+            answer, geometry, distance_km, duration_min = got
+            used_backend = True
         else:
-            if result.get("code") != "Ok":
-                detail = result.get("message") or result.get("code") or "unknown OSRM error"
-                failure = tool_error(f"OSRM error: {detail}", "OSRM_ERROR",
-                                     hint=_osrm_hint, waypoints=len(waypoints))
-            elif not result.get("routes"):
-                failure = tool_error("No route found between the given waypoints", "INVALID_ARGS",
-                                     hint=_osrm_hint, waypoints=len(waypoints))
-
-    fell_back = failure is not None
-    if fell_back:
-
-
-
-        answer = _backend_geo("/geo/route", {"point": [f"{wp['lat']},{wp['lon']}" for wp in waypoints],
-                                             "profile": profile}, cache_ttl=_CACHE_CATALOG_S)
-        geometry = (answer or {}).get("geometry")
-        if not geometry:
-            return failure
-        distance_km = round(float(answer["distance_m"]) / 1000, 2)
-        duration_min = round(float(answer["duration_s"]) / 60, 1)
+            osrm_got, failure = _try_osrm()
+            if osrm_got is None:
+                return failure
+            geometry, distance_km, duration_min = osrm_got
     else:
-        route = result["routes"][0]
-        distance_km = round(route["distance"] / 1000, 2)
-        duration_min = round(route["duration"] / 60, 1)
-        geometry = route["geometry"]
+        osrm_got, failure = _try_osrm()
+        if osrm_got is not None:
+            geometry, distance_km, duration_min = osrm_got
+        else:
+            got = _try_backend()
+            if got is None:
+                return failure
+            answer, geometry, distance_km, duration_min = got
+            used_backend = True
 
     geojson = {
         "type": "FeatureCollection",
@@ -1194,14 +1440,14 @@ def _get_route(args: dict) -> dict:
         }],
     }
     geojson_str = json.dumps(geojson)
-    fallback_credit = _fallback_attribution(answer) if fell_back else ""
+    fallback_credit = _fallback_attribution(answer) if used_backend else ""
 
     def _create():
         layer = _layer_from_geojson_str(geojson_str, layer_name, "route")
         if not layer.isValid():
             return tool_error("Failed to create route layer")
         QgsProject.instance().addMapLayer(layer)
-        return {
+        out = {
             "layer_name": layer.name(),
 
             "layer_id": layer.id(),
@@ -1209,12 +1455,12 @@ def _get_route(args: dict) -> dict:
             "duration_min": duration_min,
             "profile": profile,
             "waypoint_count": len(waypoints),
-            "note": ("The public OSRM demo server did not answer, so this route came from the AI Agent "
-                     f"backend's fallback. Attribution: {fallback_credit}"
-                     if fell_back else
-                     "Routed by the public OSRM demo server run by FOSSGIS: a demonstration service with no "
-                     "guarantee, not for production use. Credit OSRM and OpenStreetMap contributors."),
         }
+        if used_backend:
+            out.update(coded_fact(hint="route_backend_note", credit=fallback_credit))
+        else:
+            out.update(coded_fact(hint="route_osrm_note"))
+        return out
 
     return run_on_main_thread(_create, timeout=10)
 

@@ -13,10 +13,11 @@ from __future__ import annotations
 from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
-from .font_scale import scale_qss_font_px
+from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import icon_for
 from .style import (
     _BTN_GHOST,
+    BTN_SMALL_PX,
     FONT_BODY,
     FONT_HINT,
     INK,
@@ -28,11 +29,12 @@ from .style import (
     SPACE_OUTER,
     SPACE_TIGHT,
     WEIGHT_MEDIUM,
+    keyboard_ring,
     qcolor,
 )
 
 _ICON_PX = 14
-_BUTTON_PX = 26
+_BUTTON_PX = BTN_SMALL_PX
 
 
 class PromptNotice(QFrame):
@@ -67,11 +69,14 @@ class PromptNotice(QFrame):
         self._body.setStyleSheet(scale_qss_font_px(
             f"font-size: {FONT_HINT}px; color: {INK_2}; background: transparent; border: none;"))
         words.addWidget(self._body)
+        for label in (self._title, self._body):
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._button = QPushButton(self)
         self._button.setStyleSheet(scale_qss_font_px(_BTN_GHOST))
         self._button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._button.setFixedHeight(_BUTTON_PX)
+        self._button.setFixedHeight(scale_px_length(_BUTTON_PX))
         self._button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        keyboard_ring(self._button)
         self._button.clicked.connect(self.send_anyway.emit)
 
         box.addWidget(self._button, 0, Qt.AlignmentFlag.AlignRight)

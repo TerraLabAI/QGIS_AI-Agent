@@ -86,7 +86,19 @@ def is_remote_vector(layer) -> bool:
     return provider in _REMOTE_VECTOR_PROVIDERS or remote_source or is_web_service(layer)
 
 
-def source_gone(layer) -> bool:
+def is_web_vector(layer) -> bool:
+
+
+    if not is_remote_vector(layer):
+        return False
+    provider = str(layer.providerType() or "").casefold()
+    source = str(layer.source() or "").strip().casefold()
+    database = provider in ("postgres", "postgresraster", "mssql", "oracle", "hana", "db2") \
+        or "host=" in source or " dbname=" in f" {source}"
+    return not database or is_web_service(layer)
+
+
+def source_gone(layer, provider=None) -> bool:
 
 
 
@@ -100,7 +112,8 @@ def source_gone(layer) -> bool:
 
     if not isinstance(layer, QgsVectorLayer):
         return False
-    provider = layer.dataProvider()
+    if provider is None:
+        provider = layer.dataProvider()
     return provider is None or not provider.isValid()
 
 
@@ -260,6 +273,65 @@ def drawn_nodes(root) -> list:
     return drawn + list(by_id.values())
 
 
+@contextmanager
+def canvas_frozen():
+
+
+
+    canvas = None
+    was_frozen = True
+    try:
+        import qgis.utils
+
+        iface = getattr(qgis.utils, "iface", None)
+        canvas = iface.mapCanvas() if iface is not None and hasattr(iface, "mapCanvas") else None
+        if canvas is not None:
+            was_frozen = bool(canvas.isFrozen())
+            if not was_frozen:
+                canvas.freeze(True)
+    except Exception:  # noqa: BLE001
+        canvas = None
+    try:
+        yield
+    finally:
+        if canvas is not None and not was_frozen:
+            try:
+                canvas.freeze(False)
+                canvas.refresh()
+            except Exception:  # nosec B110
+                pass
+
+
+def _follow_tree_many(layers: list, root=None) -> None:
+
+
+    valid = [layer for layer in layers if layer is not None]
+    if not valid:
+        return
+    if root is None:
+        root = _root()
+    try:
+        if root is None or not root.hasCustomLayerOrder():
+            return
+        tree = [node.layerId() for node in root.findLayers()]
+        tree_pos = {lid: i for i, lid in enumerate(tree)}
+        order = [other for other in root.customLayerOrder() if other is not None]
+        changed = False
+        for layer in valid:
+            lid = layer.id()
+            if lid not in tree_pos:
+                continue
+            below = set(tree[tree_pos[lid] + 1:])
+            order = [other for other in order if other.id() != lid]
+            at = next((index for index, other in enumerate(order) if other.id() in below), len(order))
+            order = order[:at] + [layer] + order[at:]
+            changed = True
+        if changed:
+            root.setCustomLayerOrder(order)
+    except Exception:  # nosec B110
+        pass
+
+
 def follow_tree(layer, root=None) -> None:
 
 
@@ -267,20 +339,7 @@ def follow_tree(layer, root=None) -> None:
 
 
 
-    if root is None:
-        root = _root()
-    try:
-        if root is None or layer is None or not root.hasCustomLayerOrder():
-            return
-        tree = [node.layerId() for node in root.findLayers()]
-        if layer.id() not in tree:
-            return
-        below = set(tree[tree.index(layer.id()) + 1:])
-        order = [other for other in root.customLayerOrder() if other is not None and other.id() != layer.id()]
-        at = next((index for index, other in enumerate(order) if other.id() in below), len(order))
-        root.setCustomLayerOrder(order[:at] + [layer] + order[at:])
-    except Exception:  # nosec B110
-        pass
+    _follow_tree_many([layer], root=root)
 
 
 def positions(root) -> dict:
@@ -319,8 +378,10 @@ def move_to_index(node, parent, target: int) -> bool:
 
 
 
+    if node is None or parent is None or qt_deleted(node) or qt_deleted(parent):
+        return False
     old = node.parent()
-    if old is None:
+    if old is None or qt_deleted(old):
         return False
 
 
@@ -341,14 +402,14 @@ def move_to_index(node, parent, target: int) -> bool:
     else:
         insert_at = target
     try:
-        clone = node.clone()
-        parent.insertChildNode(insert_at, clone)
-        old.removeChildNode(node)
+        with canvas_frozen():
+            clone = node.clone()
+            parent.insertChildNode(insert_at, clone)
+            old.removeChildNode(node)
+            moved = [clone] if _node_layer(clone) is not None else list(clone.findLayers())
+            _follow_tree_many([_node_layer(each) for each in moved])
     except Exception:  # noqa: BLE001
         return False
-    moved = [clone] if _node_layer(clone) is not None else list(clone.findLayers())
-    for each in moved:
-        follow_tree(_node_layer(each))
     return True
 
 
@@ -378,7 +439,8 @@ def place_basemap(layer, root=None) -> dict:
     others = [child for child in parent.children() if child is not node]
     target = basemap_slot([_node_is_backdrop(child) for child in others])
     moved = move_to_index(node, parent, target)
-    follow_tree(layer, root)
+    if not moved:
+        follow_tree(layer, root)
     return {"moved": moved}
 
 
@@ -634,6 +696,8 @@ def stack_kind(layer) -> str | None:
         return None
     if isinstance(layer, QgsRasterLayer):
         return "raster"
+    if type(layer).__name__ == "QgsAnnotationLayer":
+        return None
     if not isinstance(layer, QgsVectorLayer):
 
         return "raster" if hasattr(layer, "extent") else None
@@ -887,6 +951,143 @@ def drawn_area(layer) -> float | None:
     return area if area > 0 else None
 
 
+
+
+_FRESH_PALETTE = (
+    "#2a7b88",
+    "#2e7d32",
+    "#c86446",
+    "#3b6eb5",
+    "#c68b2c",
+    "#7d4e8d",
+    "#4f6d8a",
+    "#b84b6b",
+)
+
+
+def _is_qgis_default_dark(color) -> bool:
+
+    return (color is not None and color.red() == 35 and color.green() == 35
+            and color.blue() == 35 and color.alpha() == 255)
+
+
+def _is_untouched_default_vector(layer) -> bool:
+
+    from qgis.core import (
+        QgsSimpleFillSymbolLayer,
+        QgsSimpleLineSymbolLayer,
+        QgsSimpleMarkerSymbolLayer,
+        QgsSingleSymbolRenderer,
+        QgsVectorLayer,
+    )
+    from qgis.PyQt.QtCore import Qt
+
+    if (not isinstance(layer, QgsVectorLayer) or not layer.isSpatial()
+            or keeps_place(layer) or layer.labelsEnabled()
+            or layer.diagramRenderer() is not None or layer.opacity() < 0.999):
+        return False
+    renderer = layer.renderer()
+    if not isinstance(renderer, QgsSingleSymbolRenderer):
+        return False
+    symbol = renderer.symbol()
+    if symbol is None or symbol.symbolLayerCount() != 1 or symbol.opacity() < 0.999:
+        return False
+    sl = symbol.symbolLayer(0)
+    if isinstance(sl, QgsSimpleFillSymbolLayer):
+        return (sl.brushStyle() == Qt.BrushStyle.SolidPattern
+                and sl.strokeStyle() == Qt.PenStyle.SolidLine
+                and sl.fillColor().alpha() == 255
+                and _is_qgis_default_dark(sl.strokeColor())
+                and abs(float(sl.strokeWidth()) - 0.26) < 0.02)
+    if isinstance(sl, QgsSimpleLineSymbolLayer):
+        return (sl.penStyle() == Qt.PenStyle.SolidLine
+                and sl.color().alpha() == 255
+                and sl.penCapStyle() == Qt.PenCapStyle.SquareCap
+                and sl.penJoinStyle() == Qt.PenJoinStyle.BevelJoin
+                and abs(float(sl.width()) - 0.26) < 0.02)
+    if isinstance(sl, QgsSimpleMarkerSymbolLayer):
+        return (sl.fillColor().alpha() == 255
+                and _is_qgis_default_dark(sl.strokeColor())
+                and abs(float(sl.size()) - 2.0) < 0.05
+                and float(sl.strokeWidth()) <= 0.01)
+    return False
+
+
+def _pick_fresh_color(layer) -> str:
+
+    counts = dict.fromkeys(_FRESH_PALETTE, 0)
+    try:
+        from qgis.core import QgsProject, QgsSingleSymbolRenderer, QgsVectorLayer
+
+        skip_id = layer.id()
+        for other in QgsProject.instance().mapLayers().values():
+            if not isinstance(other, QgsVectorLayer) or other.id() == skip_id:
+                continue
+            renderer = other.renderer()
+            symbol = renderer.symbol() if isinstance(renderer, QgsSingleSymbolRenderer) else None
+            if symbol is None:
+                continue
+            name = symbol.color().name().lower()
+            if name in counts:
+                counts[name] += 1
+    except Exception:  # noqa: BLE001
+        return _FRESH_PALETTE[0]
+    return min(_FRESH_PALETTE, key=lambda code: counts[code])
+
+
+def style_fresh_vector(layer) -> bool:
+
+
+
+
+
+
+
+    if layer is None or not _is_untouched_default_vector(layer):
+        return False
+    try:
+        from qgis.core import (
+            QgsSimpleFillSymbolLayer,
+            QgsSimpleLineSymbolLayer,
+            QgsSimpleMarkerSymbolLayer,
+        )
+        from qgis.PyQt.QtCore import Qt
+        from qgis.PyQt.QtGui import QColor
+
+        sl = layer.renderer().symbol().symbolLayer(0)
+        base = QColor(_pick_fresh_color(layer))
+        if isinstance(sl, QgsSimpleFillSymbolLayer):
+            fill = QColor(base)
+            fill.setAlpha(82)
+            stroke = base.darker(125)
+            stroke.setAlpha(230)
+            sl.setFillColor(fill)
+            sl.setStrokeColor(stroke)
+            sl.setStrokeWidth(0.45)
+            sl.setPenJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        elif isinstance(sl, QgsSimpleLineSymbolLayer):
+            stroke = QColor(base)
+            stroke.setAlpha(235)
+            sl.setColor(stroke)
+            sl.setWidth(0.65)
+            sl.setPenCapStyle(Qt.PenCapStyle.RoundCap)
+            sl.setPenJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        elif isinstance(sl, QgsSimpleMarkerSymbolLayer):
+            fill = QColor(base)
+            fill.setAlpha(242)
+            sl.setFillColor(fill)
+            sl.setStrokeColor(QColor(255, 255, 255, 240))
+            sl.setStrokeWidth(0.45)
+            sl.setSize(3.0)
+        else:
+            return False
+        layer.triggerRepaint()
+        layer.emitStyleChanged()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def fold_colour_bands(layer, root=None) -> None:
 
 
@@ -938,7 +1139,8 @@ def place_new(layer, root=None) -> dict:
     others = [child for child in parent.children() if child is not node]
     target = _slot(layer, rank, others)
     moved = move_to_index(node, parent, target)
-    follow_tree(layer, root)
+    if not moved:
+        follow_tree(layer, root)
     if parent is not root and _lift_over_backdrops(parent, root):
         moved = True
     under = []
@@ -1341,23 +1543,32 @@ class Stacker:
 
         pending, self._pending = self._pending, []
         out: dict = {}
-        for layer in pending:
+        if not pending:
+            reset_insertion_point()
+            return out
+
+
+        with canvas_frozen():
+            for layer in pending:
+                if layer is None or qt_deleted(layer):
+                    continue
+                try:
+                    placed = place_new(layer)
+                    style_fresh_vector(layer)
+                    fold_colour_bands(layer)
+                    if (placed.get("moved") or layer.id() in self._slotted) and placed.get("under"):
+                        out[layer.name()] = placed["under"]
+                except Exception as exc:  # noqa: BLE001
+                    from .logger import log_warning
+
+                    log_warning(f"Layer order: new layer not placed: {exc}")
+            self._placed.extend(layer for layer in pending if layer is not None and not qt_deleted(layer))
             try:
-                placed = place_new(layer)
-                fold_colour_bands(layer)
-                if (placed.get("moved") or layer.id() in self._slotted) and placed.get("under"):
-                    out[layer.name()] = placed["under"]
+                self._file_series()
             except Exception as exc:  # noqa: BLE001
                 from .logger import log_warning
 
-                log_warning(f"Layer order: new layer not placed: {exc}")
-        self._placed.extend(pending)
-        try:
-            self._file_series()
-        except Exception as exc:  # noqa: BLE001
-            from .logger import log_warning
-
-            log_warning(f"Layer order: series not grouped: {exc}")
+                log_warning(f"Layer order: series not grouped: {exc}")
         reset_insertion_point()
         return out
 

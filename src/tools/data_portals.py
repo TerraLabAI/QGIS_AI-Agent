@@ -6,7 +6,6 @@ from __future__ import annotations
 import concurrent.futures
 import json
 import os
-import posixpath
 import re
 import urllib.error
 import urllib.parse
@@ -15,7 +14,7 @@ import xml.etree.ElementTree as ET  # nosec B405
 
 from ..core import links, net, source_rules, tuning
 from ..core.numbers import as_int
-from ..core.tool_registry import tool_error
+from ..core.tool_registry import coded_fact, tool_error
 from . import ogc_inspect
 from .data_common import (
     _CACHE_CATALOG_S,
@@ -75,6 +74,7 @@ _DEFAULT_FORMAT_PREFERENCE = "geojson"
 
 
 _PORTAL_RESULT_CAP = 15
+_SOCRATA_GEOMETRY_TYPES = ("point", "multipoint", "line", "multiline", "polygon", "multipolygon", "location")
 
 
 def _portal_by_name(value) -> dict | None:
@@ -162,38 +162,21 @@ def _search_open_data(args: dict) -> dict:
         url = portal["search_url"].format(query=urllib.parse.quote(text))
         budget = tuning.limit("net", "portal_timeout_s", _PORTAL_TIMEOUT)
         parsed = json.loads(_http_get(url, timeout=budget, cache_ttl=_CACHE_CATALOG_S))
-        if portal["api_type"] == "data_gouv":
-            return _parse_data_gouv_results(parsed, format_pref)
+        if not isinstance(parsed, dict):
+            raise ValueError("the answer is not a JSON object")
         if portal["api_type"] == "opendatasoft":
             return _parse_opendatasoft_results(parsed, portal["base_url"], format_pref)
         if portal["api_type"] == "ckan":
             return _parse_ckan_results(parsed, format_pref)
         if portal["api_type"] == "socrata":
             return _parse_socrata_results(parsed)
-        if portal["api_type"] == "arcgis_hub":
-            return _parse_arcgis_hub_results(parsed)
         return []
 
     def _query_portal(portal: dict) -> tuple[list, str | None]:
         try:
             results = _ask_portal(portal, query)
-            asked = query
-
-
-
-
-
-            if not results:
-                for narrower in _portal_narrowings(query):
-                    results = _ask_portal(portal, narrower)
-                    if results:
-                        asked = narrower
-                        break
-
             for r in results:
                 r["portal"] = portal["name"]
-                if asked != query:
-                    r["matched_query"] = asked
             return results, None
         except (urllib.error.URLError, OSError, json.JSONDecodeError) as e:
             return [], f"{portal['name']}: {e}"
@@ -227,17 +210,8 @@ def _search_open_data(args: dict) -> dict:
         "results": all_results[:cap],
         "count": len(all_results),
         "portals_searched": len(portals_to_search) - len(errors),
-        "hint": "Each result's import_method and import_arguments loads it; inspect_data_source discovers a "
-        "service first when needed.",
+        "search_note": coded_fact(hint="open_data_search_hint"),
     }
-    narrowed = sorted({r["matched_query"] for r in all_results if r.get("matched_query")})
-    if narrowed:
-        response["narrowed_to"] = narrowed
-        response["narrowed_note"] = (
-            "A portal matches every word at once, so the sentence found nothing and the search was narrowed to "
-            + ", ".join(repr(n) for n in narrowed)
-            + ". The results are about that, not about the rest of the question, so read the titles before loading."
-        )
     if errors:
         response["errors"] = errors
     return response
@@ -263,72 +237,31 @@ def _portal_text(value, limit: int = 200) -> str:
     return str(value or "")[:limit]
 
 
+def _obj(value) -> dict:
+    return value if isinstance(value, dict) else {}
 
 
+def _first_datasets(value) -> list:
 
 
+    if not isinstance(value, list):
+        return []
+    return [item for item in value[:10] if isinstance(item, dict)]
 
 
-def _portal_terms(query: str) -> list[str]:
-
-
-
-
-
-
-    seen: list[str] = []
-    stop = source_rules.table("portals", "stop_words", [])
-    for word in re.findall(r"[^\W\d_]{3,}", str(query or ""), re.UNICODE):
-        word = word.lower()
-        if word in stop or word in seen:
-            continue
-        seen.append(word)
-    return seen
-
-
-def _portal_narrowings(query: str) -> list[str]:
-
-    terms = _portal_terms(query)
-    tries: list[str] = []
-    for width in source_rules.table("portals", "narrow_widths", []):
-        if len(terms) > width:
-            candidate = " ".join(terms[:width])
-            if candidate not in tries:
-                tries.append(candidate)
-    return tries
-
-
-def _parse_data_gouv_results(data: dict, format_pref: str) -> list:
-    results = []
-    for ds in data.get("data", [])[:10]:
-        title = _portal_text(ds.get("title"), 300)
-        description = _portal_text(ds.get("description"))
-        resource = _pick_resource(ds.get("resources", []), format_pref)
-        if not resource:
-            continue
-        url = resource.get("url")
-        fmt = (resource.get("format") or "").lower()
-        if not url:
-            continue
-        result = _build_catalog_result(title, description, url, fmt, "data_gouv")
-
-
-
-
-        licence = _portal_text(ds.get("license"), 150)
-        if licence and licence != "notspecified":
-            result["license"] = licence
-        results.append(result)
-    return results
+def _format_of(resource: dict) -> str:
+    fmt = resource.get("format")
+    return fmt.lower() if isinstance(fmt, str) else ""
 
 
 def _parse_opendatasoft_results(data: dict, base_url: str, format_pref: str) -> list:
+    data = _obj(data)
     results = []
     fmt_ext = "geojson" if format_pref in ("geojson", "any") else format_pref
 
-    for ds in data.get("results", [])[:10]:
+    for ds in _first_datasets(data.get("results", [])):
         dataset_id = ds.get("dataset_id", "")
-        metas = ds.get("metas", {}).get("default", {})
+        metas = _obj(_obj(ds.get("metas", {})).get("default", {}))
         title = _portal_text(metas.get("title"), 300) or dataset_id
         description = _portal_text(metas.get("description"))
         download_url = f"{base_url}/api/explore/v2.1/catalog/datasets/{dataset_id}/exports/{fmt_ext}"
@@ -361,164 +294,10 @@ def _parse_opendatasoft_results(data: dict, base_url: str, format_pref: str) -> 
     return results
 
 
-_HUB_FILE_NAME_PARAMS = ("file", "filename", "file_name")
-_HUB_EXPORT_PATH = re.compile(r"/exports/([a-z0-9_]+)$")
-_HUB_DOWNLOAD_PATH = re.compile(r"/api/download/v1/items/[^/]+/([a-z0-9_]+)$")
-
-
-def _hub_declared_format(declared: str) -> str | None:
-
-    if declared in _portal_table("hub_unreadable_formats", []):
-        return None
-    for marker, fmt in _portal_table("hub_format_markers", []):
-        if marker in declared:
-            return fmt
-    return declared
-
-
-def _hub_link_format(url: str, parts, path: str, last: str, normalised, export_formats: dict,
-                     file_formats: dict) -> str | None:
-
-    export_name = ""
-    for pattern in (_HUB_EXPORT_PATH, _HUB_DOWNLOAD_PATH):
-        match = pattern.search(path)
-        if match:
-            export_name = match.group(1)
-            break
-    if export_name:
-
-
-        return export_formats.get(export_name, "") or None
-    ext = links.extension(url)
-    if ext in file_formats:
-        return file_formats[ext] or ""
-    if ext in (".jsonl", ".ndjson"):
-        return None
-    if ext in (".zip", ".json"):
-        if normalised is None:
-            return None
-        return normalised or ext[1:]
-    fmt = ""
-    for name, value in urllib.parse.parse_qsl(parts.query):
-        if name.lower() == "service" and value.lower() in ("wms", "wfs"):
-            fmt = value.lower()
-            break
-    if not fmt:
-        for name, value in urllib.parse.parse_qsl(parts.query):
-            if name.lower() in ("format", "f", "outputformat"):
-                query_format = _hub_declared_format(value.lower())
-                if query_format in export_formats.values():
-                    fmt = query_format
-                    break
-    file_drop = False
-    if not fmt:
-        for name, value in urllib.parse.parse_qsl(parts.query):
-            if name.lower() not in _HUB_FILE_NAME_PARAMS:
-                continue
-            file_ext = links.extension(value)
-            if file_ext in file_formats:
-                fmt = file_formats[file_ext]
-                break
-            if file_ext in (".jsonl", ".ndjson"):
-                file_drop = True
-                break
-            if file_ext in (".zip", ".json"):
-                if normalised is None:
-                    file_drop = True
-                else:
-                    fmt = normalised or file_ext[1:]
-                break
-    if not fmt:
-        for segment in path.split("/"):
-            token = next((t for t in re.split(r"[_.]", segment) if t in ("wms", "wfs")), "")
-            if not token and segment in ("wmsserver", "wfsserver"):
-                token = segment[:3]
-            if token:
-                fmt = token
-                break
-    if not fmt and normalised in ("wms", "wfs"):
-        capabilities = any(name.lower() == "request" and value.lower() == "getcapabilities"
-                           for name, value in urllib.parse.parse_qsl(parts.query))
-        if last == "ows" or capabilities:
-            fmt = normalised
-    if not fmt and file_drop:
-        return None
-    return fmt or ""
-
-
-def _hub_resources(distributions) -> list:
-
-
-
-
-
-
-
-
-
-
-    if not isinstance(distributions, list):
-        return []
-    export_formats = _portal_table("hub_export_formats", {})
-    file_formats = _portal_table("hub_file_formats", {})
-    resources = []
-    for dist in distributions:
-        if not isinstance(dist, dict):
-            continue
-        url = ""
-        from_download = False
-        for key in ("download_url", "access_url"):
-            value = dist.get(key)
-            if isinstance(value, str):
-                url = value
-            elif isinstance(value, list):
-                url = next((v for v in value if isinstance(v, str)), "")
-            if url:
-                from_download = key == "download_url"
-                break
-        url = url.strip().rstrip("#").strip()
-        if not url.startswith(("http://", "https://")):
-            continue
-        declared = ""
-        raw_format = dist.get("format")
-        if isinstance(raw_format, dict):
-            for key in ("id", "label"):
-                if isinstance(raw_format.get(key), str):
-                    declared = raw_format[key]
-                    break
-        elif isinstance(raw_format, str):
-            declared = raw_format
-        if not declared and isinstance(dist.get("media_type"), str):
-            declared = dist["media_type"]
-        declared = declared.lower()
-        normalised = _hub_declared_format(declared)
-
-        parts = urllib.parse.urlsplit(url)
-        path = parts.path.lower().rstrip("/")
-        last = posixpath.basename(path)
-
-        fmt = _hub_link_format(url, parts, path, last, normalised, export_formats, file_formats)
-        if fmt is None:
-            continue
-        if not fmt:
-            if not from_download:
-
-
-                continue
-            if (last in _portal_table("hub_landing_names", []) or last.endswith((".html", ".htm"))
-                    or parts.fragment.startswith("/") or parts.fragment == "overview"
-                    or normalised == "html"):
-                continue
-            if not normalised:
-                continue
-            fmt = normalised
-        resources.append({"format": fmt, "url": url})
-    return resources
-
-
 def _parse_ckan_results(data: dict, format_pref: str) -> list:
+    data = _obj(data)
     results = []
-    datasets = data.get("result", {}).get("results", []) if "result" in data else data.get("results", [])
+    datasets = _obj(data.get("result", {})).get("results", []) if "result" in data else data.get("results", [])
     if not isinstance(datasets, list):
         return results
 
@@ -527,21 +306,15 @@ def _parse_ckan_results(data: dict, format_pref: str) -> list:
             continue
         title = _portal_text(ds.get("title"), 300)
         description = _portal_text(ds.get("notes") or ds.get("description"))
-        resources = ds.get("resources")
-        if not (isinstance(resources, list) and resources):
-            resources = _hub_resources(ds.get("distributions"))
+        resources = ds.get("resources") if isinstance(ds.get("resources"), list) else []
         resource = _pick_resource(resources, format_pref)
         if not resource:
             continue
         url = resource.get("url") or resource.get("download_url")
-        fmt = (resource.get("format") or "").lower()
+        fmt = _format_of(resource)
         if not url:
             continue
         result = _build_catalog_result(title, description, url, fmt, "ckan")
-
-
-
-
         licence = _portal_text(ds.get("license_title") or ds.get("license_id"), 150)
         if licence:
             result["license"] = licence
@@ -550,17 +323,19 @@ def _parse_ckan_results(data: dict, format_pref: str) -> list:
 
 
 def _parse_socrata_results(data: dict) -> list:
+    data = _obj(data)
     results = []
-    for ds in data.get("results", [])[:10]:
-        resource = ds.get("resource", {})
-        metadata = ds.get("metadata", {})
+    for ds in _first_datasets(data.get("results", [])):
+        resource = _obj(ds.get("resource", {}))
+        metadata = _obj(ds.get("metadata", {}))
         domain = metadata.get("domain")
         dataset_id = resource.get("id")
         if not domain or not dataset_id:
             continue
 
-        datatypes = [str(value).lower() for value in resource.get("columns_datatype", [])]
-        is_geospatial = any(any(geom in datatype for geom in links.SOCRATA_GEOMETRY_TYPES) for datatype in datatypes)
+        columns = resource.get("columns_datatype", [])
+        datatypes = [str(value).lower() for value in columns] if isinstance(columns, (list, dict)) else []
+        is_geospatial = any(any(geom in datatype for geom in _SOCRATA_GEOMETRY_TYPES) for datatype in datatypes)
         if not is_geospatial:
             continue
 
@@ -570,49 +345,6 @@ def _parse_socrata_results(data: dict) -> list:
         result = _build_catalog_result(title, description, download_url, "geojson", "socrata")
         result["dataset_id"] = dataset_id
         result["landing_page"] = ds.get("link") or ds.get("permalink")
-        results.append(result)
-    return results
-
-
-def _parse_arcgis_hub_results(data: dict) -> list:
-
-
-
-
-
-
-
-    results = []
-    for item in data.get("data", [])[:10]:
-        if not isinstance(item, dict):
-            continue
-        attributes = item.get("attributes") or {}
-        url = _portal_text(attributes.get("url"), 500)
-        if not url.startswith("https://"):
-            continue
-        title = _portal_text(attributes.get("name"), 300) or _portal_text(item.get("id"), 300)
-        description = _portal_text(attributes.get("searchDescription"))
-        owner = _portal_text(attributes.get("source") or attributes.get("owner"), 120)
-        result = {
-            "title": title,
-            "description": description,
-            "format": "arcgis",
-            "source_family": "arcgis_hub",
-            "service_url": url,
-            "import_method": "add_arcgis_rest_layer",
-            "import_arguments": {"url": url, "name": title},
-        }
-        if owner:
-            result["publisher"] = owner
-        licence = _portal_text(attributes.get("licenseInfo"), 200)
-        if licence:
-            result["license"] = licence
-        count = attributes.get("recordCount")
-        if isinstance(count, int):
-            result["feature_count"] = count
-        item_id = _portal_text(item.get("id"), 120)
-        if item_id:
-            result["landing_page"] = f"https://hub.arcgis.com/datasets/{item_id}"
         results.append(result)
     return results
 
@@ -652,8 +384,10 @@ def _build_custom_portal(portal_url: str, portal_type: str) -> dict | None:
 def _pick_resource(resources: list, format_pref: str) -> dict | None:
     preferred = None
     fallback = None
-    for res in resources:
-        fmt = (res.get("format") or "").lower()
+    for res in resources if isinstance(resources, list) else []:
+        if not isinstance(res, dict):
+            continue
+        fmt = _format_of(res)
         if any(marker in fmt for marker in source_rules.table("portals", "skip_formats", [])):
             continue
         url = res.get("url") or res.get("download_url")
@@ -826,16 +560,12 @@ def _page_distributions(final_url: str, page: str) -> list:
 
 def _inspect_json_payload(final_url: str, payload: dict) -> dict:
     if not isinstance(payload, dict):
-
-
         found = _json_download_links(payload)
         if found:
             return {"source_family": "json_api", "final_url": final_url, "layers": found,
                     "import_method": found[0]["add"]["tool"], "import_arguments": found[0]["add"]["args"],
-                    "message": ("A JSON answer that names files to download: each entry in layers carries the "
-                                "call that loads it, GeoJSON first.")}
-        return {"source_family": "json_api", "final_url": final_url,
-                "message": "JSON source detected, but no direct import strategy was inferred."}
+                    "hint": "inspect_json_downloads"}
+        return {"source_family": "json_api", "final_url": final_url, "message": "JSON source."}
     if payload.get("type") == "FeatureCollection":
         title = os.path.basename(urllib.parse.urlparse(final_url).path) or "dataset"
         return _build_direct_import_result(final_url, title, "geojson_feature_collection", "geojson")
@@ -844,40 +574,33 @@ def _inspect_json_payload(final_url: str, payload: dict) -> dict:
         return {"source_family": "stac_item", "final_url": final_url, "stac_version": payload.get("stac_version"),
                 "item_id": payload.get("id"), "collection": payload.get("collection"),
                 "assets": sorted((payload.get("assets") or {}).keys())[:20],
-                "import_method": "add_stac_layer", "import_arguments": {"item_url": final_url},
-                "message": "A STAC item: add_stac_layer streams its visual asset, or the one named in asset."}
+                "hint": "inspect_stac_item"}
     if "stac_version" in payload and payload.get("type") == "Collection":
         items = next((link.get("href") for link in payload.get("links") or []
                       if isinstance(link, dict) and link.get("rel") == "items"), "") or final_url.rstrip("/") + "/items"
         return {"source_family": "stac_collection", "final_url": final_url, "collection": payload.get("id"),
                 "title": payload.get("title"), "items_url": items,
-                "next_call": {"tool": "fetch_json",
-                              "args": {"url": items + ("&" if "?" in items else "?") + "limit=5"}},
-                "message": ("A STAC collection: it holds items, not one image. next_call reads a few items "
-                            "(bbox and datetime narrow the items URL); add_stac_layer takes an item's URL.")}
+                "hint": "inspect_stac_collection"}
     if "stac_version" in payload:
         return {
             "source_family": "stac_api",
             "final_url": final_url,
             "stac_version": payload.get("stac_version"),
             "collections": _extract_collection_ids(payload),
-            "message": "STAC API detected; a STAC-aware client, or collections/items, reads it.",
+            "hint": "inspect_stac_api",
         }
-
 
     service = ogc_inspect.json_service(final_url, payload)
     if service is not None:
         return service
 
     if isinstance(payload.get("collections"), list):
-
-
         source_family = "stac_api" if ogc_inspect.is_stac_collections(payload) else "ogc_api"
         return {
             "source_family": source_family,
             "final_url": final_url,
             "collections": _extract_collection_ids(payload),
-            "message": "Collection API detected; a collection items endpoint, or a dedicated connector, reads it.",
+            "hint": "inspect_collection_api",
         }
 
     if isinstance(payload.get("result"), dict) and isinstance(payload["result"].get("results"), list):
@@ -885,25 +608,24 @@ def _inspect_json_payload(final_url: str, payload: dict) -> dict:
             "source_family": "ckan_catalog",
             "final_url": final_url,
             "dataset_count": len(payload["result"].get("results", [])),
-            "message": "CKAN catalog detected. search_open_data can query CKAN portals with portal_type='ckan'.",
+            "hint": "inspect_ckan_catalog",
         }
 
     if isinstance(payload.get("results"), list) and payload["results"]:
-        first = payload["results"][0]
+        first = payload["results"][0] if isinstance(payload["results"][0], dict) else {}
         if "dataset_id" in first:
             return {
                 "source_family": "opendatasoft_catalog",
                 "final_url": final_url,
                 "dataset_count": len(payload["results"]),
-                "message": "OpenDataSoft catalog detected. search_open_data can query this portal directly.",
+                "hint": "inspect_ods_catalog",
             }
         if "resource" in first:
             return {
                 "source_family": "socrata_catalog",
                 "final_url": final_url,
                 "dataset_count": len(payload["results"]),
-                "message": "Socrata catalog detected. search_open_data can query this portal with "
-                "portal_type='socrata'.",
+                "hint": "inspect_socrata_catalog",
             }
 
     if isinstance(payload.get("data"), list):
@@ -911,7 +633,7 @@ def _inspect_json_payload(final_url: str, payload: dict) -> dict:
             "source_family": "data_gouv_catalog",
             "final_url": final_url,
             "dataset_count": len(payload["data"]),
-            "message": "data.gouv.fr catalog response detected.",
+            "hint": "inspect_datagouv_catalog",
         }
 
     if isinstance(payload.get("tiles"), list) and "VectorTileServer" in final_url:
@@ -920,14 +642,12 @@ def _inspect_json_payload(final_url: str, payload: dict) -> dict:
         template = template if template.startswith("http") else f"{base}/{template}"
         styles = str(payload.get("defaultStyles") or "resources/styles")
         return {"source_family": "arcgis_vectortile", "final_url": final_url, "name": payload.get("name"),
-                "import_method": "add_data",
-                "import_arguments": {"source": template, "kind": "vectortile", "style": f"{base}/{styles}/root.json"},
-                "message": "An ArcGIS vector tile service: it loads as a vector tile layer with its own style."}
+                "tile_template": template, "style_url": f"{base}/{styles}/root.json",
+                "hint": "inspect_arcgis_vt"}
     found = _json_download_links(payload)
     if found:
         out = {"source_family": "json_api", "final_url": final_url, "layers": found,
-               "message": ("A JSON answer that names files to download: each entry in layers carries the call "
-                           "that loads it, GeoJSON first.")}
+               "hint": "inspect_json_downloads"}
         out["import_method"] = found[0]["add"]["tool"]
         out["import_arguments"] = found[0]["add"]["args"]
         return out
@@ -1197,7 +917,11 @@ def deduce_listing_kind(key: str) -> str:
 def _extract_collection_ids(payload: dict) -> list[str]:
     collections = payload.get("collections", [])
     ids = []
+    if not isinstance(collections, list):
+        return ids
     for collection in collections[:20]:
+        if not isinstance(collection, dict):
+            continue
         identifier = collection.get("id") or collection.get("name")
         if identifier:
             ids.append(str(identifier))
@@ -1205,5 +929,8 @@ def _extract_collection_ids(payload: dict) -> list[str]:
 
 
 def _strip_query_string(url: str) -> str:
-    parsed = urllib.parse.urlsplit(url)
+    try:
+        parsed = urllib.parse.urlsplit(url)
+    except ValueError:
+        return url
     return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))

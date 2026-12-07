@@ -353,9 +353,12 @@ def _add_path_layer(crs, path: dict) -> dict:
     feature.setAttributes([path["length_km"], path["drop_m"]])
     line.dataProvider().addFeatures([feature])
     line.updateExtents()
+    from ..core import tool_rules
+
+    hydro = tool_rules.section("cartography").get("hydrology_styles") or {}
     symbol = line.renderer().symbol()
-    symbol.setColor(QColor("#d7301f"))
-    symbol.setWidth(0.9)
+    symbol.setColor(QColor(hydro.get("path_color", "#cc0000")))
+    symbol.setWidth(float(hydro.get("path_width", 0.9)))
     QgsProject.instance().addMapLayer(line)
     return {"path_layer_id": line.id(), "path_layer_name": line.name()}
 
@@ -415,7 +418,10 @@ def _add_ramp_raster(path: str, name: str, low: float, high: float, what: str) -
     if not layer.isValid():
         return tool_error(f"QGIS could not open the {what} it wrote ({path}).", "EXECUTION_FAILED",
                           hint="ramp_raster_open_failed", what=what, path=path)
-    styled = apply_ramp_style(layer, 1, "Blues", 0, "", low, high)
+    from ..core import tool_rules
+
+    hydro = tool_rules.section("cartography").get("hydrology_styles") or {}
+    styled = apply_ramp_style(layer, 1, str(hydro.get("ramp") or "Blues"), 0, "", low, high)
     QgsProject.instance().addMapLayer(layer)
     layer.triggerRepaint()
     renderer = layer.renderer()
@@ -444,10 +450,14 @@ def _add_drainage_layers(crs_wkt: str, streams_name: str, rows: list, watershed_
     watershed = _add_watershed_layer(watershed_wkb, crs_wkt, watershed_name, attributes)
     layer = QgsProject.instance().mapLayer(watershed["layer_id"])
     if layer is not None and layer.renderer() is not None:
+        from ..core import tool_rules
 
-
-        layer.renderer().setSymbol(QgsFillSymbol.createSimple(
-            {"style": "no", "outline_color": "#08306b", "outline_width": "0.8"}))
+        hydro = tool_rules.section("cartography").get("hydrology_styles") or {}
+        layer.renderer().setSymbol(QgsFillSymbol.createSimple({
+            "style": "no",
+            "outline_color": str(hydro.get("watershed_outline_color", "#000080")),
+            "outline_width": str(hydro.get("watershed_outline_width", 0.8)),
+        }))
         layer.triggerRepaint()
     streams = _add_stream_layers(crs_wkt, streams_name, rows, None) if rows else None
     out = {"watershed": watershed, "streams": streams}

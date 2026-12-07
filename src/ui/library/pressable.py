@@ -19,7 +19,7 @@
 from __future__ import annotations
 
 from qgis.PyQt.QtCore import QRectF, Qt
-from qgis.PyQt.QtGui import QColor, QPainter
+from qgis.PyQt.QtGui import QColor, QPainter, QPen
 from qgis.PyQt.QtWidgets import QLabel, QWidget
 
 from ..cards_click import PressSurface
@@ -40,8 +40,9 @@ def labels_through(root: QWidget) -> None:
 class Pressable(PressSurface):
 
 
-    def __init__(self, parent=None, radius: int = 10, rest=None, hover=None, press=None):
-        super().__init__(parent)
+    def __init__(self, parent=None, radius: int = 10, rest=None, hover=None, press=None,
+                 focus: Qt.FocusPolicy = Qt.FocusPolicy.TabFocus):
+        super().__init__(parent, focus)
 
         self._radius = radius
         self._rest = rest
@@ -104,15 +105,37 @@ class Pressable(PressSurface):
             return self._colour(self._hover_colour) or self._colour(self._rest)
         return self._colour(self._rest)
 
+    def keyPressEvent(self, event):  # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if not event.isAutoRepeat():
+                self.click()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def focusInEvent(self, event):  # noqa: N802
+        super().focusInEvent(event)
+        self.update()
+
+    def focusOutEvent(self, event):  # noqa: N802
+        super().focusOutEvent(event)
+        self.update()
+
     def paintEvent(self, event):  # noqa: N802
         colour = self.background()
-        if colour is not None and colour.alpha() > 0:
+        ring = self._focused or self.hasFocus()
+        if (colour is not None and colour.alpha() > 0) or ring:
             painter = QPainter(self)
             try:
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(colour)
-                painter.drawRoundedRect(QRectF(self.rect()), self._radius, self._radius)
+                if colour is not None and colour.alpha() > 0:
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(colour)
+                    painter.drawRoundedRect(QRectF(self.rect()), self._radius, self._radius)
+                if ring:
+                    painter.setPen(QPen(QColor(common.T.text), 2))
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    painter.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), self._radius, self._radius)
             finally:
                 painter.end()
         super().paintEvent(event)

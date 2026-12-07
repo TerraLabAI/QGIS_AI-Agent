@@ -119,8 +119,8 @@ def _osm_from_hosted(plan: list, box, args: dict, km2: float) -> dict:
 
         coded = next((f for f in failures if f.get("hint") == "hosted_unreachable"),
                      next((f for f in failures if f.get("hint")), {}))
-        return {**tool_error(f"{km2:,.0f} km² of {themes} could not be served from TerraLab's tiles: "
-                             + "; ".join(errors), first.get("code") or "EXECUTION_FAILED",
+        return {**tool_error(f"{km2:,.0f} km² of {themes} failed: " + "; ".join(errors),
+                             first.get("code") or "EXECUTION_FAILED",
                              **{k: coded[k] for k in ("hint", "variant") if k in coded}),
                 "box_km2": round(km2, 1)}
     served = [layer["theme"] for layer in layers]
@@ -129,9 +129,7 @@ def _osm_from_hosted(plan: list, box, args: dict, km2: float) -> dict:
             "feature_count": sum(int(layer.get("feature_count") or 0) for layer in layers),
             "skipped_themes": errors, "crs": "EPSG:4326",
             "licence": ", ".join(sorted({layer.get("licence", "") for layer in layers if layer.get("licence")})),
-            "_note": (f"Served from TerraLab's hosted tiles: the query's tags map to {', '.join(served)}, "
-                      "filtered on the same tag values and clipped to the box by our open data API. "
-                      "Overpass was not asked.")}
+            "hint": "osm_hosted_served"}
     filters = {theme: wanted for theme, wanted in plan if wanted}
     if filters:
         made["filters"] = filters
@@ -143,8 +141,9 @@ def _osm_from_hosted(plan: list, box, args: dict, km2: float) -> dict:
         made["coverage"] = "partial"
     if partial:
         made["truncated"] = True
-        made["_note"] += (f" {', '.join(partial)} stopped at the service's limit or lost a clip: part of the box is "
-                          "missing from the map, not empty.")
+        note = (f"{', '.join(partial)} stopped at the service's limit or lost a clip: part of the box is "
+                "missing from the map, not empty.")
+        made["_note"] = f"{made['_note']} {note}".strip() if made.get("_note") else note
         made.update(_named("partial_advice", coded_fact(hint="osm_hosted_partial", themes=partial)))
     if later:
         return continue_in_background(later, made)
@@ -177,10 +176,8 @@ def _own_has_no_history(errors) -> bool:
 
 
 def _no_history_over_cap(area_km2: float, public_cap: float) -> dict:
-    return tool_error(f"TerraLab's own Overpass instance holds current data only, no history, so a dated "
-                      f"query goes to the public mirrors, and {area_km2:,.0f} square kilometres is more than "
-                      "a public mirror is sent in one call.", limits.CEILING_CODE,
-                      hint="overpass_no_history_over_cap",
+    return tool_error(f"Dated query over {area_km2:,.0f} km² exceeds public cap ({public_cap:,.0f} km²).",
+                      limits.CEILING_CODE, hint="overpass_no_history_over_cap",
                       box_km2=round(area_km2, 1), cap_km2=round(public_cap, 1))
 
 
@@ -226,20 +223,8 @@ def _osm_endpoints(km2: float) -> list:
 
 
 def _osm_fallback_warning(endpoint_used, own_failed: bool) -> str:
-
-
-
-
-
-
     host = urllib.parse.urlsplit(str(endpoint_used)).hostname or str(endpoint_used)
-    if own_failed:
-        why = "TerraLab's own Overpass instance is not answering"
-    elif volume_guard.own_overpass_down():
-        why = "TerraLab's own Overpass instance did not answer a call in the last few minutes"
-    else:
-        why = "this session's Overpass list does not name TerraLab's own instance"
-    return f"{why}, so this came from the public mirror {host}, a public fallback."
+    return f"Fallback mirror: {host}."
 
 
 def _named(key: str, fact: dict) -> dict:
@@ -284,12 +269,7 @@ def _osm_area_refusal(km2: float, box=None, args: dict | None = None) -> dict | 
 
 
     fit = volume_guard.fitting_zone(dict(zip(("south", "west", "north", "east"), box)), ceiling) if box else {}
-    if themes:
-        what = (f"{km2:,.0f} square kilometres is over the {ceiling:,.0f} TerraLab's tiles clip "
-                f"{', '.join(themes)} to in one fetch_osm_data call; the request was not sent.")
-    else:
-        what = (f"{km2:,.0f} square kilometres is over the {ceiling:,.0f} one fetch_osm_data "
-                "call may cover; the request was not sent.")
+    what = f"{km2:,.0f} km² exceeds the {ceiling:,.0f} km² area limit; request not sent."
 
 
     return tool_error(what + volume_guard.WHOLE_BEFORE_PART, limits.CEILING_CODE,
@@ -405,7 +385,7 @@ def _fetch_building_footprints(args: dict) -> dict:
 
             detail = ""
             try:
-                detail = json.loads(error.read().decode("utf-8", "replace")).get("error", "")
+                detail = json.loads(error.read(65536).decode("utf-8", "replace")).get("error", "")
             except (ValueError, OSError, AttributeError):
                 pass
 
@@ -644,9 +624,11 @@ def _fetch_osm_data(args: dict, check_only: bool = False) -> dict:
                           f"{{xmin, ymin, xmax, ymax}}; got keys {sorted(bbox)}.", "INVALID_ARGS",
                           hint="osm_bbox_keys")
     try:
-        inverted = float(east) <= float(west) or float(north) <= float(south)
+
+        crossing = limits.crosses_180(west, east)
+        inverted = (float(east) <= float(west) and not crossing) or float(north) <= float(south)
     except (TypeError, ValueError):
-        inverted = False
+        crossing = inverted = False
     if inverted:
 
 
@@ -661,7 +643,8 @@ def _fetch_osm_data(args: dict, check_only: bool = False) -> dict:
     except (TypeError, ValueError):
         area_km2 = 0.0
     query = _repaired_query(query, (south, west, north, east))
-    plan = volume_guard.hosted_plan(query) if volume_guard.hosted_fallback("fetch_osm_data", args) else []
+    plan = (volume_guard.hosted_plan(query) if not crossing and volume_guard.hosted_fallback("fetch_osm_data", args)
+            else [])
     if plan:
         if check_only:
 
@@ -680,12 +663,14 @@ def _fetch_osm_data(args: dict, check_only: bool = False) -> dict:
 
         raise ServedValueMissing("overpass_mirrors")
 
-    if volume_guard.lifted(args):
+    if volume_guard.lifted(args) and not crossing:
+
 
 
         final_query = _with_drawable_out(_bounded_query(query, (south, west, north, east)))
         return _osm_stream_load(query, final_query, args, area_km2, layer_name, (west, south, east, north))
-    tiles = _osm_tiles((south, west, north, east), area_km2, args)
+    tiles = [tile for side in limits.sides_of_180((south, west, north, east))
+             for tile in _osm_tiles(side, limits.bbox_km2(*side), args)]
     got = (_overpass_answer(query, tiles[0], args, area_km2) if len(tiles) == 1
            else _overpass_tiled(query, tiles, args, area_km2))
     if "elements" not in got:
@@ -781,12 +766,9 @@ def _fetch_osm_data(args: dict, check_only: bool = False) -> dict:
             out["_note"] = clamped["note"]
             out["note_next_hint"] = clamped["note_next_hint"]
         if got.get("tiles"):
-
-
             out["tiles"] = got["tiles"]
-            out["_note"] = (str(out.get("_note") or "") + (
-                f" This {area_km2:,.0f} km² box was read from TerraLab's Overpass in {got['tiles']} tiles "
-                "and merged into this one layer, features on tile edges kept once.")).strip()
+            out["box_km2"] = round(area_km2, 1)
+            out["hint"] = "osm_tiles_merged_note"
             out.update(_named("tiles_advice", coded_fact(hint="osm_tiles_merged", tiles=got["tiles"])))
     return out
 
@@ -880,22 +862,17 @@ def _overpass_answer(query: str, box, args: dict, area_km2: float) -> dict:
         public_cap = (volume_guard.dense_max_km2() if volume_guard.is_dense("fetch_osm_data", args)
                       else limits.current("MAX_FETCH_KM2"))
         if not endpoints and area_km2 > public_cap:
-
-
-
-            return tool_error(f"{area_km2:,.0f} square kilometres needs TerraLab's own Overpass instance, "
-                              "which is not answering or not served to this session.", limits.CEILING_CODE,
+            return tool_error(f"{area_km2:,.0f} km² exceeds public Overpass cap ({public_cap:,.0f} km²).",
+                              limits.CEILING_CODE,
                               **volume_guard.coded(hint="area_cap", variant="fetch_osm_data"),
                               box_km2=round(area_km2, 1), cap_km2=round(public_cap, 1))
         if raw is None and fell_back and area_km2 > public_cap:
-
-
             if _own_has_no_history(errors):
                 return _no_history_over_cap(area_km2, public_cap)
             if own_failed:
                 volume_guard.note_own_overpass_down()
-            return tool_error(f"TerraLab's own Overpass instance did not answer{_overpass_why(errors)}, and "
-                              f"{area_km2:,.0f} square kilometres is more than the public mirrors are asked for.",
+            return tool_error(f"Primary Overpass unavailable{_overpass_why(errors)}; "
+                              f"{area_km2:,.0f} km² exceeds public cap ({public_cap:,.0f} km²).",
                               limits.CEILING_CODE, hint="overpass_own_down_over_cap",
                               box_km2=round(area_km2, 1), cap_km2=round(public_cap, 1))
         if raw is None and fell_back:
@@ -922,8 +899,7 @@ def _overpass_answer(query: str, box, args: dict, area_km2: float) -> dict:
 
     truncated_remark = ""
     if raw is None:
-        down_prefix = ("TerraLab's Overpass instance is down and the public mirrors failed too. "
-                       if fell_back else "")
+        down_prefix = "Overpass mirrors unavailable. " if fell_back else ""
         if timeout_answers:
 
 
@@ -1282,22 +1258,20 @@ def _osm_stream_fetch(final_query: str, directory: str, area_km2: float, args: d
     public_cap = (volume_guard.dense_max_km2() if volume_guard.is_dense("fetch_osm_data", args)
                   else limits.current("MAX_FETCH_KM2"))
     if not endpoints and area_km2 > public_cap:
-        return tool_error(f"{area_km2:,.0f} square kilometres needs TerraLab's own Overpass instance, "
-                          "which is not answering or not served to this session.", limits.CEILING_CODE,
+        return tool_error(f"{area_km2:,.0f} km² exceeds public Overpass cap ({public_cap:,.0f} km²).",
+                          limits.CEILING_CODE,
                           **volume_guard.coded(hint="area_cap", variant="fetch_osm_data"),
                           box_km2=round(area_km2, 1), cap_km2=round(public_cap, 1))
     if path is None and own_failed and area_km2 > public_cap:
-
-
         if _own_has_no_history(errors):
             return _no_history_over_cap(area_km2, public_cap)
         volume_guard.note_own_overpass_down()
         if links and all(links):
             return link_failure()
-        return tool_error(f"TerraLab's own Overpass instance is not answering, and {area_km2:,.0f} square "
-                          "kilometres is more than a public mirror is sent.", limits.CEILING_CODE,
-                          hint="overpass_own_down_over_cap", variant="stream",
-                          box_km2=round(area_km2, 1), cap_km2=round(public_cap, 1))
+        return tool_error(
+            f"Primary Overpass unavailable; {area_km2:,.0f} km² exceeds public cap ({public_cap:,.0f} km²).",
+            limits.CEILING_CODE, hint="overpass_own_down_over_cap", variant="stream",
+            box_km2=round(area_km2, 1), cap_km2=round(public_cap, 1))
     warning = ""
     if path is None and fell_back:
         if own_failed and not _own_has_no_history(errors):
@@ -1308,7 +1282,7 @@ def _osm_stream_fetch(final_query: str, directory: str, area_km2: float, args: d
             warning = _osm_fallback_warning(endpoint_used, own_failed)
     if path is not None:
         return {"path": path, "endpoint": endpoint_used, "warning": warning}
-    down_prefix = ("TerraLab's Overpass instance is down and the public mirrors failed too. " if fell_back else "")
+    down_prefix = "Overpass mirrors unavailable. " if fell_back else ""
     if partial:
 
         endpoint_used, (path, remark) = max(partial.items(), key=lambda kv: os.path.getsize(kv[1][0]))

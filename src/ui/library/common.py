@@ -167,8 +167,7 @@ COLUMN_W = 820
 TILE_MIN_W = 200
 TILE_GAP = SPACE_2
 
-
-TILE_TEXT_H = 120
+TILE_TEXT_H = 96
 
 
 def px(value: int) -> int:
@@ -228,14 +227,15 @@ def search_qss(name: str, height: int = 36, filled: bool = False) -> str:
 
 
 
-    inner = height - 2
+    scaled = px(height)
+    inner = scaled - 2
     ground, edge = (T.bubble, "transparent") if filled else (T.bg, T.border)
     return qss(
         f"QLineEdit#{name} {{ background: {ground}; border: 1px solid {edge};"
-        f" border-radius: {height // 2}px; padding: 0 14px 0 40px; font-size: {BODY_PX}px;"
+        f" border-radius: {scaled // 2}px; padding: 0 14px 0 40px; font-size: {BODY_PX}px;"
         f" color: {T.text}; selection-background-color: {T.selected};"
         f" selection-color: {T.text}; min-height: {inner}px; max-height: {inner}px; }}"
-        f"QLineEdit#{name}:focus {{ border-color: {T.border if filled else T.text_2}; }}"
+        f"QLineEdit#{name}:focus {{ border-color: {T.text_2}; }}"
     )
 
 
@@ -244,25 +244,28 @@ BUTTON_H = 36
 
 def primary_qss() -> str:
 
+    h = px(BUTTON_H)
     return qss(
-        f"QPushButton {{ background: {T.primary}; color: {T.on_primary}; border: none;"
-        f" border-radius: {BUTTON_H // 2}px; padding: 0 16px; min-height: {BUTTON_H}px;"
-        f" max-height: {BUTTON_H}px; font-size: {BODY_PX}px;{weight_css(MEDIUM)} }}"
+        f"QPushButton {{ background: {T.primary}; color: {T.on_primary}; border: 2px solid transparent;"
+        f" border-radius: {h // 2}px; padding: 0 14px; min-height: {h - 4}px;"
+        f" max-height: {h - 4}px; font-size: {BODY_PX}px;{weight_css(MEDIUM)} }}"
         f"QPushButton:hover {{ background: {T.primary_hover}; }}"
         f"QPushButton:pressed {{ background: {T.text_2}; }}"
-        f"QPushButton:focus {{ outline: none; }}"
+        f"QPushButton:focus {{ border: 2px solid {T.text_2}; outline: none; }}"
     )
 
 
 def secondary_qss() -> str:
 
+    h = px(BUTTON_H)
     return qss(
         f"QPushButton {{ background: {T.bg}; color: {T.text}; border: 1px solid {T.border};"
-        f" border-radius: {BUTTON_H // 2}px; padding: 0 15px; min-height: {BUTTON_H - 2}px;"
-        f" max-height: {BUTTON_H - 2}px; font-size: {BODY_PX}px;{weight_css(MEDIUM)} }}"
+        f" border-radius: {h // 2}px; padding: 0 15px; min-height: {h - 2}px;"
+        f" max-height: {h - 2}px; font-size: {BODY_PX}px;{weight_css(MEDIUM)} }}"
         f"QPushButton:hover {{ background: {T.hover}; }}"
         f"QPushButton:pressed {{ background: {T.press}; }}"
-        f"QPushButton:focus {{ outline: none; }}"
+        f"QPushButton:focus {{ border: 2px solid {T.text}; padding: 0 14px; min-height: {h - 4}px;"
+        f" max-height: {h - 4}px; outline: none; }}"
     )
 
 

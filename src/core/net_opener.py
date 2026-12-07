@@ -7,7 +7,7 @@ from __future__ import annotations
 import contextlib
 import http.client
 import ipaddress
-import select
+import selectors
 import socket
 import ssl
 import threading
@@ -180,7 +180,11 @@ def _ssl_context():
                 _SSL_CONTEXT.load_verify_locations(
                     cadata=_SSL_CA_PEM.decode("ascii", "ignore"))
             except Exception as exc:  # noqa: BLE001
-                log_warning(f"QGIS trusted certificates not added to tool fetches: {exc}")
+                from .ws_protocol import _load_pem_certs
+                try:
+                    _load_pem_certs(_SSL_CONTEXT, _SSL_CA_PEM)
+                except Exception:  # noqa: BLE001
+                    log_warning(f"QGIS trusted certificates not added to tool fetches: {exc}")
     return _SSL_CONTEXT
 
 
@@ -511,7 +515,10 @@ def _still_quiet(conn) -> bool:
     try:
         if getattr(sock, "pending", None) and sock.pending():
             return False
-        readable, _, _ = select.select([sock], [], [], 0)
+
+        with selectors.DefaultSelector() as sel:
+            sel.register(sock, selectors.EVENT_READ)
+            readable = sel.select(0)
     except (OSError, ValueError):
         return False
     return not readable
@@ -670,7 +677,9 @@ def set_proxy(address: str | None) -> bool:
     with _PROXY_LOCK:
         if address == _PROXY_URL:
             return False
-        old, _OPENER = _OPENER, _build_opener(*_handlers(address))
+
+
+        old, _OPENER = _OPENER, None
         _PROXY_URL = address
     _drop_pool(old)
     log_warning(f"Tool fetches now go through {_redact_proxy(address)}." if address
@@ -772,6 +781,11 @@ def _explain_url_error(exc: urllib.error.URLError) -> urllib.error.URLError:
             f"{reason}. The server's TLS certificate was not accepted. If this host uses a private "
             "or company certificate authority, add it in QGIS Settings > Options > Authentication.")
     if lowered.startswith("tunnel connection failed"):
+        if "407" in lowered:
+            return urllib.error.URLError(
+                f"{reason}. The network proxy requires authentication (HTTP 407). "
+                f"Check the proxy credentials in QGIS Settings > Options > Network "
+                f"({proxy_in_use() or 'system settings'}).")
 
 
 

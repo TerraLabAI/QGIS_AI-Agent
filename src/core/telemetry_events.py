@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-REGISTRY_VERSION = 298
+REGISTRY_VERSION = 389
 
 PLUGIN_FIRST_OPEN = "plugin_first_open"
 PLUGIN_OPENED = "plugin_opened"
@@ -21,6 +21,9 @@ AGENT_QUESTION_ANSWERED = "agent_question_answered"
 AGENT_UNDO_USED = "agent_undo_used"
 
 AGENT_LAYER_REMOVED = "agent_layer_removed"
+
+AGENT_IMAGE_RESULT = "agent_image_result"
+AGENT_SEGMENT_RESULT = "agent_segment_result"
 PLUGIN_ERROR = "plugin_error"
 QUOTA_EXHAUSTED = "quota_exhausted"
 LOW_BALANCE_CARD_SHOWN = "low_balance_card_shown"
@@ -123,6 +126,7 @@ AGENT_SUGGESTION_TAKEN = "agent_suggestion_taken"
 AGENT_SUGGESTION_DISMISSED = "agent_suggestion_dismissed"
 
 ALL_EVENTS = frozenset({
+    AGENT_IMAGE_RESULT, AGENT_SEGMENT_RESULT,
     AGENT_DICTATION_FAILED,
     AGENT_SUGGESTION_SHOWN, AGENT_SUGGESTION_TAKEN, AGENT_SUGGESTION_DISMISSED,
     PROMPT_QUESTION_SHOWN, PROMPT_QUESTION_ANSWERED,

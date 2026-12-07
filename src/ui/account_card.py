@@ -51,7 +51,7 @@ from .card_controls import (
 )
 from .confirm_dialog import SIDE_PAD
 from .external_links import open_external_url
-from .font_scale import scale_px_length, scale_qss_font_px, widget_pixel_ratio
+from .font_scale import apply_font_scale_to_tree, scale_px_length, scale_qss_font_px, widget_pixel_ratio
 from .icons import icon_for, pixmap_for
 from .settings_pages import GHOST_BTN_QSS, INPUT_QSS, PRIMARY_BTN_QSS
 from .shared import (
@@ -59,8 +59,10 @@ from .shared import (
     AGENT_REQUEST_ID,
     available_screen_rect,
     exec_dialog,
+    keep_on_screen,
     popup_menu,
     resolve_qt_enum,
+    screen_area_at,
 )
 from .style import (
     _BTN_PRIMARY,
@@ -80,6 +82,7 @@ from .style import (
     SPACE_STAGE,
     SPACE_TIGHT,
     WEIGHT_TITLE,
+    keyboard_ring,
     qcolor,
 )
 from .widgets import ChatLabel, placeholder_ink
@@ -87,14 +90,16 @@ from .widgets import ChatLabel, placeholder_ink
 _SPLIT_LEFT = (_BTN_PRIMARY.replace("padding: 0 12px", "padding: 0 12px 0 16px")
                + "QPushButton { border-top-right-radius: 0px; border-bottom-right-radius: 0px; }")
 _SPLIT_RIGHT = (_BTN_PRIMARY.replace("padding: 0 12px", "padding: 0px")
-                + "QPushButton { border-top-left-radius: 0px; border-bottom-left-radius: 0px; }")
+                + "QPushButton { border-top-left-radius: 0px; border-bottom-left-radius: 0px; }"
+                + 'QPushButton[ring="true"]:focus { padding: 0px; }')
 _TITLE_QSS = scale_qss_font_px(
     f"QLabel {{ font-size: {FONT_BASE}px; font-weight: {S.WEIGHT_MEDIUM}; color: {INK}; background: transparent; "
     f"border: none; }}")
 _SUB_QSS = scale_qss_font_px(
     f"QLabel {{ font-size: {S.FONT_BODY}px; color: {INK_2}; background: transparent; border: none; }}")
 
-_SAVE_QSS = PRIMARY_BTN_QSS + f"QPushButton:disabled {{ background: {S.HOVER}; color: {INK_3}; }}"
+_SAVE_QSS = PRIMARY_BTN_QSS + (
+    f"QPushButton:disabled {{ background: {S.ACCENT_BORDER}; color: {S.ON_ACCENT_DISABLED}; }}")
 _SAVED_QSS = PRIMARY_BTN_QSS + (f"QPushButton, QPushButton:disabled {{ background: {S.OFFER_FILL};"
                                 f" color: {S.ON_OFFER}; }}")
 _PRIVACY_QSS = scale_qss_font_px(
@@ -371,7 +376,7 @@ class AccountCard(_Card, FoldMixin):
         pair = QWidget(parent)
         line = QHBoxLayout(pair)
         line.setContentsMargins(0, 0, 0, 0)
-        line.setSpacing(SPACE_TIGHT)
+        line.setSpacing(1)
         line.addWidget(yes)
         line.addWidget(more)
         self._allow_yes, self._allow_more = yes, more
@@ -386,7 +391,13 @@ class AccountCard(_Card, FoldMixin):
         always = menu.addAction(self.tr("Always allow {label}").format(label=self.label))
         always.setObjectName("accountAllowAlways")
         always.triggered.connect(self._allow_always)
-        popup_menu(menu, anchor.mapToGlobal(anchor.rect().bottomLeft()))
+        pos = anchor.mapToGlobal(anchor.rect().bottomLeft())
+        hint = menu.sizeHint()
+        area = screen_area_at(pos, anchor)
+        if area is not None:
+            from qgis.PyQt.QtCore import QPoint
+            pos = QPoint(*keep_on_screen(pos.x(), pos.y(), hint.width(), hint.height(), area))
+        popup_menu(menu, pos)
 
     def _allow_thread(self) -> None:
         self._answer(accounts.ANSWER + "thread")
@@ -404,6 +415,7 @@ class AccountCard(_Card, FoldMixin):
         toggle.setObjectName("accountDetails")
         toggle.setStyleSheet(_BTN_QUIET_LINK + "QPushButton { padding-left: 0px; }")
         toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        keyboard_ring(toggle)
         toggle.setIcon(icon_for(toggle, "chevron_right", scale_px_length(12), QColor(INK_2)))
         text = ChatLabel("\n".join(lines), box, wrap=True, selectable=True)
         text.setObjectName("accountDetailsText")
@@ -491,11 +503,15 @@ class AccountCard(_Card, FoldMixin):
         else:
             dialog = SignInDialog(self.host, self.window(), origin=origin, check_url=url)
         try:
-            if exec_dialog(dialog) == QDialog.DialogCode.Accepted and dialog.saved:
+            from ..core.qt_compat import qt_deleted
+            if exec_dialog(dialog) == QDialog.DialogCode.Accepted and not qt_deleted(dialog) and dialog.saved:
                 telemetry.track(ev.ACCOUNT_CONNECTED, {"provider": self._tag, "method": dialog.method})
-                self._answer(accounts.ANSWER + "signed_in")
+                if not qt_deleted(self):
+                    self._answer(accounts.ANSWER + "signed_in")
         finally:
-            dialog.deleteLater()
+            from ..core.qt_compat import qt_deleted
+            if not qt_deleted(dialog):
+                dialog.deleteLater()
 
     def _answer(self, choice: str) -> None:
         if self.answer is None:
@@ -586,6 +602,7 @@ class SignInDialog(QDialog):
         self._open.setObjectName("accountOpenPage")
         self._open.setStyleSheet(_BTN_QUIET_LINK + "QPushButton { padding-left: 0px; }")
         self._open.setCursor(Qt.CursorShape.PointingHandCursor)
+        keyboard_ring(self._open)
         self._open.hide()
         layout.addWidget(self._open, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addSpacing(scale_px_length(SPACE_OUTER))
@@ -605,6 +622,7 @@ class SignInDialog(QDialog):
         self._toggle.setObjectName("accountSignInToggle")
         self._toggle.setStyleSheet(_BTN_QUIET_LINK)
         self._toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        keyboard_ring(self._toggle)
         self._toggle.clicked.connect(self._switch)
         layout.addSpacing(scale_px_length(SPACE_CARD))
         layout.addWidget(self._toggle, 0, Qt.AlignmentFlag.AlignLeft)
@@ -634,12 +652,15 @@ class SignInDialog(QDialog):
         cancel = QPushButton(self.tr("Cancel"), self)
         cancel.setObjectName("accountSignInCancel")
         cancel.setStyleSheet(GHOST_BTN_QSS)
+        cancel.setAutoDefault(False)
+        keyboard_ring(cancel)
         cancel.clicked.connect(self.reject)
         footer.addWidget(cancel)
         self._save = QPushButton(self.tr("Connect"), self)
         self._save.setObjectName("accountSignInSave")
         self._save.setStyleSheet(_SAVE_QSS)
         self._save.setDefault(True)
+        keyboard_ring(self._save)
         self._save.clicked.connect(self._store)
 
         self._save.setText(self.tr("Checking…"))
@@ -652,6 +673,7 @@ class SignInDialog(QDialog):
         footer.addWidget(self._save)
         layout.addLayout(footer)
         self._show_mode()
+        apply_font_scale_to_tree(self)
         self._user.setFocus()
 
     def showEvent(self, event):  # noqa: N802
@@ -665,9 +687,17 @@ class SignInDialog(QDialog):
         fade.setStartValue(0.0)
         fade.setEndValue(1.0)
         fade.setEasingCurve(EASE_ENTER)
-        fade.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+        self._show_fade = fade
+        fade.start()
 
     def done(self, result) -> None:  # noqa: D401
+        fade = getattr(self, "_show_fade", None)
+        if fade is not None:
+            self._show_fade = None
+            try:
+                fade.stop()
+            except RuntimeError:
+                pass
         self._stop_check()
         for edit in (self._user, self._password, self._value):
             edit.clear()
@@ -703,25 +733,52 @@ class SignInDialog(QDialog):
         self._reply, self._save_after = reply, save
         timer = QTimer(self)
         timer.setSingleShot(True)
-        timer.timeout.connect(lambda: self._checked(None))
+        timer.timeout.connect(self._on_check_timeout)
         timer.start(_CHECK_MS)
         self._check_timer = timer
-        reply.metaDataChanged.connect(lambda: self._checked(reply.attribute(_STATUS_ATTR)))
-        reply.finished.connect(lambda: self._checked(reply.attribute(_STATUS_ATTR)))
+        reply.metaDataChanged.connect(self._on_reply_signal)
+        reply.finished.connect(self._on_reply_signal)
+        if reply.isFinished():
+            QTimer.singleShot(0, self._on_reply_signal)
+
+    def _on_check_timeout(self) -> None:
+        from ..core.qt_compat import qt_deleted
+        if not qt_deleted(self):
+            self._checked(None)
+
+    def _on_reply_signal(self) -> None:
+        from ..core.qt_compat import qt_deleted
+        if qt_deleted(self):
+            return
+        reply = self._reply
+        if reply is None or qt_deleted(reply):
+            return
+        try:
+            status = reply.attribute(_STATUS_ATTR)
+        except RuntimeError:
+            status = None
+        self._checked(status)
 
     def _stop_check(self):
+
+        from ..core.qt_compat import disconnect_quietly, qt_deleted
 
         reply, save = self._reply, getattr(self, "_save_after", None)
         if reply is None:
             return None
         self._reply, self._save_after = None, None
-        self._check_timer.stop()
+        timer = getattr(self, "_check_timer", None)
+        if timer is not None and not qt_deleted(timer):
+            timer.stop()
         quiet_credentials.release()
-        try:
-            reply.abort()
-            reply.deleteLater()
-        except RuntimeError:
-            pass
+        if not qt_deleted(reply):
+            disconnect_quietly(reply, "metaDataChanged", self._on_reply_signal)
+            disconnect_quietly(reply, "finished", self._on_reply_signal)
+            try:
+                reply.abort()
+                reply.deleteLater()
+            except RuntimeError:
+                pass
         return save
 
     def _checked(self, status) -> None:
@@ -764,13 +821,14 @@ class SignInDialog(QDialog):
 
     def _add_eye(self, edit: QLineEdit) -> None:
 
-        eye = edit.addAction(icon_for(edit, "eye", scale_px_length(14), QColor(INK_3)),
+        eye = edit.addAction(icon_for(edit, "lu.eye", scale_px_length(14), QColor(INK_3)),
                              QLineEdit.ActionPosition.TrailingPosition)
         eye.setToolTip(self.tr("Show"))
 
         def flip() -> None:
             hidden = edit.echoMode() == QLineEdit.EchoMode.Password
             edit.setEchoMode(QLineEdit.EchoMode.Normal if hidden else QLineEdit.EchoMode.Password)
+            eye.setIcon(icon_for(edit, "lu.eye-off" if hidden else "lu.eye", scale_px_length(14), QColor(INK_3)))
             eye.setToolTip(self.tr("Hide") if hidden else self.tr("Show"))
         eye.triggered.connect(flip)
 
@@ -794,7 +852,9 @@ class SignInDialog(QDialog):
 
 
         if on_screen(self):
-            QTimer.singleShot(450, self.accept)
+            from ..core.qt_compat import one_shot
+            self._accept_timer = one_shot(self, self.accept, 450)
+            self._accept_timer.start()
         else:
             self.accept()
 

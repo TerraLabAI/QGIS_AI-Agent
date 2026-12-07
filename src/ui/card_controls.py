@@ -50,6 +50,7 @@ from .style import (
     FONT_BASE,
     FONT_BODY,
     FONT_HINT,
+    HIT_PX,
     HOVER,
     HOVER_ON,
     INK,
@@ -77,7 +78,7 @@ _ASK_CARD_QSS = (
     "QWidget#{name} { background: " + SURFACE + "; border: 1px solid " + LINE + ";"
     f" border-radius: {RADIUS_CARD}px; }}"
 )
-_ASK_MARGINS = (16, 14, 16, 14)
+_ASK_MARGINS = (16, 16, 16, 16)
 _PROPOSAL_MAX_PX = 380
 _ASK_DONE_QSS = "QWidget#{name} { background: transparent; border: none; }"
 
@@ -115,7 +116,7 @@ _BTN_QUIET_LINK = (
     + "QPushButton { text-align: left; padding: 4px 4px; }"
     + f"QPushButton:hover {{ background: transparent; color: {INK}; text-decoration: underline; }}"
     + f"QPushButton:pressed {{ background: transparent; color: {INK_2}; text-decoration: underline; }}"
-    + _focus_ring(ACCENT_INK, "2px 0px")
+    + _focus_ring(ACCENT_INK, "2px 2px")
 )
 
 
@@ -190,28 +191,33 @@ class _Mark(QWidget):
 
     def paintEvent(self, event):  # noqa: N802
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        inset = _MARK_RING_PX / 2
-        box = QRectF(self.rect()).adjusted(inset, inset, -inset, -inset)
-        if self._checked:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(qcolor(self._colour))
-        else:
-            painter.setPen(QPen(qcolor(LINE_STRONG), _MARK_RING_PX))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-        if self.kind == "radio":
-            painter.drawEllipse(box)
-        else:
-            painter.drawRoundedRect(box, _MARK_CHECK_RADIUS, _MARK_CHECK_RADIUS)
-        if not self._checked:
+        if not painter.isActive():
             return
-        if self.kind == "radio":
-            painter.setBrush(qcolor(self._glyph))
-            offset = (_MARK_PX - _MARK_DOT_PX) / 2
-            painter.drawEllipse(QRectF(offset, offset, _MARK_DOT_PX, _MARK_DOT_PX))
-        else:
-            check = pixmap_for(self, "check", 10, qcolor(self._glyph))
-            painter.drawPixmap(3, 3, check)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            inset = _MARK_RING_PX / 2
+            box = QRectF(self.rect()).adjusted(inset, inset, -inset, -inset)
+            if self._checked:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(qcolor(self._colour))
+            else:
+                painter.setPen(QPen(qcolor(LINE_STRONG), _MARK_RING_PX))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+            if self.kind == "radio":
+                painter.drawEllipse(box)
+            else:
+                painter.drawRoundedRect(box, _MARK_CHECK_RADIUS, _MARK_CHECK_RADIUS)
+            if not self._checked:
+                return
+            if self.kind == "radio":
+                painter.setBrush(qcolor(self._glyph))
+                offset = (_MARK_PX - _MARK_DOT_PX) / 2
+                painter.drawEllipse(QRectF(offset, offset, _MARK_DOT_PX, _MARK_DOT_PX))
+            else:
+                check = pixmap_for(self, "check", 10, qcolor(self._glyph))
+                painter.drawPixmap(3, 3, check)
+        finally:
+            painter.end()
 
 
 class _GlyphButton(QToolButton):
@@ -300,7 +306,7 @@ def ask_head(parent: QWidget, text: str, on_dismiss=None, tooltip: str = "",
     lay.addWidget(label, 1, Qt.AlignmentFlag.AlignTop)
     button = None
     if on_dismiss is not None:
-        button = _GlyphButton("close", 14, 20, head, tooltip, focusable=dismiss_focusable)
+        button = _GlyphButton("close", 14, HIT_PX, head, tooltip, focusable=dismiss_focusable)
         button.clicked.connect(on_dismiss)
         lay.addWidget(button, 0, Qt.AlignmentFlag.AlignTop)
     head.text_label = label
@@ -520,10 +526,9 @@ class AnswerFooter(QWidget):
         if self._link is not None:
 
 
-
-
-
-            self._grid.addWidget(self._link, 0, 0, Qt.AlignmentFlag.AlignVCenter)
+            align = (Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+                     if isinstance(self._link, QPushButton) else Qt.AlignmentFlag.AlignVCenter)
+            self._grid.addWidget(self._link, 0, 0, align)
             if stacked:
                 row = 1
             else:

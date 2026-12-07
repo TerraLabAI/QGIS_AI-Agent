@@ -4,15 +4,21 @@
 
 from __future__ import annotations
 
+import bisect
 import json
 import os
 import re
+import struct
+import sys
+from array import array
+from itertools import chain
 
 from ..core import limits
-from ..core.background import breathe, gc_paused
+from ..core.background import BREATHE_EVERY, breathe, gc_paused
+from ..core.crs_ref import osr_wgs84
 from ..core.tool_registry import tool_error
 from .data_common import _is_number, _overpass_timeout
-from .data_outline import _ring_contains
+from .data_outline import _ring_contains, _ring_index, _ring_index_contains
 
 
 
@@ -74,6 +80,15 @@ _OSM_STREAM_RENAMED = {"fid": "tag_fid", "geom": "tag_geom", "other_tags": "tag_
 _OSM_STREAM_OWN_FIELDS = ("osm_id", "osm_type")
 _OSM_GEOMETRY_TYPES = {"points": "Point", "lines": "Line", "polygons": "Polygon"}
 _OVERPASS_REMARK_TAIL = re.compile(r'"remark"\s*:\s*("(?:[^"\\]|\\.)*")\s*\}\s*$')
+_WS_COMMA = re.compile(r"[ \t\r\n,]*")
+_WKB_LITTLE_ENDIAN = sys.byteorder == "little"
+_PACK_U32 = struct.Struct("<I").pack
+_PACK_POINT = struct.Struct("<BIdd").pack
+_PACK_TYPE_COUNT = struct.Struct("<BII").pack
+_WKB_LINE_HDR = struct.Struct("<BI").pack(1, 2)
+_WKB_MULTILINE_1 = _PACK_TYPE_COUNT(1, 5, 1)
+_WKB_MULTIPOLY_1 = _PACK_TYPE_COUNT(1, 6, 1)
+_INF = float("inf")
 
 
 class _LoadStopped(Exception):
@@ -128,8 +143,8 @@ class _OverpassFile:
             index, ended, want, count = start + 1, False, self.PIECE, 0
             while True:
                 length = len(text)
-                while index < length and text[index] in " \t\r\n,":
-                    index += 1
+                if index < length:
+                    index = _WS_COMMA.match(text, index).end()
                 end = 0
                 if index < length:
                     if text[index] == "]":
@@ -145,7 +160,8 @@ class _OverpassFile:
                         count += 1
                         if check is not None and count % _LIFTED_CHECK_EVERY == 0:
                             check()
-                        breathe(count)
+                        if count % BREATHE_EVERY == 0:
+                            breathe(0)
                         yield item
                         continue
                 if ended:
@@ -168,8 +184,6 @@ class _NodeIndex:
 
 
     def __init__(self):
-        from array import array
-
         self._ids = array("q")
         self._lons = array("i")
         self._lats = array("i")
@@ -188,7 +202,11 @@ class _NodeIndex:
                 return self._refusal(self._map_limit)
             self._map[node_id] = (lon, lat)
             return ""
-        if self._ids and node_id <= self._ids[-1]:
+        try:
+            out_of_order = bool(self._ids) and node_id <= self._ids[-1]
+        except TypeError:
+            raise ValueError("node id is not a number") from None
+        if out_of_order:
             if len(self._ids) >= self._map_limit:
                 return self._refusal(self._map_limit)
             self._map = {self._ids[i]: (self._lons[i] / 1e7, self._lats[i] / 1e7) for i in range(len(self._ids))}
@@ -197,55 +215,67 @@ class _NodeIndex:
             return ""
         if len(self._ids) >= self._packed_limit:
             return self._refusal(self._packed_limit)
-        self._ids.append(int(node_id))
-        self._lons.append(round(float(lon) * 1e7))
-        self._lats.append(round(float(lat) * 1e7))
+        try:
+            nid = int(node_id)
+            lon_i = round(float(lon) * 1e7)
+            lat_i = round(float(lat) * 1e7)
+        except (TypeError, OverflowError):
+            raise ValueError("node id or coordinate is not a finite number") from None
+        if not (-9223372036854775808 <= nid < 9223372036854775808
+                and -2147483648 <= lon_i < 2147483648
+                and -2147483648 <= lat_i < 2147483648):
+            raise ValueError("node id or coordinate is out of range")
+        self._ids.append(nid)
+        self._lons.append(lon_i)
+        self._lats.append(lat_i)
         return ""
 
     def coords(self, refs) -> list:
 
-        import bisect
-
         if self._map is not None:
-            return [self._map[ref] for ref in refs if ref in self._map]
-        ids, found, size = self._ids, [], len(self._ids)
+            node_map = self._map
+            return [node_map[ref] for ref in refs if ref in node_map]
+        ids, lons, lats, size = self._ids, self._lons, self._lats, len(self._ids)
+        bisect_left = bisect.bisect_left
+        found = []
+        append = found.append
         for ref in refs:
-            at = bisect.bisect_left(ids, ref)
+            at = bisect_left(ids, ref)
             if at < size and ids[at] == ref:
-                found.append((self._lons[at] / 1e7, self._lats[at] / 1e7))
+                append((lons[at] * 1e-7, lats[at] * 1e-7))
         return found
+
+
+def _wkb_points(run) -> bytes:
+    flat = array("d", chain.from_iterable(run))
+    if not _WKB_LITTLE_ENDIAN:
+        flat.byteswap()
+    return _PACK_U32(len(run)) + flat.tobytes()
+
+
+def _wkb_line(run) -> bytes:
+    return _WKB_LINE_HDR + _wkb_points(run)
+
+
+def _wkb_polygon(rings) -> bytes:
+    if len(rings) == 1:
+        return _PACK_TYPE_COUNT(1, 3, 1) + _wkb_points(rings[0])
+    return _PACK_TYPE_COUNT(1, 3, len(rings)) + b"".join(_wkb_points(ring) for ring in rings)
 
 
 def _osm_wkb(geometry: dict):
 
-    import struct
-    import sys
-    from array import array
-    from itertools import chain
-
-    def points(run) -> bytes:
-        flat = array("d", chain.from_iterable((point[0], point[1]) for point in run))
-        if sys.byteorder != "little":
-            flat.byteswap()
-        return struct.pack("<I", len(run)) + flat.tobytes()
-
-    def line(run) -> bytes:
-        return struct.pack("<BI", 1, 2) + points(run)
-
-    def polygon(rings) -> bytes:
-        return struct.pack("<BII", 1, 3, len(rings)) + b"".join(points(ring) for ring in rings)
-
     kind, coordinates = geometry.get("type"), geometry.get("coordinates")
     if kind == "Point":
-        return "points", struct.pack("<BIdd", 1, 1, float(coordinates[0]), float(coordinates[1]))
+        return "points", _PACK_POINT(1, 1, float(coordinates[0]), float(coordinates[1]))
     if kind == "LineString":
-        return "lines", struct.pack("<BII", 1, 5, 1) + line(coordinates)
+        return "lines", _WKB_MULTILINE_1 + _wkb_line(coordinates)
     if kind == "MultiLineString":
-        return "lines", struct.pack("<BII", 1, 5, len(coordinates)) + b"".join(line(run) for run in coordinates)
+        return "lines", _PACK_TYPE_COUNT(1, 5, len(coordinates)) + b"".join(_wkb_line(run) for run in coordinates)
     if kind == "Polygon":
-        return "polygons", struct.pack("<BII", 1, 6, 1) + polygon(coordinates)
+        return "polygons", _WKB_MULTIPOLY_1 + _wkb_polygon(coordinates)
     if kind == "MultiPolygon":
-        return "polygons", struct.pack("<BII", 1, 6, len(coordinates)) + b"".join(polygon(p) for p in coordinates)
+        return "polygons", _PACK_TYPE_COUNT(1, 6, len(coordinates)) + b"".join(_wkb_polygon(p) for p in coordinates)
     return None, None
 
 
@@ -253,9 +283,6 @@ _OSM_STREAM_WRITE_FAILED = "write_failed"
 
 
 def _packed(coords: list):
-
-    from array import array
-    from itertools import chain
 
     return array("d", chain.from_iterable(coords))
 
@@ -326,9 +353,9 @@ def _osm_stream_convert(answer: _OverpassFile, query: str, final_query: str, pat
         if kind == "relation":
             for member in el.get("members") or []:
                 if isinstance(member, dict) and member.get("type") == "way":
-                    in_relations.add(member.get("ref"))
+                    in_relations.add(_member_ref(member))
                     if not isinstance(member.get("geometry"), list):
-                        needs_ways.add(member.get("ref"))
+                        needs_ways.add(_member_ref(member))
             if len(in_relations) > ceiling:
                 return tool_error(f"The answer's relations are made of more than {ceiling:,} ways, over what this "
                                   "computer keeps in memory for one load. Nothing was added.",
@@ -345,19 +372,22 @@ def _osm_stream_convert(answer: _OverpassFile, query: str, final_query: str, pat
         for el in answer.elements(check):
             if el["type"] == "way" and el["id"] in needs_ways:
                 relation_ways[el["id"]] = _packed(way_coords(el))
-    kinds ={"points": ogr.wkbPoint, "lines": ogr.wkbMultiLineString, "polygons": ogr.wkbMultiPolygon}
-    wgs84 = osr.SpatialReference()
-    wgs84.ImportFromEPSG(4326)
-    wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    kinds = {"points": ogr.wkbPoint, "lines": ogr.wkbMultiLineString, "polygons": ogr.wkbMultiPolygon}
+    wgs84 = osr_wgs84(osr)
     target = ogr.GetDriverByName("GPKG").CreateDataSource(path)
     if target is None:
         return tool_error("The GeoPackage for this load could not be created. Nothing was added.")
     write_failed = _OSM_STREAM_WRITE_FAILED
     layers: dict = {}
+    layer_bufs: dict = {}
+    key_slot: dict = {}
     counts = dict.fromkeys(_LIFTED_FAMILIES, 0)
     stopped = ""
     written = 0
     refusal = ""
+    own_fields = set(_OSM_STREAM_OWN_FIELDS)
+    create_geom_from_wkb = ogr.CreateGeometryFromWkb
+    ogr_feature = ogr.Feature
 
     def layer_for(family: str):
         layer = layers.get(family)
@@ -370,7 +400,8 @@ def _osm_stream_convert(answer: _OverpassFile, query: str, final_query: str, pat
             if overflow:
                 layer.CreateField(ogr.FieldDefn("other_tags", ogr.OFTString))
             layers[family] = layer
-        return layer
+            layer_bufs[family] = (ogr_feature(layer.GetLayerDefn()), [])
+        return layer, layer_bufs[family]
 
     try:
         target.StartTransaction()
@@ -393,9 +424,9 @@ def _osm_stream_convert(answer: _OverpassFile, query: str, final_query: str, pat
                     continue
                 geometry = _osm_line_or_polygon(coords, el.get("tags"))
             elif kind == "relation":
-                members = {member.get("ref"): _unpacked(relation_ways[member.get("ref")])
+                members = {_member_ref(member): _unpacked(relation_ways[_member_ref(member)])
                            for member in el.get("members") or []
-                           if isinstance(member, dict) and member.get("ref") in relation_ways}
+                           if isinstance(member, dict) and _member_ref(member) in relation_ways}
                 geometry = _osm_relation_geometry(el, members)
             if geometry is None and kind in ("way", "relation"):
                 geometry = _osm_center_point(el)
@@ -404,23 +435,34 @@ def _osm_stream_convert(answer: _OverpassFile, query: str, final_query: str, pat
             family, wkb = _osm_wkb(geometry)
             if family is None:
                 continue
-            layer = layer_for(family)
-            feature = ogr.Feature(layer.GetLayerDefn())
+            layer, (feature, dirty) = layer_for(family)
+            feature.SetFID(-1)
+            if dirty:
+                for slot in dirty:
+                    feature.UnsetField(slot)
+                dirty.clear()
             feature.SetFieldInteger64(0, int(el["id"]))
             feature.SetFieldString(1, str(kind))
-            extra = {}
-            for key, value in (el.get("tags") or {}).items():
-                folded = str(key).lower()
-                if folded in _OSM_STREAM_OWN_FIELDS:
-                    continue
-                at = positions.get(folded)
-                if at is None:
-                    extra[key] = value
-                else:
-                    feature.SetFieldString(at, value if isinstance(value, str) else str(value))
-            if extra and other >= 0:
-                feature.SetFieldString(other, json.dumps(extra, ensure_ascii=False))
-            feature.SetGeometryDirectly(ogr.CreateGeometryFromWkb(wkb))
+            tags = el.get("tags")
+            if tags:
+                extra = None
+                for key, value in tags.items():
+                    slot = key_slot.get(key)
+                    if slot is None:
+                        folded = key.lower() if isinstance(key, str) else str(key).lower()
+                        slot = -2 if folded in own_fields else positions.get(folded, -1)
+                        key_slot[key] = slot
+                    if slot >= 0:
+                        feature.SetFieldString(slot, value if isinstance(value, str) else str(value))
+                        dirty.append(slot)
+                    elif slot == -1:
+                        if extra is None:
+                            extra = {}
+                        extra[key] = value
+                if extra and other >= 0:
+                    feature.SetFieldString(other, json.dumps(extra, ensure_ascii=False))
+                    dirty.append(other)
+            feature.SetGeometryDirectly(create_geom_from_wkb(wkb))
             if layer.CreateFeature(feature) != 0:
                 refusal = write_failed
                 break
@@ -444,6 +486,7 @@ def _osm_stream_convert(answer: _OverpassFile, query: str, final_query: str, pat
                       (min(extent[0], west), min(extent[1], south), max(extent[2], east), max(extent[3], north)))
         tables = {family: layer.GetName() for family, layer in layers.items()}
     finally:
+        layer_bufs = {}
         layers = {}
         target = None
     if refusal == _OSM_STREAM_WRITE_FAILED:
@@ -505,52 +548,80 @@ def _osm_to_geojson_inner(elements: list, query: str = "") -> dict:
 
     features = []
     nodes = {}
+    wants_nodes = _osm_asks(query, _OSM_NODE_WORDS)
+    wants_ways = _osm_asks(query, _OSM_WAY_WORDS)
+    candidates = []
+    way_els = []
+    rel_els = []
 
 
 
-    for index, el in enumerate(elements):
 
-
-        if el["type"] == "node" and "lon" in el and "lat" in el:
-            nodes[el["id"]] = (el["lon"], el["lat"])
-        breathe(index)
+    for index, raw in enumerate(elements):
+        if not isinstance(raw, dict):
+            continue
+        kind = raw.get("type")
+        if kind == "node":
+            if "lon" in raw and "lat" in raw:
+                ident = raw.get("id")
+                if isinstance(ident, int):
+                    nodes[ident] = (raw["lon"], raw["lat"])
+                if wants_nodes and raw.get("tags"):
+                    candidates.append(_osm_clean_element(raw))
+        elif kind == "way":
+            el = _osm_clean_element(raw)
+            way_els.append(el)
+            candidates.append(el)
+        elif kind == "relation":
+            el = _osm_clean_element(raw)
+            rel_els.append(el)
+            candidates.append(el)
+        if (index & 255) == 0:
+            breathe(index)
 
     ways = {}
-    for el in elements:
-        if el["type"] == "way":
-            ways[el["id"]] = _osm_way_coords(el, nodes)
-            breathe(len(ways))
+    for index, el in enumerate(way_els):
+        ident = el.get("id")
+        if isinstance(ident, int):
+            ways[ident] = _osm_way_coords(el, nodes)
+        if (index & 255) == 0:
+            breathe(index)
 
 
 
 
 
     in_relations = {member.get("ref")
-                    for el in elements if el["type"] == "relation"
-                    for member in el.get("members", []) if member.get("type") == "way"}
+                    for el in rel_els
+                    for member in (el.get("members") or [])
+                    if member.get("type") == "way" and isinstance(member.get("ref"), int)}
 
-    wants_nodes = _osm_asks(query, _OSM_NODE_WORDS)
-    wants_ways = _osm_asks(query, _OSM_WAY_WORDS)
-    for index, el in enumerate(elements):
-        breathe(index)
+    for index, el in enumerate(candidates):
+        if (index & 255) == 0:
+            breathe(index)
         geom = None
-        if el["type"] == "node" and "lat" in el and "lon" in el:
-            if not el.get("tags") or not wants_nodes:
+        kind = el.get("type")
+        if kind == "node":
+            if not el.get("tags"):
                 continue
             geom = {"type": "Point", "coordinates": [el["lon"], el["lat"]]}
-        elif el["type"] == "way":
-            if el["id"] in in_relations and not (el.get("tags") and wants_ways):
+        elif kind == "way":
+            ident = el.get("id")
+            if not isinstance(ident, int):
+                ident = None
+            if ident in in_relations and not (el.get("tags") and wants_ways):
                 continue
-            geom = _osm_line_or_polygon(ways.get(el["id"]) or [], el.get("tags"))
-        elif el["type"] == "relation":
+            geom = _osm_line_or_polygon(ways.get(ident) or [], el.get("tags"))
+        elif kind == "relation":
             geom = _osm_relation_geometry(el, ways)
-        if geom is None and el["type"] in ("way", "relation"):
+        if geom is None and kind in ("way", "relation"):
             geom = _osm_center_point(el)
 
         if geom:
-            props = dict(el.get("tags", {}).items())
-            props["osm_id"] = el["id"]
-            props["osm_type"] = el["type"]
+            tags = el.get("tags")
+            props = dict(tags) if tags else {}
+            props["osm_id"] = el.get("id")
+            props["osm_type"] = kind
             features.append({
                 "type": "Feature",
                 "geometry": geom,
@@ -685,6 +756,18 @@ def _with_overpass_settings(query: str, timeout: int | None = None) -> str:
     return f"{additions};{stripped}"
 
 
+def _member_ref(member: dict):
+
+    ref = member.get("ref")
+    return None if isinstance(ref, (list, dict)) else ref
+
+
+def _real_point(lon, lat) -> bool:
+
+    return (type(lon) in (int, float) and type(lat) in (int, float)
+            and abs(lon) != _INF and abs(lat) != _INF and lon == lon and lat == lat)
+
+
 def _osm_way_coords(el: dict, nodes: dict) -> list:
 
 
@@ -693,10 +776,37 @@ def _osm_way_coords(el: dict, nodes: dict) -> list:
 
 
     inline = el.get("geometry")
+    inf = _INF
     if isinstance(inline, list):
-        return [(p["lon"], p["lat"]) for p in inline
-                if isinstance(p, dict) and "lon" in p and "lat" in p]
-    return [nodes[nid] for nid in el.get("nodes", []) if nid in nodes]
+        out = []
+        append = out.append
+        for p in inline:
+            if type(p) is dict or isinstance(p, dict):
+                lon = p.get("lon")
+                lat = p.get("lat")
+                tlon = type(lon)
+                tlat = type(lat)
+                if ((tlon is float or tlon is int) and (tlat is float or tlat is int)
+                        and abs(lon) != inf and abs(lat) != inf and lon == lon and lat == lat):
+                    append((lon, lat))
+        return out
+    ids = el.get("nodes")
+    if not isinstance(ids, list) or not nodes:
+        return []
+    out = []
+    append = out.append
+    get = nodes.get
+    for nid in ids:
+        if type(nid) is int or isinstance(nid, int):
+            pt = get(nid)
+            if pt is not None:
+                lon, lat = pt
+                tlon = type(lon)
+                tlat = type(lat)
+                if ((tlon is float or tlon is int) and (tlat is float or tlat is int)
+                        and abs(lon) != inf and abs(lat) != inf and lon == lon and lat == lat):
+                    append(pt)
+    return out
 
 
 def _osm_center_point(el: dict) -> dict | None:
@@ -729,19 +839,37 @@ _OSM_AREA_VALUES = {
 }
 
 
+def _osm_clean_element(el: dict) -> dict:
+
+    tags, members = el.get("tags"), el.get("members")
+    if (tags is None or isinstance(tags, dict)) and (
+            members is None or (isinstance(members, list)
+                                and all(isinstance(m, dict) for m in members))):
+        return el
+    el = dict(el)
+    if tags is not None and not isinstance(tags, dict):
+        el["tags"] = {}
+    if members is not None:
+        el["members"] = ([m for m in members if isinstance(m, dict)]
+                         if isinstance(members, list) else [])
+    return el
+
+
 def _osm_is_area(tags: dict | None) -> bool | None:
 
-    tags = tags or {}
-    explicit = str(tags.get("area", "")).strip().lower()
-    if explicit in ("yes", "true", "1"):
-        return True
-    if explicit in ("no", "false", "0"):
-        return False
+    if not isinstance(tags, dict) or not tags:
+        return None
+    raw_area = tags.get("area")
+    if raw_area is not None:
+        explicit = str(raw_area).strip().lower()
+        if explicit in ("yes", "true", "1"):
+            return True
+        if explicit in ("no", "false", "0"):
+            return False
     for key in _OSM_LINEAR_KEYS:
         value = tags.get(key)
-        if value is None:
-            continue
-        return str(value).strip().lower() in _OSM_AREA_VALUES.get(key, ())
+        if value is not None:
+            return str(value).strip().lower() in _OSM_AREA_VALUES[key]
     return None
 
 
@@ -782,10 +910,11 @@ def _osm_relation_geometry(el: dict, ways: dict) -> dict | None:
 
 
     parts, roles, seen = [], [], set()
-    for member in el.get("members", []):
+    el = _osm_clean_element(el)
+    for member in el.get("members") or []:
         if member.get("type") != "way":
             continue
-        ref = member.get("ref")
+        ref = _member_ref(member)
         if ref is not None and ref in seen:
             continue
         seen.add(ref)
@@ -810,6 +939,22 @@ def _osm_relation_geometry(el: dict, ways: dict) -> dict | None:
     return {"type": "MultiLineString", "coordinates": parts}
 
 
+def _ring_bbox(ring: list) -> tuple[float, float, float, float]:
+    x0, y0 = ring[0]
+    bx0 = bx1 = x0
+    by0 = by1 = y0
+    for rx, ry in ring:
+        if rx < bx0:
+            bx0 = rx
+        elif rx > bx1:
+            bx1 = rx
+        if ry < by0:
+            by0 = ry
+        elif ry > by1:
+            by1 = ry
+    return bx0, by0, bx1, by1
+
+
 def _osm_area_of(parts: list, roles: list) -> dict | None:
 
     outers = _osm_rings([part for part, role in zip(parts, roles) if role != "inner"])
@@ -818,9 +963,40 @@ def _osm_area_of(parts: list, roles: list) -> dict | None:
         return None
 
     polygons = [[ring] for ring in outers]
+    if not inners:
+        return {"type": "MultiPolygon", "coordinates": polygons}
+
+
+
+
+    bboxes = [_ring_bbox(ring) for ring in outers]
+    n_outers = len(outers)
+    ring_indices: list = [None] * n_outers
+    bbox_hits = [0] * n_outers
+
     for hole in inners:
         x, y = hole[0]
-        holder = next((polygon for polygon in polygons if _ring_contains(x, y, polygon[0])), None)
+        holder = None
+        for idx in range(n_outers):
+            bx0, by0, bx1, by1 = bboxes[idx]
+            if not (bx0 <= x <= bx1 and by0 <= y <= by1):
+                continue
+            ridx = ring_indices[idx]
+            if ridx is not None:
+                inside = _ring_index_contains(x, y, ridx)
+            else:
+                hits = bbox_hits[idx] + 1
+                bbox_hits[idx] = hits
+                outer = outers[idx]
+                if hits >= 2 and len(outer) >= 32:
+                    ridx = _ring_index(outer)
+                    ring_indices[idx] = ridx
+                    inside = _ring_index_contains(x, y, ridx)
+                else:
+                    inside = _ring_contains(x, y, outer)
+            if inside:
+                holder = polygons[idx]
+                break
         if holder is None:
             return None
         holder.append(hole)
@@ -862,7 +1038,15 @@ def _osm_rings(parts: list) -> list | None:
             ring.extend(run[1:] if run[0] == ring[-1] else run[-2::-1])
         rings.append(ring)
     for ring in rings:
-        if len(ring) < 4 or abs(sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(ring, ring[1:]))) < _OSM_NO_AREA:
+        if len(ring) < 4:
+            return None
+        it = iter(ring)
+        x0, y0 = next(it)
+        area2 = 0.0
+        for x1, y1 in it:
+            area2 += x0 * y1 - x1 * y0
+            x0, y0 = x1, y1
+        if abs(area2) < _OSM_NO_AREA:
             return None
     return rings
 
@@ -877,19 +1061,120 @@ def _geojson_bounds(features: list, cap: int = 400_000) -> tuple | None:
         nonlocal west, south, east, north, seen
         if not isinstance(coords, (list, tuple)) or not coords:
             return True
-        if _is_number(coords[0]) and len(coords) >= 2 and _is_number(coords[1]):
-            lon, lat = float(coords[0]), float(coords[1])
-            west = lon if west is None or lon < west else west
-            east = lon if east is None or lon > east else east
-            south = lat if south is None or lat < south else south
-            north = lat if north is None or lat > north else north
+        c0 = coords[0]
+        if (type(c0) is float or type(c0) is int) and len(coords) >= 2:
+            c1 = coords[1]
+            if type(c1) is float or type(c1) is int:
+                lon, lat = float(c0), float(c1)
+                if west is None:
+                    west = east = lon
+                    south = north = lat
+                else:
+                    if lon < west:
+                        west = lon
+                    elif lon > east:
+                        east = lon
+                    if lat < south:
+                        south = lat
+                    elif lat > north:
+                        north = lat
+                seen += 1
+                return seen < cap
+        if _is_number(c0) and len(coords) >= 2 and _is_number(coords[1]):
+            lon, lat = float(c0), float(coords[1])
+            if west is None:
+                west = east = lon
+                south = north = lat
+            else:
+                if lon < west:
+                    west = lon
+                elif lon > east:
+                    east = lon
+                if lat < south:
+                    south = lat
+                elif lat > north:
+                    north = lat
             seen += 1
             return seen < cap
         return all(walk(item) for item in coords)
 
+    def scan_seq(seq) -> bool:
+
+        nonlocal west, south, east, north, seen
+        for pt in seq:
+            tpt = type(pt)
+            if (tpt is tuple or tpt is list) and len(pt) >= 2:
+                lon = pt[0]
+                lat = pt[1]
+                tlon = type(lon)
+                tlat = type(lat)
+                if (tlon is float or tlon is int) and (tlat is float or tlat is int):
+                    if west is None:
+                        west = east = float(lon)
+                        south = north = float(lat)
+                    else:
+                        if lon < west:
+                            west = float(lon)
+                        elif lon > east:
+                            east = float(lon)
+                        if lat < south:
+                            south = float(lat)
+                        elif lat > north:
+                            north = float(lat)
+                    seen += 1
+                    if seen >= cap:
+                        return False
+                    continue
+            if not walk(pt):
+                return False
+        return True
+
     for feature in features:
         geometry = feature.get("geometry") if isinstance(feature, dict) else None
-        if isinstance(geometry, dict) and not walk(geometry.get("coordinates")):
+        if not isinstance(geometry, dict):
+            continue
+        coords = geometry.get("coordinates")
+        if not isinstance(coords, (list, tuple)) or not coords:
+            continue
+        gtype = geometry.get("type")
+        if gtype == "Polygon" or gtype == "MultiLineString":
+            ok = True
+            for ring in coords:
+                if isinstance(ring, (list, tuple)):
+                    if not scan_seq(ring):
+                        ok = False
+                        break
+                elif not walk(ring):
+                    ok = False
+                    break
+            if not ok:
+                break
+        elif gtype == "LineString" or gtype == "MultiPoint":
+            if isinstance(coords[0], (list, tuple)):
+                if not scan_seq(coords):
+                    break
+            elif not walk(coords):
+                break
+        elif gtype == "MultiPolygon":
+            ok = True
+            for poly in coords:
+                if isinstance(poly, (list, tuple)):
+                    for ring in poly:
+                        if isinstance(ring, (list, tuple)):
+                            if not scan_seq(ring):
+                                ok = False
+                                break
+                        elif not walk(ring):
+                            ok = False
+                            break
+                    if not ok:
+                        break
+                elif not walk(poly):
+                    ok = False
+                    break
+            if not ok:
+                break
+        elif not walk(coords):
             break
     return (west, south, east, north) if west is not None else None
 
@@ -910,8 +1195,11 @@ def _beyond_bbox(features: list, box: tuple) -> dict | None:
 def _reach_past(bounds, box: tuple) -> dict | None:
 
     west, south, east, north = box
-    span_x, span_y = abs(east - west), abs(north - south)
+    span_x, span_y = limits.lon_span(west, east), abs(north - south)
     if not bounds or span_x <= 0 or span_y <= 0:
+        return None
+    if limits.crosses_180(west, east) and bounds[2] - bounds[0] > 180:
+
         return None
     times = max(abs(bounds[2] - bounds[0]) / span_x, abs(bounds[3] - bounds[1]) / span_y)
     if times < 3.0:

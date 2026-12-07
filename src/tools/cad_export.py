@@ -242,20 +242,24 @@ def _readback(path: str) -> dict:
         except Exception:  # noqa: BLE001
             extent = None
         definition = table.GetLayerDefn()
-        fields = {definition.GetFieldDefn(i).GetName() for i in range(definition.GetFieldCount())}
+        sub_idx = definition.GetFieldIndex("SubClasses")
+        text_idx = definition.GetFieldIndex("Text")
+        layer_idx = definition.GetFieldIndex("Layer")
         table.SetIgnoredFields(["OGR_GEOMETRY"])
         for feature in table:
             entities += 1
-            sub = str(feature.GetField("SubClasses") or "") if "SubClasses" in fields else ""
-            text = feature.GetField("Text") if "Text" in fields else None
+            sub = str(feature.GetField(sub_idx) or "") if sub_idx >= 0 else ""
+            text = feature.GetField(text_idx) if text_idx >= 0 else None
             if "Hatch" in sub:
                 hatches += 1
             elif "Text" in sub and text:
                 texts += 1
                 if len(samples) < 3:
                     samples.append(str(text)[:60])
-            if "Layer" in fields and feature.GetField("Layer"):
-                cad_layers.add(str(feature.GetField("Layer")))
+            if layer_idx >= 0:
+                cad_layer = feature.GetField(layer_idx)
+                if cad_layer:
+                    cad_layers.add(str(cad_layer))
     finally:
         dataset = None  # noqa: F841
     found = {"extent_in_file": extent} if extent else {}

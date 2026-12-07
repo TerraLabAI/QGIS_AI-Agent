@@ -66,6 +66,7 @@ from qgis.PyQt.QtWidgets import QAbstractScrollArea, QSizePolicy, QWidget
 from ...core.background import run_off_thread
 from ...core.host_platform import prefers_reduced_motion
 from ...core.logger import log_warning
+from ...core.qt_compat import qt_deleted
 from ..font_scale import widget_pixel_ratio
 from ..icons import contrast_ratio, render_pixmap
 from ..image_guard import read_bounded_image
@@ -289,6 +290,28 @@ class PictureStore(QObject):
         reply.downloadProgress.connect(
             lambda received, total, u=url: self._on_progress(u, received, total))
         reply.finished.connect(lambda u=url: self._on_finished(u))
+        if reply.isFinished():
+            QTimer.singleShot(0, lambda u=url: self._on_finished(u))
+
+    def shutdown(self) -> None:
+
+        for timer in (self._batch_timer, self._pump_timer):
+            if not qt_deleted(timer):
+                timer.stop()
+        self._waiting.clear()
+        self._queue.clear()
+        self._inline.clear()
+        for reply in list(self._fetching.values()):
+            if not qt_deleted(reply):
+                try:
+                    reply.abort()
+                except RuntimeError:
+                    pass
+                try:
+                    reply.deleteLater()
+                except RuntimeError:
+                    pass
+        self._fetching.clear()
 
     def _on_progress(self, url: str, received: int, total: int) -> None:
         cap = _MAX_BYTES
@@ -301,7 +324,11 @@ class PictureStore(QObject):
                     pass
 
     def _on_finished(self, url: str) -> None:
+        if qt_deleted(self):
+            return
         reply = self._fetching.pop(url, None)
+        if reply is None:
+            return
         data = b""
         if reply is not None:
             try:
@@ -401,6 +428,13 @@ def store() -> PictureStore:
     if _STORE is None:
         _STORE = PictureStore()
     return _STORE
+
+
+def shutdown() -> None:
+    global _STORE
+    current, _STORE = _STORE, None
+    if current is not None and not qt_deleted(current):
+        current.shutdown()
 
 
 def prefetch_popular(cases, groups) -> None:
@@ -690,7 +724,7 @@ class PictureView(QWidget):
 
     def request(self) -> None:
 
-        if not self.isVisible():
+        if qt_deleted(self) or not self.isVisible():
             return
         priority = screen_priority(self)
         own = list(self._pair) if self._pair else [self._url]
@@ -751,12 +785,19 @@ class PictureView(QWidget):
                 painter.setOpacity(self._fade)
                 self._paint_divider(painter, rect)
                 painter.setOpacity(1.0)
+            painter.setClipping(False)
             if self._focused:
-                painter.setClipping(False)
                 ring = QColor(palette.text)
                 painter.setPen(QPen(ring, 2))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), self._radius - 1, self._radius - 1)
+            else:
+
+                edge_color = QColor(255, 255, 255, 24) if palette.bg != common.LIGHT.bg else QColor(0, 0, 0, 20)
+                painter.setPen(QPen(edge_color, 1))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), max(1.0, self._radius - 0.5),
+                                        max(1.0, self._radius - 0.5))
         except Exception:  # noqa: BLE001
             pass  # nosec B110
         finally:
@@ -1066,8 +1107,8 @@ def square_mark_pixmap(row: dict, accent: str, side: int, ratio: float = 1.0,
     if flags:
         url = flags[0]
     path = store().want_file(url) if url else ""
-    image = QImage(str(path)) if path else QImage()
-    if image.isNull():
+    image = read_bounded_image(str(path), 16 * 1024 * 1024) if path else None
+    if image is None or image.isNull():
         return _stand_in_pixmap(row, accent, side, ratio, radius, inset)
     flag = bool(flags) or is_flag(row)
     image = image.convertToFormat(QImage.Format.Format_ARGB32)
@@ -1135,8 +1176,8 @@ def _flag_pair_pixmap(row: dict, urls: list, side: int, ratio: float, radius: fl
     paths = [store().want_file(url) for url in urls]
     images = []
     for path in paths:
-        image = QImage(str(path)) if path else QImage()
-        if image.isNull():
+        image = read_bounded_image(str(path), 16 * 1024 * 1024) if path else None
+        if image is None or image.isNull():
             return neutral_tile_pixmap(row, side, ratio, radius)
         images.append(image.convertToFormat(QImage.Format.Format_ARGB32))
     pixmap = QPixmap(int(round(side * ratio)), int(round(side * ratio)))
@@ -1217,14 +1258,14 @@ def _thumbnail_pixmap(url: str, width: int, height: int, ratio: float, radius: f
     pixmap.setDevicePixelRatio(ratio)
     pixmap.fill(Qt.GlobalColor.transparent)
     path = store().want_file(url) if url else ""
-    image = QImage(str(path)) if path else QImage()
+    image = read_bounded_image(str(path), 16 * 1024 * 1024) if path else None
     shape = QPainterPath()
     shape.addRoundedRect(QRectF(0.5, 0.5, width - 1, height - 1), radius, radius)
     painter = QPainter(pixmap)
     try:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.fillPath(shape, QColor(C.T.mark_bg))
-        if not image.isNull():
+        if image is not None and not image.isNull():
             clip = QPainterPath()
             clip.addRoundedRect(QRectF(0, 0, width, height), radius, radius)
             _draw_cover(painter, image.convertToFormat(QImage.Format.Format_ARGB32),

@@ -28,7 +28,7 @@ from typing import Any, Callable
 
 from . import limits, machine
 from .expression_text import searched_case
-from .host_platform import IS_WINDOWS, expand_leading_env
+from .host_platform import IS_WINDOWS, expand_leading_env, restore_home
 from .logger import log_warning
 from .serialization import CodedText, carried_code, reads_the_outside_world
 
@@ -89,11 +89,11 @@ def _expand_home(arguments: dict) -> dict:
 
 
 
+
+
     def walk(value):
         if isinstance(value, str):
-            if value == "~" or value.startswith(("~/", "~\\")):
-                return os.path.expanduser(value)
-            return expand_leading_env(value)
+            return expand_leading_env(restore_home(value))
         if isinstance(value, dict):
             return {key: walk(item) for key, item in value.items()}
         if isinstance(value, list):
@@ -423,6 +423,9 @@ class Tool:
 
 
 
+
+
+
     name: str
     input_schema: dict
     handler: Callable[[dict], Any]
@@ -492,6 +495,7 @@ class Tool:
     reads_whole_layer: bool = False
     render_size: str = ""
     own_area_rule: bool = False
+    reads_180: bool = False
     zone_load: str = ""
     held_in_memory: bool = False
     loads_source: bool = False

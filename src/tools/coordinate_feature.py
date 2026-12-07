@@ -108,7 +108,16 @@ def _create_coordinate_feature(args: dict) -> dict:
     target = layer_crs if layer_crs is not None else (requested_target or source)
     if target is None or not target.isValid():
         return tool_error("target_crs must be valid, e.g. EPSG:2154.", "INVALID_ARGS")
-    if target_layer is not None and target_layer.geometryType() != {"point": 0, "line": 1, "polygon": 2}[geometry_type]:
+    from qgis.core import QgsWkbTypes
+
+    from ..core.qt_compat import enum_member
+
+    expected_geom = {
+        "point": enum_member(QgsWkbTypes, "GeometryType", "PointGeometry"),
+        "line": enum_member(QgsWkbTypes, "GeometryType", "LineGeometry"),
+        "polygon": enum_member(QgsWkbTypes, "GeometryType", "PolygonGeometry"),
+    }[geometry_type]
+    if target_layer is not None and target_layer.geometryType() != expected_geom:
         return tool_error(f"target_layer geometry type is not {geometry_type}.", "INVALID_ARGS")
     qpoints = [QgsPointXY(x, y) for x, y in points]
     if source != target:

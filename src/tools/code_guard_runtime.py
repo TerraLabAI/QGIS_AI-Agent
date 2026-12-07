@@ -231,7 +231,7 @@ def in_process_algorithms() -> frozenset:
     return IN_PROCESS_ALGORITHMS - frozenset(doc.get("processing_refused") or ())
 
 
-_PROCESSING_RUNNERS = ("run", "runAndLoadResults", "execAlgorithmDialog")
+_PROCESSING_RUNNERS = ("run", "runAndLoadResults")
 
 _MEMORY_OUTPUTS = ("TEMPORARY_OUTPUT", "memory:")
 DENIED_DUNDERS = frozenset({
@@ -444,7 +444,7 @@ def safe_processing_module() -> types.ModuleType | None:
 
     from .code_processing import threaded
 
-    extra = {runner: _checked_runner(threaded(source.run) if runner == "run" else getattr(source, runner), runner)
+    extra = {runner: _checked_runner(threaded(getattr(source, runner)), runner)
              for runner in _PROCESSING_RUNNERS if hasattr(source, runner)}
     return _trimmed_module("processing", source, ("algorithmHelp",), extra)
 
@@ -843,7 +843,7 @@ def _handle_writer(algorithm: Callable) -> Callable:
     return _run
 
 
-def _checked_writer(writer: Callable, names: tuple[str, str]) -> Callable:
+def _checked_writer(writer: Callable, names: tuple[str, str], supports_callback: bool = False) -> Callable:
 
     dest_name, source_name = names
 
@@ -873,12 +873,41 @@ def _checked_writer(writer: Callable, names: tuple[str, str]) -> Callable:
 
 
 
+            words = {text.strip().casefold() for text in _strings(options)}
+            words |= {word for text in list(words) for word in text.split()}
+            in_place = bool(words & {"append", "update", "-append", "-update"})
+            if not in_place and "qgis.core" in sys.modules and os.path.exists(path):
+                try:
+                    from qgis.core import QgsProject
+
+                    from .layer_files import same_file
+                    for lyr in QgsProject.instance().mapLayers().values():
+                        src = (lyr.source() or "").split("|", 1)[0]
+                        if src and same_file(src, path):
+                            raise PermissionError(
+                                f"Cannot overwrite {os.path.basename(path)} while layer '{lyr.name()}' "
+                                "has it open in QGIS. Write to a new output path instead.")
+                except PermissionError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    from ..core.logger import log_warning
+
+                    log_warning(f"Open-layer check skipped for {os.path.basename(path)}: {exc}")
+
+
+
             code_tripwire.judge_write(path)
             note_written(path)
         if dest_key:
             kwargs[dest_key] = target
         else:
             args[0] = target
+
+
+
+        if supports_callback and "callback" not in kwargs and "options" not in kwargs and len(args) <= 2:
+            from . import code_clock
+            kwargs["callback"] = lambda *_cb: 0 if code_clock.clock_ran_out() else 1
         return writer(*args, **kwargs)
 
     _write.__name__ = getattr(writer, "__name__", "write")
@@ -1000,7 +1029,7 @@ def _safe_osgeo_module(sub: str) -> types.ModuleType:
                  "SetConfigOption": _set_config_option}
         for name, names in _GDAL_WRITERS.items():
             if hasattr(gdal, name):
-                extra[name] = _checked_writer(getattr(gdal, name), names)
+                extra[name] = _checked_writer(getattr(gdal, name), names, supports_callback=True)
             if hasattr(gdal, name + "Options"):
                 extra[name + "Options"] = _checked_options(getattr(gdal, name + "Options"))
         for name in _GDAL_HANDLE_WRITERS:
@@ -1236,12 +1265,33 @@ def _refuse_curves_in_old_shapely() -> None:
         return
 
 
+def _plugin_package(top: str) -> bool:
+
+
+
+
+
+    try:
+        from qgis.core import QgsApplication
+        from qgis.utils import available_plugins
+    except ImportError:
+        return False
+    folders = available_plugins if isinstance(available_plugins, (list, tuple, set, frozenset)) else ()
+    if top.casefold() not in {str(folder).casefold() for folder in folders}:
+        return False
+
+    return not os.path.isdir(os.path.join(QgsApplication.pkgDataPath(), "python", "plugins", top))
+
+
 def _guarded_import(name, globals=None, locals=None, fromlist=(), level=0):  # noqa: A002
     if level:
         raise ImportError("relative imports are not available in execute_code")
     if _module_denied(name):
         raise ImportError(f"{name} is not available in execute_code")
     top = name.split(".")[0]
+    if top != "processing" and _plugin_package(top):
+        raise ImportError(f"{name} is a QGIS plugin's code, which execute_code does not load; a plugin's "
+                          "Processing algorithms run through run_processing")
     if top == "os":
         if not fromlist:
             return _safe_os()

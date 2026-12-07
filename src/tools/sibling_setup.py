@@ -28,7 +28,6 @@ from ..core import catalog, siblings
 from ..core.logger import log, log_warning
 from ..core.siblings import sibling_info
 from ..ui.cross_plugin_discovery import activate_dock, open_plugin_manager_later
-from .adapters.ai_edit_access import ACCESS
 
 
 
@@ -38,10 +37,6 @@ PRODUCTS = {
         "min_api": 3,
 
         "commands": ("detect_auto", "auto_detect_status", "cancel_auto", "set_auto_zone"),
-    },
-    "ai_edit": {
-        "product_id": "ai-edit",
-        "min_api": 2,
     },
 }
 
@@ -134,23 +129,9 @@ def _aiseg_signed_in(plugin) -> bool | None:
         return None
 
 
-def _aiedit_signed_in(plugin) -> bool | None:
-    auth = getattr(plugin, "_auth_manager", None) or ACCESS.auth(plugin)
-    fn = getattr(auth, "has_activation_key", None) if auth is not None else None
-    if not callable(fn):
-        return None
-    try:
-        return bool(fn())
-    except Exception:  # noqa: BLE001
-        return None
-
-
-
-_SIGNED_IN = {"ai_segment": _aiseg_signed_in, "ai_edit": _aiedit_signed_in}
-
-
 def signed_in(tool: str, plugin) -> bool | None:
-    return _SIGNED_IN.get(tool, _aiedit_signed_in)(plugin)
+
+    return {"ai_segment": _aiseg_signed_in}[tool](plugin)
 
 
 def not_running(tool: str, found: dict) -> dict:

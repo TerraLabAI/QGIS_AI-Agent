@@ -158,6 +158,32 @@ def no_proxy_matches(host: str, raw: str) -> bool:
     return False
 
 
+def _load_pem_certs(ctx: ssl.SSLContext, ca_pem: bytes) -> None:
+
+    text = ca_pem.decode("ascii", "ignore")
+    try:
+        ctx.load_verify_locations(cadata=text)
+        return
+    except (ssl.SSLError, ValueError):
+        pass
+
+    begin, end = "-----BEGIN CERTIFICATE-----", "-----END CERTIFICATE-----"
+    pos = 0
+    while True:
+        start = text.find(begin, pos)
+        if start < 0:
+            break
+        finish = text.find(end, start)
+        if finish < 0:
+            break
+        pos = finish + len(end)
+        block = text[start:pos]
+        try:
+            ctx.load_verify_locations(cadata=block)
+        except (ssl.SSLError, ValueError):
+            continue
+
+
 def build_ssl_context(ca_pem: bytes | None = None, insecure: bool = False) -> ssl.SSLContext:
 
     ctx = ssl.create_default_context()
@@ -166,10 +192,7 @@ def build_ssl_context(ca_pem: bytes | None = None, insecure: bool = False) -> ss
 
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     if ca_pem:
-        try:
-            ctx.load_verify_locations(cadata=ca_pem.decode("ascii", "ignore"))
-        except (ssl.SSLError, ValueError):
-            pass
+        _load_pem_certs(ctx, ca_pem)
     if insecure:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE

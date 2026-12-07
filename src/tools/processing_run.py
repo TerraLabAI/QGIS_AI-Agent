@@ -9,7 +9,6 @@ import re
 import time
 import uuid
 
-import processing
 from qgis.core import (
     Qgis,
     QgsApplication,
@@ -29,11 +28,11 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QFileInfo
 
-from ..core import background, ground, invalid_geometry, layer_order
+from ..core import background, ground, invalid_geometry, layer_order, net
 from ..core import provenance as origin
 from ..core.context_layers import count_is_cheap
 from ..core.crs_ref import crs_ref
-from ..core.host_platform import remove_tree
+from ..core.host_platform import remove_tree, resolved
 from ..core.layer_release import (
     CANCELED_AT_UNLOAD,
     PROCESSING_TASKS,
@@ -54,7 +53,8 @@ from ..core.output_paths import gpkg_sink_uri, gpkg_table_target
 from ..core.policy import create_managed_temp_dir
 from ..core.postcondition import read_ahead
 from ..core.provenance import existing_files
-from ..core.security import validate_path
+from ..core.qgis_plugins import algorithm_refusal
+from ..core.security import refused_share, validate_path
 from ..core.serialization import cut_string
 from ..core.tool_registry import coded_fact, tool_error
 from ..core.vsi import STREAMED_PREFIXES
@@ -118,6 +118,9 @@ from .processing_guards import (
     _window_sanity,
     ignored_parameters,
     localise_streamed_rasters,
+    make_streamed_copy,
+    plan_streamed_copies,
+    remember_streamed_copy,
     selected_sources,
     source_definition,
     streamable_path,
@@ -286,7 +289,7 @@ def _record_history(alg, parameters: dict, context) -> dict:
 
 _PREPARED_INPUTS: dict = {}
 
-_PREPARED_AT_ONCE = 4
+_PREPARED_AT_ONCE = 8
 
 
 def _remote_raster_strings(alg, parameters: dict) -> list:
@@ -338,12 +341,14 @@ def prepare_remote_rasters(alg, parameter_sets: list):
     for parameters in parameter_sets:
         if isinstance(parameters, dict):
             remote += [text for text in _remote_raster_strings(alg, parameters) if text not in remote]
-    if not remote:
+    streamed_jobs = plan_streamed_copies(alg.id(), parameter_sets)
+    if not remote and not streamed_jobs:
         return None
 
     def work():
-
+        cancel = net.current_cancel_check()
         built = {}
+        copied_streamed: dict[str, str] = {}
 
         def build(text):
 
@@ -351,6 +356,8 @@ def prepare_remote_rasters(alg, parameter_sets: list):
 
             streamed = streamable_path(text)
             for source in ([streamed] if streamed else []) + [text]:
+                if cancel is not None and cancel():
+                    return
                 opened = {}
 
                 def make(source=source, opened=opened):
@@ -366,9 +373,20 @@ def prepare_remote_rasters(alg, parameter_sets: list):
                 if opened.get("valid"):
                     return
 
+        def copy_streamed(job):
+            source, stem = job
+            if cancel is not None and cancel():
+                return
+            path = make_streamed_copy(source, stem, cancel=cancel)
+            if path:
+                copied_streamed[source] = path
 
-        with background.KeptThreadPool(min(len(remote), _PREPARED_AT_ONCE), "run_processing prepare") as pool:
-            for future in [pool.submit(build, text) for text in remote]:
+
+        total_jobs = len(remote) + len(streamed_jobs)
+        with background.KeptThreadPool(min(total_jobs, _PREPARED_AT_ONCE), "run_processing prepare") as pool:
+            futures = [pool.submit(build, text) for text in remote]
+            futures += [pool.submit(copy_streamed, job) for job in streamed_jobs]
+            for future in futures:
                 try:
                     future.result()
                 except Exception as exc:  # noqa: BLE001
@@ -381,6 +399,9 @@ def prepare_remote_rasters(alg, parameter_sets: list):
                 if layer is not None and layer.isValid():
                     _PREPARED_INPUTS[text] = layer
             built.clear()
+            for source, path in copied_streamed.items():
+                remember_streamed_copy(source, path)
+            copied_streamed.clear()
 
 
 
@@ -442,6 +463,9 @@ def _run_processing(args: dict, algorithm=None) -> dict:
 
 
         return tool_error(f"Algorithm not found: {algorithm_id}", "INVALID_ARGS", **_provider_hint(algorithm_id))
+    refused = algorithm_refusal(alg)
+    if refused:
+        return tool_error(refused, "PERMISSION_DENIED", hint="algorithm_not_on_list")
 
 
     parameters, renamed_outputs, misnamed = _output_names(alg, parameters, algorithm_id)
@@ -607,12 +631,15 @@ def _run_processing(args: dict, algorithm=None) -> dict:
                 table_target = gpkg_table_target(current_value)
                 if table_target is not None:
                     gpkg_path, table_name = table_target
-                    if not os.path.exists(gpkg_path):
-                        gpkg_path, renamed = safe_output_name(algorithm_id, name, gpkg_path)
-                        renamed_for_provider += [renamed] if renamed else []
                     path_error = validate_path(gpkg_path, write=True)
                     if path_error:
                         return tool_error(path_error, "INVALID_ARGS")
+                    if not os.path.exists(gpkg_path):
+                        gpkg_path, renamed = safe_output_name(algorithm_id, name, gpkg_path)
+                        renamed_for_provider += [renamed] if renamed else []
+                        path_error = validate_path(gpkg_path, write=True)
+                        if path_error:
+                            return tool_error(path_error, "INVALID_ARGS")
                     sink_uri = gpkg_sink_uri(gpkg_path, table_name)
                     if sink_uri is None:
                         return tool_error(
@@ -880,6 +907,8 @@ def _run_processing(args: dict, algorithm=None) -> dict:
     target = algorithm if algorithm is not None else algorithm_id
     held_since = time.monotonic()
     run_parameters, prefilters = _prefiltered(run_parameters)
+    import processing
+
     for key, expression, extract in prefilters:
         try:
             processing.run("native:extractbyexpression", extract, feedback=feedback, context=context)
@@ -1013,7 +1042,7 @@ def _run_processing(args: dict, algorithm=None) -> dict:
         out["replaced_layers"] = released
     _report_empty_outputs(out)
     _report_log(out, feedback)
-    report_checks(out, algorithm_id, sanitized_parameters)
+    report_checks(out, algorithm_id, sanitized_parameters, skips_invalid(context))
     if not _threadable(alg):
 
         out["main_thread_s"] = round(time.monotonic() - held_since, 1)
@@ -1163,7 +1192,8 @@ def _process_outputs(result_map: dict, context=None, output_name=None, provenanc
                 continue
             _declare_raster_crs(value)
             place(key, value)
-        elif isinstance(value, str) and "|layername=" in value and os.path.exists(value.split("|", 1)[0]):
+        elif (isinstance(value, str) and "|layername=" in value and not refused_share(value.split("|", 1)[0])
+              and os.path.exists(value.split("|", 1)[0])):
 
             file_part = value.split("|", 1)[0]
             path_error = validate_path(file_part, write=False)
@@ -1180,7 +1210,7 @@ def _process_outputs(result_map: dict, context=None, output_name=None, provenanc
                 place(key, layer, value)
             else:
                 output[key] = {"path": value, "readable": False}
-        elif isinstance(value, str) and os.path.exists(value):
+        elif isinstance(value, str) and not refused_share(value) and os.path.exists(value):
             path_error = validate_path(value, write=False)
             if path_error:
                 output[key] = {"path": value, "readable": False, "warning": path_error}
@@ -1204,7 +1234,8 @@ def _process_outputs(result_map: dict, context=None, output_name=None, provenanc
             if layer is not None and layer.isValid():
                 _declare_raster_crs(layer)
                 place(key, layer)
-            elif isinstance(value, str) and _looks_like_file(value) and not os.path.exists(os.path.expanduser(value)):
+            elif (isinstance(value, str) and _looks_like_file(value)
+                  and not refused_share(value) and not os.path.exists(os.path.expanduser(value))):
 
 
 
@@ -1222,9 +1253,15 @@ def _process_outputs(result_map: dict, context=None, output_name=None, provenanc
 
 
 
-        stamped = {id(made[0]) for made in (built or {}).values() if made[0] is not None}
+        stamped_ids = {id(made[0]) for made in (built or {}).values() if made and made[0] is not None}
+        stamped_files = {
+            os.path.normcase(os.path.normpath(str(val).split("|", 1)[0]))
+            for val, made in (built or {}).items()
+            if made and len(made) >= 3 and made[2]
+        }
         for layer in [layer for _key, layer in added] + kept_out:
-            if id(layer) not in stamped:
+            layer_file = os.path.normcase(os.path.normpath(_file_of(layer))) if _file_of(layer) else ""
+            if id(layer) not in stamped_ids and layer_file not in stamped_files:
                 _stamp_provenance(layer, provenance)
     added = _drop_leftovers(added, output)
     name = str(output_name or "").strip()
@@ -1237,6 +1274,21 @@ def _process_outputs(result_map: dict, context=None, output_name=None, provenanc
 
 
             new_name, renamed = take_layer_name(new_name, keep_id=layer.id())
+            layer.setName(new_name)
+            output[key]["layer_name"] = new_name
+            if renamed:
+                output[key]["renamed_intermediates"] = renamed
+    elif added and algorithm_id:
+        from ._layers import is_scratch_layer, take_layer_name
+
+        source_layer = _style_input_layer(destination_parameters)
+        for key, layer in added:
+            if not is_scratch_layer(layer) or not _is_generic_output_name(layer.name(), key):
+                continue
+            fallback = _default_output_label(algorithm, algorithm_id, key, source_layer, len(added))
+            if not fallback:
+                continue
+            new_name, renamed = take_layer_name(fallback, keep_id=layer.id())
             layer.setName(new_name)
             output[key]["layer_name"] = new_name
             if renamed:
@@ -1275,6 +1327,52 @@ def _process_outputs(result_map: dict, context=None, output_name=None, provenanc
                 if styled:
                     output[key]["styled"] = styled
     return output
+
+
+_GENERIC_OUTPUT_NAMES = frozenset({
+    "output", "temp_output", "temporary_output", "result", "output_layer", "output layer",
+    "output file", "output raster", "output vector",
+})
+
+
+def _is_generic_output_name(layer_name: str, key: str) -> bool:
+    folded = str(layer_name or "").strip().casefold()
+    return not folded or folded in _GENERIC_OUTPUT_NAMES or folded == str(key or "").strip().casefold()
+
+
+def _default_output_label(algorithm, algorithm_id: str, key: str, source_layer, count: int) -> str:
+
+    alg = algorithm or QgsApplication.processingRegistry().algorithmById(str(algorithm_id or ""))
+    label = ""
+    if alg is not None:
+        try:
+            definition = alg.parameterDefinition(key)
+            desc = str(definition.description() or "").strip() if definition is not None else ""
+            if desc and desc.casefold() not in _GENERIC_OUTPUT_NAMES:
+                label = desc
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"Output {key} description not read: {exc}")
+        if not label:
+            try:
+                display = str(alg.displayName() or "").strip()
+                if display:
+                    label = display if (count == 1 or key == "OUTPUT") else f"{display} {key.lower()}"
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"Algorithm name not read for output {key}: {exc}")
+    if not label:
+        tail = str(algorithm_id or "").partition(":")[2].replace("_", " ").strip()
+        if tail:
+            label = tail.capitalize()
+    if not label:
+        return ""
+    if source_layer is not None:
+        try:
+            src_name = str(source_layer.name() or "").strip()
+            if src_name and len(src_name) <= 32 and label.casefold() not in src_name.casefold():
+                return f"{src_name} ({label})"
+        except RuntimeError:
+            return label
+    return label
 
 
 def _style_input_layer(destination_parameters):
@@ -1384,8 +1482,10 @@ def _output_layer(value: str, context, hint: str, built=None) -> tuple:
 
     made = (built or {}).get(value)
     if made is not None and made[0] is not None:
-        return made
+        return made[0], made[1]
     layer = _native_output_layer(value, context, hint)
+    if made is not None and len(made) >= 2 and isinstance(made[1], str):
+        return layer, made[1]
     return layer, (raster_file_problem(value) if isinstance(layer, QgsRasterLayer) else "")
 
 
@@ -1550,11 +1650,11 @@ def _file_is_big(value: str) -> bool:
 
 
     path = value.split("|", 1)[0].strip()
-    if not path or path.startswith(("/vsi", "memory:")) or "://" in path:
+    if not path or path.startswith(("/vsi", "memory:")) or "://" in path or refused_share(path):
         return False
     try:
         return os.path.getsize(os.path.expanduser(path)) > _ASYNC_FILE_BYTES
-    except OSError:
+    except (OSError, ValueError):
         return False
 
 
@@ -1586,6 +1686,14 @@ def _heavy_inputs(parameters: dict) -> bool:
             if features > _ASYNC_FEATURES or pixels > _ASYNC_PIXELS:
                 return True
     return False
+
+
+def skips_invalid(context) -> bool:
+
+    try:
+        return context is not None and context.invalidGeometryCheck() == invalid_geometry_check("skip")
+    except (AttributeError, RuntimeError, TypeError):
+        return False
 
 
 def invalid_geometry_check(choice: str):
@@ -1845,6 +1953,8 @@ def _on_child_done(task_id: str, ok: bool, report: dict, context, feedback) -> N
 
         held_since = time.monotonic()
         try:
+            import processing
+
             results = processing.run(entry["alg"], report.get("parameters") or entry.get("parameters") or {},
                                      feedback=feedback, context=context)
             ok = True
@@ -1873,7 +1983,7 @@ def _carry_advice(entry: dict, explained: dict) -> None:
 def _forget_canceled_destinations(paths) -> None:
 
     def key(value: str) -> str:
-        return os.path.normcase(os.path.realpath(value))
+        return os.path.normcase(resolved(value))
 
     try:
         wanted = {key(path) for path in paths or ()}
@@ -1982,7 +2092,7 @@ def _finish_outputs(entry: dict, results, context, built=None) -> None:
             _report_empty_outputs(entry)
             _report_log(entry, entry.get("feedback"))
             report_checks(entry, entry.get("algorithm") or entry.get("algorithm_id") or "",
-                          entry.get("parameters") or {})
+                          entry.get("parameters") or {}, skips_invalid(entry.get("context")))
     except Exception as e:
         entry["status"] = "error"
         entry["error"] = f"Output handling failed: {e}"
@@ -2046,9 +2156,12 @@ def _output_builds(result_map: dict, context, destination_parameters: dict, algo
             value = f"{table_target[0]}|layername={table_target[1]}"
         if not isinstance(value, str):
             continue
-        if "|layername=" in value and os.path.exists(value.split("|", 1)[0]):
-            path, hint = value.split("|", 1)[0], "Vector"
-        elif os.path.exists(value):
+        if "|layername=" in value:
+            file_part = value.split("|", 1)[0]
+            if refused_share(file_part) or not os.path.exists(file_part):
+                continue
+            path, hint = file_part, "Vector"
+        elif not refused_share(value) and os.path.exists(value):
             path, hint = value, _output_hint(algorithm_id, key, algorithm)
         else:
             continue
@@ -2107,40 +2220,47 @@ def _build_outputs(builds: dict, transform_context, entry: dict, reads: dict | N
     for value, hint in builds.items():
         if entry.get("status") != "running":
             break
-        found = {"problem": ""}
+        found = {"problem": "", "stamped": False}
 
-        def make(value=value, hint=hint, found=found):
+        def prepare(value=value, hint=hint, found=found):
             first = QFileInfo(value.split("|", 1)[0])
             name = first.baseName() if first.isFile() else QFileInfo(value).baseName()
             name = name or QgsDataSourceUri(value).table() or value
-            if hint == "Vector":
-                options = QgsVectorLayer.LayerOptions(transform_context)
-                options.loadDefaultStyle = False
-                options.skipCrsValidation = True
-                layer = QgsVectorLayer(value, name, "ogr", options)
-                if layer.isValid():
-                    layer.featureCount()
-                    read_checks_ahead(layer, layer.id(), joined_from)
-            else:
-                options = QgsRasterLayer.LayerOptions()
-                options.loadDefaultStyle = False
-                options.skipCrsValidation = True
-                layer = QgsRasterLayer(value, name, "gdal", options)
-                if layer.isValid():
-                    found["problem"] = raster_file_problem(value)
-                    _declare_raster_crs(layer)
-                    read_ahead(layer)
-                    if calc_from:
-                        read_raster_ahead(value, calc_from)
-            if not layer.isValid():
-                background.delete_here(layer)
-                return None
-            if provenance and not (layer.isSpatial() and not layer.crs().isValid()):
+            layer = None
+            try:
+                if hint == "Vector":
+                    options = QgsVectorLayer.LayerOptions(transform_context)
+                    options.loadDefaultStyle = False
+                    options.skipCrsValidation = True
+                    layer = QgsVectorLayer(value, name, "ogr", options)
+                    if layer.isValid():
+                        read_checks_ahead(layer, layer.id(), joined_from)
+                else:
+                    options = QgsRasterLayer.LayerOptions()
+                    options.loadDefaultStyle = False
+                    options.skipCrsValidation = True
+                    layer = QgsRasterLayer(value, name, "gdal", options)
+                    if layer.isValid():
+                        found["problem"] = raster_file_problem(value)
+                        _declare_raster_crs(layer)
+                        read_ahead(layer)
+                        if calc_from:
+                            read_raster_ahead(value, calc_from)
+                if layer.isValid() and provenance and not (layer.isSpatial() and not layer.crs().isValid()):
+                    _stamp_provenance(layer, provenance)
+                    found["stamped"] = True
+            finally:
 
-                _stamp_provenance(layer, provenance)
-            return layer
 
-        built[value] = (built_here(make), found["problem"])
+
+                if layer is not None:
+                    background.delete_here(layer)
+
+        try:
+            prepare()
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"Worker output pre-read failed for {os.path.basename(value.split('|', 1)[0])}: {exc}")
+        built[value] = (None, found["problem"], found["stamped"], hint)
     for layer_id, source in (reads or {}).items():
         if entry.get("status") != "running":
             break
@@ -2152,9 +2272,18 @@ def _outputs_built(task_id: str, results, context, built, error: str) -> None:
 
 
     entry = PROCESSING_TASKS.get(task_id) or CANCELED_AT_UNLOAD.pop(task_id, None)
-
-    layers = ({value: (background.take(handle), problem) for value, (handle, problem) in built.items()}
-              if isinstance(built, dict) else {})
+    layers = {}
+    output_hints = set()
+    if isinstance(built, dict):
+        for value, item in built.items():
+            if len(item) >= 4:
+                handle, problem, stamped, hint = item[:4]
+                if hint:
+                    output_hints.add(str(hint))
+                layers[value] = (background.take(handle) if handle is not None else None, problem, stamped)
+            else:
+                handle, problem = item[:2]
+                layers[value] = (background.take(handle) if handle is not None else None, problem, False)
     if entry is None or entry.get("status") != "running":
         layers.clear()
         if entry is not None and entry.get("status") == "canceled":
@@ -2163,6 +2292,14 @@ def _outputs_built(task_id: str, results, context, built, error: str) -> None:
         return
     if error:
         log_warning(f"Outputs of {entry.get('algorithm')} not built off the main thread: {error[:300]}")
+    try:
+        from ..core import crash_note
+
+        alg_name = str(entry.get("algorithm") or "")
+        kinds = ",".join(sorted(output_hints)) if output_hints else "other"
+        crash_note.step(f"processing_outputs {alg_name} ({kinds})")
+    except Exception as exc:  # noqa: BLE001
+        log_warning(f"Crash note step not recorded: {exc}")
     _finish_outputs(entry, results, context, built=layers)
     layers.clear()
     let_go(entry)

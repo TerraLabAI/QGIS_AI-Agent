@@ -52,6 +52,7 @@ from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
 
 from ..core import limits, net, security, tuning
 from ..core.background import run_on_main_thread
+from ..core.crs_ref import osr_wgs84
 from ..core.host_platform import remove_tree
 from ..core.numbers import as_int
 from ..core.output_paths import safe_file_name
@@ -174,30 +175,49 @@ class _GtfsSource:
     def has(self, name: str) -> bool:
         return name.lower() in self._members or name.lower() in self._files
 
+    def _opener_for(self, name: str):
+        key = name.lower()
+        if self._zip is not None:
+            real = self._members.get(key)
+            if real is None:
+                return None
+
+            def opener():
+                return self._zip.open(real)
+
+            return opener
+        if self._dir is not None:
+            real = self._files.get(key)
+            if real is None:
+                return None
+
+            def opener():
+                return open(os.path.join(self._dir, real), "rb")
+
+            return opener
+        return None
+
     def rows(self, name: str):
 
 
 
 
 
-        key = name.lower()
-        if self._zip is not None:
-            real = self._members.get(key)
-            if real is None:
-                return iter(())
-
-            def opener():
-                return self._zip.open(real)
-        elif self._dir is not None:
-            real = self._files.get(key)
-            if real is None:
-                return iter(())
-
-            def opener():
-                return open(os.path.join(self._dir, real), "rb")
-        else:
+        opener = self._opener_for(name)
+        if opener is None:
             return iter(())
         return _decoded_rows(opener, name)
+
+    def read_raw_csv(self, name: str, consume):
+
+
+
+
+
+        opener = self._opener_for(name)
+        if opener is None:
+            return None
+        return _read_raw_csv(opener, name, consume)
 
     def close(self) -> None:
         if self._zip is not None:
@@ -211,6 +231,46 @@ class _GtfsEncodingError(Exception):
         self.name = name
         self.tried = tried
         super().__init__(f"{name}: could not decode as {' or '.join(tried)}")
+
+
+def _open_decoded_text(opener, encoding: str):
+    raw = opener()
+    return io.TextIOWrapper(raw, encoding=encoding, newline="")
+
+
+def _sniff_encoding(opener) -> str:
+    raw = opener()
+    try:
+        try:
+            sample = raw.peek(65536)
+        except (AttributeError, OSError):
+            sample = b""
+        guess = detect_encoding(sample)
+        return "utf-8-sig" if guess == "UTF-8" else python_codec(guess)
+    finally:
+        raw.close()
+
+
+def _read_raw_csv(opener, name: str, consume):
+
+    encoding = _sniff_encoding(opener)
+    fallback = python_codec(ansi_encoding())
+    encodings = (encoding,) if fallback == encoding else (encoding, fallback)
+    for idx, enc in enumerate(encodings):
+        text = _open_decoded_text(opener, enc)
+        try:
+            reader = csv.reader(text)
+            header = next(reader, None)
+            if header is None:
+                return None
+            cols = {col: i for i, col in enumerate(header)}
+            return consume(cols, reader)
+        except UnicodeDecodeError as exc:
+            if idx == len(encodings) - 1:
+                raise _GtfsEncodingError(name, encodings) from exc
+        finally:
+            text.close()
+    return None
 
 
 def _decoded_rows(opener, name: str):
@@ -403,11 +463,24 @@ def _active_services(date_compact: str, calendar_rows: list, calendar_dates_rows
 
 def _gtfs_seconds(text: str) -> int | None:
 
-    parts = (text or "").strip().split(":")
+    if not text:
+        return None
+    if len(text) == 8 and text[2] == ":" and text[5] == ":":
+        try:
+            h = int(text[:2])
+            m = int(text[3:5])
+            s = int(text[6:8])
+        except ValueError:
+            pass
+        else:
+            if 0 <= m <= 59 and 0 <= s <= 59 and h >= 0:
+                return h * 3600 + m * 60 + s
+            return None
+    parts = text.strip().split(":")
     if len(parts) != 3:
         return None
     try:
-        h, m, s = (int(p) for p in parts)
+        h, m, s = int(parts[0]), int(parts[1]), int(parts[2])
     except ValueError:
         return None
     if m < 0 or m > 59 or s < 0 or s > 59 or h < 0:
@@ -438,12 +511,115 @@ def _stream_stop_times(gtfs: _GtfsSource, active_trip_route: dict, want_sequence
 
 
 
+    time_cache: dict[str, int | None] = {}
+    time_get = time_cache.get
+
+    def parse_time(raw: str) -> int | None:
+        if not raw:
+            return None
+        cached = time_get(raw)
+        if cached is not None or raw in time_cache:
+            return cached
+        val = _gtfs_seconds(raw)
+        if len(time_cache) < 100_000:
+            time_cache[raw] = val
+        return val
+
+    if hasattr(gtfs, "read_raw_csv"):
+        def consume_stop_times(cols, reader):
+            c_trip = cols.get("trip_id", -1)
+            c_stop = cols.get("stop_id", -1)
+            c_seq = cols.get("stop_sequence", -1)
+            c_dep = cols.get("departure_time", -1)
+            c_arr = cols.get("arrival_time", -1)
+            per_stop_trips_d: dict[str, int] = {}
+            trips_get = per_stop_trips_d.get
+            per_stop_first: dict[str, int] = {}
+            first_get = per_stop_first.get
+            per_stop_last: dict[str, int] = {}
+            last_get = per_stop_last.get
+            hour_bins = [0] * 24
+            sequences: dict = defaultdict(list)
+            freq_patterns: dict = defaultdict(list)
+            active_get = active_trip_route.get
+            has_want_seq = bool(want_sequence_for)
+            has_freq = bool(freq_trip_ids)
+            rows_read = 0
+            cut = False
+            check_every = _STOP_TIMES_CHECK_EVERY
+            for row in reader:
+                rows_read += 1
+                if rows_read % check_every == 0:
+                    if cancel is not None and cancel():
+                        raise InterruptedError("Stopped while stop_times.txt was read")
+                if rows_read > max_rows:
+                    cut = True
+                    break
+                rlen = len(row)
+                trip_id = row[c_trip] if 0 <= c_trip < rlen else None
+                if has_want_seq and trip_id in want_sequence_for:
+                    seq_text = row[c_seq] if 0 <= c_seq < rlen else ""
+                    try:
+                        seq = int(seq_text)
+                    except ValueError:
+                        seq = len(sequences[trip_id])
+                    sequences[trip_id].append((seq, row[c_stop] if 0 <= c_stop < rlen else ""))
+                if has_freq and trip_id in freq_trip_ids:
+                    stop_id = row[c_stop] if 0 <= c_stop < rlen else ""
+                    dep_s = row[c_dep] if 0 <= c_dep < rlen else ""
+                    t_s = dep_s or (row[c_arr] if 0 <= c_arr < rlen else "")
+                    seconds = parse_time(t_s)
+                    if stop_id and seconds is not None:
+                        seq_text = row[c_seq] if 0 <= c_seq < rlen else ""
+                        try:
+                            seq = int(seq_text)
+                        except ValueError:
+                            seq = len(freq_patterns[trip_id])
+                        freq_patterns[trip_id].append((seq, stop_id, seconds))
+                    continue
+                if active_get(trip_id) is None:
+                    continue
+                stop_id = row[c_stop] if 0 <= c_stop < rlen else ""
+                if not stop_id:
+                    continue
+                per_stop_trips_d[stop_id] = trips_get(stop_id, 0) + 1
+                dep_s = row[c_dep] if 0 <= c_dep < rlen else ""
+                t_s = dep_s or (row[c_arr] if 0 <= c_arr < rlen else "")
+                departure = parse_time(t_s)
+                if departure is not None:
+                    hour_bins[(departure // 3600) % 24] += 1
+                    cur_first = first_get(stop_id)
+                    if cur_first is None or departure < cur_first:
+                        per_stop_first[stop_id] = departure
+                    cur_last = last_get(stop_id)
+                    if cur_last is None or departure > cur_last:
+                        per_stop_last[stop_id] = departure
+            return {
+                "per_stop_trips": Counter(per_stop_trips_d),
+                "per_stop_first": per_stop_first,
+                "per_stop_last": per_stop_last,
+                "hour_tally": Counter({h: c for h, c in enumerate(hour_bins) if c}),
+                "sequences": sequences,
+                "freq_patterns": freq_patterns,
+                "rows_read": rows_read,
+                "cut": cut,
+            }
+
+        result = gtfs.read_raw_csv("stop_times.txt", consume_stop_times)
+        if result is not None:
+            return result
+        return {
+            "per_stop_trips": Counter(), "per_stop_first": {}, "per_stop_last": {},
+            "hour_tally": Counter(), "sequences": defaultdict(list), "freq_patterns": defaultdict(list),
+            "rows_read": 0, "cut": False,
+        }
+
     per_stop_trips: Counter = Counter()
-    per_stop_first: dict = {}
-    per_stop_last: dict = {}
+    per_stop_first = {}
+    per_stop_last = {}
     hour_tally: Counter = Counter()
-    sequences: dict = defaultdict(list)
-    freq_patterns: dict = defaultdict(list)
+    sequences = defaultdict(list)
+    freq_patterns = defaultdict(list)
     rows_read = 0
     cut = False
     for row in gtfs.rows("stop_times.txt"):
@@ -464,7 +640,7 @@ def _stream_stop_times(gtfs: _GtfsSource, active_trip_route: dict, want_sequence
             sequences[trip_id].append((seq, row.get("stop_id") or ""))
         if trip_id in freq_trip_ids:
             stop_id = row.get("stop_id") or ""
-            seconds = _gtfs_seconds(row.get("departure_time") or row.get("arrival_time") or "")
+            seconds = parse_time(row.get("departure_time") or row.get("arrival_time") or "")
             if stop_id and seconds is not None:
                 seq_text = row.get("stop_sequence") or ""
                 try:
@@ -479,7 +655,7 @@ def _stream_stop_times(gtfs: _GtfsSource, active_trip_route: dict, want_sequence
         if not stop_id:
             continue
         per_stop_trips[stop_id] += 1
-        departure = _gtfs_seconds(row.get("departure_time") or row.get("arrival_time") or "")
+        departure = parse_time(row.get("departure_time") or row.get("arrival_time") or "")
         if departure is not None:
             hour_tally[(departure // 3600) % 24] += 1
             if stop_id not in per_stop_first or departure < per_stop_first[stop_id]:
@@ -694,25 +870,71 @@ def _stream_shapes(gtfs: _GtfsSource, used_shape_ids: set, cancel, max_rows: int
     kept = 0
     cut = False
     cut_shape_id = None
-    for row in gtfs.rows("shapes.txt"):
-        rows_read += 1
-        if rows_read % _SHAPES_CHECK_EVERY == 0:
-            if cancel is not None and cancel():
-                raise InterruptedError("Stopped while shapes.txt was read")
-        shape_id = row.get("shape_id")
-        if not shape_id or shape_id not in used_shape_ids:
-            continue
-        try:
-            seq = int(row.get("shape_pt_sequence") or "0")
-            lat, lon = float(row["shape_pt_lat"]), float(row["shape_pt_lon"])
-        except (TypeError, ValueError, KeyError):
-            continue
-        pending[shape_id].append((seq, lon, lat))
-        kept += 1
-        if kept > max_rows:
-            cut = True
-            cut_shape_id = shape_id
-            break
+    if hasattr(gtfs, "read_raw_csv"):
+        if not used_shape_ids:
+            return {}, False, 0
+
+        def consume_shapes(cols, reader):
+            c_id = cols.get("shape_id", -1)
+            c_seq = cols.get("shape_pt_sequence", -1)
+            c_lat = cols.get("shape_pt_lat", -1)
+            c_lon = cols.get("shape_pt_lon", -1)
+            if c_id < 0 or c_lat < 0 or c_lon < 0:
+                return defaultdict(list), False, 0, None
+            local_pending: dict = defaultdict(list)
+            local_rows = 0
+            local_kept = 0
+            local_cut = False
+            local_cut_id = None
+            check_every = _SHAPES_CHECK_EVERY
+            min_len = max(c_id, c_lat, c_lon) + 1
+            for row in reader:
+                local_rows += 1
+                if local_rows % check_every == 0:
+                    if cancel is not None and cancel():
+                        raise InterruptedError("Stopped while shapes.txt was read")
+                if len(row) < min_len:
+                    continue
+                shape_id = row[c_id]
+                if not shape_id or shape_id not in used_shape_ids:
+                    continue
+                try:
+                    seq = int(row[c_seq] or "0") if 0 <= c_seq < len(row) else 0
+                    lat, lon = float(row[c_lat]), float(row[c_lon])
+                except ValueError:
+                    continue
+                local_pending[shape_id].append((seq, lon, lat))
+                local_kept += 1
+                if local_kept > max_rows:
+                    local_cut = True
+                    local_cut_id = shape_id
+                    break
+            return local_pending, local_cut, local_kept, local_cut_id
+
+        loaded = gtfs.read_raw_csv("shapes.txt", consume_shapes)
+        if loaded is None:
+            return {}, False, 0
+        pending, cut, kept, cut_shape_id = loaded
+    else:
+        for row in gtfs.rows("shapes.txt"):
+            rows_read += 1
+            if rows_read % _SHAPES_CHECK_EVERY == 0:
+                if cancel is not None and cancel():
+                    raise InterruptedError("Stopped while shapes.txt was read")
+            shape_id = row.get("shape_id")
+            if not shape_id or shape_id not in used_shape_ids:
+                continue
+            try:
+                seq = int(row.get("shape_pt_sequence") or "0")
+                lat, lon = float(row["shape_pt_lat"]), float(row["shape_pt_lon"])
+            except (TypeError, ValueError, KeyError):
+                continue
+            pending[shape_id].append((seq, lon, lat))
+            kept += 1
+            if kept > max_rows:
+                cut = True
+                cut_shape_id = shape_id
+                break
     if cut_shape_id is not None:
         pending.pop(cut_shape_id, None)
     shape_points = {}
@@ -781,9 +1003,7 @@ def _route_lines(route_rows: list, trip_rows: list, shape_points: dict, stop_coo
 def _write_geopackage(path: str, stops: list, routes: list) -> None:
     from osgeo import ogr, osr
 
-    wgs84 = osr.SpatialReference()
-    wgs84.ImportFromEPSG(4326)
-    wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    wgs84 = osr_wgs84(osr)
     target = ogr.GetDriverByName("GPKG").CreateDataSource(path)
     try:
         stop_layer = target.CreateLayer("stops", wgs84, ogr.wkbPoint, options=["SPATIAL_INDEX=YES"])
@@ -792,19 +1012,20 @@ def _write_geopackage(path: str, stops: list, routes: list) -> None:
                            ("merged_children", ogr.OFTInteger), ("first_departure", ogr.OFTString),
                            ("last_departure", ogr.OFTString)):
             stop_layer.CreateField(ogr.FieldDefn(name, kind))
+        stop_defn = stop_layer.GetLayerDefn()
         target.StartTransaction()
         for record in stops:
-            feature = ogr.Feature(stop_layer.GetLayerDefn())
-            feature.SetField("stop_id", record["stop_id"])
-            feature.SetField("name", record["name"])
-            feature.SetField("location_type", record["location_type"])
-            feature.SetField("trips_per_day", int(record["trips_per_day"]))
-            feature.SetField("merged_children", int(record["merged_children"]))
-            feature.SetField("first_departure", _clock(record["first"]) if record["first"] is not None else "")
-            feature.SetField("last_departure", _clock(record["last"]) if record["last"] is not None else "")
+            feature = ogr.Feature(stop_defn)
+            feature.SetFieldString(0, record["stop_id"])
+            feature.SetFieldString(1, record["name"])
+            feature.SetFieldString(2, record["location_type"])
+            feature.SetField(3, int(record["trips_per_day"]))
+            feature.SetField(4, int(record["merged_children"]))
+            feature.SetFieldString(5, _clock(record["first"]) if record["first"] is not None else "")
+            feature.SetFieldString(6, _clock(record["last"]) if record["last"] is not None else "")
             geometry = ogr.Geometry(ogr.wkbPoint)
-            geometry.AddPoint(record["lon"], record["lat"])
-            feature.SetGeometry(geometry)
+            geometry.AddPoint_2D(record["lon"], record["lat"])
+            feature.SetGeometryDirectly(geometry)
             stop_layer.CreateFeature(feature)
         target.CommitTransaction()
 
@@ -814,22 +1035,23 @@ def _write_geopackage(path: str, stops: list, routes: list) -> None:
                            ("route_color", ogr.OFTString), ("trips_per_day", ogr.OFTInteger),
                            ("geometry_source", ogr.OFTString)):
             route_layer.CreateField(ogr.FieldDefn(name, kind))
+        route_defn = route_layer.GetLayerDefn()
         target.StartTransaction()
         for record in routes:
             if not record["line"] or len(record["line"]) < 2:
                 continue
-            feature = ogr.Feature(route_layer.GetLayerDefn())
-            feature.SetField("route_id", record["route_id"])
-            feature.SetField("short_name", record["short_name"])
-            feature.SetField("long_name", record["long_name"])
-            feature.SetField("route_type", record["route_type"])
-            feature.SetField("route_color", record["route_color"])
-            feature.SetField("trips_per_day", int(record["trips_per_day"]))
-            feature.SetField("geometry_source", record["geometry_source"])
+            feature = ogr.Feature(route_defn)
+            feature.SetFieldString(0, record["route_id"])
+            feature.SetFieldString(1, record["short_name"])
+            feature.SetFieldString(2, record["long_name"])
+            feature.SetFieldString(3, record["route_type"])
+            feature.SetFieldString(4, record["route_color"])
+            feature.SetField(5, int(record["trips_per_day"]))
+            feature.SetFieldString(6, record["geometry_source"])
             geometry = ogr.Geometry(ogr.wkbLineString)
             for lon, lat in record["line"]:
-                geometry.AddPoint(lon, lat)
-            feature.SetGeometry(geometry)
+                geometry.AddPoint_2D(lon, lat)
+            feature.SetGeometryDirectly(geometry)
             route_layer.CreateFeature(feature)
         target.CommitTransaction()
     finally:

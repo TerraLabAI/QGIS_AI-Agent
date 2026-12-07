@@ -48,7 +48,7 @@ from . import style as S
 from .external_links import open_external_url
 from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
-from .settings_pages import PRIMARY_BTN_QSS, SettingGroup, SettingRow, Switch
+from .settings_pages import PRIMARY_BTN_QSS, SCROLL_QSS, SettingGroup, SettingRow, Switch
 from .shared import ICONS_DIR, available_screen_rect, tr
 from .style import (
     CARD_PADDING,
@@ -106,6 +106,7 @@ class PrivacyNoticeDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        S.with_platform_font(self)
         self.setObjectName("privacyNoticeDialog")
         self.setWindowTitle(tr("Before you start"))
         self.setModal(True)
@@ -142,7 +143,7 @@ class PrivacyNoticeDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setStyleSheet("QScrollArea { background: transparent; }")
+        scroll.setStyleSheet(SCROLL_QSS)
         layout.addWidget(scroll, 1)
         if cap_h:
             self.setMaximumHeight(cap_h)
@@ -194,11 +195,13 @@ class PrivacyNoticeDialog(QDialog):
 
 
 
+
+
         return get_privacy_notice_checks((
             tr("We read a chat only if Help improve is on"),
-            tr("Hosted in the EU"),
+            tr("Chats stored in the EU"),
             tr("Never used to train AI"),
-            tr("Kept until you delete it"),
+            tr("Free chats deleted after 90 days"),
         ))
 
     def _build_check(self, claim: str) -> QWidget:
@@ -237,7 +240,7 @@ class PrivacyNoticeDialog(QDialog):
 
         fine = QLabel(get_privacy_notice_fine_print(tr(
             "To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI "
-            "model, hosted in the EU.")), parent)
+            "model.")), parent)
         fine.setWordWrap(True)
         fine.setTextFormat(Qt.TextFormat.PlainText)
         fine.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_HINT}px; color: {S.INK_3};"))

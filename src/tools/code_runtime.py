@@ -97,6 +97,9 @@ class CallContext:
     keep_project_file: object = None
 
 
+    keep_file: object = None
+
+
 
 
 _LOCAL = threading.local()
@@ -303,9 +306,15 @@ def _wake_libxml() -> None:
 
 
 
-    etree = sys.modules.get("lxml.etree")
-    if etree is not None:
-        etree.fromstring(b"<a/>")
+
+    if sys.platform != "win32" or "lxml.etree" not in sys.modules:
+        return
+    try:
+        import ctypes
+
+        ctypes.WinDLL("libxml2.dll").xmlInitParser()
+    except (OSError, AttributeError):
+        pass
 
 
 def release(chat: str, namespace: dict) -> None:

@@ -128,11 +128,13 @@ class CloudKeysDialog(SignInDialog):
                 edit.setPlaceholderText(text)
                 edit.setAccessibleName(text)
         if self.store == GCS:
+            from .style import keyboard_ring
             self._key_file = QPushButton(tr("Service account key (JSON file)"), self)
             self._key_file.setCursor(Qt.CursorShape.PointingHandCursor)
             self._key_file.setObjectName("accountKeyFile")
             self._key_file.setAutoDefault(False)
             self._key_file.setStyleSheet(self._toggle.styleSheet())
+            keyboard_ring(self._key_file)
             self._key_file.clicked.connect(self._pick_key_file)
             self._fields.insertWidget(0, self._key_file)
             self._toggle.clicked.disconnect()
@@ -168,9 +170,14 @@ class CloudKeysDialog(SignInDialog):
     def _pick_key_file(self) -> None:
 
 
+        import sys
+
+        from ..core.qt_compat import qt_deleted
+
+        opts = QFileDialog.Option.DontUseNativeDialog if sys.platform == "win32" else QFileDialog.Option(0)
         path, _ = QFileDialog.getOpenFileName(self, tr("Service account key (JSON file)"), "",
-                                              tr("JSON key (*.json)"))
-        if not path:
+                                              tr("JSON key (*.json)"), options=opts)
+        if qt_deleted(self) or not path:
             return
         self._service_account = {}
         try:
@@ -187,8 +194,12 @@ class CloudKeysDialog(SignInDialog):
                                    "key > JSON."))
             self._error.show()
             return
-        self._service_account = {"username": str(data["client_email"]), "password": str(data["private_key"])}
-        self._key_file.setText(str(data["client_email"]))
+        email = str(data["client_email"])
+        self._service_account = {"username": email, "password": str(data["private_key"])}
+        self._key_file.ensurePolished()
+        room = max(140, self.width() - 80)
+        self._key_file.setText(self._key_file.fontMetrics().elidedText(email, Qt.TextElideMode.ElideMiddle, room))
+        self._key_file.setToolTip(email)
         self._sync_save()
 
     def _flip_sas(self) -> None:

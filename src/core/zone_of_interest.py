@@ -633,7 +633,10 @@ def area_km2(geometry: QgsGeometry, crs: QgsCoordinateReferenceSystem) -> float:
     try:
         measure = QgsDistanceArea()
         measure.setSourceCrs(crs, QgsProject.instance().transformContext())
-        measure.setEllipsoid(QgsProject.instance().ellipsoid() or "WGS84")
+
+
+        held = str(QgsProject.instance().ellipsoid() or "").strip()
+        measure.setEllipsoid(held if held and held.upper() != "NONE" else "WGS84")
         return float(measure.measureArea(geometry)) / 1_000_000.0
     except Exception:  # noqa: BLE001
         return 0.0

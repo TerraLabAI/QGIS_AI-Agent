@@ -40,6 +40,7 @@
 
 from __future__ import annotations
 
+import builtins
 import contextlib
 import hashlib
 import io
@@ -593,6 +594,16 @@ _FRAME = re.compile(r'^\s*File "([^"]*)", line (\d+) in (\S+)', re.MULTILINE)
 _LIBRARY_ROOT = re.compile(r"site-packages|dist-packages|lib|python\d+(\.\d+)?", re.IGNORECASE)
 
 
+def raised_hint(exc_type: str) -> dict:
+
+
+
+
+    builtin = getattr(builtins, exc_type, None)
+    kind = exc_type if isinstance(builtin, type) and issubclass(builtin, BaseException) else "other"
+    return {"hint": "code_raised", "variant": kind}
+
+
 def _crashed_in(log_path: str, exit_code: int) -> tuple:
 
 
@@ -967,7 +978,8 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
         if phase == "done" and status.get("needs_qgis"):
             line = status.get("needs_qgis_line")
             return {"_fallback": "needs_qgis", "detail": str(status.get("needs_qgis")),
-                    "line": line if isinstance(line, int) else 0, "stdout": _cap(stdout)}
+                    "line": line if isinstance(line, int) else 0, "quiet": status.get("needs_qgis_quiet") is True,
+                    "stdout": _cap(stdout)}
         if phase == "done" and status.get("needs_layer") is not None:
             return {"_fallback": "needs_layer", "detail": str(status.get("needs_layer")),
                     "files": [str(entry.get("path")) for entry in (status.get("files") or [])
@@ -1035,6 +1047,8 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
                 out.setdefault("hint", str(coded["hint"]))
                 for fact, value in (coded.get("facts") or {}).items():
                     out.setdefault(str(fact), value)
+            if "hint" not in out:
+                out.update(raised_hint(exc_type))
             if written:
                 out["files_written"] = written
 
@@ -1178,9 +1192,14 @@ def reads_web_services(args: dict) -> bool:
 
 
 def _web_service_sources(code: str) -> list:
-    from qgis.core import QgsVectorLayerFeatureSource
+    from .layer_lookup import safe_feature_source
 
-    return [(layer.name(), layer.id(), QgsVectorLayerFeatureSource(layer)) for layer in _web_service_layers(code)]
+    out = []
+    for layer in _web_service_layers(code):
+        src, err = safe_feature_source(layer)
+        if not err and src is not None:
+            out.append((layer.name(), layer.id(), src))
+    return out
 
 
 def _read_web_services(code: str, cancel_check) -> dict | None:
@@ -1342,7 +1361,8 @@ def _run(args: dict, run_in_qgis, api_help) -> dict:
         while len(_IN_QGIS) > 256:
             _IN_QGIS.popitem(last=False)
         trapped = str(outcome.get("detail") or "a project-changing call")
-        if trapped not in _CLOSES_PROJECT and code_split.quiet_before(code, int(outcome.get("line") or 0)):
+        if trapped not in _CLOSES_PROJECT and (outcome.get("quiet")
+                                               or code_split.quiet_before(code, int(outcome.get("line") or 0))):
 
 
 
@@ -1353,8 +1373,9 @@ def _run(args: dict, run_in_qgis, api_help) -> dict:
 
 
 
+        what = "needs QGIS" if trapped.startswith("a write over ") else "changes the project"
         return tool_error(
-            f"execute_code stopped at {trapped}, which changes the project: the snippet ran "
+            f"execute_code stopped at {trapped}, which {what}: the snippet ran "
             f"in a separate Python process up to that call and stopped there, so the lines "
             f"before it ran (a file they wrote is written) and the project was not changed.",
             "EXEC_RUNTIME_ERROR", hint="exec_stopped_at_project_change", executed=False, isolated=True,

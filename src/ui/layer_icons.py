@@ -79,12 +79,13 @@ def layer_icon(layer_or_id) -> QIcon:
         if isinstance(layer, QgsRasterLayer):
             return QgsLayerItem.iconRaster()
         if isinstance(layer, QgsVectorLayer):
+            from ..core.qt_compat import enum_member
             geometry = layer.geometryType()
-            if geometry == QgsWkbTypes.GeometryType.PointGeometry:
+            if geometry == enum_member(QgsWkbTypes, "GeometryType", "PointGeometry"):
                 return QgsLayerItem.iconPoint()
-            if geometry == QgsWkbTypes.GeometryType.LineGeometry:
+            if geometry == enum_member(QgsWkbTypes, "GeometryType", "LineGeometry"):
                 return QgsLayerItem.iconLine()
-            if geometry == QgsWkbTypes.GeometryType.PolygonGeometry:
+            if geometry == enum_member(QgsWkbTypes, "GeometryType", "PolygonGeometry"):
                 return QgsLayerItem.iconPolygon()
             return QgsLayerItem.iconTable()
         return QgsLayerItem.iconDefault()

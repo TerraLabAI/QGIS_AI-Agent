@@ -111,9 +111,10 @@ def record_modules(folder: str) -> None:
         rows.sort()
         path = modules_path(folder, os.getpid())
         tmp = path + ".tmp"
+        from .host_platform import retry_file_op
         with open(tmp, "w", encoding="utf-8") as handle:
             handle.write(json.dumps(rows))
-        os.replace(tmp, path)
+        retry_file_op(os.replace, tmp, path)
         _modules_seen = seen
     except Exception as exc:  # noqa: BLE001
         log_warning(f"Module map not written: {type(exc).__name__}: {exc}")

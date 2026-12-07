@@ -665,13 +665,21 @@ def _read_layer_folders() -> list[str]:
     own_names = {os.path.basename(own) for own in _own_paths}
     warm_roots([full for full in paths
                 if os.path.basename(_norm(full)) in own_names and _norm(full) not in _own_paths])
+    own_deadline = time.monotonic() + _SETTLE_BUDGET_S
     for full in paths:
         roots.append(full)
 
 
         norm = _norm(full)
-        own = norm in _own_paths or (os.path.basename(norm) in own_names
-                                     and _norm(_resolved_root(full)) in _own_paths)
+        if norm in _own_paths:
+            own = True
+        elif os.path.basename(norm) in own_names:
+            real_own = _resolved_root(full, deadline=own_deadline, fail_closed_on_timeout=True)
+
+
+            own = (not real_own) or (_norm(real_own) in _own_paths)
+        else:
+            own = False
         if not own and not _is_folder(full):
             roots.append(os.path.dirname(full))
     roots = list(dict.fromkeys(roots))
@@ -733,14 +741,16 @@ def warm_roots(roots, generation: int | None = None) -> None:
 
 
 
-    if generation is None:
-        generation = _WARM_GENERATION[0]
+    with _WARM_LOCK:
+        if generation is None:
+            generation = _WARM_GENERATION[0]
     for root in roots or ():
         if not root:
             continue
         key = os.path.normcase(os.path.normpath(root))
-        if key in _RESOLVED or key in _WARMING:
-            continue
+        with _WARM_LOCK:
+            if key in _RESOLVED or key in _WARMING:
+                continue
         if _warm_submit(generation, key, _resolve_into_cache, root, key, generation) is None:
             return
 
@@ -749,7 +759,9 @@ def _warm_layer_path(full: str, generation: int) -> None:
 
 
     try:
-        if full not in _FOLDERS:
+        with _WARM_LOCK:
+            known = _FOLDERS.get(full)
+        if known is None:
             is_folder = os.path.isdir(full)
             with _WARM_LOCK:
                 if generation != _WARM_GENERATION[0]:
@@ -757,7 +769,7 @@ def _warm_layer_path(full: str, generation: int) -> None:
                 if len(_FOLDERS) >= _FOLDERS_MAX:
                     _FOLDERS.clear()
                 _FOLDERS[full] = is_folder
-        known = _FOLDERS.get(full)
+                known = is_folder
         if known is not None:
             warm_roots([full if known else os.path.dirname(full)], generation)
     finally:
@@ -771,12 +783,20 @@ def _probe_layer_paths(paths, generation: int) -> list:
 
     jobs = []
     for full in dict.fromkeys(paths):
-        job = _WARMING.get(("isdir", full)) or _warm_submit(
-            generation, ("isdir", full), _warm_layer_path, full, generation)
+        with _WARM_LOCK:
+            job = _WARMING.get(("isdir", full))
+        if job is None:
+            job = _warm_submit(generation, ("isdir", full), _warm_layer_path, full, generation)
         if job is None:
             break
         jobs.append(job)
     return jobs
+
+
+
+
+
+_SETTLE_BUDGET_S = 1.5
 
 
 def _settle_layer_paths(paths: list[str]) -> None:
@@ -789,9 +809,19 @@ def _settle_layer_paths(paths: list[str]) -> None:
 
 
 
-    for job in _probe_layer_paths([full for full in paths if full not in _FOLDERS], _WARM_GENERATION[0]):
+
+    with _WARM_LOCK:
+        generation = _WARM_GENERATION[0]
+        missing = [full for full in paths if full not in _FOLDERS]
+    if not missing:
+        return
+    deadline = time.monotonic() + _SETTLE_BUDGET_S
+    for job in _probe_layer_paths(missing, generation):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
         with contextlib.suppress(Exception):
-            job.result()
+            job.result(timeout=remaining)
 
 
 def warm_layer_roots(layers) -> None:
@@ -809,7 +839,9 @@ def warm_layer_roots(layers) -> None:
                 continue
             if path:
                 paths.append(expand_path(path))
-        _probe_layer_paths(paths, _WARM_GENERATION[0])
+        with _WARM_LOCK:
+            generation = _WARM_GENERATION[0]
+        _probe_layer_paths(paths, generation)
     except Exception as exc:  # noqa: BLE001
         from .logger import log_warning
 
@@ -823,13 +855,16 @@ def forget_resolved_roots() -> None:
     with _WARM_LOCK:
         _WARM_GENERATION[0] += 1
         pool, _WARM_POOL = _WARM_POOL, None
+        _WARMING.clear()
+        _RESOLVED.clear()
+        _FOLDERS.clear()
     if pool is not None:
         pool.shutdown(wait=False, cancel_futures=True)
-    _WARMING.clear()
-    _RESOLVED.clear()
 
 
-def _resolved_root(root: str) -> str:
+def _resolved_root(root: str, deadline: float | None = None,
+                   fail_closed_on_timeout: bool = False) -> str:
+
 
 
 
@@ -841,14 +876,22 @@ def _resolved_root(root: str) -> str:
 
 
     key = os.path.normcase(os.path.normpath(root))
-    try:
-        return _RESOLVED[key]
-    except KeyError:
-        pass
-    pending = _WARMING.get(key)
+    with _WARM_LOCK:
+        cached = _RESOLVED.get(key)
+        pending = None if cached is not None else _WARMING.get(key)
+    if cached is not None:
+        return cached
     if pending is not None:
+        from concurrent.futures import TimeoutError as FutureTimeout
+        timeout = _SETTLE_BUDGET_S if deadline is None else max(0.0, deadline - time.monotonic())
+        if timeout <= 0.0:
+            return "" if fail_closed_on_timeout else os.path.normpath(root)
         try:
-            return pending.result()
+            return pending.result(timeout=timeout)
+        except FutureTimeout:
+
+
+            return "" if fail_closed_on_timeout else os.path.normpath(root)
         except Exception:  # noqa: BLE001
             return _resolve_into_cache(root, key)
     return _resolve_into_cache(root, key)
@@ -857,12 +900,21 @@ def _resolved_root(root: str) -> str:
 def _is_folder(path: str) -> bool:
 
 
-    known = _FOLDERS.get(path)
-    if known is None:
+    with _WARM_LOCK:
+        known = _FOLDERS.get(path)
+        still_warming = known is None and ("isdir", path) in _WARMING
+    if known is not None:
+        return known
+    if still_warming:
+
+
+        return True
+    result = os.path.isdir(path)
+    with _WARM_LOCK:
         if len(_FOLDERS) >= _FOLDERS_MAX:
             _FOLDERS.clear()
-        known = _FOLDERS[path] = os.path.isdir(path)
-    return known
+        _FOLDERS[path] = result
+    return result
 
 
 def local_part(path: str) -> str:
@@ -912,11 +964,17 @@ def read_roots() -> list[str]:
 
 
     folders = {_norm(root) for root in roots}
-    covered = {root for root in roots if _FOLDERS.get(root) is False and _norm(os.path.dirname(root)) in folders}
+    with _WARM_LOCK:
+        covered = {
+            root for root in roots
+            if (_FOLDERS.get(root) is False and _norm(os.path.dirname(root)) in folders)
+            or ("isdir", root) in _WARMING
+        }
 
 
     covered |= {root for root in roots if _is_remote_share(root) and (_in_named_share(root) or root in _folder_grants)}
     warm_roots([root for root in roots if root not in covered])
+    resolve_deadline = time.monotonic() + _SETTLE_BUDGET_S
     out: list[str] = []
     for root in roots:
         if not root:
@@ -924,7 +982,7 @@ def read_roots() -> list[str]:
         out.append(os.path.normpath(root))
         if root in covered:
             continue
-        real = _resolved_root(root)
+        real = _resolved_root(root, deadline=resolve_deadline)
         if real:
             out.append(real)
     out.extend(sorted(_own_paths))

@@ -30,7 +30,7 @@ import importlib.util
 import itertools
 import math
 
-from ..core.background import run_on_main_thread
+from ..core.background import breathe, run_on_main_thread
 from ..core.context_layers import canvas_bbox_4326, view_bbox_4326
 from ..core.layer_order import extent_known
 from ..core.logger import log
@@ -86,34 +86,59 @@ OPTIONAL_DEPENDENCIES.setdefault("s2", {
 
 GEOHASH_ALPHABET = "0123456789bcdefghjkmnpqrstuvwxyz"  # pragma: allowlist secret
 _GEOHASH_CHAR_BITS = 5
+_GEOHASH_2CHAR = tuple(a + b for a in GEOHASH_ALPHABET for b in GEOHASH_ALPHABET)
+_SPREAD8 = tuple(
+    sum(((value >> bit) & 1) << (2 * bit) for bit in range(8))
+    for value in range(256)
+)
 
 
-def _narrow(interval: list, upper: bool) -> None:
+def _spread32(value: int) -> int:
 
-    middle = (interval[0] + interval[1]) / 2
-    if upper:
-        interval[0] = middle
-    else:
-        interval[1] = middle
+    return (
+        _SPREAD8[value & 0xFF]
+        | (_SPREAD8[(value >> 8) & 0xFF] << 16)
+        | (_SPREAD8[(value >> 16) & 0xFF] << 32)
+        | (_SPREAD8[(value >> 24) & 0xFF] << 48)
+    )
+
+
+def _geohash_from_packed(packed: int, precision: int) -> str:
+
+    total = _GEOHASH_CHAR_BITS * precision
+    pair_count = precision // 2
+    parts = [_GEOHASH_2CHAR[(packed >> (total - 10 * (i + 1))) & 1023] for i in range(pair_count)]
+    if precision & 1:
+        parts.append(GEOHASH_ALPHABET[packed & 31])
+    return "".join(parts)
 
 
 def geohash_encode(latitude: float, longitude: float, precision: int = 9) -> str:
 
     if precision < 1:
         raise ValueError("geohash precision must be at least 1")
-    axes = ([-180.0, 180.0, longitude], [-90.0, 90.0, latitude])
+    lon_lo, lon_hi = -180.0, 180.0
+    lat_lo, lat_hi = -90.0, 90.0
     packed = 0
     total = _GEOHASH_CHAR_BITS * precision
     for position in range(total):
-        axis = axes[position % 2]
-        upper = axis[2] > (axis[0] + axis[1]) / 2
-        _narrow(axis, upper)
-        packed = (packed << 1) | int(upper)
-    mask = (1 << _GEOHASH_CHAR_BITS) - 1
-    return "".join(
-        GEOHASH_ALPHABET[(packed >> shift) & mask]
-        for shift in range(total - _GEOHASH_CHAR_BITS, -1, -_GEOHASH_CHAR_BITS)
-    )
+        if position & 1:
+            mid = (lat_lo + lat_hi) * 0.5
+            if latitude > mid:
+                lat_lo = mid
+                packed = (packed << 1) | 1
+            else:
+                lat_hi = mid
+                packed <<= 1
+        else:
+            mid = (lon_lo + lon_hi) * 0.5
+            if longitude > mid:
+                lon_lo = mid
+                packed = (packed << 1) | 1
+            else:
+                lon_hi = mid
+                packed <<= 1
+    return _geohash_from_packed(packed, precision)
 
 
 def geohash_divisions(precision: int) -> tuple:
@@ -172,18 +197,21 @@ def _normalize_longitude(longitude: float) -> float:
     return longitude
 
 
-def _olc_digits(lat_steps: int, lon_steps: int) -> str:
+def _olc_digits(lat_steps: int, lon_steps: int, code_length: int = _OLC_MAX_DIGITS) -> str:
 
     lat_pairs, lat_grid = divmod(lat_steps, _OLC_GRID_ROWS ** _OLC_GRID_DIGITS)
     lon_pairs, lon_grid = divmod(lon_steps, _OLC_GRID_COLUMNS ** _OLC_GRID_DIGITS)
+    pair_count = min(code_length, _OLC_PAIR_LENGTH) // 2
     digits = []
-    for weight in _OLC_PAIR_WEIGHTS:
+    for weight in _OLC_PAIR_WEIGHTS[:pair_count]:
         digits.append(OLC_ALPHABET[(lat_pairs // weight) % _OLC_BASE])
         digits.append(OLC_ALPHABET[(lon_pairs // weight) % _OLC_BASE])
-    for row_weight, column_weight in _OLC_GRID_WEIGHTS:
-        row = (lat_grid // row_weight) % _OLC_GRID_ROWS
-        column = (lon_grid // column_weight) % _OLC_GRID_COLUMNS
-        digits.append(OLC_ALPHABET[row * _OLC_GRID_COLUMNS + column])
+    extra = code_length - _OLC_PAIR_LENGTH
+    if extra > 0:
+        for row_weight, column_weight in _OLC_GRID_WEIGHTS[:extra]:
+            row = (lat_grid // row_weight) % _OLC_GRID_ROWS
+            column = (lon_grid // column_weight) % _OLC_GRID_COLUMNS
+            digits.append(OLC_ALPHABET[row * _OLC_GRID_COLUMNS + column])
     return "".join(digits)
 
 
@@ -203,7 +231,7 @@ def olc_encode(latitude: float, longitude: float, code_length: int = 10) -> str:
 
     lat_steps = int(round((latitude + 90) * _OLC_LAT_STEPS, 6))
     lon_steps = int(round((longitude + 180) * _OLC_LON_STEPS, 6))
-    body = _olc_digits(lat_steps, lon_steps)[:code_length]
+    body = _olc_digits(lat_steps, lon_steps, code_length)
 
     if code_length < OLC_SEPARATOR_POSITION:
         return body + OLC_PADDING * (OLC_SEPARATOR_POSITION - code_length) + OLC_SEPARATOR
@@ -378,6 +406,177 @@ def _estimate_cells(system: str, bbox: tuple, resolution: int, module=None) -> f
     return bbox_area_km2(bbox) / cell_area
 
 
+class _RectGrid:
+
+
+
+
+
+
+
+    __slots__ = ("cell_ids", "souths", "norths", "wests", "easts", "center_lats", "center_lons")
+
+    def __init__(
+        self,
+        cell_ids: list[str],
+        souths: list[float],
+        norths: list[float],
+        wests: list[float],
+        easts: list[float],
+        center_lats: list[float],
+        center_lons: list[float],
+    ) -> None:
+        self.cell_ids = cell_ids
+        self.souths = souths
+        self.norths = norths
+        self.wests = wests
+        self.easts = easts
+        self.center_lats = center_lats
+        self.center_lons = center_lons
+
+    def __len__(self) -> int:
+        return len(self.cell_ids)
+
+
+def _geohash_grid_ids(
+    first_row: int,
+    last_row: int,
+    first_column: int,
+    last_column: int,
+    precision: int,
+    cancel,
+) -> list[str] | None:
+
+    odd = precision & 1
+    total = _GEOHASH_CHAR_BITS * precision
+    pair_shifts = tuple(range(total - 10, -1, -10))
+    t2 = _GEOHASH_2CHAR
+    t1 = GEOHASH_ALPHABET
+    if odd:
+        col_spread = [_spread32(col) for col in range(first_column, last_column + 1)]
+        row_shift = 1
+    else:
+        col_spread = [_spread32(col) << 1 for col in range(first_column, last_column + 1)]
+        row_shift = 0
+
+    cell_ids: list[str] = []
+    extend = cell_ids.extend
+    n_pairs = len(pair_shifts)
+
+    for step, row in enumerate(range(first_row, last_row + 1), 1):
+        if cancel is not None and cancel():
+            return None
+        if step % 64 == 0:
+            breathe(step)
+        rb = _spread32(row) << row_shift
+        if n_pairs == 3 and not odd:
+            extend(
+                t2[(rb | cb) >> 20] + t2[((rb | cb) >> 10) & 1023] + t2[(rb | cb) & 1023]
+                for cb in col_spread
+            )
+        elif n_pairs == 2 and odd:
+            extend(
+                t2[(rb | cb) >> 15] + t2[((rb | cb) >> 5) & 1023] + t1[(rb | cb) & 31]
+                for cb in col_spread
+            )
+        elif n_pairs == 3 and odd:
+            extend(
+                t2[(rb | cb) >> 25] + t2[((rb | cb) >> 15) & 1023] + t2[((rb | cb) >> 5) & 1023] + t1[(rb | cb) & 31]
+                for cb in col_spread
+            )
+        elif n_pairs == 4 and not odd:
+            extend(
+                t2[(rb | cb) >> 30] + t2[((rb | cb) >> 20) & 1023] + t2[((rb | cb) >> 10) & 1023] + t2[(rb | cb) & 1023]
+                for cb in col_spread
+            )
+        elif odd:
+            extend(
+                "".join(t2[((rb | cb) >> sh) & 1023] for sh in pair_shifts) + t1[(rb | cb) & 31]
+                for cb in col_spread
+            )
+        else:
+            extend(
+                "".join(t2[((rb | cb) >> sh) & 1023] for sh in pair_shifts)
+                for cb in col_spread
+            )
+    return cell_ids
+
+
+def _olc_grid_ids(
+    first_row: int,
+    last_row: int,
+    first_column: int,
+    last_column: int,
+    code_length: int,
+    cancel,
+) -> list[str] | None:
+
+    pairs = min(code_length, _OLC_PAIR_LENGTH) // 2
+    extra = max(0, code_length - _OLC_PAIR_LENGTH)
+    alpha = OLC_ALPHABET
+    pair_weights = tuple(_OLC_BASE ** (pairs - 1 - idx) for idx in range(pairs))
+    row_grid_div = _OLC_GRID_ROWS ** extra
+    col_grid_div = _OLC_GRID_COLUMNS ** extra
+    row_grid_weights = tuple(_OLC_GRID_ROWS ** (extra - 1 - idx) for idx in range(extra))
+    col_grid_weights = tuple(_OLC_GRID_COLUMNS ** (extra - 1 - idx) for idx in range(extra))
+
+    col_pair_chars = []
+    col_grid_digits = []
+    for col in range(first_column, last_column + 1):
+        cp, cg = divmod(col, col_grid_div) if extra else (col, 0)
+        col_pair_chars.append(tuple(alpha[(cp // w) % _OLC_BASE] for w in pair_weights))
+        if extra:
+            col_grid_digits.append(tuple((cg // w) % _OLC_GRID_COLUMNS for w in col_grid_weights))
+
+    padding = (
+        OLC_PADDING * (OLC_SEPARATOR_POSITION - code_length) + OLC_SEPARATOR
+        if code_length < OLC_SEPARATOR_POSITION
+        else ""
+    )
+    cell_ids: list[str] = []
+    extend = cell_ids.extend
+
+    for step, row in enumerate(range(first_row, last_row + 1), 1):
+        if cancel is not None and cancel():
+            return None
+        if step % 64 == 0:
+            breathe(step)
+        rp, rg = divmod(row, row_grid_div) if extra else (row, 0)
+        rc = tuple(alpha[(rp // w) % _OLC_BASE] for w in pair_weights)
+        if extra == 0:
+            if pairs == 4:
+                r0, r1, r2, r3 = rc
+                extend(f"{r0}{c0}{r1}{c1}{r2}{c2}{r3}{c3}+" for c0, c1, c2, c3 in col_pair_chars)
+            elif pairs == 5:
+                r0, r1, r2, r3, r4 = rc
+                extend(f"{r0}{c0}{r1}{c1}{r2}{c2}{r3}{c3}+{r4}{c4}" for c0, c1, c2, c3, c4 in col_pair_chars)
+            elif pairs == 3:
+                r0, r1, r2 = rc
+                extend(f"{r0}{c0}{r1}{c1}{r2}{c2}{padding}" for c0, c1, c2 in col_pair_chars)
+            elif pairs == 2:
+                r0, r1 = rc
+                extend(f"{r0}{c0}{r1}{c1}{padding}" for c0, c1 in col_pair_chars)
+            else:
+                r0 = rc[0]
+                extend(f"{r0}{c0}{padding}" for (c0,) in col_pair_chars)
+        else:
+            r0, r1, r2, r3, r4 = rc
+            r_offs = tuple(((rg // w) % _OLC_GRID_ROWS) * _OLC_GRID_COLUMNS for w in row_grid_weights)
+            if extra == 1:
+                ro0 = r_offs[0]
+                extend(
+                    f"{r0}{c0}{r1}{c1}{r2}{c2}{r3}{c3}+{r4}{c4}{alpha[ro0 + g0]}"
+                    for (c0, c1, c2, c3, c4), (g0,) in zip(col_pair_chars, col_grid_digits)
+                )
+            else:
+                extend(
+                    f"{r0}{c0}{r1}{c1}{r2}{c2}{r3}{c3}+{r4}{c4}"
+                    + "".join(alpha[ro + gd] for ro, gd in zip(r_offs, cg))
+                    for (c0, c1, c2, c3, c4), cg in zip(col_pair_chars, col_grid_digits)
+                )
+    return cell_ids
+
+
 def _rect_cells(system: str, bbox: tuple, resolution: int, limit: int) -> tuple:
 
 
@@ -389,7 +588,6 @@ def _rect_cells(system: str, bbox: tuple, resolution: int, limit: int) -> tuple:
     lat_cells, lon_cells = (
         geohash_divisions(resolution) if system == "geohash" else olc_divisions(resolution)
     )
-    encode = geohash_encode if system == "geohash" else olc_encode
     lat_step = 180.0 / lat_cells
     lon_step = 360.0 / lon_cells
 
@@ -404,26 +602,27 @@ def _rect_cells(system: str, bbox: tuple, resolution: int, limit: int) -> tuple:
     if total > limit:
         return None, _too_many_cells(system, resolution, total, limit)
 
-    cells = []
     cancel = _cancel_check()
-    for row in range(first_row, last_row + 1):
+    if system == "geohash":
+        cell_ids = _geohash_grid_ids(first_row, last_row, first_column, last_column, resolution, cancel)
+    else:
+        cell_ids = _olc_grid_ids(first_row, last_row, first_column, last_column, resolution, cancel)
+    if cell_ids is None:
+        return None, tool_error("The run was stopped while the grid was being built.", code="CANCELLED")
 
-        if cancel is not None and cancel():
-            return None, tool_error("The run was stopped while the grid was being built.", code="CANCELLED")
-        cell_south = -90.0 + row * lat_step
-        cell_north = -90.0 + (row + 1) * lat_step
-        centre_lat = (cell_south + cell_north) / 2
-        for column in range(first_column, last_column + 1):
-            cell_west = -180.0 + column * lon_step
-            cell_east = -180.0 + (column + 1) * lon_step
-            centre_lon = (cell_west + cell_east) / 2
-            cells.append({
-                "cell_id": encode(centre_lat, centre_lon, resolution),
-                "wkt": _rect_wkt(cell_south, cell_west, cell_north, cell_east),
-                "center_lat": centre_lat,
-                "center_lon": centre_lon,
-            })
-    return cells, None
+    souths = [round(-90.0 + row * lat_step, 10) for row in range(first_row, last_row + 1)]
+    norths = [round(-90.0 + (row + 1) * lat_step, 10) for row in range(first_row, last_row + 1)]
+    center_lats = [
+        round((-90.0 + row * lat_step + (-90.0 + (row + 1) * lat_step)) * 0.5, 10)
+        for row in range(first_row, last_row + 1)
+    ]
+    wests = [round(-180.0 + col * lon_step, 10) for col in range(first_column, last_column + 1)]
+    easts = [round(-180.0 + (col + 1) * lon_step, 10) for col in range(first_column, last_column + 1)]
+    center_lons = [
+        round((-180.0 + col * lon_step + (-180.0 + (col + 1) * lon_step)) * 0.5, 10)
+        for col in range(first_column, last_column + 1)
+    ]
+    return _RectGrid(cell_ids, souths, norths, wests, easts, center_lats, center_lons), None
 
 
 def _cancel_check():
@@ -471,13 +670,34 @@ def _h3_cells(module, bbox: tuple, resolution: int, limit: int) -> tuple:
         if len(ids) > limit:
             return None, _too_many_cells("h3", resolution, float("inf"), limit)
 
+    to_boundary = (
+        getattr(module, "cell_to_boundary", None)
+        or getattr(module, "h3_to_geo_boundary", None)
+    )
+    if to_boundary is None:
+        raise _H3VersionError(("cell_to_boundary", "h3_to_geo_boundary"))
+    to_latlng = (
+        getattr(module, "cell_to_latlng", None)
+        or getattr(module, "h3_to_geo", None)
+    )
+    if to_latlng is None:
+        raise _H3VersionError(("cell_to_latlng", "h3_to_geo"))
+
+    cancel = _cancel_check()
     cells = []
-    for cell_id in ids:
-        boundary = _h3_call(module, ("cell_to_boundary", "h3_to_geo_boundary"), cell_id)
-        centre = _h3_call(module, ("cell_to_latlng", "h3_to_geo"), cell_id)
+    for index, cell_id in enumerate(ids, 1):
+        if index % 512 == 0:
+            if cancel is not None and cancel():
+                return None, tool_error("The run was stopped while the grid was being built.", code="CANCELLED")
+            breathe(index)
+        boundary = to_boundary(cell_id)
+        centre = to_latlng(cell_id)
+        ring = [(round(float(lon), 10), round(float(lat), 10)) for lat, lon in boundary]
+        if ring and ring[0] != ring[-1]:
+            ring.append(ring[0])
         cells.append({
             "cell_id": str(cell_id),
-            "wkt": _ring_wkt([(lon, lat) for lat, lon in boundary]),
+            "ring": ring,
             "center_lat": float(centre[0]),
             "center_lon": float(centre[1]),
         })
@@ -498,8 +718,13 @@ def _s2_cells(module, bbox: tuple, resolution: int, limit: int) -> tuple:
     if len(ids) > limit:
         return None, _too_many_cells("s2", resolution, len(ids), limit)
 
+    cancel = _cancel_check()
     cells = []
-    for cell_id in ids:
+    for index, cell_id in enumerate(ids, 1):
+        if index % 512 == 0:
+            if cancel is not None and cancel():
+                return None, tool_error("The run was stopped while the grid was being built.", code="CANCELLED")
+            breathe(index)
         cells.append(_s2_cell_record(module, cell_id))
     return cells, None
 
@@ -509,11 +734,13 @@ def _s2_cell_record(module, cell_id) -> dict:
     ring = []
     for vertex in range(4):
         point = module.LatLng.from_point(cell.get_vertex(vertex))
-        ring.append((point.lng().degrees, point.lat().degrees))
+        ring.append((round(point.lng().degrees, 10), round(point.lat().degrees, 10)))
+    if ring and ring[0] != ring[-1]:
+        ring.append(ring[0])
     centre = module.LatLng.from_point(cell.get_center())
     return {
         "cell_id": cell_id.to_token(),
-        "wkt": _ring_wkt(ring),
+        "ring": ring,
         "center_lat": centre.lat().degrees,
         "center_lon": centre.lng().degrees,
     }
@@ -759,9 +986,9 @@ _CONTAINMENT = {
 }
 
 
-def _build_grid_layer(name: str, system: str, resolution: int, cells: list) -> dict:
+def _build_grid_layer(name: str, system: str, resolution: int, cells) -> dict:
 
-    from qgis.core import QgsFeature, QgsGeometry, QgsProject, QgsVectorLayer
+    from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsRectangle, QgsVectorLayer
 
     uri = (
         "Polygon?crs=EPSG:4326&field=cell_id:string(32)&field=system:string(16)"
@@ -774,19 +1001,47 @@ def _build_grid_layer(name: str, system: str, resolution: int, cells: list) -> d
     features = []
     rejected = 0
     fields = layer.fields()
-    for cell in cells:
-        feature = QgsFeature(fields)
-        geometry = QgsGeometry.fromWkt(cell["wkt"])
-        if geometry.isEmpty():
+    if isinstance(cells, _RectGrid):
+        from_rect = QgsGeometry.fromRect
+        qrect = QgsRectangle
+        qfeat = QgsFeature
+        append = features.append
+        cell_ids = cells.cell_ids
+        wests = cells.wests
+        easts = cells.easts
+        center_lons = cells.center_lons
+        ncols = len(wests)
+        idx = 0
+        for south, north, clat in zip(cells.souths, cells.norths, cells.center_lats):
+            for c in range(ncols):
+                feature = qfeat(fields)
+                feature.setGeometry(from_rect(qrect(wests[c], south, easts[c], north)))
+                feature.setAttributes([cell_ids[idx], system, resolution, clat, center_lons[c]])
+                append(feature)
+                idx += 1
+    else:
+        from_poly = QgsGeometry.fromPolygonXY
+        from_wkt = QgsGeometry.fromWkt
+        qpt = QgsPointXY
+        qfeat = QgsFeature
+        append = features.append
+        for cell in cells:
+            feature = qfeat(fields)
+            ring = cell.get("ring")
+            if ring is not None:
+                geometry = from_poly([[qpt(lon, lat) for lon, lat in ring]])
+            else:
+                geometry = from_wkt(cell["wkt"])
+            if geometry.isEmpty():
 
-            rejected += 1
-            continue
-        feature.setGeometry(geometry)
-        feature.setAttributes([
-            cell["cell_id"], system, resolution,
-            round(cell["center_lat"], 10), round(cell["center_lon"], 10),
-        ])
-        features.append(feature)
+                rejected += 1
+                continue
+            feature.setGeometry(geometry)
+            feature.setAttributes([
+                cell["cell_id"], system, resolution,
+                round(cell["center_lat"], 10), round(cell["center_lon"], 10),
+            ])
+            append(feature)
 
     if not features:
         return tool_error(f"None of the {len(cells)} {system} cells converted to a usable geometry, "

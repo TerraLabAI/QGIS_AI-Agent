@@ -3,18 +3,50 @@
 
 from __future__ import annotations
 
+import importlib
+
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 
 from ..core import tuning
 from ..core.tool_registry import Tool, ToolRegistry
-from . import volume_guard
-from .data_basemaps import _add_xyz_layer, _list_xyz_sources, add_xyz_runs_in_background
-from .data_geocoding import _GEOCODE_PROVIDER_IDS, _geocode, _get_route, _measure_distance, _reverse_geocode
-from .data_inspect import _add_vector_from_url, _inspect_data_source
-from .data_ogc import _add_wfs_layer, _add_wms_layer
-from .data_osm import _FOOTPRINT_SOURCE_INPUTS, _fetch_building_footprints, _fetch_osm_data, _fetch_osm_data_preflight
-from .data_overture_extract import _fetch_overture, _fetch_overture_preflight
-from .data_portals import _search_open_data
+
+
+
+_GEOCODE_PROVIDER_IDS = ("nominatim", "photon", "ban", "cartociudad", "pelias")
+_FOOTPRINT_SOURCE_INPUTS = ("microsoft", "google", "openstreetmap", "overture", "osm")
+
+
+def _lazy(module_name: str, attr: str):
+
+    target = None
+
+    def call(*args, **kwargs):
+        nonlocal target
+        if target is None:
+            target = getattr(importlib.import_module(f".{module_name}", __package__), attr)
+        return target(*args, **kwargs)
+
+    call.__name__ = attr
+    return call
+
+
+_add_xyz_layer = _lazy("data_basemaps", "_add_xyz_layer")
+_list_xyz_sources = _lazy("data_basemaps", "_list_xyz_sources")
+add_xyz_runs_in_background = _lazy("data_basemaps", "add_xyz_runs_in_background")
+_geocode = _lazy("data_geocoding", "_geocode")
+_get_route = _lazy("data_geocoding", "_get_route")
+_measure_distance = _lazy("data_geocoding", "_measure_distance")
+_reverse_geocode = _lazy("data_geocoding", "_reverse_geocode")
+_add_vector_from_url = _lazy("data_inspect", "_add_vector_from_url")
+_inspect_data_source = _lazy("data_inspect", "_inspect_data_source")
+_add_wfs_layer = _lazy("data_ogc", "_add_wfs_layer")
+_add_wms_layer = _lazy("data_ogc", "_add_wms_layer")
+_fetch_building_footprints = _lazy("data_osm", "_fetch_building_footprints")
+_fetch_osm_data = _lazy("data_osm", "_fetch_osm_data")
+_fetch_osm_data_preflight = _lazy("data_osm", "_fetch_osm_data_preflight")
+_fetch_overture = _lazy("data_overture_extract", "_fetch_overture")
+_fetch_overture_preflight = _lazy("data_overture_extract", "_fetch_overture_preflight")
+_search_open_data = _lazy("data_portals", "_search_open_data")
 
 
 def _reads_what_fits(name: str, handler):
@@ -34,6 +66,8 @@ def _reads_what_fits(name: str, handler):
 
 
     def read(args, *rest, **kwargs):
+        from . import volume_guard
+
         clamped = volume_guard.clamp_to_cap(name, args) if isinstance(args, dict) else {}
         out = handler(args, *rest, **kwargs)
         if clamped and isinstance(out, dict) and not out.get("_error"):
@@ -121,7 +155,7 @@ def register_data_tools(registry: ToolRegistry):
     registry.register(Tool(
         name="fetch_osm_data",
         danger="write",
-        own_area_rule=True, zone_load="query", check_shape="arrives",
+        own_area_rule=True, reads_180=True, zone_load="query", check_shape="arrives",
         label=QT_TRANSLATE_NOOP("AIAgent", "Fetch OpenStreetMap data[ as {layer_name}]"),
         provider="overpass",
         input_schema={

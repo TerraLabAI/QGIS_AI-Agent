@@ -202,14 +202,18 @@ def _capability_names(layer) -> set:
 
     names = set()
     try:
-        from qgis.core import QgsVectorDataProvider
+        from qgis.core import Qgis, QgsVectorDataProvider
+
+        from ..core.qt_compat import enum_member
 
         caps = layer.dataProvider().capabilities()
     except Exception:  # noqa: BLE001
         return names
     for name in ("AddFeatures", "DeleteFeatures", "ChangeAttributeValues",
                  "ChangeGeometries", "AddAttributes", "DeleteAttributes", "RenameAttributes"):
-        flag = getattr(QgsVectorDataProvider, name, None)
+        flag = enum_member(Qgis, "VectorProviderCapability", name, None)
+        if flag is None:
+            flag = enum_member(QgsVectorDataProvider, "Capability", name, None)
         try:
             if flag is not None and (caps & flag):
                 names.add(name)
@@ -365,7 +369,10 @@ def old_value(feature, idx: int):
 
 
 
-    value = feature.attribute(idx)
+    try:
+        value = feature[idx]
+    except (KeyError, IndexError):
+        return _QGIS_NULL
     return _QGIS_NULL if value is None else value
 
 

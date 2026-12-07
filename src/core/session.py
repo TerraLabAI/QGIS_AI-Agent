@@ -399,6 +399,7 @@ class AgentSession(QObject):
     connection_ready = pyqtSignal(object)
 
     transcript = pyqtSignal(str, str, str)
+    transcript_delta = pyqtSignal(str, str)
 
     suggestions = pyqtSignal(str, object, str)
     next_prompt = pyqtSignal(str, str, str)
@@ -444,6 +445,7 @@ class AgentSession(QObject):
         self._threads_told: set = set()
         self._hello_sent_at = 0.0
         self._hello_checked_at = 0.0
+        self._last_settings_sync = 0.0
         self._attempt = 0
         self._awaiting_pongs = 0
         self._beat_at = 0.0
@@ -488,6 +490,9 @@ class AgentSession(QObject):
 
 
         self._pending_cancels: dict[str, int] = {}
+
+        self._unsent_freeze: dict | None = None
+        self._freeze_held: dict = {}
 
         self._cancel_reasons: dict[str, str] = {}
         self._bad_frames: dict[str, int] = {}
@@ -658,15 +663,19 @@ class AgentSession(QObject):
         self._write_saved(f"{tag}|{self._session_id}|{int(self._last_seq)}|{int(time.time())}"
                           f"|{self._profile_tag()}|{os.getpid()}")
 
-    def keep_for_reopen(self) -> None:
+    def keep_for_reopen(self, force: bool = False) -> None:
 
 
 
         self._save_session()
+        now = time.monotonic()
+        if not force and (now - self._last_settings_sync) < 5.0:
+            return
         sync = getattr(getattr(self._settings, "_s", None), "sync", None)
         if sync is not None:
             try:
                 sync()
+                self._last_settings_sync = now
             except Exception as exc:  # noqa: BLE001
                 log_warning(f"Session id not written to disk: {exc}")
 
@@ -821,7 +830,24 @@ class AgentSession(QObject):
     def send_busy(self, seconds: float, where: str, calls: str, ended: bool = False) -> bool:
 
 
-        return self._send(protocol.busy(seconds, where, calls, ended))
+
+
+
+
+
+        if ended:
+
+            held, self._freeze_held = self._freeze_held, {}
+            frame = protocol.busy(seconds, where or held.get("where", ""), calls or held.get("calls", ""), True)
+        else:
+            frame = self._freeze_held = protocol.busy(seconds, where, calls)
+        if self._send(frame):
+            if ended:
+                self._unsent_freeze = None
+            return True
+        if ended:
+            self._unsent_freeze = frame
+        return False
 
     @property
     def dictation_terms(self) -> dict | None:
@@ -1016,12 +1042,14 @@ class AgentSession(QObject):
         if self._url_failures >= ALTERNATE_AFTER_FAILURES:
             self._url_failures = 0
             choices = server_url_choices()
-            following = choices[(choices.index(current) + 1) % len(choices)]
-            if following != current:
-                log_warning(f"{ALTERNATE_AFTER_FAILURES} connections to {host_name(current) or '?'} failed, "
-                            f"trying {host_name(following) or '?'}")
-                use_server_url(following)
-                current = following
+            if choices:
+                idx = choices.index(current) if current in choices else -1
+                following = choices[(idx + 1) % len(choices)]
+                if following != current:
+                    log_warning(f"{ALTERNATE_AFTER_FAILURES} connections to {host_name(current) or '?'} failed, "
+                                f"trying {host_name(following) or '?'}")
+                    use_server_url(following)
+                    current = following
         return current
 
     def _send_produced(self, produce: Callable[[], str]) -> bool:
@@ -1276,8 +1304,8 @@ class AgentSession(QObject):
             return
         by = str(getattr(self._ws, "closed_by", "none") or "none")
         kind = str(getattr(self._ws, "drop_kind", "") or "")
-        if reason == "heartbeat lost":
-            kind = "heartbeat_lost"
+        if by == "plugin" and not kind:
+            kind = reason.replace(" ", "_")
         self._last_drop = {"code": int(code) if by != "none" else None, "by": by, "kind": kind[:32]}
         self._dropped_at = time.monotonic()
 
@@ -1292,7 +1320,7 @@ class AgentSession(QObject):
 
     def _on_ws_failed(self, kind: str, message: str, status: int) -> None:
         self._last_failure = (kind, message, int(status or 0))
-        if kind == "http_status" and int(status or 0) in (401, 403):
+        if kind == "http_status" and int(status or 0) == 401:
 
 
 
@@ -1630,6 +1658,9 @@ class AgentSession(QObject):
             else:
                 self._pending_cancels.pop(run_id, None)
                 self._cancel_reasons.pop(run_id, None)
+        freeze = self._unsent_freeze
+        if freeze is not None and freeze.get("ended") and self._send(freeze):
+            self._unsent_freeze = None
         if self._resume_refused:
             frame = dict(frame, resumed=False)
             self._resume_refused = False
@@ -1690,8 +1721,9 @@ class AgentSession(QObject):
         self._manifest_retry = True
         self._send(protocol.manifest_upload(manifest_hash, manifest))
 
+
         self._hello_checked_at = time.monotonic()
-        self._hello_deadline.start()
+        self._hello_deadline.start(int(socket_clocks()["hello_timeout_s"] * 1000))
 
     def _on_policy(self, frame: dict) -> None:
 
@@ -1782,6 +1814,9 @@ class AgentSession(QObject):
 
     def _on_transcript(self, frame: dict) -> None:
         self.transcript.emit(str(frame.get("id") or ""), str(frame.get("text") or ""), str(frame.get("code") or ""))
+
+    def _on_transcript_delta(self, frame: dict) -> None:
+        self.transcript_delta.emit(str(frame.get("id") or ""), str(frame.get("text") or ""))
 
     def _on_suggestions(self, frame: dict) -> None:
         items = frame.get("items")

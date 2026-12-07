@@ -19,6 +19,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from qgis.core import QgsGeometry, QgsJsonUtils, QgsPointXY
 from qgis.PyQt.QtCore import QCoreApplication, QLocale, QXmlStreamReader
 
+from ..core import switches
+
 
 
 
@@ -47,6 +49,14 @@ _GEOJSON_GEOMETRIES = ("Point", "MultiPoint", "LineString", "MultiLineString", "
 
 def _tr(text: str) -> str:
     return QCoreApplication.translate("GeoPaste", text)
+
+
+def paste_card(text: str) -> dict | None:
+
+
+
+
+    return switches.attempt("paste_cards", read_paste, text)
 
 
 def read_paste(text: str) -> dict | None:

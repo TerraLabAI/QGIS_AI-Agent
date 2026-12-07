@@ -17,6 +17,7 @@ from typing import Any
 
 from ..core import security, tuning
 from ..core.output_paths import OGR_DBNAME_PATTERN
+from ..core.qgis_plugins import OUR_STATUS, OWN_WORK, QGIS_PROVIDERS
 from ..core.tool_registry import spec
 
 
@@ -27,11 +28,7 @@ UNKNOWN_DANGER = "write"
 
 
 
-
-_CORE_PROVIDERS = frozenset({
-    "native", "qgis", "gdal", "grass", "grass7", "saga", "otb", "3d",
-    "model", "script", "pdal", "project",
-})
+_CORE_PROVIDERS = QGIS_PROVIDERS | OWN_WORK
 
 
 
@@ -45,15 +42,7 @@ _CORE_PROVIDERS = frozenset({
 
 
 
-_INERT_ALGORITHMS = frozenset({
-    "quickosm:buildqueryaroundarea",
-    "quickosm:buildquerybyattributeonly",
-    "quickosm:buildqueryextent",
-    "quickosm:buildqueryinsidearea",
-    "quickosm:buildrawquery",
-    "terraedit:editstatus",
-    "terralab:segmentationstatus",
-})
+_INERT_ALGORITHMS = OUR_STATUS
 
 
 

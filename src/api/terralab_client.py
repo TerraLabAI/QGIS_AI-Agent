@@ -35,7 +35,7 @@ from urllib.parse import quote, urlencode, urlsplit
 
 from qgis.core import Qgis, QgsMessageLog, QgsNetworkAccessManager
 from qgis.PyQt.QtCore import QByteArray, QCoreApplication, QUrl
-from qgis.PyQt.QtNetwork import QNetworkProxy, QNetworkProxyQuery, QNetworkReply, QNetworkRequest
+from qgis.PyQt.QtNetwork import QNetworkProxy, QNetworkReply, QNetworkRequest
 
 from ..core.background import on_main_thread, run_on_main_thread
 from ..core.dev_env import dev_env
@@ -91,6 +91,8 @@ _SAME_ORIGIN_REDIRECT = getattr(_RedirectPolicy, "SameOriginRedirectPolicy", Non
 
 _WORTH_ASKING_AGAIN_CODES = ("TIMEOUT", "NO_INTERNET")
 _RATE_LIMITED_STATUS = 429
+
+_WAIT_STATUSES = (_RATE_LIMITED_STATUS, 503)
 _NOT_MODIFIED_STATUS = 304
 _RETRY_AFTER_MAX_S = 10.0
 _RETRY_PAUSE_MIN_S = 0.3
@@ -234,7 +236,11 @@ def _error_shaped(body: dict, fallback_code: str, fallback_msg: str) -> dict:
 
 
     answer = {}
-    for key in ("code", "error", "message", "detail", "retry_after", "purge_after", "status"):
+
+
+    for key in ("code", "error", "message", "detail", "retry_after", "purge_after", "status",
+                "reason", "used", "limit", "period_end", "failure_code", "field",
+                "used_km2", "limit_km2", "needed_km2"):
         value = body.get(key)
         if isinstance(value, str):
             answer[key] = value[:400]
@@ -344,13 +350,14 @@ def _went_through_proxy(reply) -> bool:
 
 def _proxied(url) -> bool:
 
-    nam = QgsNetworkAccessManager.instance()
-    factory = nam.proxyFactory()
-    if factory is None:
-        proxies = [nam.fallbackProxy()]
-    else:
-        proxies = factory.queryProxy(QNetworkProxyQuery(url))
-    return any(p.type() not in _NOT_A_PROXY for p in proxies or [])
+    from ..core.ws_proxy import resolve_proxy
+
+    host = str(url.host() or "")
+    if not host:
+        return False
+    secure = str(url.scheme() or "").lower() == "https"
+    port = url.port(443 if secure else 80)
+    return resolve_proxy(host, port, secure) is not None
 
 
 def _classify_network_error(reply, detail: str = "") -> tuple[str, str]:
@@ -407,6 +414,44 @@ class TerraLabClient:
         return self._request("GET", path, auth=auth,
                              timeout_ms=_TIMEOUT_INTERACTIVE, require_body=True)
 
+    def image_upload_url(self, auth: dict, image_format: str) -> dict:
+        body = json.dumps({"format": image_format}).encode("utf-8")
+        return self._request("POST", "/api/ai-agent/image/upload-url", auth=auth, body=body, require_body=True)
+
+    def image_generate(self, auth: dict, request: dict) -> dict:
+
+
+        body = json.dumps(request).encode("utf-8")
+        return self._request("POST", "/api/ai-agent/image/generate", auth=auth, body=body,
+                             timeout_ms=_TIMEOUT_API, require_body=True)
+
+    def image_status(self, auth: dict, request_id: str, wait_s: int = 8) -> dict:
+        path = "/api/ai-agent/image/generate/status?" + urlencode({"request_id": request_id, "wait": wait_s})
+        return self._request("GET", path, auth=auth, timeout_ms=(wait_s + 15) * 1000, require_body=True)
+
+    def image_cancel(self, auth: dict, request_id: str) -> dict:
+        body = json.dumps({"request_id": request_id}).encode("utf-8")
+        return self._request("POST", "/api/ai-agent/image/generate/cancel", auth=auth, body=body,
+                             timeout_ms=_TIMEOUT_INTERACTIVE)
+
+    def seg_run_plan(self, auth: dict, prompt: str, zone_area_m2: float, zone_long_side_m: float = 0.0) -> dict:
+
+
+
+        request = {"prompt": prompt[:64], "zone_area_m2": zone_area_m2, "capabilities": ["run_policy_trim"]}
+        if zone_long_side_m > 0:
+
+            request["zone_long_side_m"] = zone_long_side_m
+        body = json.dumps(request).encode("utf-8")
+        return self._request("POST", "/api/plugin/seg-run-plan", auth=auth, body=body,
+                             timeout_ms=_TIMEOUT_INTERACTIVE, require_body=True)
+
+    def seg_predict(self, auth: dict, request: dict) -> dict:
+
+        body = json.dumps(request).encode("utf-8")
+        return self._request("POST", "/api/ai-agent/seg/predict", auth=auth, body=body,
+                             timeout_ms=95_000, require_body=True)
+
     def get_account(self, auth: dict, include_usage: bool = False, lang: str = "") -> dict:
 
         params = {"include": "usage"} if include_usage else {}
@@ -414,6 +459,14 @@ class TerraLabClient:
             params["lang"] = lang[:5]
         path = f"/api/plugin/account?{urlencode(params)}" if params else "/api/plugin/account"
         return self._request("GET", path, auth=auth, timeout_ms=_TIMEOUT_INTERACTIVE, require_body=True)
+
+    def post_team_request(self, auth: dict, answers: dict) -> dict:
+
+
+
+        body = json.dumps(answers).encode("utf-8")
+        return self._request("POST", "/api/plugin/team-request", auth=auth, body=body,
+                             timeout_ms=_TIMEOUT_INTERACTIVE, require_body=True)
 
     def get_data_retention(self, auth: dict) -> dict:
 
@@ -573,6 +626,9 @@ class TerraLabClient:
             time.sleep(state.get("retry_after_s") or _retry_pause_s())
             answer, _, _ = self._request_once(
                 method, path, auth, body, timeout_ms, allow_list, require_body, state, extra_headers)
+        if isinstance(answer, dict) and answer.get("error") and state.get("retry_after_s") \
+                and answer.get("retry_after") is None:
+            answer["retry_after"] = state["retry_after_s"]
         return answer
 
     def _request_once(self, method: str, path: str, auth: dict | None, body: bytes | None,
@@ -632,7 +688,7 @@ class TerraLabClient:
             detail = "empty response" if empty_get else ""
             if http_status is not None:
                 note_server_contact()
-            if http_status == _RATE_LIMITED_STATUS and reply is not None:
+            if http_status in _WAIT_STATUSES and reply is not None:
                 state["retry_after_s"] = _retry_after_s(reply)
             if reply is not None and http_status is not None and http_status >= 400:
                 raw = self._read_reply_body(reply)
@@ -656,7 +712,7 @@ class TerraLabClient:
             return ({"error": "The server's answer was not valid UTF-8", "code": "SERVER_ERROR"},
                     http_status, False)
         note_server_contact()
-        if http_status == _RATE_LIMITED_STATUS:
+        if http_status in _WAIT_STATUSES:
             state["retry_after_s"] = _retry_after_s(reply)
 
         if http_status is not None and http_status >= 400:

@@ -63,6 +63,11 @@ from .code_guard_io import note_written
 _STATE_ATTR = "_terralab_code_tripwire"
 
 
+class InQgisOnly(BaseException):
+    pass
+
+
+
 class NeedsPermission(BaseException):
 
 
@@ -599,10 +604,14 @@ def _bytecode_cache_write(event: str, args) -> bool:
 
 
 class _Arm:
-    def __init__(self, granted: str, own=(), server_ok=False, keep_project=None) -> None:
+    def __init__(self, granted: str, own=(), server_ok=False, keep_project=None, keep_file=None) -> None:
         self.granted = granted
 
         self.keep_project = keep_project
+
+        self.keep_file = keep_file
+
+        self.in_qgis_only = ""
 
         self.project_kept: dict = {}
 
@@ -654,6 +663,8 @@ class _Arm:
 
         self.no_share(path, "writes to")
         cls, reason = file_class(path, creating, self.own, folder)
+        if cls == ce.FW and reason.startswith("replaces the file ") and self.undo_keeps(path):
+            cls = ce.FP
         self.need(cls, reason)
         if not folder:
             _project_file_kept(self, path)
@@ -661,6 +672,26 @@ class _Arm:
 
         if creating and cls != ce.P and "replaces" not in reason:
             _note_created(path)
+
+    def undo_keeps(self, path) -> bool:
+
+
+
+        if self.keep_file is None:
+            return False
+        judging, self.judging = self.judging, True
+        try:
+            return bool(self.keep_file(path))
+        except InQgisOnly:
+            self.in_qgis_only = self.in_qgis_only or os.path.basename(os.fsdecode(path))
+            raise
+        except Exception as exc:  # noqa: BLE001
+            from ..core.logger import log_warning
+
+            log_warning(f"code tripwire: no Undo copy before a write over a file: {exc}")
+            return False
+        finally:
+            self.judging = judging
 
     def refuse(self, reason: str, hint: str = "") -> None:
         exc = Refused(reason, hint)
@@ -831,6 +862,15 @@ def _with_overrides(base, name: str) -> list:
 AS_WRITTEN = object()
 
 
+def _set_file_name(arm, project, name="", *args, **kwargs):
+
+
+    arm.no_share(name, "names a project on")
+    if name == "" and not args and not kwargs:
+        return (project, None), {}
+    return None
+
+
 def _wrap(arm: _Arm, original, judge, static: bool):
 
 
@@ -953,8 +993,7 @@ def _file_of(layer) -> str:
 
 
 
-_KMZ = ("saves into the KMZ file {file}, which GDAL rebuilds empty on save, losing every feature in it; "
-        "export_layer to a GeoPackage gives a copy to edit")
+_KMZ = ("saves into the KMZ file {file}, which GDAL rebuilds empty on save, losing every feature in it")
 
 
 def _refuse_kmz(arm, provider: str, source: str) -> None:
@@ -1262,10 +1301,34 @@ def _remove_all(arm, project, *args, **kwargs):
     arm.need(ce.D, "removes every layer of the project")
 
 
+def _project_clear_safe(original, project, *args, **kwargs):
+
+    if not _open_project(project):
+        return AS_WRITTEN
+    from ..core import designer_guard
+
+    designer_guard.before_own_read()
+    had_3d = designer_guard.holds_3d()
+    result = original(project, *args, **kwargs)
+    if had_3d:
+        designer_guard.settle_deletes()
+    return result
+
+
+_project_clear_safe.takes_original = True
+_remove_all.instead = _project_clear_safe
+
+
 def _project_write(arm, project, *args, **kwargs):
     path = _written_path(args, kwargs) or project.fileName()
     if not path:
         arm.need(ce.FW, "saves the project")
+    from ..core.layer_order import write_refusal
+
+
+    refusal = write_refusal(project)
+    if refusal:
+        arm.refuse(f"writes the project: {refusal}", hint="layer_source_gone")
     try:
         from qgis.core import QgsApplication
 
@@ -1330,6 +1393,26 @@ def _no_copy(path) -> None:
     return
 
 
+
+
+_UNDO_COPY_MAX_BYTES = 4 * 1024 * 1024
+
+
+def _copy_in_qgis(path) -> bool:
+
+
+
+    text = os.fsdecode(path)
+    if os.path.splitext(text)[1].lower() in (".qgs", ".qgz") or security.validate_path(text, write=True) is not None:
+        return False
+    try:
+        if os.path.getsize(text) > _UNDO_COPY_MAX_BYTES:
+            return False
+    except OSError:
+        return False
+    raise InQgisOnly(text)
+
+
 def _project_file_gone(arm, path, verb: str) -> None:
 
 
@@ -1365,8 +1448,17 @@ def _project_copied(original, project, *args, **kwargs):
         if written:
             done()
         return written
-    if not path or not current or not _open_project(project):
+    if not path or not _open_project(project):
         return AS_WRITTEN
+    if not current:
+
+
+        from ..core.snapshot_project import put_file_name
+
+        written = original(project, *args, **kwargs)
+        if not written:
+            put_file_name(project, "")
+        return written
     if _path_key(path) == _path_key(current):
         return AS_WRITTEN
     from ..core.snapshot_project import name_kept
@@ -1389,6 +1481,33 @@ def _project_read(arm, project, *args, **kwargs):
             arm.refuse(f"reads a project from outside the read scope: {reason}")
         return
     arm.need(ce.D, "replaces the open project")
+
+
+def _project_read_back(original, project, *args, **kwargs):
+
+
+
+
+    if not _open_project(project):
+        return AS_WRITTEN
+    from ..core import designer_guard
+
+    designer_guard.before_own_read()
+    had_3d = designer_guard.holds_3d()
+    before, dirty = project.fileName(), project.isDirty()
+    read = original(project, *args, **kwargs)
+    if had_3d:
+        designer_guard.settle_deletes()
+    if not read:
+        from ..core.snapshot_project import put_file_name
+
+        put_file_name(project, before)
+        project.setDirty(dirty)
+    return read
+
+
+_project_read_back.takes_original = True
+_project_read.instead = _project_read_back
 
 
 def _add_layers(arm, project, value=None, *args, **kwargs):
@@ -1559,11 +1678,72 @@ def _add_by_uri(provider: str):
 
 def _layer_read(arm, layer, *args, **kwargs):
 
+
+    from ..core import layer_order
+    from ._layers import SOURCE_GONE_NOTE
+
+    if layer_order.source_gone(layer):
+        raise RuntimeError(f"{layer.name()}: {SOURCE_GONE_NOTE}. Nothing was read by this call.")
     try:
         source, provider = layer.source(), layer.providerType()
     except (AttributeError, RuntimeError, TypeError):
         return
     _judge_source(arm, source, provider)
+
+
+
+_MAX_RASTER_BLOCK_PIXELS = 64_000_000
+_MAX_GDAL_READ_BYTES = 512 * 1024 * 1024
+
+
+def _raster_block_read(arm, provider, *args, **kwargs):
+    _provider_read(arm, provider, *args, **kwargs)
+    width = args[2] if len(args) > 2 else kwargs.get("width")
+    height = args[3] if len(args) > 3 else kwargs.get("height")
+    if isinstance(width, int) and isinstance(height, int) and width > 0 and height > 0:
+        if width * height > _MAX_RASTER_BLOCK_PIXELS:
+            raise MemoryError(
+                f"Requested raster block ({width}x{height} = {width * height:,} pixels) exceeds the "
+                f"{_MAX_RASTER_BLOCK_PIXELS:,}-pixel safety cap. Read a smaller extent or lower resolution.")
+
+
+def _provider_valid_read(arm, provider, *args, **kwargs):
+    if provider is None or not provider.isValid():
+        raise RuntimeError("This layer's data provider is invalid or lost its file. Nothing was read.")
+    _provider_read(arm, provider, *args, **kwargs)
+
+
+def _gdal_read_budget(arm, obj, *args, **kwargs):
+
+    try:
+        win_x = args[2] if len(args) > 2 and args[2] is not None else kwargs.get("win_xsize")
+        win_y = args[3] if len(args) > 3 and args[3] is not None else kwargs.get("win_ysize")
+        buf_x = args[4] if len(args) > 4 and args[4] is not None else kwargs.get("buf_xsize")
+        buf_y = args[5] if len(args) > 5 and args[5] is not None else kwargs.get("buf_ysize")
+        w = int(buf_x or win_x or getattr(obj, "RasterXSize", 0) or getattr(obj, "XSize", 0) or 0)
+        h = int(buf_y or win_y or getattr(obj, "RasterYSize", 0) or getattr(obj, "YSize", 0) or 0)
+        bands = int(getattr(obj, "RasterCount", 1) or 1)
+        band_list = kwargs.get("band_list")
+        if isinstance(band_list, (list, tuple)) and band_list:
+            bands = len(band_list)
+        bytes_per_px = 4
+        from osgeo import gdal
+        dtype = getattr(obj, "DataType", None)
+        if dtype is None and hasattr(obj, "GetRasterBand") and bands > 0:
+            b1 = obj.GetRasterBand(1)
+            dtype = b1.DataType if b1 is not None else None
+        if dtype is not None:
+            size = gdal.GetDataTypeSize(dtype) // 8
+            if size > 0:
+                bytes_per_px = size
+        est = w * h * bands * bytes_per_px
+    except Exception:  # noqa: BLE001
+        return
+    if est > _MAX_GDAL_READ_BYTES:
+        raise MemoryError(
+            f"GDAL read of {w}x{h}x{bands} (~{est // (1024 * 1024)} MB) exceeds the "
+            f"{_MAX_GDAL_READ_BYTES // (1024 * 1024)} MB safety cap. Pass buf_xsize/buf_ysize "
+            "or read in windows (xoff, yoff, win_xsize, win_ysize).")
 
 
 def _provider_read(arm, provider, *args, **kwargs):
@@ -1804,8 +1984,7 @@ def _traps():
 
         (get("QgsProject"), "setInstance", lambda arm, *a, **k: arm.need(ce.D, "replaces the open project"), True),
 
-        (get("QgsProject"), "setFileName",
-         lambda arm, project, name="", *a, **k: arm.no_share(name, "names a project on"), False),
+        (get("QgsProject"), "setFileName", _set_file_name, False),
         (get("QgsProject"), "addMapLayer", _add_layers, False),
         (get("QgsProject"), "addMapLayers", _add_layers, False),
         (get("QgsMapLayer"), "saveNamedStyle", _path_arg(1, "uri"), False),
@@ -1852,8 +2031,10 @@ def _read_traps() -> list:
     get = lambda name: getattr(core, name, None)  # noqa: E731
     out = [(get("QgsVectorLayer"), name, _layer_read, False)
            for name in ("getFeatures", "getFeature", "uniqueValues", "aggregate", "minimumValue", "maximumValue")]
-    out += [(get("QgsVectorDataProvider"), "getFeatures", _provider_read, False)]
-    out += [(get("QgsRasterDataProvider"), name, _provider_read, False) for name in ("block", "identify", "sample")]
+    out += [(get("QgsVectorDataProvider"), "getFeatures", _provider_valid_read, False)]
+    out += [(get("QgsVectorDataProvider"), name, _provider_valid_read, False) for name in ("extent", "featureCount")]
+    out += [(get("QgsRasterDataProvider"), "block", _raster_block_read, False)]
+    out += [(get("QgsRasterDataProvider"), name, _provider_read, False) for name in ("identify", "sample")]
     return out
 
 
@@ -1974,11 +2155,21 @@ def _crash_traps() -> list:
     out += [(renderer, name, _renderer_read, False)
             for name in ("symbolForFeature", "symbolsForFeature", "originalSymbolForFeature",
                          "originalSymbolsForFeature", "legendKeysForFeature", "willRenderFeature")]
-    out += [(get("QgsVectorLayer"), name, _extent_read, False) for name in ("extent", "extent3D", "wgs84Extent")]
+    out += [(get("QgsVectorLayer"), name, _extent_read, False)
+            for name in ("extent", "extent3D", "wgs84Extent", "featureCount", "allFeatureIds", "updateExtents",
+                         "reload")]
     out += [(get(name), "__init__", _built_without_map(0), False)
             for name in ("QgsLayoutItemMapAtlasClippingSettings", "QgsLayoutItemMapItemClipPathSettings")]
     out += [(get(name), "__init__", _built_without_map(1), False)
             for name in ("QgsLayoutItemMapGrid", "QgsLayoutItemMapOverview")]
+    if "osgeo.gdal" in sys.modules:
+        gdal_mod = sys.modules["osgeo.gdal"]
+        for cls_name in ("Band", "Dataset"):
+            cls = getattr(gdal_mod, cls_name, None)
+            if cls is not None:
+                for meth in ("ReadAsArray", "ReadRaster"):
+                    if hasattr(cls, meth):
+                        out.append((cls, meth, _gdal_read_budget, False))
     return out
 
 
@@ -2020,7 +2211,7 @@ def guard_child(granted: str = ce.D, own=(), server_ok=False) -> _Arm | None:
     security.validate_read(os.getcwd())
     _software_roots()
     _temp_roots_read()
-    arm = _Arm(granted if granted in ce.RANK else ce.D, own, server_ok, _no_copy)
+    arm = _Arm(granted if granted in ce.RANK else ce.D, own, server_ok, _no_copy, _copy_in_qgis)
     state.thread = threading.get_ident()
     arm.patch(_read_traps() + _child_write_traps() + _credential_traps() + _crash_traps())
     state.handler = arm.on_event
@@ -2098,6 +2289,13 @@ def judge_write(path) -> None:
         arm.judge_file(path)
 
 
+def undo_keeps(path) -> bool:
+
+
+    arm = _current()
+    return arm is not None and arm.undo_keeps(path)
+
+
 _CURRENT: list = []
 
 
@@ -2113,8 +2311,8 @@ class armed:  # noqa: N801
 
 
 
-    def __init__(self, granted: str, own=(), server_ok=False, keep_project=None) -> None:
-        self.arm = _Arm(granted, own, server_ok, keep_project)
+    def __init__(self, granted: str, own=(), server_ok=False, keep_project=None, keep_file=None) -> None:
+        self.arm = _Arm(granted, own, server_ok, keep_project, keep_file)
         self.modules: set = set()
 
     def __enter__(self) -> _Arm:

@@ -43,8 +43,8 @@ import json
 import re
 import time
 
-from qgis.PyQt.QtCore import QCoreApplication, Qt, QTimer
-from qgis.PyQt.QtGui import QIcon, QPainter
+from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QEvent, Qt, QTimer
+from qgis.PyQt.QtGui import QColor, QIcon, QPainter
 from qgis.PyQt.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -54,26 +54,33 @@ from qgis.PyQt.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QToolButton,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
 
 from ..core.layer_release import task_state
 from ..core.logger import log_warning
-from ..core.qt_compat import disconnect_quietly
+from ..core.qt_compat import disconnect_quietly, qt_deleted
 from ..core.tool_registry import spec
-from . import map_preview
+from . import map_preview, tokens
 from .card_base import local_decimal
 from .cards_click import LabelButton, PressSurface
 from .cards_tool import ToolCard
-from .font_scale import widget_pixel_ratio
+from .font_scale import scale_qss_font_px, widget_pixel_ratio
 from .icons import pixmap_for
 from .source_marks import _clipped as clipped_mark
 from .source_marks import family_pixmap, source_host, source_mark_pixmap
 from .style import (
-    _BTN_QUIET,
+    ACCENT,
     ACCENT_INK,
+    DARK_UI,
+    FIELD,
+    FONT_HINT,
+    HIT_PX,
     HOVER,
+    HOVER_ON,
+    INK,
     INK_2,
     INK_3,
     INSET,
@@ -91,6 +98,7 @@ from .tool_describe import (
     call_subject,
     count_text,
     describe_tool_call,
+    group_number,
     is_background_job,
     result_facts,
 )
@@ -112,7 +120,7 @@ from .trace_rows import (
     HoverRow,
     _row_layout,
 )
-from .widgets import ChatLabel, ElidedLabel, Spinner
+from .widgets import ChatLabel, ElidedLabel, Spinner, paint_keyboard_ring, plain_tip
 
 _RESULT_MARK_PX = 14
 _RESULT_HOST_MAX_PX = 130
@@ -122,13 +130,21 @@ _RESULT_LIST_QSS = (f"QFrame#resultList {{ background: {INSET}; border: 1px soli
                     f" border-radius: {RADIUS_CONTROL}px; }}")
 _RESULTS_SHOWN = 5
 _CHEVRON_PX = 12
-_LOCATE_PX = 20
+_LOCATE_PX = HIT_PX
 
 _PEEK_DELAY_MS = 120
 _LOCATE_QSS = (f"QToolButton {{ border: none; border-radius: {RADIUS_CHIP}px; background: transparent; padding: 0; }}"
-               "QToolButton:hover { background: rgba(128,128,128,0.16); }"
-               "QToolButton:pressed { background: rgba(128,128,128,0.28); }"
+               f"QToolButton:hover {{ background: {HOVER}; }}"
+               f"QToolButton:pressed {{ background: {HOVER_ON}; }}"
                f'QToolButton[ring="true"]:focus {{ border: 2px solid {ACCENT_INK}; outline: none; }}')
+_TRIES_BTN_QSS = scale_qss_font_px(
+    "QPushButton { background: transparent; border: none;"
+    f" color: {INK_2}; font-size: {FONT_HINT}px; font-weight: 400; padding: 4px 8px;"
+    f" border-radius: {RADIUS_CONTROL}px; min-height: {HIT_PX - 8}px; }}"
+    f"QPushButton:hover {{ color: {INK}; background: {HOVER}; }}"
+    f"QPushButton:pressed {{ color: {INK}; background: {HOVER_ON}; }}"
+    f'QPushButton[ring="true"]:focus {{ border: 2px solid {ACCENT_INK}; padding: 2px 6px; outline: none; }}'
+)
 
 _VERB_MIN_PX = 130
 _QWIDGETSIZE_MAX = (1 << 24) - 1
@@ -183,8 +199,28 @@ def stage_words(stage: str, done=None, total=None) -> str:
     def tr(text):
         return QCoreApplication.translate("ActivityRow", text)
 
+    if str(stage or "").startswith("found:"):
+
+        found, _sep, rest = stage[6:].partition(":")
+        left, _sep, subject = rest.partition(":")
+        line = tr("{n} {subject} found").format(subject=subject, n=found) if subject \
+            else tr("{n} objects found").format(n=found)
+        if isinstance(done, int) and total == 100:
+            line = tr("{words} · {percent} %").format(words=line, percent=done)
+        seconds = int(left) if left.isdigit() else 0
+        if seconds >= 60:
+            line += " \u00b7 " + tr("about {n} min left").format(n=round(seconds / 60))
+        elif seconds > 0:
+            line += " \u00b7 " + tr("about {n} s left").format(n=max(10, round(seconds / 10) * 10))
+        return line
     words = {"place": tr("Finding the place"), "query": tr("Querying the source"),
-             "clip": tr("Cutting to the area"), "layer": tr("Adding the layer")}.get(str(stage or ""), "")
+             "clip": tr("Cutting to the area"), "layer": tr("Adding the layer"),
+             "render": tr("Drawing the area"), "upload": tr("Sending the area"),
+             "generate": tr("Generating the image"), "georeference": tr("Placing it on the map"),
+             }.get(str(stage or ""), "")
+    if words and total == 100 and isinstance(done, int) and 0 <= done <= 100:
+
+        return tr("{words} · {percent} %").format(words=words, percent=done)
     if words and isinstance(done, int) and isinstance(total, int) and 0 <= done <= total and total > 1:
         words = tr("{words} · {done} of {total}").format(words=words, done=done, total=total)
     return words
@@ -241,6 +277,119 @@ def secondary_of(card: ToolCard) -> str:
     if text and label and _same_subject(text, label):
         return ""
     return text
+
+
+
+
+
+_TAGS = tokens.TAGS_DARK if DARK_UI else tokens.TAGS_LIGHT
+
+
+def tag_tile(parent, side: int, glyph: str, tone: str) -> QLabel:
+
+    ground, ink = _TAGS.get(tone) or _TAGS["neutral"]
+    tile = QLabel(parent)
+    tile.setFixedSize(side, side)
+    tile.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    tile.setPixmap(pixmap_for(tile, glyph, side // 2, QColor(ink)))
+    tile.setStyleSheet(f"background: {ground}; border-radius: {side // 4}px;")
+    return tile
+
+
+def _pt(text: str) -> str:
+    return QCoreApplication.translate("PermissionCard", text)
+
+
+def settings_line(applied) -> str:
+
+
+    if not isinstance(applied, dict):
+        return ""
+
+    def number(key) -> float:
+        value = applied.get(key)
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+
+    def text(value: float) -> str:
+        return f"{value:g}"
+
+    parts = []
+    if "confidence" in applied:
+        parts.append(_pt("confidence {n}").format(n=text(number("confidence"))))
+    low, high = number("min_size_m2"), number("max_size_m2")
+    if low > 0 and high > 0:
+        parts.append(_pt("{low} to {high} m²").format(low=text(low), high=text(high)))
+    elif low > 0:
+        parts.append(_pt("from {n} m²").format(n=text(low)))
+    elif high > 0:
+        parts.append(_pt("up to {n} m²").format(n=text(high)))
+    if number("simplify_m") > 0:
+        parts.append(_pt("simplified {n} m").format(n=text(number("simplify_m"))))
+    if applied.get("right_angles") is True:
+        parts.append(_pt("right angles"))
+    if number("fill_holes_m2") > 0:
+        parts.append(_pt("holes under {n} m² filled").format(n=text(number("fill_holes_m2"))))
+    if number("expand_m") > 0:
+        parts.append(_pt("grown {n} m").format(n=text(number("expand_m"))))
+    elif number("expand_m") < 0:
+        parts.append(_pt("shrunk {n} m").format(n=text(-number("expand_m"))))
+    return _pt("Settings: {settings}").format(settings=" · ".join(parts)) if parts else ""
+
+
+
+
+AI_FEATURES = {
+    "generate_image": ("lu.wand-sparkles", "purple", QT_TRANSLATE_NOOP("PermissionCard", "AI image generation")),
+    "segment_objects": ("lu.scan-search", "info", QT_TRANSLATE_NOOP("PermissionCard", "AI object detection")),
+}
+
+
+def feature_look(name: str) -> tuple[str, str, str]:
+
+    glyph, tone, title = AI_FEATURES[name]
+    row = featured_row(name) or {}
+    return str(row.get("glyph") or glyph), str(row.get("tone") or tone), _pt(title)
+
+
+def featured_row(name: str) -> dict | None:
+
+    from ..core.catalog import capabilities
+
+    name = str(name or "")
+    return next((row for row in capabilities() if name and name in (row.get("tools") or ())), None)
+
+
+def featured_fact(card: ToolCard, short: bool = False) -> str:
+
+
+    facts = dict(result_facts(card.summary)["facts"])
+    try:
+        detail = json.loads(card.detail or "{}")
+    except (TypeError, ValueError):
+        detail = {}
+    if isinstance(detail, dict):
+        facts.update({k: str(v) for k, v in detail.items() if isinstance(v, (int, float, str))})
+    parts = []
+    objects = as_count(facts.get("objects"))
+    if objects is not None:
+        parts.append(QCoreApplication.translate("ActivityRow", "1 object") if objects == 1 else
+                     QCoreApplication.translate("ActivityRow", "{n} objects").format(n=group_number(objects)))
+    try:
+        km2 = float(str(facts.get("area_km2") or "").replace(",", "."))
+    except ValueError:
+        km2 = 0.0
+    if km2 > 0:
+        parts.append(QCoreApplication.translate("ActivityRow", "{n} km²").format(
+            n=local_decimal(km2, 1 if km2 >= 1 else 2)))
+    return " \u00b7 ".join(parts[:1] if short else parts)
+
+
+def as_count(value) -> int | None:
+    try:
+        return int(str(value).replace(",", "").replace(" ", "")) if value not in (None, "") else None
+    except ValueError:
+        return None
+
 
 
 class _RowSpinner(Spinner):
@@ -314,6 +463,7 @@ class _ResultRow(PressSurface):
         self.setObjectName("resultRow")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         if link:
+            self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
             self.setToolTip(link)
@@ -410,6 +560,11 @@ class _ResultRow(PressSurface):
 
         open_external_url(self._link, parent=self.window())
 
+    def paintEvent(self, event):  # noqa: N802
+        super().paintEvent(event)
+        if self._link:
+            paint_keyboard_ring(self, RADIUS_CHIP)
+
 
 class ActivityRow(QWidget):
 
@@ -445,6 +600,10 @@ class ActivityRow(QWidget):
         self._call_tick.setInterval(_CALL_TICK_MS)
         self._call_tick.timeout.connect(self._on_call_tick)
         self._second_is_source = False
+
+
+        self._sources = None
+        self._source_thumbs = None
         col = QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(0)
@@ -480,6 +639,7 @@ class ActivityRow(QWidget):
         self._count.setStyleSheet(_HINT_QSS)
         self._count.hide()
         row.addWidget(self._count, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._head_row = row
 
         row.addStretch(1)
 
@@ -515,6 +675,7 @@ class ActivityRow(QWidget):
         row.addWidget(self._chevron, 0, Qt.AlignmentFlag.AlignVCenter)
         self._head.hovered.connect(self._on_hover)
         self._head.clicked.connect(self.toggle)
+        self._head.installEventFilter(self)
         col.addWidget(self._head)
 
 
@@ -530,12 +691,13 @@ class ActivityRow(QWidget):
         self._bar.setTextVisible(False)
         self._bar.setFixedSize(_CALL_BAR_W, _CALL_BAR_PX)
         self._bar.setStyleSheet(
-            f"QProgressBar {{ background: rgba(128,128,128,0.18); border: none; border-radius: {_CALL_BAR_PX // 2}px;"
+            f"QProgressBar {{ background: {FIELD}; border: none; border-radius: {_CALL_BAR_PX // 2}px;"
             f" height: {_CALL_BAR_PX}px; }}"
-            f"QProgressBar::chunk {{ background: {INK_3}; border-radius: {_CALL_BAR_PX // 2}px; }}")
+            f"QProgressBar::chunk {{ background: {ACCENT}; border-radius: {_CALL_BAR_PX // 2}px; }}")
         self._bar.hide()
         sub.addWidget(self._bar, 0, Qt.AlignmentFlag.AlignVCenter)
-        self._sub_label = ElidedLabel("", self._sub, Qt.TextElideMode.ElideRight)
+
+        self._sub_label = ElidedLabel("", self._sub, Qt.TextElideMode.ElideMiddle)
         self._sub_label.setObjectName("activityProgressText")
         self._sub_label.setStyleSheet(_HINT_QSS)
         sub.addWidget(self._sub_label, 1, Qt.AlignmentFlag.AlignVCenter)
@@ -563,7 +725,7 @@ class ActivityRow(QWidget):
         self._tries_count = 0
         self._tries_btn = QPushButton("", self._body)
         self._tries_btn.setObjectName("activityTries")
-        self._tries_btn.setStyleSheet(_BTN_QUIET)
+        self._tries_btn.setStyleSheet(_TRIES_BTN_QSS)
         keyboard_ring(self._tries_btn)
         self._tries_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._tries_btn.setAutoDefault(False)
@@ -681,9 +843,19 @@ class ActivityRow(QWidget):
 
 
         label_whole = self._label.sizeHint().width()
+        if self._source_thumbs is not None:
+
+            self._source_thumbs.hide()
+            if self._secondary.isVisibleTo(self._head):
+                free = self._text_room() - label_whole - self._secondary.sizeHint().width() \
+                    - (self._outcome.sizeHint().width() if self._outcome.isVisibleTo(self._head) else 0)
+                self._source_thumbs.setVisible(
+                    free >= self._source_thumbs.sizeHint().width() + self._head.layout().spacing())
         verb_min = min(_VERB_MIN_PX, label_whole)
         measure = MEASURE_HEAD_RE.match(self._label.full_text())
-        if getattr(self, "_outcome_whole", False):
+        if getattr(self, "_featured", None) is not None:
+            verb_min = label_whole
+        elif getattr(self, "_outcome_whole", False):
             verb_min = min(_VERB_WHOLE_OUTCOME_PX, label_whole)
         elif measure:
             head = self._label.fontMetrics().horizontalAdvance(measure.group(0) + "\u2026")
@@ -730,8 +902,8 @@ class ActivityRow(QWidget):
         fixed = 0
         shown = 0
         for widget in (self._icon, self._spinner, self._count, self._locate, self._chevron,
-                       self._label, self._secondary, self._outcome):
-            if not widget.isVisibleTo(self._head):
+                       self._source_thumbs, self._label, self._secondary, self._outcome):
+            if widget is None or not widget.isVisibleTo(self._head):
                 continue
             shown += 1
             if widget in (self._label, self._secondary, self._outcome):
@@ -764,6 +936,12 @@ class ActivityRow(QWidget):
             return second
         return " ".join(part for part in (label, second) if part).strip()
 
+    def intent(self) -> str:
+
+
+        label = self.label()
+        return f"{label} \u00d7 {self.repeats}" if self.repeats > 1 else label
+
     def job_live(self) -> bool:
 
 
@@ -791,7 +969,14 @@ class ActivityRow(QWidget):
     def set_call_progress(self, done, total=None, stage: str = "") -> None:
 
 
+
+
         if not self._calling():
+            if stage and not stage.startswith("wait:") and self.job_live():
+                self._server_at = time.monotonic()
+                if total == 100 and isinstance(done, (int, float)):
+                    self._job_percent = done
+                self._set_progress(stage_words(stage, done, total))
             return
         if stage.startswith("wait:"):
 
@@ -828,7 +1013,7 @@ class ActivityRow(QWidget):
 
     def _sync_sub(self, running: bool) -> None:
 
-        text = self._progress_text if running else ""
+        text = self._progress_text if running else self._settings_text()
         share = None
         if running and self._calling():
             done, total, _ = self._call_count
@@ -842,6 +1027,21 @@ class ActivityRow(QWidget):
         if self._sub_label.text() != text:
             self._sub_label.setText(text)
         self._sub.setVisible(bool(text) or share is not None)
+
+    def _settings_text(self) -> str:
+
+
+        last = self.cards[-1] if self.cards else None
+        if last is None or last.name != "segment_objects" or last.ok is not True:
+            return ""
+        try:
+            detail = json.loads(str(getattr(last, "detail", "") or "{}"))
+        except (TypeError, ValueError):
+            return ""
+        if not isinstance(detail, dict):
+            return ""
+        diagnostics = detail.get("diagnostics") if isinstance(detail.get("diagnostics"), dict) else {}
+        return settings_line(diagnostics.get("applied") or detail.get("settings"))
 
     def _on_call_tick(self) -> None:
         if not self._calling():
@@ -918,12 +1118,22 @@ class ActivityRow(QWidget):
         else:
             self._spinner.finish()
         head = first.head_text() if callable(getattr(first, "head_text", None)) else ""
-        self._label.setText(head or describe_tool_call(first.name, first.args))
+        self._featured = featured_row(first.name)
+        self._label.setText(self._featured["name"] if self._featured else
+                            head or describe_tool_call(first.name, first.args))
         second = secondary_of(last)
         self._second_is_source = bool(second) and callable(getattr(last, "source_text", None)) \
             and second == last.source_text()
+        if self._sources is None and getattr(self, "_sources_for", None) is not first:
+            self._sources_for = first
+            self._show_sources(first)
+        if self._sources is not None:
+            second = self._sources.count_text()
+            self._second_is_source = False
         self._secondary.setText(second)
-        self._secondary.setVisible(bool(second))
+
+
+        self._secondary.setVisible(bool(second) and not running)
         ended = "" if running else str(getattr(last, "ended", "") or "")
 
 
@@ -952,6 +1162,7 @@ class ActivityRow(QWidget):
                     store().ready.connect(self._on_logo_ready)
                     self._logo_hooked = True
             self._paint_icon(first, colour)
+        self._paint_featured(declined)
         n = self.repeats
         self._count.setText(f"\u00d7 {n}")
         self._count.setVisible(n > 1)
@@ -962,7 +1173,7 @@ class ActivityRow(QWidget):
         self._sync_outcome(running, failed, ended, trailing if trailing and not failed else 0)
         self._fit_verb()
         self._opens = not calling and (
-            bool(self._results) or self._tries_count > 0
+            self._sources is not None or bool(self._results) or self._tries_count > 0
             or any(card.opens() and not getattr(card, "recovered", False) for card in self.cards))
         self._head.setCursor(Qt.CursorShape.PointingHandCursor if self._opens
                              else Qt.CursorShape.ArrowCursor)
@@ -973,6 +1184,56 @@ class ActivityRow(QWidget):
 
             self._sync_card(card, card.is_expanded())
         self._sync_open()
+
+    def _show_sources(self, card: ToolCard) -> None:
+        from ..geoai import refs
+
+        if not refs.wanted(card.name, card.args):
+            return
+        self._sources = refs.Sources(card.args, self)
+        self._source_thumbs = refs.LineThumbs(self._sources, self._head)
+        self._source_thumbs.hide()
+        self._head_row.insertWidget(self._head_row.indexOf(self._count) + 1, self._source_thumbs, 0,
+                                    Qt.AlignmentFlag.AlignVCenter)
+        self._body_col.insertWidget(0, refs.SourceList(self._sources, self._body))
+
+    def _paint_featured(self, declined: bool) -> None:
+
+        row = getattr(self, "_featured", None)
+        if row is None or declined:
+            return
+        _ground, ink = _TAGS.get(row.get("tone") or "") or _TAGS["neutral"]
+        self._icon.setPixmap(pixmap_for(self, row.get("glyph") or "lu.sparkles", GLYPH_PX, qcolor(ink)))
+
+    def eventFilter(self, watched, event):  # noqa: N802
+
+
+        if watched is self._head and event.type() == QEvent.Type.ToolTip:
+            words = self.whole_line()
+            if words and (self._cut() or getattr(self, "_featured", None) is not None):
+                QToolTip.showText(event.globalPos(), plain_tip(words), self._head)
+            else:
+                QToolTip.hideText()
+            return True
+        return super().eventFilter(watched, event)
+
+    def whole_line(self) -> str:
+        outcome = self._outcome.full_text() if self._outcome.isVisibleTo(self._head) else ""
+        if getattr(self, "_featured", None) is not None:
+            outcome = getattr(self, "_featured_full", "") or outcome
+        parts = [self._label.full_text(), self._secondary.full_text(), outcome]
+        return " \u00b7 ".join(p for p in parts if p)
+
+    def _cut(self) -> bool:
+        for label in (self._label, self._secondary, self._outcome):
+            text = label.full_text()
+            if not text or (label is not self._label and not label.isVisibleTo(self._head)):
+                if text and label is self._secondary:
+                    return True
+                continue
+            if label.fontMetrics().horizontalAdvance(text) > label.contentsRect().width():
+                return True
+        return False
 
     @staticmethod
     def _logo_url(card: ToolCard) -> str:
@@ -1065,7 +1326,7 @@ class ActivityRow(QWidget):
     def _toggle_results(self) -> None:
         self._results_open = not self._results_open
 
-        QTimer.singleShot(0, self._sync_results)
+        QTimer.singleShot(0, lambda: None if qt_deleted(self) else self._sync_results())
 
     def _sync_outcome(self, running: bool, failed: bool, ended: str = "", some_failed: int = 0) -> None:
 
@@ -1086,6 +1347,9 @@ class ActivityRow(QWidget):
         elif self._results and is_search_tool(self.cards[-1].name):
             count = len(self._results)
             text = self.tr("1 result") if count == 1 else self.tr("{n} results").format(n=count)
+        elif getattr(self, "_featured", None) is not None:
+            text = featured_fact(self.cards[-1], short=True)
+            self._featured_full = featured_fact(self.cards[-1])
         else:
             last = self.cards[-1]
             facts = result_facts(last.summary)
@@ -1096,7 +1360,8 @@ class ActivityRow(QWidget):
         self._outcome.setText(text)
 
 
-        self._outcome_whole = bool(text) and (running or (failed and self.blocked()))
+        self._outcome_whole = bool(text) and (running or (failed and self.blocked())
+                                              or getattr(self, "_featured", None) is not None)
         whole = self._outcome.sizeHint().width()
 
         self._outcome_floor = (whole if self._outcome_whole else min(_OUTCOME_MIN_PX, whole)) if text else 0
@@ -1205,6 +1470,7 @@ class ActivityRow(QWidget):
         self._body.setVisible(self._open)
         self._chevron.set_open(self._open, 0)
         self._chevron.setVisible(self._opens and (self._open or self._head.is_hot()))
+        self._fit_verb()
 
     def is_open(self) -> bool:
         return self._open
@@ -1221,6 +1487,11 @@ class ActivityRow(QWidget):
         if last is None or not _source_text(last.name, last.args)[0]:
             return ""
         return self.secondary()
+
+    def declined(self) -> bool:
+
+        return bool(self.cards) and all(str(getattr(card, "ended", "") or "") in ("denied", "stopped")
+                                        for card in self.cards)
 
     def blocked(self) -> bool:
 

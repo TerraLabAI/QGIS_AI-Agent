@@ -15,11 +15,24 @@
 
 from __future__ import annotations
 
+import faulthandler
 import json
 import os
 import sys
 import time
 import traceback
+
+
+def _replace_retry(src: str, dst: str) -> None:
+
+    for attempt in range(6):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(0.03 * (2 ** attempt))
 
 
 def _write(path: str, value: dict) -> None:
@@ -28,7 +41,7 @@ def _write(path: str, value: dict) -> None:
         json.dump(value, handle, ensure_ascii=True, default=str)
         handle.flush()
         os.fsync(handle.fileno())
-    os.replace(temporary, path)
+    _replace_retry(temporary, path)
 
 
 
@@ -49,6 +62,7 @@ def _simplified_for_print(project, layout, dpi: int, folder: str) -> list:
     from qgis.core import (
         QgsDistanceArea,
         QgsFeature,
+        QgsFeatureRequest,
         QgsLayoutItemMap,
         QgsVectorFileWriter,
         QgsVectorLayer,
@@ -87,34 +101,74 @@ def _simplified_for_print(project, layout, dpi: int, folder: str) -> list:
             if not degree:
                 continue
             tolerance = ground_m / degree
-        provider_fields = layer.dataProvider().fields()
-        names = [provider_fields.at(i).name() for i in range(provider_fields.count())]
-        before = after = 0
-        kept = []
-        for feature in layer.getFeatures():
+
+        geom_only = QgsFeatureRequest().setSubsetOfAttributes([])
+        total_vertices = 0
+        for feature in layer.getFeatures(geom_only):
             geometry = feature.geometry()
-            out = QgsFeature(provider_fields)
-            out.setAttributes([feature[name] for name in names])
             if geometry is not None and not geometry.isEmpty():
-                small = geometry.simplify(tolerance)
-                if small is None or small.isEmpty():
-                    small = geometry
-                before += _vertices(geometry)
-                after += _vertices(small)
-                out.setGeometry(small)
-            kept.append(out)
-        if before < _MIN_VERTICES or after > before * 0.8:
+                total_vertices += _vertices(geometry)
+                if total_vertices >= _MIN_VERTICES:
+                    break
+        if total_vertices < _MIN_VERTICES:
             continue
+        provider_fields = layer.dataProvider().fields()
+        layer_fields = layer.fields()
+        same_schema = (
+            layer_fields.count() == provider_fields.count()
+            and all(layer_fields.at(i).name() == provider_fields.at(i).name()
+                    for i in range(provider_fields.count()))
+        )
+        if same_schema:
+            request = QgsFeatureRequest()
+            indices = None
+        else:
+            indices = [layer_fields.indexOf(provider_fields.at(i).name())
+                       for i in range(provider_fields.count())]
+            request = QgsFeatureRequest().setSubsetOfAttributes([i for i in indices if i >= 0])
         target = os.path.join(folder, f"print-{len(done)}.gpkg")
         options = QgsVectorFileWriter.SaveVectorOptions()
         options.driverName = "GPKG"
         options.layerName = "features"
+        if any(provider_fields.at(i).name().lower() == "fid" for i in range(provider_fields.count())):
+            options.layerOptions = ["FID=gpkg_fid"]
         writer = QgsVectorFileWriter.create(target, provider_fields, layer.wkbType(), layer.crs(),
                                             project.transformContext(), options)
         if writer is None or _type_name(writer.hasError()) != "NoError":
             continue
-        writer.addFeatures(kept)
+        before = after = 0
+        for feature in layer.getFeatures(request):
+            geometry = feature.geometry()
+            small = None
+            if geometry is not None and not geometry.isEmpty():
+                n_before = _vertices(geometry)
+                before += n_before
+                if n_before > 4:
+                    small = geometry.simplify(tolerance)
+                    if small is None or small.isEmpty():
+                        small = geometry
+                    after += _vertices(small)
+                else:
+                    small = geometry
+                    after += n_before
+            if same_schema:
+                if small is not None:
+                    feature.setGeometry(small)
+                writer.addFeature(feature)
+            else:
+                out = QgsFeature(provider_fields)
+                attrs = feature.attributes()
+                out.setAttributes([attrs[i] if i >= 0 else None for i in indices])
+                if small is not None:
+                    out.setGeometry(small)
+                writer.addFeature(out)
         del writer
+        if before < _MIN_VERTICES or after > before * 0.8:
+            try:
+                os.remove(target)
+            except OSError:
+                pass
+            continue
         layer.setDataSource(f"{target}|layername=features", layer.name(), "ogr")
         if not layer.isValid():
             continue
@@ -164,7 +218,16 @@ def _apply(export_settings, changed) -> None:
 
     for name, value in (changed or {}).items():
         if isinstance(value, dict):
-            value = type(getattr(export_settings, name))(value["enum"])
+            if "enum" in value:
+                value = type(getattr(export_settings, name))(value["enum"])
+            elif "ints" in value:
+                value = list(value["ints"])
+            elif "qsize" in value:
+                from qgis.PyQt.QtCore import QSize
+                value = QSize(int(value["qsize"][0]), int(value["qsize"][1]))
+            elif "margins" in value:
+                from qgis.core import QgsMargins
+                value = QgsMargins(*(float(x) for x in value["margins"]))
         setattr(export_settings, name, value)
 
 
@@ -172,7 +235,7 @@ def _read_flags() -> tuple:
 
 
 
-    from qgis.core import Qgis
+    from qgis.core import Qgis, QgsProject
 
     kind = getattr(Qgis, "ProjectReadFlag", None)
     flags = None
@@ -180,7 +243,17 @@ def _read_flags() -> tuple:
         member = getattr(kind, name, None)
         if member is not None:
             flags = member if flags is None else flags | member
-    return () if flags is None else (flags,)
+    if flags is None:
+        return ()
+
+
+    wrapper = getattr(Qgis, "ProjectReadFlags", None) or getattr(QgsProject, "ReadFlags", None)
+    if wrapper is not None:
+        try:
+            flags = wrapper(flags)
+        except (TypeError, ValueError):
+            pass
+    return (flags,)
 
 
 
@@ -239,28 +312,169 @@ def _prune(path: str, keep: list) -> int:
                 group.remove(node)
 
     tree.write(path + ".pruned", encoding="utf-8", xml_declaration=True)
-    os.replace(path + ".pruned", path)
+    _replace_retry(path + ".pruned", path)
     return len(dropped)
 
 
-def _export(job: dict, held: dict) -> dict:
+def _export_atlas_in_worker(project, layout, fmt: str, path: str, dpi: int, atlas_job: dict,
+                            started: float, read: float, simplified_at: float, pruned: int, simplified: list) -> dict:
+    from qgis.core import QgsLayoutExporter
+
+    atlas = layout.atlas()
+    atlas.updateFeatures()
+    message = ""
+    if atlas_job.get("mode") == "one_pdf":
+        export_settings = QgsLayoutExporter.PdfExportSettings()
+        export_settings.dpi = dpi
+        result, message = QgsLayoutExporter.exportToPdf(atlas, path, export_settings)
+    else:
+        os.makedirs(path, exist_ok=True)
+        base = os.path.join(path, atlas_job.get("base_name") or "layout")
+        if fmt == "pdf":
+            export_settings = QgsLayoutExporter.PdfExportSettings()
+            export_settings.dpi = dpi
+            result, message = QgsLayoutExporter.exportToPdfs(atlas, base, export_settings)
+        elif fmt == "svg":
+            export_settings = QgsLayoutExporter.SvgExportSettings()
+            export_settings.dpi = dpi
+            result, message = QgsLayoutExporter.exportToSvg(atlas, base, export_settings)
+        else:
+            export_settings = QgsLayoutExporter.ImageExportSettings()
+            export_settings.dpi = dpi
+            result, message = QgsLayoutExporter.exportToImage(atlas, base, fmt, export_settings)
+    return {"ok": True, "result": int(getattr(result, "value", result)), "error_text": str(message or ""),
+            "simplified": simplified, "layers_left_out": pruned, "read_s": round(read - started, 2),
+            "simplify_s": round(simplified_at - read, 2), "export_s": round(time.monotonic() - simplified_at, 2)}
+
+
+def _gdal_options(options: dict) -> None:
+
+
+    if not options:
+        return
+    from osgeo import gdal
+
+    for key, value in (options.get("global") or {}).items():
+        gdal.SetConfigOption(key, value)
+    per_path = getattr(gdal, "SetPathSpecificOption", None)
+    if per_path is not None:
+        for path, key, value in options.get("per_path") or []:
+            per_path(path, key, value)
+
+
+class _ReadClock:
+
+
+
+
+
+    def __init__(self):
+        self.at = time.monotonic()
+
+        self.spans: list = []
+        self.message = None
+
+    def loading(self, message: str) -> None:
+        self._next(str(message))
+
+    def loaded(self, _done: int, _count: int) -> None:
+
+        if self.message:
+            self._next("")
+
+    def _next(self, message) -> None:
+        now = time.monotonic()
+        self.spans.append((self.message, now - self.at))
+        self.message, self.at = message, now
+
+    def done(self, project) -> dict:
+        self.spans.append((self.message, time.monotonic() - self.at))
+        names = {}
+        for layer in project.mapLayers().values():
+            names.setdefault(layer.name(), layer.providerType())
+        parts = {"before_layers_s": 0.0, "providers_s": {}, "between_layers_s": 0.0}
+        for message, spent in self.spans:
+            if message is None:
+                parts["before_layers_s"] += spent
+                continue
+            if not message:
+                parts["between_layers_s"] += spent
+                continue
+
+            known = [name for name in names if name and message.endswith(name)]
+            key = (names[max(known, key=len)] if known else "") or "other"
+            parts["providers_s"][key] = parts["providers_s"].get(key, 0.0) + spent
+        parts["before_layers_s"] = round(parts["before_layers_s"], 2)
+        parts["between_layers_s"] = round(parts["between_layers_s"], 2)
+        parts["providers_s"] = {key: round(value, 2) for key, value in
+                                sorted(parts["providers_s"].items(), key=lambda kv: -kv[1])}
+        return parts
+
+
+PHASE_SUFFIX = ".phase"
+
+
+def _phase(status_path: str, name: str) -> None:
+
+
+    try:
+        with open(status_path + PHASE_SUFFIX, "w", encoding="utf-8") as handle:
+            handle.write(name)
+    except OSError:
+        pass
+
+
+def _note(text: str) -> None:
+
+    try:
+        print(text, file=sys.stderr)  # noqa: T201
+    except (OSError, ValueError):
+        pass
+
+
+def _export(job: dict, held: dict, status_path: str = "") -> dict:
     started = time.monotonic()
     from qgis.core import QgsLayoutExporter, QgsProject, QgsSettings
 
     settings = QgsSettings()
+    settings.setValue("qgis/enableMacros", "Never")
     for key, value in {**(job.get("settings") or {}), **held}.items():
         settings.setValue(key, value)
+    try:
+        _gdal_options(job.get("gdal") or {})
+    except Exception as exc:  # noqa: BLE001
+        _note(f"GDAL options not applied: {exc}")
     project = QgsProject.instance()
 
     pruned = 0
+    if status_path:
+        _phase(status_path, "read")
     if job.get("keep_layers") and not job.get("layout_xml"):
         try:
             pruned = _prune(job["project_path"], job["keep_layers"])
         except Exception:  # noqa: BLE001
             pruned = 0
-    if not project.read(job["project_path"], *_read_flags()):
+    prune_s = round(time.monotonic() - started, 2)
+    try:
+        clock = _ReadClock()
+        project.loadingLayer.connect(clock.loading)
+        project.layerLoaded.connect(clock.loaded)
+    except Exception:  # noqa: BLE001
+        clock = None
+    read_flags = _read_flags()
+    try:
+        opened = project.read(job["project_path"], *read_flags)
+    except TypeError:
+        opened = project.read(job["project_path"])
+    if not opened:
         return {"ok": False, "error": f"the project copy did not open: {project.error()}"}
     read = time.monotonic()
+    read_parts = {"prune_s": prune_s}
+    if clock is not None:
+        try:
+            read_parts.update(clock.done(project))
+        except Exception as exc:  # noqa: BLE001
+            _note(f"Project read not timed by part: {exc}")
     if job.get("layout_xml"):
         layout = _layout_from_file(project, job["layout_xml"])
     else:
@@ -269,9 +483,15 @@ def _export(job: dict, held: dict) -> dict:
         return {"ok": False, "error": f"layout {job['layout_name']!r} is not in the project copy"}
     fmt, path, dpi = job["format"], job["output_path"], int(job["dpi"])
     simplified = []
-    if job.get("simplify_for_print", True):
+    if status_path:
+        _phase(status_path, "draw")
+    if job.get("simplify_for_print", True) and not job.get("atlas"):
         simplified = _simplified_for_print(project, layout, dpi, os.path.dirname(job["project_path"]))
     simplified_at = time.monotonic()
+    if job.get("atlas"):
+        return {**_export_atlas_in_worker(
+            project, layout, fmt, path, dpi, job["atlas"], started, read, simplified_at, pruned, simplified),
+            "read_parts_s": read_parts}
     exporter = QgsLayoutExporter(layout)
     if job.get("page_image"):
 
@@ -281,7 +501,7 @@ def _export(job: dict, held: dict) -> dict:
         image = exporter.renderPageToImage(index, QSize(width, height), 0)
         saved = not image.isNull() and image.save(path, "PNG")
         return {"ok": bool(saved), "error": "" if saved else "the page did not draw", "simplified": simplified,
-                "layers_left_out": pruned,
+                "layers_left_out": pruned, "read_parts_s": read_parts,
                 "read_s": round(read - started, 2), "simplify_s": round(simplified_at - read, 2),
                 "export_s": round(time.monotonic() - simplified_at, 2)}
     if fmt == "pdf":
@@ -303,7 +523,8 @@ def _export(job: dict, held: dict) -> dict:
         result = exporter.exportToImage(path, export_settings)
     message = exporter.errorMessage() if hasattr(exporter, "errorMessage") else ""
     return {"ok": True, "result": int(getattr(result, "value", result)), "error_text": str(message or ""),
-            "simplified": simplified, "layers_left_out": pruned, "read_s": round(read - started, 2),
+            "simplified": simplified, "layers_left_out": pruned, "read_parts_s": read_parts,
+            "read_s": round(read - started, 2),
             "simplify_s": round(simplified_at - read, 2), "export_s": round(time.monotonic() - simplified_at, 2)}
 
 
@@ -319,6 +540,10 @@ def _spare_job():
 
 
 def main() -> int:
+    try:
+        faulthandler.enable()
+    except Exception:  # nosec B110
+        pass
     spare = sys.argv[1:] == ["--spare"]
     status_path = "" if spare else sys.argv[2]
     try:
@@ -343,7 +568,8 @@ def main() -> int:
                 started = time.monotonic()
             with open(job_path, encoding="utf-8") as handle:
                 job = json.load(handle)
-            report = _export(job, held)
+            _phase(status_path, "qgis")
+            report = _export(job, held, status_path)
             report["init_s"] = round(time.monotonic() - started - report.get("read_s", 0)
                                      - report.get("simplify_s", 0) - report.get("export_s", 0), 2)
             _write(status_path, report)

@@ -28,15 +28,22 @@ import uuid
 
 from qgis.core import QgsProject, QgsSettings
 
-from ..core import tuning
+from ..core import tuning, vsi
 from ..core.host_platform import IS_WINDOWS, remove_quietly, remove_tree, retry_file_op
 from ..core.layer_order import write_blocked_by, write_refusal
 from ..core.logger import log_warning
 from ..core.policy import create_managed_temp_dir
-from ..core.snapshot_project import _paths_absolute, _signals_blocked
+from ..core.snapshot_project import (
+    _paths_absolute,
+    _signals_blocked,
+    project_document,
+    put_file_name,
+    write_document,
+)
 from .child_python import ended_without_result, python_for_child, start_refused
 from .child_python import environment as _environment
 
+PHASE_SUFFIX = ".phase"
 _WORKER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "workers",
                        "layout_export_worker.py")
 
@@ -101,6 +108,39 @@ def _travels(layer) -> bool:
         return False
 
 
+def _why_not_common(layout) -> str:
+
+    if layout is None or getattr(layout, "pageCollection", None) is None:
+        return "report"
+    from qgis.core import QgsLayoutItemRegistry
+
+    three_d = getattr(QgsLayoutItemRegistry, "Layout3DMap", None)
+
+    if three_d is not None and any(getattr(item, "type", lambda: None)() == three_d for item in layout.items()):
+        return "3D map"
+    layers = _drawn_layers(layout)
+    if layers is None:
+        return "map layers by expression"
+    for layer in layers:
+        if not _travels(layer):
+            return f"layer {layer.name()}"
+    from qgis.core import QgsLayoutItemAttributeTable
+
+    for item in layout.items():
+        if isinstance(item, QgsLayoutItemAttributeTable):
+            table_layer = item.vectorLayer()
+            if table_layer is not None and not _travels(table_layer):
+                return f"layer {table_layer.name()}"
+    gone = write_blocked_by(QgsProject.instance())
+    if gone is not None:
+        return f"layer {gone.name()} lost its file, so the copy cannot be written"
+    if not python_for_child():
+        return "no QGIS Python"
+    if _FAILED_BEFORE_PAGE[0] >= _OFF_AFTER:
+        return "the separate QGIS failed twice before drawing a page"
+    return ""
+
+
 def why_not(args: dict, layout) -> str:
 
 
@@ -117,23 +157,25 @@ def why_not(args: dict, layout) -> str:
     atlas = getattr(layout, "atlas", None)
     if callable(atlas) and atlas() is not None and atlas().enabled():
         return "atlas"
-    from qgis.core import QgsLayoutItemRegistry
+    return _why_not_common(layout)
 
-    three_d = getattr(QgsLayoutItemRegistry, "Layout3DMap", None)
 
-    if three_d is not None and any(getattr(item, "type", lambda: None)() == three_d for item in layout.items()):
-        return "3D map"
-    layers = _drawn_layers(layout)
-    if layers is None:
-        return "map layers by expression"
-    for layer in layers:
-        if not _travels(layer):
-            return f"layer {layer.name()}"
-    gone = write_blocked_by(QgsProject.instance())
-    if gone is not None:
-        return f"layer {gone.name()} lost its file, so the copy cannot be written"
-    if not python_for_child():
-        return "no QGIS Python"
+def why_not_atlas(args: dict, layout) -> str:
+
+
+    fmt = str(args.get("format") or "pdf").lower()
+    if fmt not in _FORMATS:
+        return "format"
+    common = _why_not_common(layout)
+    if common:
+        return common
+    atlas_fn = getattr(layout, "atlas", None)
+    atlas = atlas_fn() if callable(atlas_fn) else None
+    coverage = atlas.coverageLayer() if atlas is not None and atlas.enabled() else None
+    if coverage is None:
+        return "no atlas"
+    if not _travels(coverage):
+        return f"layer {coverage.name()}"
     return ""
 
 
@@ -155,7 +197,7 @@ def keep_layers(layout) -> list | None:
 
 
 def _needed_layers(layout) -> list | None:
-    from qgis.core import QgsLayoutItemLegend, QgsVectorLayer
+    from qgis.core import QgsLayoutItemAttributeTable, QgsLayoutItemLegend, QgsVectorLayer
 
     from .layout_reads import legend_auto_updates
 
@@ -163,9 +205,17 @@ def _needed_layers(layout) -> list | None:
     if drawn is None:
         return None
     for item in layout.items():
-        if isinstance(item, QgsLayoutItemLegend) and legend_auto_updates(item) \
+        if isinstance(item, QgsLayoutItemAttributeTable):
+            table_layer = item.vectorLayer()
+            if table_layer is not None:
+                drawn.append(table_layer)
+        elif isinstance(item, QgsLayoutItemLegend) and legend_auto_updates(item) \
                 and not item.legendFilterByMapEnabled():
             return None
+    atlas_fn = getattr(layout, "atlas", None)
+    atlas = atlas_fn() if callable(atlas_fn) else None
+    if atlas is not None and atlas.enabled() and atlas.coverageLayer() is not None:
+        drawn.append(atlas.coverageLayer())
     project = QgsProject.instance()
     keep = {layer.id() for layer in drawn}
     for layer in drawn:
@@ -186,7 +236,19 @@ def separate(args: dict) -> bool:
     return not why_not(args, layout)
 
 
+def separate_atlas(args: dict) -> bool:
+
+    if not isinstance(args, dict) or not args.get("layout_name") or not args.get("output_path"):
+        return False
+    layout = QgsProject.instance().layoutManager().layoutByName(str(args["layout_name"]))
+    return not why_not_atlas(args, layout)
+
+
 def write_copy() -> str:
+
+
+
+
 
 
 
@@ -200,13 +262,32 @@ def write_copy() -> str:
     folder = create_managed_temp_dir("layout-export-")
     path = os.path.join(folder, COPY_FILE)
     name, dirty = project.fileName() or "", project.isDirty()
+    ok = False
     try:
         with _signals_blocked(project), _paths_absolute(project):
-            ok = bool(project.write(path))
+            try:
+                doc = project_document(project, path)
+                if doc is not None:
+                    write_document(doc, path)
+                    ok = True
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"layout copy not taken from document, saved by QGIS instead: {exc}")
+                remove_quietly(path + "~")
+                if os.path.isdir(path):
+                    try:
+                        retry_file_op(os.rmdir, path)
+                    except OSError:
+
+                        path = os.path.join(folder, "export_fallback.qgs")
+                elif os.path.isfile(path):
+                    remove_quietly(path)
+            if not ok:
+                ok = bool(project.write(path))
     finally:
-        project.setFileName(name)
+        put_file_name(project, name)
         project.setDirty(dirty)
     if not ok:
+        remove_tree(folder)
         raise OSError(project.error() or "QGIS gave no reason")
     return path
 
@@ -218,7 +299,16 @@ SECRET_SETTINGS_ENV = "QGIS_AI_AGENT_LAYOUT_SETTINGS"  # nosec B105  # pragma: a
 def settings() -> dict:
 
     store = QgsSettings()
-    return {key: store.value(key) for key in store.allKeys() if key.startswith(_SETTING_PREFIXES)}
+    result: dict = {}
+    for prefix in _SETTING_PREFIXES:
+        group = prefix.rstrip("/")
+        store.beginGroup(group)
+        try:
+            for key in store.allKeys():
+                result[f"{group}/{key}"] = store.value(key)
+        finally:
+            store.endGroup()
+    return result
 
 
 
@@ -230,6 +320,12 @@ SPARE_IDLE_S = 86_400.0
 _SPARE: list = []
 _SPARE_LOCK = threading.Lock()
 _SPARE_OFF = [False]
+
+
+
+
+_FAILED_BEFORE_PAGE = [0]
+_OFF_AFTER = 2
 
 
 def _spawn_kwargs() -> dict:
@@ -264,6 +360,24 @@ def _start_spare(python: str) -> None:
 
 def _start_spare_soon(python: str) -> None:
     threading.Thread(target=_start_spare, args=(python,), name="ai-agent-layout-spare", daemon=True).start()
+
+
+def warm_spare() -> None:
+
+    if _SPARE_OFF[0]:
+        return
+    try:
+        from qgis.utils import iface
+        if iface is None:
+            return
+    except Exception:  # nosec B110
+        return
+    with _SPARE_LOCK:
+        if _SPARE:
+            return
+    python = python_for_child()
+    if python:
+        _start_spare_soon(python)
 
 
 def _end(process, folder: str) -> None:
@@ -321,6 +435,7 @@ def run(job: dict, stopped, budget_s: float) -> dict:
                                                                                "worker.log"))
 
     held = {key: job["settings"].pop(key) for key in SECRET_SETTINGS if key in job.get("settings", {})}
+    job["gdal"] = vsi.child_options()
     with open(job_path, "w", encoding="utf-8") as handle:
         json.dump(job, handle, ensure_ascii=False)
     process, spare_folder = None, ""
@@ -364,15 +479,36 @@ def run(job: dict, stopped, budget_s: float) -> dict:
 
 
                     pass
-                return {"ok": False, "stopped": bool(stopped is not None and stopped()),
-                        "error": "stopped" if stopped is not None and stopped()
+                was_stopped = bool(stopped is not None and stopped())
+                return {"ok": False, "stopped": was_stopped, "timed_out": not was_stopped,
+                        "error": "stopped" if was_stopped
                         else f"no page after {budget_s:.0f} s", "wall_s": round(time.monotonic() - started, 2)}
             time.sleep(_POLL_S)
+        try:
+            with open(status_path + PHASE_SUFFIX, encoding="utf-8") as handle:
+                phase = handle.read().strip() or "start"
+        except OSError:
+            phase = "start"
         try:
             with open(status_path, encoding="utf-8") as handle:
                 report = json.load(handle)
         except (OSError, ValueError):
-            report = {"ok": False, "error": ended_without_result(process.returncode, log_path, 800)}
+            rc = process.returncode
+
+
+
+            report = {"ok": False, "exit_code": rc, "phase": phase,
+                      "error": ended_without_result(rc, log_path, 800) + f" Phase: {phase}."}
+            if phase == "draw":
+                report["crashed"] = True
+        if report.get("ok"):
+            _FAILED_BEFORE_PAGE[0] = 0
+        elif ("exit_code" in report and phase != "draw") or ("trace" in report and phase == "start"):
+            _FAILED_BEFORE_PAGE[0] += 1
+            if _FAILED_BEFORE_PAGE[0] >= _OFF_AFTER:
+                _SPARE_OFF[0] = True
+                log_warning(f"Pages are drawn in this QGIS from now on: the separate QGIS failed "
+                            f"{_FAILED_BEFORE_PAGE[0]} times before a page ({str(report.get('error'))[:200]})")
     finally:
         if spare_folder:
             _end_soon(process, spare_folder)

@@ -19,9 +19,9 @@ from __future__ import annotations
 import itertools
 import uuid
 
-from qgis.PyQt.QtCore import QLocale, QPropertyAnimation, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QLocale, QPropertyAnimation, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QFontMetrics
-from qgis.PyQt.QtWidgets import QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QVBoxLayout
+from qgis.PyQt.QtWidgets import QApplication, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QVBoxLayout
 
 from ..core.host_platform import prefers_reduced_motion
 from ..core.layer_mime import live_layer_chips
@@ -224,6 +224,7 @@ class _QueueRow(QFrame):
         self._arrow_shown = True
         for button in (self.pencil, self.up, self.gone):
             button.setFixedSize(HIT_PX, HIT_PX)
+            button.installEventFilter(self)
 
             policy = button.sizePolicy()
             policy.setRetainSizeWhenHidden(True)
@@ -257,8 +258,17 @@ class _QueueRow(QFrame):
             self.setProperty("hover", active)
             repolish(self)
 
+    def _focus_inside(self) -> bool:
+        focus = QApplication.focusWidget()
+        return focus is not None and (focus is self or self.isAncestorOf(focus))
+
     def _sync_active(self) -> None:
-        self._paint(self._pointer or self.hasFocus())
+        self._paint(self._pointer or self._focus_inside())
+
+    def eventFilter(self, obj, event):  # noqa: N802
+        if event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):
+            self._sync_active()
+        return super().eventFilter(obj, event)
 
     def set_arrow(self, shown: bool, enabled: bool, tip: str) -> None:
         self._arrow_shown = bool(shown)
@@ -354,6 +364,8 @@ class _MoreLine(LabelButton):
 
     def __init__(self, parent=None):
         super().__init__(QLabel(), parent)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setMinimumHeight(HIT_PX)
 
     def setText(self, text: str) -> None:  # noqa: N802
         self.label.setText(text)
@@ -560,8 +572,11 @@ class _ChatPanelQueue:
                 if item.get("steer_id") == steer_id:
                     entry["items"].remove(item)
         if self._live_run(run_id) is not None:
+            from ..core.qt_compat import qt_deleted
+
             self._add(UserBubble(text, [], []), animate=False)
-            QTimer.singleShot(0, lambda: self.message_list.scroll_to_bottom(animate=False))
+            QTimer.singleShot(
+                0, lambda: None if qt_deleted(self) else self.message_list.scroll_to_bottom(animate=False))
         self.composer.remember_sent(text, [])
         self._sync_queue()
 
@@ -815,4 +830,6 @@ class _ChatPanelQueue:
         self._sync_queue()
 
     def _schedule_queue_after_run(self, status: str) -> None:
-        QTimer.singleShot(0, lambda s=str(status or ""): self._queue_after_run(s))
+        from ..core.qt_compat import qt_deleted
+
+        QTimer.singleShot(0, lambda s=str(status or ""): None if qt_deleted(self) else self._queue_after_run(s))

@@ -3,12 +3,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 
-from qgis.core import QgsApplication, QgsProject
+from qgis.core import Qgis, QgsApplication, QgsProject
 
-from ..core import tool_rules
+from ..core import security, tool_rules
 from ..core.layer_release import remove_layers
 from ..core.logger import log_warning
 from ..core.output_paths import gpkg_sink_uri, gpkg_table_target
@@ -299,7 +300,7 @@ def _names_a_kept_file(value, parameters: dict, inputs) -> bool:
     path = path_of(str(value))
     if not path:
         return False
-    if os.path.exists(path):
+    if not security.refused_share(path) and os.path.exists(path):
         return True
     for key in inputs:
         given = parameters.get(key)
@@ -327,7 +328,8 @@ def _input_file_paths(parameters: dict, destination_names: set) -> set:
             candidate = gpkg_table_target(item)
             candidate = candidate[0] if candidate else item.split("|", 1)[0]
             try:
-                if candidate and os.path.isfile(candidate):
+                if (candidate and not candidate.lstrip().startswith(("\\\\", "//"))
+                        and os.path.isfile(candidate)):
                     paths.add(candidate)
             except (OSError, ValueError):
                 continue
@@ -394,7 +396,7 @@ def _layout_minor(folder: str) -> int | None:
 
     try:
         uri = "file:" + os.path.join(folder, "proj.db").replace("\\", "/") + "?mode=ro"
-        with sqlite3.connect(uri, uri=True) as db:
+        with contextlib.closing(sqlite3.connect(uri, uri=True)) as db:
             row = db.execute("SELECT value FROM metadata "
                              "WHERE key = 'DATABASE.LAYOUT.VERSION.MINOR'").fetchone()
         return int(row[0]) if row else None
@@ -699,7 +701,11 @@ def _is_optional(param) -> bool:
 
 
 
-    flag = enum_member(type(param), "Flag", "Optional", None)
+    flag = enum_member(Qgis, "ProcessingParameterFlag", "Optional", None)
+    if flag is None:
+        flag = enum_member(type(param), "Flag", "Optional", None)
+    if flag is None:
+        flag = enum_member(type(param), "Flag", "FlagOptional", None)
     if flag is None:
         flag = getattr(param, "FlagOptional", None)
     if flag is None:

@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 from __future__ import annotations
 
+import contextlib
 import math
 import os
 
 from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
+    QgsCsException,
     QgsField,
     QgsLayerTreeGroup,
     QgsLayerTreeLayer,
@@ -371,18 +373,21 @@ def _set_layers_visibility(args: dict) -> dict:
             "LAYER_NOT_FOUND" if missing else "INVALID_ARGS",
             hint="layer_visibility_no_match")
     touched: list = []
-    for layer_id, layer in targets.items():
-        node = root.findLayer(layer_id)
-        if node is None or node.isVisible() == visible and node.itemVisibilityChecked() == visible:
-            continue
-        node.setItemVisibilityChecked(visible)
-        if visible:
-            parent = node.parent()
-            while parent is not None and parent is not root:
-                if isinstance(parent, QgsLayerTreeGroup) and not parent.itemVisibilityChecked():
-                    parent.setItemVisibilityChecked(True)
-                parent = parent.parent()
-        touched.append((layer, node))
+    nodes_by_id = {n.layerId(): n for n in root.findLayers()}
+    ctx = layer_order.canvas_frozen() if len(targets) > 1 else contextlib.nullcontext()
+    with ctx:
+        for layer_id, layer in targets.items():
+            node = nodes_by_id.get(layer_id)
+            if node is None or (node.isVisible() == visible and node.itemVisibilityChecked() == visible):
+                continue
+            node.setItemVisibilityChecked(visible)
+            if visible:
+                parent = node.parent()
+                while parent is not None and parent is not root:
+                    if isinstance(parent, QgsLayerTreeGroup) and not parent.itemVisibilityChecked():
+                        parent.setItemVisibilityChecked(True)
+                    parent = parent.parent()
+            touched.append((layer, node))
 
 
     changed = [layer.name() for layer, node in touched if node.isVisible() == visible]
@@ -1110,14 +1115,59 @@ def _extent_span(box, crs) -> dict:
 
 
 def _set_project_crs(args: dict) -> dict:
+    from ..core.context_layers import box_to_4326, crs_units
+    from ..core.follow import _crs_holds
+
     crs, used = _resolve_crs(args["crs"])
     if not crs.isValid():
         return tool_error(f"Invalid CRS: {args['crs']}", "INVALID_ARGS", hint="project_crs_invalid")
-    QgsProject.instance().setCrs(crs)
-    out = {"project_crs": used}
+    project = QgsProject.instance()
+    before = project.crs()
+    before_id = before.authid() if before.isValid() else ""
+    warning = ""
+    canvas = iface.mapCanvas() if iface is not None else None
+    if canvas is not None and project.mapLayers():
+        try:
+            extent = canvas.extent()
+            canvas_crs = canvas.mapSettings().destinationCrs()
+            if not extent.isNull() and canvas_crs.isValid() and canvas_crs != crs:
+                projected = QgsCoordinateTransform(canvas_crs, crs, project).transformBoundingBox(extent)
+                corners = (projected.xMinimum(), projected.yMinimum(), projected.xMaximum(), projected.yMaximum())
+                if projected.isNull() or not all(math.isfinite(v) for v in corners):
+                    return tool_error(
+                        f"{used} ({crs.description()}) cannot transform the current map view; project CRS stayed "
+                        f"{before_id or 'unchanged'}.",
+                        "CRS_GUARD",
+                    )
+                geo_rect = box_to_4326(extent, canvas_crs, project)
+                if geo_rect is not None and not _crs_holds(crs, geo_rect):
+                    warning = (f"The current map view lies outside the area of use published for {used} "
+                               f"({crs.description()}).")
+        except QgsCsException:
+            return tool_error(
+                f"{used} ({crs.description()}) cannot transform the current map view; project CRS stayed "
+                f"{before_id or 'unchanged'}.",
+                "CRS_GUARD",
+            )
+        except Exception:  # noqa: BLE001
+            warning = ""
+    project.setCrs(crs)
+    if canvas is not None:
+        with contextlib.suppress(Exception):
+            canvas.refresh()
+    out = {
+        "project_crs": used,
+        "previous_crs": before_id,
+        "crs_name": str(crs.description() or ""),
+        "units": crs_units(crs),
+        "is_geographic": bool(crs.isGeographic()),
+        "changed": before != crs,
+    }
     if used != str(args["crs"]).strip():
         out["note"] = (f"{args['crs']} is not an EPSG code; {used} is the same system under the authority "
                        f"that publishes it ({crs.description()}).")
+    if warning:
+        out["warning"] = warning
     return out
 
 
@@ -1175,9 +1225,7 @@ def _new_project_path() -> str:
     folder = output_paths.exports_folder()
     title = str(QgsProject.instance().title() or "").strip()
     stem = output_paths.safe_file_name(title or f"QGIS project {datetime.now():%Y-%m-%d}", "QGIS project")
-    path, number = os.path.join(folder, f"{stem}.qgz"), 2
-    while os.path.exists(path):
-        path, number = os.path.join(folder, f"{stem}_{number}.qgz"), number + 1
+    path = output_paths.free_name(os.path.join(folder, f"{stem}.qgz"))
     os.makedirs(folder, exist_ok=True)
     return path
 
@@ -1208,14 +1256,46 @@ def _new_project_folder(path: str) -> list:
     return made
 
 
+def _active_processing_task() -> str:
+
+    from qgis.core import QgsApplication, QgsProcessingAlgRunnerTask
+
+    from ..core.layer_release import PROCESSING_TASKS
+
+    for entry in list(PROCESSING_TASKS.values()):
+        if entry.get("status") == "running" and entry.get("algorithm"):
+            return str(entry.get("algorithm"))
+    try:
+        manager = QgsApplication.taskManager()
+        active = manager.activeTasks() if manager is not None else ()
+    except Exception:  # noqa: BLE001
+        active = ()
+    for task in active:
+        try:
+            if isinstance(task, QgsProcessingAlgRunnerTask) or "processing" in type(task).__name__.lower():
+                return str(task.description() or type(task).__name__)
+        except RuntimeError:
+            continue
+    return ""
+
+
 def _save_project(args: dict) -> dict:
     from ..core.security import validate_path
     project = QgsProject.instance()
     gone = layer_order.write_blocked_by(project)
     if gone is not None:
         return source_gone_error(gone, writing=True)
+    running_task = _active_processing_task()
+    if running_task:
+        return tool_error(
+            f"Cannot save the project while a Processing task ({running_task}) is still running; "
+            "wait for it to finish and try saving again.",
+            "EXECUTION_FAILED",
+            hint="save_blocked_by_processing_task",
+        )
     path = args.get("path")
     chosen = ""
+    before = project.fileName()
     temp_folder_ready("agent")
     if path:
         path_error = validate_path(path, write=True)
@@ -1242,7 +1322,13 @@ def _save_project(args: dict) -> dict:
         ok = project.write()
 
     if not ok:
-        return tool_error(_write_failure(project, path or chosen or project.fileName()), "EXECUTION_FAILED")
+
+        reason = _write_failure(project, path or chosen or project.fileName())
+        if path or chosen:
+            from ..core.snapshot_project import put_file_name
+
+            put_file_name(project, before)
+        return tool_error(reason, "EXECUTION_FAILED")
 
     result: dict = {"saved": project.fileName() or path or chosen}
     if chosen:
@@ -1280,6 +1366,34 @@ _FOREIGN_PROJECTS = {
 }
 
 
+def _project_parses(path: str) -> bool:
+
+    import zipfile
+
+    from qgis.PyQt.QtXml import QDomDocument
+
+    _MAX_PROJECT_PARSE_BYTES = 100 * 1024 * 1024
+    try:
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as archive:
+                names = [name for name in archive.namelist() if name.lower().endswith(".qgs")]
+                if not names or archive.getinfo(names[0]).file_size > _MAX_PROJECT_PARSE_BYTES:
+                    return False
+                data = archive.read(names[0])
+        else:
+            if os.path.getsize(path) > _MAX_PROJECT_PARSE_BYTES:
+                return False
+            with open(path, "rb") as handle:
+                data = handle.read(_MAX_PROJECT_PARSE_BYTES + 1)
+            if len(data) > _MAX_PROJECT_PARSE_BYTES:
+                return False
+    except (OSError, zipfile.BadZipFile):
+        return False
+    parsed = QDomDocument().setContent(data)
+
+    return bool(parsed[0] if isinstance(parsed, tuple) else parsed)
+
+
 def _load_project(args: dict) -> dict:
     import os
 
@@ -1314,7 +1428,14 @@ def _load_project(args: dict) -> dict:
     try:
         for key, value in overrides.items():
             settings.setValue(key, value)
+        layout_3d = designer_guard.holds_3d()
         designer_guard.before_own_read()
+        if layout_3d and _project_parses(path):
+
+
+
+            project.clear()
+            designer_guard.settle_deletes()
         ok = project.read(path)
     finally:
         for key, (existed, value) in previous.items():
@@ -1325,7 +1446,9 @@ def _load_project(args: dict) -> dict:
         if not ok:
 
 
-            project.setFileName(identity[0])
+            from ..core.snapshot_project import put_file_name
+
+            put_file_name(project, identity[0])
             project.setPresetHomePath(identity[1])
             project.setDirty(identity[2])
     if not ok:
@@ -1363,11 +1486,19 @@ def _create_new_project(args: dict) -> dict:
         prepared.setCrs(crs_obj)
         if not prepared.write(path):
             return tool_error(_write_failure(prepared, path), "EXECUTION_FAILED")
+        had_3d = designer_guard.holds_3d()
+        designer_guard.before_own_read()
         project.clear()
+        if had_3d:
+            designer_guard.settle_deletes()
         project.setCrs(crs_obj)
         project.setFileName(prepared.fileName())
         project.setDirty(False)
         return {"created": path, "crs": crs}
+    had_3d = designer_guard.holds_3d()
+    designer_guard.before_own_read()
     project.clear()
+    if had_3d:
+        designer_guard.settle_deletes()
     project.setCrs(crs_obj)
     return {"created": "(unsaved)", "crs": crs}

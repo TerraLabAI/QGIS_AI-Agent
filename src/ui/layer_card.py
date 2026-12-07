@@ -45,6 +45,8 @@ _KIND_GLYPHS = {
     "layout": "image",
     "file": "file",
     "source": "globe",
+    "tool": "lu.sparkles",
+    "plugin": "lu.puzzle",
 }
 
 
@@ -92,6 +94,10 @@ class LayerCard(AttachCard):
             self._set_layer_icon(layer_icon(layer))
         elif kind == "source" and value:
             self._set_source_mark(value)
+        elif kind == "tool":
+            self._set_tool_mark(value, str(chip.get("glyph") or ""), str(chip.get("tone") or ""))
+        elif kind == "plugin" and value:
+            self._set_plugin_mark(value)
         self.chip = chip
         self.kind = kind
         self.value = value
@@ -123,6 +129,40 @@ class LayerCard(AttachCard):
         url = str(row.get("logo_url") or "")
         if usable(url) and not cached_on_disk(url):
             _MarkWatcher(self._tile, row, accent, TILE_GLYPH)
+
+    def _set_tool_mark(self, tool_id: str, glyph: str = "", tone: str = "") -> None:
+
+        from qgis.PyQt.QtGui import QColor
+
+        from ..core import catalog
+        from . import tokens
+        from .icons import has_glyph, pixmap_for
+        from .style import DARK_UI
+
+        if not glyph or not tone:
+            row = next((c for c in catalog.capabilities() if str(c.get("id") or "") == tool_id), None)
+            if isinstance(row, dict):
+                glyph = glyph or str(row.get("glyph") or "")
+                tone = tone or str(row.get("tone") or "")
+        tags = tokens.TAGS_DARK if DARK_UI else tokens.TAGS_LIGHT
+        ground, ink = tags.get(tone or "purple") or tags["purple"]
+        name = glyph if has_glyph(glyph) else "lu.sparkles"
+        self._tile.setStyleSheet(f"background: {ground}; border-radius: 6px; border: none;")
+        self._tile.setPixmap(pixmap_for(self._tile, name, TILE_GLYPH, QColor(ink)))
+
+    def _set_plugin_mark(self, folder: str) -> None:
+
+        try:
+            from ..core.qgis_plugins import installed_plugins, plugin_logo
+            from .logo_tile import logo_pixmap
+
+            info = (installed_plugins() or {}).get(folder) or {}
+            path = str(info.get("icon") or "") or plugin_logo(folder)
+            pm = logo_pixmap(path, TILE_GLYPH, widget_pixel_ratio(self)) if path else None
+            if pm is not None and not pm.isNull():
+                self._tile.setPixmap(pm)
+        except Exception:  # noqa: BLE001
+            return
 
     def _set_layer_icon(self, icon) -> None:
 
@@ -166,6 +206,8 @@ class LayerCard(AttachCard):
             "layout": self.tr("Layout"),
             "file": self.tr("File"),
             "source": self.tr("Data source"),
+            "tool": self.tr("AI Agent tool"),
+            "plugin": self.tr("QGIS plugin"),
         }.get(self.kind, self.kind)
 
     def _tooltip(self, layer) -> str:

@@ -96,14 +96,6 @@ class ComposerSuggest(QObject):
 
         self._rows = []
         self._paint()
-        self.prepare()
-
-    def prepare(self, focused: bool | None = None) -> None:
-
-        if focused is None:
-            focused = self._box.hasFocus()
-        if self._suggester is not None and focused and not self._typed() and not self._quiet():
-            self._suggester.prepare(self._composer.thread_key())
 
     def forget_rows(self) -> None:
 
@@ -132,8 +124,8 @@ class ComposerSuggest(QObject):
         if self._writing or self._suggester is None:
             return
         typed = self._typed()
-        if typed and not _goes_on_from(self._prediction, typed):
-            self._drop_prediction()
+
+
         self._paint()
         self._suggester.typed(typed, quiet=self._quiet(), thread_id=self._composer.thread_key())
 
@@ -143,13 +135,8 @@ class ComposerSuggest(QObject):
             return
         rows = [(str(i.get("intent") or ""), str(i.get("text") or "")) for i in items or [] if isinstance(i, dict)]
         rows = [row for row in rows if row[1]]
-        if asked:
 
-            self._rows = rows + [row for row in self._rows if row not in rows and _goes_on_from(row[1], typed)]
-        elif typed:
-            self._rows = self._rows + [row for row in rows if row not in self._rows]
-        else:
-            self._rows = rows
+        self._rows = rows + [row for row in self._rows if row not in rows and _goes_on_from(row[1], typed)]
         self._paint()
 
     def _on_predicted(self, thread_id: str, run_id: str, text: str) -> None:
@@ -217,9 +204,12 @@ class ComposerSuggest(QObject):
             self._suggester.dismissed()
 
     def eventFilter(self, watched, event):  # noqa: N802
-        if watched is self._box and event.type() == QEvent.Type.FocusIn:
-            self._paint()
-            self.prepare(focused=True)
+        if watched is self._box:
+            if event.type() == QEvent.Type.FocusIn:
+                self._paint()
+            elif event.type() == QEvent.Type.FocusOut:
+                self._box.set_ghost("")
+                return False
         if watched is not self._box or not self._box.ghost():
             return False
         kind = event.type()

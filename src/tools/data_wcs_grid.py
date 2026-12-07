@@ -15,10 +15,12 @@ import urllib.error
 import urllib.request
 
 from ..core import limits, net, net_state
+from ..core.crs_ref import ensure_osr_proj_paths, osr_wgs84
 from ..core.host_platform import remove_quietly, remove_tree
 from ..core.logger import log_warning
 from ..core.policy import create_managed_temp_dir
 from ..core.tool_registry import tool_error
+from ..core.vsi import gtiff_thread_options
 from . import ogc_inspect
 
 TIFF_MAGIC = (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")
@@ -48,7 +50,8 @@ def ascii_grid_to_tiff(source: str, target: str, crs: str) -> str:
     reason = ""
     try:
         written = gdal.Translate(target, source, format="GTiff", outputSRS=crs or None,
-                                 creationOptions=["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"])
+                                 creationOptions=["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER",
+                                                  *gtiff_thread_options(gdal)])
         if written is None:
             reason = " ".join((gdal.GetLastErrorMsg() or "no dataset").split())[:200]
         del written
@@ -62,13 +65,13 @@ def _native_box(bbox, crs: str):
 
     from osgeo import osr
 
+    ensure_osr_proj_paths(osr)
     west, south, east, north = bbox
-    source, target = osr.SpatialReference(), osr.SpatialReference()
-    source.ImportFromEPSG(4326)
+    source = osr_wgs84(osr)
+    target = osr.SpatialReference()
     if target.SetFromUserInput(crs) != 0:
         return None
-    for ref in (source, target):
-        ref.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    target.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
     transform = osr.CoordinateTransformation(source, target)
     steps = [i / 20 for i in range(21)]
     edge = ([(west + (east - west) * t, south) for t in steps] + [(west + (east - west) * t, north) for t in steps]
@@ -86,11 +89,11 @@ def _native_box(bbox, crs: str):
 def _box_4326(box, crs: str) -> list:
     from osgeo import osr
 
-    source, target = osr.SpatialReference(), osr.SpatialReference()
+    ensure_osr_proj_paths(osr)
+    source = osr.SpatialReference()
     source.SetFromUserInput(crs)
-    target.ImportFromEPSG(4326)
-    for ref in (source, target):
-        ref.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    source.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    target = osr_wgs84(osr)
     transform = osr.CoordinateTransformation(source, target)
     corners = [transform.TransformPoint(x, y)[:2] for x in (box[0], box[2]) for y in (box[1], box[3])]
     return [round(min(c[0] for c in corners), 6), round(min(c[1] for c in corners), 6),
@@ -130,13 +133,14 @@ def read_in_pieces(base: str, coverage: str, fmt: str, ext: str, cell_bytes: int
                           f"once written; this disk takes at most {max(room, 0) // 2**20:,} MB for one load.",
                           limits.CEILING_CODE, hint="ogc_wcs_box_cells")
     ceiling = limits.current("MAX_DOWNLOAD_BYTES")
-    side = int(min(_PIECE_SIDE, math.sqrt(min(_PIECE_BYTES, ceiling) / cell_bytes)))
+    side = max(1, int(min(_PIECE_SIDE, math.sqrt(max(1.0, min(_PIECE_BYTES, ceiling) / max(1, cell_bytes))))))
     cols, rows = math.ceil(nx / side), math.ceil(ny / side)
     width, height = math.ceil(nx / cols), math.ceil(ny / rows)
     pieces = [(c * width, r * height, min(width, nx - c * width), min(height, ny - r * height))
               for r in range(rows) for c in range(cols)]
     expected = nx * ny * cell_bytes
     sink = net_state.current_progress_sink()
+    cancel = net.current_cancel_check()
     heard = [0]
 
     def progress(done, _total=None):
@@ -149,6 +153,8 @@ def read_in_pieces(base: str, coverage: str, fmt: str, ext: str, cell_bytes: int
     written, unread, reason = [], [], ""
     try:
         for index, (cx, cy, cw, ch) in enumerate(pieces):
+            if cancel is not None and cancel():
+                raise net.FetchCancelled("Stopped while downloading WCS grid.")
             box = (x0 + cx * resolution, y1 - (cy + ch) * resolution,
                    x0 + (cx + cw) * resolution, y1 - cy * resolution)
             params = {"SERVICE": "WCS", "VERSION": "1.0.0", "REQUEST": "GetCoverage", "COVERAGE": coverage,
@@ -243,7 +249,8 @@ def _mosaic(gdal, pieces: list, out: str, bounds, resolution: float, crs: str, h
         else:
             written = gdal.Translate(out, vrt, format="GTiff", outputSRS=crs, callback=keep_going,
                                      creationOptions=["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER",
-                                                      f"PREDICTOR={3 if float_band else 2}"])
+                                                      f"PREDICTOR={3 if float_band else 2}",
+                                                      *gtiff_thread_options(gdal)])
             if written is None:
                 reason = " ".join((gdal.GetLastErrorMsg() or "no GeoTIFF").split())[:200]
     except Exception as exc:  # noqa: BLE001

@@ -60,10 +60,15 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import math
 import os
 import posixpath
+import shutil
 import struct
+import subprocess  # nosec B404
+import threading
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -76,7 +81,8 @@ from qgis.PyQt.QtGui import QColor, QFont, QImage, QImageWriter, QPainter, QPen
 
 from ..core import geodata_rules, limits, net, output_paths, security, tuning
 from ..core.background import run_on_main_thread
-from ..core.host_platform import remove_quietly, retry_file_op
+from ..core.crs_ref import ensure_osr_proj_paths, osr_wgs84
+from ..core.host_platform import IS_WINDOWS, remove_quietly, remove_tree, retry_file_op
 from ..core.logger import log_warning
 from ..core.numbers import as_float
 from ..core.serialization import CodedText, coded_like
@@ -120,6 +126,15 @@ _DOWNLOADED_EXTENSIONS = frozenset(ext for _, ext in _SIGNATURES) | {".webp", ".
 _DOWNLOAD_SHARE = 0.6
 
 _EXIF_RESOLUTION_UNIT_MM = {"2": 25.4, "3": 10.0, "4": 1.0, "5": 0.001}
+
+
+
+_PDF_LOCK = threading.Lock()
+_PDF_CHILD_LIMIT = threading.Semaphore(2)
+_PDF_CHILD_BYTES = 2_000_000
+_PDF_CHILD_PIXELS = 10_000_000
+_PDF_WORKER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "workers",
+                           "pdf_page_worker.py")
 
 
 def register_georeference_inspect_tools(registry: ToolRegistry):
@@ -168,6 +183,9 @@ def _resolve(ref) -> dict:
         return {"url": url, "layer": "", "page": 0}
 
     expanded = security.attached_file_named(text) or security.expand_path(text)
+    if security.refused_share(expanded):
+        error = security.validate_path(expanded) or "Network share paths are not allowed."
+        return tool_error(error, "PERMISSION_DENIED", hint="georef_read_scope")
     if os.path.isfile(expanded):
         error = security.validate_path(expanded)
         if error:
@@ -443,9 +461,8 @@ def _georeferencing(gdal, osr, dataset, path: str) -> dict | None:
             return facts
         if srs is not None:
             try:
-                wgs84 = osr.SpatialReference()
-                wgs84.ImportFromEPSG(4326)
-                wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+                ensure_osr_proj_paths(osr)
+                wgs84 = osr_wgs84(osr)
                 srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
                 change = osr.CoordinateTransformation(srs, wgs84)
                 lonlat = [change.TransformPoint(float(p[0]), float(p[1])) for p in placed]
@@ -495,7 +512,18 @@ def _kml_document(path: str):
             archive.close()
             return tool_error(f"The KML in {os.path.basename(path)} is {entry.file_size:,} bytes.", "INVALID_ARGS",
                               hint="georef_kml_is_vector")
-        return archive.read(entry), archive
+        try:
+            with archive.open(entry) as stream:
+                body = stream.read(KML_MAX_BYTES + 1)
+        except (OSError, zipfile.BadZipFile, RuntimeError, ValueError) as exc:
+            archive.close()
+            return tool_error(f"Could not read KML inside {os.path.basename(path)}: {exc}", "INVALID_ARGS",
+                              hint="georef_kmz_unreadable")
+        if len(body) > KML_MAX_BYTES:
+            archive.close()
+            return tool_error(f"The KML in {os.path.basename(path)} exceeds {KML_MAX_BYTES:,} bytes.", "INVALID_ARGS",
+                              hint="georef_kml_is_vector")
+        return body, archive
     if os.path.getsize(path) > KML_MAX_BYTES:
         return tool_error(f"{os.path.basename(path)} is {os.path.getsize(path):,} bytes.", "INVALID_ARGS",
                           hint="georef_kml_is_vector")
@@ -554,7 +582,19 @@ def _overlay_image(path: str, archive, href: str, cancelled) -> str | dict:
                           hint="georef_overlay_image_web")
     member = unquote(href).replace("\\", "/").lstrip("./")
     if archive is None:
-        image = os.path.normpath(os.path.join(os.path.dirname(path), unquote(href)))
+        base_dir = os.path.normpath(os.path.abspath(os.path.dirname(path)))
+        image = os.path.normpath(os.path.abspath(os.path.join(base_dir, unquote(href))))
+        try:
+            common = os.path.commonpath([base_dir, image])
+            inside = os.path.normcase(os.path.normpath(common)) == os.path.normcase(base_dir)
+        except ValueError:
+            inside = False
+        if not inside:
+            return tool_error("The overlay's image path escapes the KML folder.", "PERMISSION_DENIED",
+                              hint="georef_read_scope")
+        path_error = security.validate_path(image)
+        if path_error:
+            return tool_error(path_error, "PERMISSION_DENIED", hint="georef_read_scope")
         if not os.path.isfile(image):
             return tool_error(f"The overlay's image {href} is not next to the KML.", "INVALID_ARGS",
                               hint="georef_overlay_image_missing")
@@ -572,11 +612,15 @@ def _overlay_image(path: str, archive, href: str, cancelled) -> str | dict:
         return tool_error("No folder next to the KMZ or in the exports folder can take its image.",
                           "PERMISSION_DENIED", hint="georef_kmz_image_unwritable")
     size = archive.getinfo(stored).file_size
+    if size > _MAX_DOWNLOAD_SIZE:
+        return tool_error(f"The KMZ overlay image exceeds {_MAX_DOWNLOAD_SIZE:,} bytes.", "INVALID_ARGS",
+                          hint="georef_kmz_unreadable")
     if os.path.isfile(target) and os.path.getsize(target) == size:
         return target
     part = os.path.join(os.path.dirname(target), f".{uuid.uuid4().hex[:12]}.part{extension.lower()}")
     try:
         os.makedirs(os.path.dirname(target), exist_ok=True)
+        written = 0
         with archive.open(stored) as source, open(part, "wb") as sink:
             while True:
                 if cancelled is not None and cancelled():
@@ -584,12 +628,15 @@ def _overlay_image(path: str, archive, href: str, cancelled) -> str | dict:
                 block = source.read(1024 * 1024)
                 if not block:
                     break
+                written += len(block)
+                if written > _MAX_DOWNLOAD_SIZE:
+                    raise ValueError(f"KMZ overlay image exceeds {_MAX_DOWNLOAD_SIZE:,} bytes")
                 sink.write(block)
         retry_file_op(os.replace, part, target)
         part = ""
     except InterruptedError:
         return _stopped()
-    except OSError as exc:
+    except (OSError, ValueError, zipfile.BadZipFile, RuntimeError) as exc:
         return tool_error(f"The KMZ's image could not be written to {target}: {exc}", "EXECUTION_FAILED",
                           hint="georef_kmz_image_unwritable")
     finally:
@@ -882,16 +929,86 @@ def _photo_facts(path: str, width: int, height: int) -> dict | None:
     return facts
 
 
-def _pdf_page_count(gdal, path: str) -> int:
-    dataset = gdal.Open(path, gdal.GA_ReadOnly)
-    pages = len(dataset.GetSubDatasets() or [])
-    dataset = None
-    return pages or 1
+def _acquire_cancellable(lock, cancelled) -> bool:
+
+    while True:
+        if cancelled is not None and cancelled():
+            return False
+        if lock.acquire(timeout=0.1):
+            return True
 
 
 def _open_pdf_page(gdal, path: str, page: int, pages: int, dpi: float):
     name = f"PDF:{page}:{path}" if pages > 1 else path
     return gdal.OpenEx(name, gdal.OF_RASTER | gdal.OF_READONLY, open_options=[f"DPI={dpi:g}"])
+
+
+def _rasterize_pdf_in_child(path: str, page: int, dpi: float, target: str, cancelled,
+                            deadline: float | None = None) -> tuple[bool, dict | None]:
+
+
+
+
+
+    from ..core.policy import create_managed_temp_dir
+    from .child_python import _tail, environment, exit_name, python_for_child, start_refused
+
+    python = run_on_main_thread(python_for_child, timeout=10)
+    if not python:
+        return False, None
+    if not _acquire_cancellable(_PDF_CHILD_LIMIT, cancelled):
+        return True, _stopped()
+    work = create_managed_temp_dir("georef-pdf-")
+    log_path = os.path.join(work, "worker.log")
+    env = environment(python, work)
+    env["GDAL_PAM_ENABLED"] = "NO"
+    kwargs: dict = {}
+    if IS_WINDOWS:
+        kwargs["creationflags"] = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                                   | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+    budget = min(180.0, float(limits.current("CALL_MAX_SECONDS_BACKGROUND")) * 0.6)
+    if deadline is not None:
+        budget = min(budget, max(15.0, deadline - time.monotonic() - 15.0))
+    try:
+        with open(log_path, "wb") as log_handle:
+            try:
+                process = subprocess.Popen(  # nosec B603
+                    [python, "-s", _PDF_WORKER, path, target, "0", "0", f"{dpi:.3f}", str(int(page))],
+                    cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=log_handle, stderr=subprocess.STDOUT,
+                    **kwargs)
+            except OSError as exc:
+                start_refused(exc)
+                return False, None
+            started = time.monotonic()
+            while process.poll() is None:
+                if cancelled is not None and cancelled():
+                    process.kill()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    return True, _stopped()
+                if time.monotonic() - started > budget:
+                    process.kill()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    return True, tool_error(
+                        f"Page {page} of {os.path.basename(path)} took longer than {int(budget)} s to rasterize "
+                        f"at {dpi:g} DPI.", "TIMEOUT", hint="georef_pdf_page_export")
+                time.sleep(0.1)
+        code = process.returncode
+        if code != 0 or not os.path.isfile(target):
+            name = exit_name(code)
+            detail = _tail(log_path, 240)
+            why = f" ({name})" if name else (f": {detail}" if detail else f" (exit {code})")
+            return True, tool_error(f"Page {page} of {os.path.basename(path)} could not be drawn{why}",
+                                    "EXECUTION_FAILED", hint="georef_pdf_page_export")
+        return True, None
+    finally:
+        _PDF_CHILD_LIMIT.release()
+        remove_tree(work)
 
 
 def _pdf_with_qt(path: str, page: int, dpi: float, target: str) -> tuple:
@@ -907,70 +1024,336 @@ def _pdf_with_qt(path: str, page: int, dpi: float, target: str) -> tuple:
         return 0, "this QGIS reads no PDF (neither GDAL's PDF driver nor Qt's PDF module)"
     from qgis.PyQt.QtCore import QSize
 
-    document = document_class()
-    document.load(path)
-    pages = int(document.pageCount() or 0)
-    if pages <= 0:
-        return 0, "the PDF has no page this QGIS can read"
-    if page > pages:
-        return pages, f"the PDF has {pages} page(s)"
-    size = document.pagePointSize(page - 1)
-    width, height = max(1, round(size.width() * dpi / 72)), max(1, round(size.height() * dpi / 72))
-    image = document.render(page - 1, QSize(width, height))
-    if image is None or image.isNull() or not image.save(target, "PNG"):
-        return pages, "Qt could not draw that page"
-    return pages, None
+    try:
+        document = document_class(None)
+    except TypeError:
+        document = document_class()
+    try:
+        document.load(path)
+        pages = int(document.pageCount() or 0)
+        if pages <= 0:
+            return 0, "the PDF has no page this QGIS can read"
+        if page > pages:
+            return pages, f"the PDF has {pages} page(s)"
+        size = document.pagePointSize(page - 1)
+        width, height = max(1, round(size.width() * dpi / 72)), max(1, round(size.height() * dpi / 72))
+        cap = int(limits.current("GEOREFERENCE_MAX_PIXELS"))
+        if width * height > cap:
+            scale = math.sqrt(cap / float(width * height))
+            width = max(1, int(width * scale))
+            height = max(1, int(height * scale))
+        image = document.render(page - 1, QSize(width, height))
+        if image is None or image.isNull() or not image.save(target, "PNG"):
+            return pages, "Qt could not draw that page"
+        return pages, None
+    finally:
+        close_doc = getattr(document, "close", None)
+        if callable(close_doc):
+            close_doc()
 
 
-def _from_pdf(gdal, osr, found: dict, page: int, cancelled) -> dict:
+def _inspect_pdf_in_child(path: str, page: int, requested_dpi: float, max_pixels: int,
+                          part_png: str, cached_png: str, cancelled,
+                          deadline: float | None = None) -> tuple[bool, dict | None, dict | None]:
+
+
+
+
+
+    from ..core.policy import create_managed_temp_dir
+    from .child_python import _tail, environment, exit_name, python_for_child, start_refused
+
+    python = run_on_main_thread(python_for_child, timeout=10)
+    if not python:
+        return False, None, None
+    if not _acquire_cancellable(_PDF_CHILD_LIMIT, cancelled):
+        return True, None, _stopped()
+    work = create_managed_temp_dir("georef-pdf-")
+    log_path = os.path.join(work, "worker.log")
+    report_path = os.path.join(work, "report.json")
+    env = environment(python, work)
+    env["GDAL_PAM_ENABLED"] = "NO"
+    kwargs: dict = {}
+    if IS_WINDOWS:
+        kwargs["creationflags"] = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                                   | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+    budget = min(120.0, float(limits.current("CALL_MAX_SECONDS_BACKGROUND")) * 0.6)
+    if deadline is not None:
+        budget = min(budget, max(15.0, deadline - time.monotonic() - 15.0))
+    cmd = [python, "-s", _PDF_WORKER, "--inspect", path, str(int(page)), f"{requested_dpi:.3f}",
+           str(int(max_pixels)), part_png, report_path]
+    if cached_png:
+        cmd.append(cached_png)
+    try:
+        with open(log_path, "wb") as log_handle:
+            try:
+                process = subprocess.Popen(  # nosec B603
+                    cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=log_handle, stderr=subprocess.STDOUT,
+                    **kwargs)
+            except OSError as exc:
+                start_refused(exc)
+                return False, None, None
+            started = time.monotonic()
+            while process.poll() is None:
+                if cancelled is not None and cancelled():
+                    process.kill()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    return True, None, _stopped()
+                if time.monotonic() - started > budget:
+                    process.kill()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    return True, None, tool_error(
+                        f"Page {page} of {os.path.basename(path)} took longer than {int(budget)} s to rasterize "
+                        f"at {requested_dpi:g} DPI.", "TIMEOUT", hint="georef_pdf_page_export")
+                time.sleep(0.1)
+        code = process.returncode
+        if code != 0 or not os.path.isfile(report_path):
+            name = exit_name(code)
+            detail = _tail(log_path, 240)
+            why = f" ({name})" if name else (f": {detail}" if detail else f" (exit {code})")
+            return True, None, tool_error(f"Page {page} of {os.path.basename(path)} could not be drawn{why}",
+                                          "EXECUTION_FAILED", hint="georef_pdf_page_export")
+        with open(report_path, encoding="utf-8") as handle:
+            report = json.load(handle)
+        return True, report, None
+    except (OSError, ValueError) as exc:
+        return True, None, tool_error(
+            f"Page {page} of {os.path.basename(path)} could not be drawn: {str(exc)[:160]}",
+            "EXECUTION_FAILED", hint="georef_pdf_page_export")
+    finally:
+        _PDF_CHILD_LIMIT.release()
+        remove_tree(work)
+
+
+def _move_part_to_target(part: str, target: str) -> None:
+
+    try:
+        retry_file_op(os.replace, part, target)
+    except OSError:
+        shutil.copyfile(part, target)
+        remove_quietly(part)
+
+
+def _from_pdf(gdal, osr, found: dict, page: int, cancelled, deadline: float | None = None) -> dict:
 
     path = found["path"]
-    try:
-        pages = _pdf_page_count(gdal, path)
-        gdal_reads = True
-    except RuntimeError:
-        pages, gdal_reads = 0, False
-    if gdal_reads and page > pages:
-        return tool_error(f"{os.path.basename(path)} has {pages} page(s); page {page} does not exist.",
-                          "INVALID_ARGS", hint="georef_page_out_of_range", pages=int(pages))
     dpi = float(PDF_DPI)
+    cap = limits.current("GEOREFERENCE_MAX_PIXELS")
     stem = output_paths.safe_file_name(os.path.splitext(os.path.basename(path))[0], "plan")
-    facts = {"page": page, "pages": pages or None, "dpi": PDF_DPI}
-    if gdal_reads:
+    default_target = _writable_target(path, f"{stem}_page{page}_{int(dpi)}dpi.png")
+
+
+
+
+    from ..core.policy import create_managed_temp_dir
+
+    stage_dir = os.path.dirname(default_target) if default_target else create_managed_temp_dir("georef-stage-")
+    stage_owned = not default_target
+    part = os.path.join(stage_dir, f".{uuid.uuid4().hex[:12]}.part.png")
+    try:
+        os.makedirs(stage_dir, exist_ok=True)
+        handled, report, child_err = _inspect_pdf_in_child(
+            path, page, dpi, cap, part, default_target, cancelled, deadline=deadline)
+        if handled:
+            if child_err is not None:
+                return child_err
+            if report and report.get("gdal_reads"):
+                pages = int(report.get("pages") or 1)
+                if report.get("out_of_range"):
+                    return tool_error(
+                        f"{os.path.basename(path)} has {pages} page(s); page {page} does not exist.",
+                        "INVALID_ARGS", hint="georef_page_out_of_range", pages=pages)
+                facts: dict = {"page": page, "pages": pages, "dpi": PDF_DPI}
+                if report.get("georeferenced"):
+                    if not _acquire_cancellable(_PDF_LOCK, cancelled):
+                        return _stopped()
+                    ds = None
+                    try:
+                        ds = _open_pdf_page(gdal, path, page, pages, 72.0)
+                        placed = _georeferencing(gdal, osr, ds, path) if ds is not None else None
+                    finally:
+                        ds = None
+                        _PDF_LOCK.release()
+                    if placed is not None:
+                        return {"georeferenced_pdf": placed, "pdf": facts}
+                else:
+                    chosen_dpi = float(report.get("dpi") or dpi)
+                    raw_pixels = int(report.get("raw_pixels") or 0)
+                    facts["dpi"] = chosen_dpi
+                    if report.get("clamped"):
+                        facts["dpi_note"] = (
+                            f"At {PDF_DPI} DPI the page is {raw_pixels:,} pixels; drawn at {chosen_dpi:g} DPI to fit.")
+                    target = default_target if chosen_dpi == dpi else _writable_target(
+                        path, f"{stem}_page{page}_{int(chosen_dpi)}dpi.png")
+                    if not target:
+                        return tool_error(
+                            "No folder next to the PDF or in the exports folder can take the page image.",
+                            "PERMISSION_DENIED", hint="georef_pdf_page_export")
+                    facts["rasterized_to"] = target
+                    if report.get("reused") and os.path.isfile(target):
+                        facts["reused"] = True
+                        security.note_own_paths([target])
+                        return {"image": target, "pdf": facts}
+                    if not os.path.isfile(part):
+                        return tool_error(
+                            f"Page {page} of {os.path.basename(path)} could not be drawn.",
+                            "EXECUTION_FAILED", hint="georef_pdf_page_export")
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    _move_part_to_target(part, target)
+                    part = ""
+                    security.note_own_paths([target])
+                    return {"image": target, "pdf": facts}
+            elif report and not report.get("gdal_reads"):
+                if not default_target:
+                    return tool_error(
+                        "No folder next to the PDF or in the exports folder can take the page image.",
+                        "PERMISSION_DENIED", hint="georef_pdf_page_export")
+                facts = {"page": page, "pages": None, "dpi": PDF_DPI, "rasterized_to": default_target}
+                if os.path.isfile(default_target) and os.path.getmtime(default_target) >= os.path.getmtime(path):
+                    facts["reused"] = True
+                    security.note_own_paths([default_target])
+                    return {"image": default_target, "pdf": facts}
+                counted, why = _pdf_with_qt(path, page, dpi, part)
+                if why:
+                    return tool_error(f"{os.path.basename(path)} cannot be drawn here: {why}.",
+                                      "EXECUTION_FAILED", hint="georef_pdf_page_export")
+                facts["pages"] = counted
+                if cancelled is not None and cancelled():
+                    return _stopped()
+                _move_part_to_target(part, default_target)
+                part = ""
+                security.note_own_paths([default_target])
+                return {"image": default_target, "pdf": facts}
+    except OSError as exc:
+        return tool_error(f"The page image could not be written: {exc}", "EXECUTION_FAILED",
+                          hint="georef_pdf_page_export")
+    finally:
+        if part:
+            remove_quietly(part)
+        if stage_owned:
+            remove_tree(stage_dir)
+
+    try:
+        large_file = os.path.getsize(path) >= _PDF_CHILD_BYTES
+    except OSError:
+        large_file = False
+    probe_dpi = 72.0 if large_file else dpi
+    dataset = None
+    gdal_reads = False
+    pages = 0
+    pixels = 0
+    heavy = False
+    if not _acquire_cancellable(_PDF_LOCK, cancelled):
+        return _stopped()
+    try:
         try:
-            dataset = _open_pdf_page(gdal, path, page, pages, dpi)
-        except RuntimeError as exc:
-            return tool_error(f"GDAL could not read page {page} of {os.path.basename(path)}: {str(exc)[:160]}",
-                              "EXECUTION_FAILED", hint="georef_pdf_page_export")
-        placed = _georeferencing(gdal, osr, dataset, path)
-        if placed is not None:
+
+
+            first = gdal.OpenEx(path, gdal.OF_RASTER | gdal.OF_READONLY, open_options=[f"DPI={probe_dpi:g}"])
+            if first is not None:
+                pages = len(first.GetSubDatasets() or []) or 1
+                gdal_reads = True
+        except RuntimeError:
+            first, pages, gdal_reads = None, 0, False
+        if gdal_reads and page > pages:
+            first = None
+            return tool_error(f"{os.path.basename(path)} has {pages} page(s); page {page} does not exist.",
+                              "INVALID_ARGS", hint="georef_page_out_of_range", pages=int(pages))
+        if gdal_reads:
+            if page == 1 and pages == 1:
+                dataset = first
+                first = None
+            else:
+                first = None
+                try:
+                    dataset = _open_pdf_page(gdal, path, page, pages, probe_dpi)
+                except RuntimeError as exc:
+                    return tool_error(f"GDAL could not read page {page} of {os.path.basename(path)}: {str(exc)[:160]}",
+                                      "EXECUTION_FAILED", hint="georef_pdf_page_export")
+        facts = {"page": page, "pages": pages or None, "dpi": PDF_DPI}
+        if gdal_reads and dataset is not None:
+            placed = _georeferencing(gdal, osr, dataset, path)
+            if placed is not None:
+                dataset = None
+                return {"georeferenced_pdf": placed, "pdf": facts}
+            cap = limits.current("GEOREFERENCE_MAX_PIXELS")
+            pixels = int(dataset.RasterXSize * dataset.RasterYSize * (dpi / probe_dpi) ** 2)
+            if pixels > cap:
+                dpi = max(36.0, math.floor(dpi * math.sqrt(cap / pixels)))
+                facts["dpi"] = dpi
+                facts["dpi_note"] = f"At {PDF_DPI} DPI the page is {pixels:,} pixels; drawn at {dpi:g} DPI to fit."
+                dataset = None
+                pixels = int(pixels * (dpi / PDF_DPI) ** 2)
+            elif probe_dpi != dpi:
+                dataset = None
+            file_name = f"{stem}_page{page}_{int(dpi)}dpi.png"
+            target = _writable_target(path, file_name)
+            if not target:
+                dataset = None
+                return tool_error("No folder next to the PDF or in the exports folder can take the page image.",
+                                  "PERMISSION_DENIED", hint="georef_pdf_page_export")
+            facts["rasterized_to"] = target
+            if os.path.isfile(target) and os.path.getmtime(target) >= os.path.getmtime(path):
+                dataset = None
+                facts["reused"] = True
+                security.note_own_paths([target])
+                return {"image": target, "pdf": facts}
+            heavy = large_file or pixels >= _PDF_CHILD_PIXELS
+            if heavy:
+                dataset = None
+        else:
+            file_name = f"{stem}_page{page}_{int(dpi)}dpi.png"
+            target = _writable_target(path, file_name)
+            if not target:
+                return tool_error("No folder next to the PDF or in the exports folder can take the page image.",
+                                  "PERMISSION_DENIED", hint="georef_pdf_page_export")
+            facts["rasterized_to"] = target
+            if os.path.isfile(target) and os.path.getmtime(target) >= os.path.getmtime(path):
+                facts["reused"] = True
+                security.note_own_paths([target])
+                return {"image": target, "pdf": facts}
+            heavy = False
+    finally:
+        if heavy:
             dataset = None
-            return {"georeferenced_pdf": placed, "pdf": facts}
-        cap = limits.current("GEOREFERENCE_MAX_PIXELS")
-        pixels = dataset.RasterXSize * dataset.RasterYSize
-        if pixels > cap:
-            dpi = max(36.0, math.floor(dpi * math.sqrt(cap / pixels)))
-            facts["dpi"] = dpi
-            facts["dpi_note"] = f"At {PDF_DPI} DPI the page is {pixels:,} pixels; drawn at {dpi:g} DPI to fit."
-            dataset = _open_pdf_page(gdal, path, page, pages, dpi)
-    file_name = f"{stem}_page{page}_{int(dpi)}dpi.png"
-    target = _writable_target(path, file_name)
-    if not target:
-        return tool_error("No folder next to the PDF or in the exports folder can take the page image.",
-                          "PERMISSION_DENIED", hint="georef_pdf_page_export")
-    facts["rasterized_to"] = target
-    if os.path.isfile(target) and os.path.getmtime(target) >= os.path.getmtime(path):
-        facts["reused"] = True
-        security.note_own_paths([target])
-        return {"image": target, "pdf": facts}
+        _PDF_LOCK.release()
+
     part = os.path.join(os.path.dirname(target), f".{uuid.uuid4().hex[:12]}.part.png")
     try:
         os.makedirs(os.path.dirname(target), exist_ok=True)
+        if gdal_reads and heavy:
+            handled, err = _rasterize_pdf_in_child(path, page, dpi, part, cancelled, deadline=deadline)
+            if handled:
+                if err is not None:
+                    return err
+                retry_file_op(os.replace, part, target)
+                part = ""
+                security.note_own_paths([target])
+                return {"image": target, "pdf": facts}
         if gdal_reads:
-            gdal.Translate(part, dataset, format="PNG", creationOptions=["ZLEVEL=3"], callback=_progress(cancelled))
-            dataset = None
+            if not _acquire_cancellable(_PDF_LOCK, cancelled):
+                return _stopped()
+            try:
+                if dataset is None:
+                    dataset = _open_pdf_page(gdal, path, page, pages, dpi)
+                gdal.Translate(part, dataset, format="PNG", creationOptions=["ZLEVEL=1"],
+                               callback=_progress(cancelled))
+            finally:
+                dataset = None
+                _PDF_LOCK.release()
         else:
-            counted, why = _pdf_with_qt(path, page, dpi, part)
+            if not _acquire_cancellable(_PDF_LOCK, cancelled):
+                return _stopped()
+            try:
+                counted, why = _pdf_with_qt(path, page, dpi, part)
+            finally:
+                _PDF_LOCK.release()
             if why:
                 return tool_error(f"{os.path.basename(path)} cannot be drawn here: {why}.", "EXECUTION_FAILED",
                                   hint="georef_pdf_page_export")
@@ -1000,10 +1383,14 @@ def _from_pdf(gdal, osr, found: dict, page: int, cancelled) -> dict:
 def _base_image(gdal, dataset, long_side: int, cancelled):
 
     width, height = dataset.RasterXSize, dataset.RasterYSize
+    if width <= 0 or height <= 0 or dataset.RasterCount < 1:
+        return None
     factor = min(1.0, long_side / max(width, height))
     options = {"format": "PNG", "width": max(1, round(width * factor)), "height": max(1, round(height * factor)),
                "resampleAlg": "average" if factor < 1.0 else "nearest", "callback": _progress(cancelled)}
     first = dataset.GetRasterBand(1)
+    if first is None:
+        return None
     if dataset.RasterCount == 1 and first.GetColorTable() is not None:
         options["rgbExpand"] = "rgb"
     else:
@@ -1015,7 +1402,7 @@ def _base_image(gdal, dataset, long_side: int, cancelled):
 
     options["format"] = "MEM"
 
-    with thread_options(gdal, GDAL_PAM_ENABLED="NO"):
+    with thread_options(gdal, GDAL_PAM_ENABLED="NO", GDAL_NUM_THREADS="ALL_CPUS"):
         memory = gdal.Translate("", dataset, **options)
         if memory is None:
             return None
@@ -1042,7 +1429,10 @@ def _grid_preview(base, width: int, height: int):
             image = base.scaledToWidth(PREVIEW_LONG_SIDE, Qt.TransformationMode.SmoothTransformation)
         else:
             image = base.scaledToHeight(PREVIEW_LONG_SIDE, Qt.TransformationMode.SmoothTransformation)
-    image = image.convertToFormat(QImage.Format.Format_RGB32)
+    if image.format() != QImage.Format.Format_RGB32:
+        image = image.convertToFormat(QImage.Format.Format_RGB32)
+    elif image is base:
+        image = base.copy()
     w, h = image.width(), image.height()
     painter = QPainter(image)
     try:
@@ -1136,8 +1526,9 @@ def _inspect_file(gdal, osr, args: dict, found: dict, page, cancelled) -> dict:
         result["layer"] = found["layer"]
     image = path
     lead = ""
+    deadline = time.monotonic() + float(limits.current("CALL_MAX_SECONDS_BACKGROUND"))
     if extension == ".pdf":
-        pdf = _from_pdf(gdal, osr, found, page or found.get("page") or 1, cancelled)
+        pdf = _from_pdf(gdal, osr, found, page or found.get("page") or 1, cancelled, deadline=deadline)
         if "_error" in pdf:
             return pdf
         result["pdf"] = pdf["pdf"]
@@ -1211,7 +1602,7 @@ def _inspect_file(gdal, osr, args: dict, found: dict, page, cancelled) -> dict:
                                Qt.TransformationMode.SmoothTransformation)
             encoded = _jpeg_base64(copy, MATCH_JPEG_QUALITY)
         result["_match_image_base64"] = encoded
-        result["_match_image"] = {"scale": round(copy.width() / width, 6), "width": copy.width(),
+        result["_match_image"] = {"scale": round(copy.width() / max(1, width), 6), "width": copy.width(),
                                   "height": copy.height(), **names}
 
     result.update(_needs_points_fact(matching, photo))

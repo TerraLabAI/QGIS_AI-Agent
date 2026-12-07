@@ -34,7 +34,7 @@ from ..core.security import MAX_PATH, long_paths_ok, validate_path
 from ..core.tool_registry import coded_fact, tool_error
 from . import layout_child, layout_ready, render_look
 from ._layers import layer_not_found, resolve_layer
-from .harvest_canvas import _labels_in_view, _labels_placed
+from .harvest_canvas import _labels_in_view, _labels_placed_batch
 from .render_look import _clamp_render_size
 from .render_wait import finish_on_main, stop_requested, wait_or_stop
 
@@ -299,7 +299,9 @@ def _tile_hosts(layers) -> dict:
     return hosts
 
 
-def _render_pass_async(settings, budget: float = _RENDER_PASS_SECONDS):
+def _render_pass_async(settings, budget: float = _RENDER_PASS_SECONDS, timing: list | None = None):
+
+
 
 
 
@@ -321,6 +323,7 @@ def _render_pass_async(settings, budget: float = _RENDER_PASS_SECONDS):
     began = time.monotonic()
 
     def start():
+        holder["queued_s"] = time.monotonic() - began
 
 
 
@@ -368,6 +371,10 @@ def _render_pass_async(settings, budget: float = _RENDER_PASS_SECONDS):
     run_on_main_thread(start, timeout=30)
     budget = max(_RENDER_PASS_FLOOR_S, min(float(budget), _RENDER_PASS_SECONDS))
     stopped = wait_or_stop(done, budget)
+    if timing is not None:
+        timing.append({key: round(value, 2) for key, value in (
+            ("queued_s", holder.get("queued_s")), ("layers_s", holder.get("layers_s")),
+            ("s", time.monotonic() - began)) if value is not None})
     if stopped or not done.is_set():
         def cancel():
             try:
@@ -419,6 +426,52 @@ def _image_is_uniform(image) -> bool:
     return True
 
 
+def _image_uint32_view(image):
+
+    try:
+        import numpy as np
+        from qgis.PyQt.QtGui import QImage
+
+        fmt = image.format()
+        if fmt not in (
+            enum_member(QImage, "Format", "Format_ARGB32"),
+            enum_member(QImage, "Format", "Format_ARGB32_Premultiplied"),
+            enum_member(QImage, "Format", "Format_RGB32"),
+        ):
+            return None
+        w, h = image.width(), image.height()
+        stride = image.bytesPerLine()
+        if w <= 0 or h <= 0 or stride < w * 4 or stride % 4 != 0:
+            return None
+        bits = image.constBits()
+        if hasattr(bits, "setsize"):
+            bits.setsize(stride * h)
+            raw = memoryview(bits)
+        else:
+            raw = memoryview(bits.asarray(stride * h))
+        return np.frombuffer(raw, dtype=np.uint32).reshape(h, stride // 4)[:, :w]
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _dominant_count_np(pixels) -> int:
+
+    import numpy as np
+
+    if pixels.size == 0:
+        return 0
+    ordered = np.sort(pixels)
+    if ordered[0] == ordered[-1]:
+        return int(ordered.size)
+    edges = np.flatnonzero(ordered[1:] != ordered[:-1])
+
+    if edges.size == 1:
+        e0 = int(edges[0])
+        return max(e0 + 1, int(ordered.size) - 1 - e0)
+    diffs = np.diff(edges)
+    return max(int(edges[0]) + 1, int(ordered.size) - 1 - int(edges[-1]), int(diffs.max()))
+
+
 def _dominant_share(image) -> float:
 
 
@@ -433,8 +486,14 @@ def _dominant_share(image) -> float:
         width, height = image.width(), image.height()
         if width < 2 or height < 2:
             return 1.0
-        counts: dict = {}
         steps = 24
+        view = _image_uint32_view(image)
+        if view is not None:
+            ys = [row * (height - 1) // (steps - 1) for row in range(steps)]
+            xs = [col * (width - 1) // (steps - 1) for col in range(steps)]
+            sample = view[ys][:, xs].ravel()
+            return _dominant_count_np(sample) / float(steps * steps)
+        counts: dict = {}
         for row in range(steps):
             y = row * (height - 1) // (steps - 1)
             for column in range(steps):
@@ -455,6 +514,11 @@ def _drawn_share(image) -> float:
 
 
     try:
+        import array
+        from collections import Counter
+
+        from qgis.PyQt.QtGui import QImage
+
         width, height = image.width(), image.height()
         if width < 2 or height < 2:
             return 0.0
@@ -462,13 +526,37 @@ def _drawn_share(image) -> float:
         small = image.scaled(max(1, int(width * scale)), max(1, int(height * scale)),
                              enum_member(Qt, "AspectRatioMode", "IgnoreAspectRatio"),
                              enum_member(Qt, "TransformationMode", "SmoothTransformation"))
-        counts: dict = {}
-        for y in range(small.height()):
-            for x in range(small.width()):
-                pixel = small.pixel(x, y)
-                counts[pixel] = counts.get(pixel, 0) + 1
-        total = float(small.width() * small.height())
-        return (total - max(counts.values())) / total if total else 0.0
+        argb32 = enum_member(QImage, "Format", "Format_ARGB32")
+        if small.format() != argb32:
+            small = small.convertToFormat(argb32)
+        w, h = small.width(), small.height()
+        total = float(w * h)
+        if not total:
+            return 0.0
+        view = _image_uint32_view(small)
+        if view is not None:
+            most = _dominant_count_np(view.ravel())
+            return (total - most) / total
+        stride = small.bytesPerLine()
+        bits = small.constBits()
+        if hasattr(bits, "setsize"):
+            bits.setsize(stride * h)
+            raw = memoryview(bits)
+        else:
+            raw = memoryview(bits.asarray(stride * h))
+        if stride == w * 4:
+            pixels = array.array("I")
+            pixels.frombytes(raw)
+            most = Counter(pixels).most_common(1)[0][1]
+        else:
+            counts: Counter = Counter()
+            row_bytes = w * 4
+            for y in range(h):
+                row_pixels = array.array("I")
+                row_pixels.frombytes(raw[y * stride:y * stride + row_bytes])
+                counts.update(row_pixels)
+            most = counts.most_common(1)[0][1]
+        return (total - most) / total
     except Exception:  # noqa: BLE001
         return 0.0
 
@@ -815,7 +903,10 @@ def _shrink_for_fallback(settings, width, height) -> tuple:
     return small_w, small_h
 
 
-def _render_once_async(settings, tiles: bool):
+def _render_once_async(settings, tiles: bool, timing: list | None = None, invalid: frozenset = frozenset()):
+
+
+
 
 
 
@@ -838,15 +929,15 @@ def _render_once_async(settings, tiles: bool):
 
 
     deadline = time.monotonic() + _RENDER_TOTAL_SECONDS
-    image, errors, labels = _render_pass_async(settings, _RENDER_TOTAL_SECONDS)
+    image, errors, labels = _render_pass_async(settings, _RENDER_TOTAL_SECONDS, timing)
     if image is None:
         return None, 1, False, errors, None
-    if not (errors or (tiles and _image_is_uniform(image))):
+    if not ([e for e in errors if e.get("layer_id") not in invalid] or (tiles and _image_is_uniform(image))):
         return image, 1, True, errors, labels
     left = deadline - time.monotonic()
     if left < _RENDER_PASS_FLOOR_S:
         return image, 1, False, errors, labels
-    again, again_errors, again_labels = _render_pass_async(settings, left)
+    again, again_errors, again_labels = _render_pass_async(settings, left, timing)
     if again is None:
         if any(e.get("message") == _STOPPED for e in again_errors):
             return None, 2, False, again_errors, None
@@ -863,9 +954,11 @@ def _label_facts(results, settings, layer_ids: list) -> list:
 
     facts = []
     project = QgsProject.instance()
-    for layer_id in layer_ids:
-        layer = project.mapLayer(layer_id)
-        placed = _labels_placed(layer_id, results) if layer is not None else None
+    live_layers = [(lid, project.mapLayer(lid)) for lid in layer_ids]
+    live_layers = [(lid, layer) for lid, layer in live_layers if layer is not None]
+    placed_map = _labels_placed_batch([lid for lid, _ in live_layers], results)
+    for layer_id, layer in live_layers:
+        placed = placed_map.get(layer_id)
         if placed is None:
             continue
         entry = {"layer": layer.name(), "drawn": placed[0]}
@@ -1016,12 +1109,22 @@ def _page_in_separate_qgis(started: dict) -> dict | None:
         report = layout_child.run(job, stop_requested, _RENDER_TOTAL_SECONDS)
         if report.get("stopped"):
             return tool_error("The render was stopped.", "CANCELLED")
+        if report.get("timed_out") or report.get("crashed"):
+            code = "TIMEOUT" if report.get("timed_out") else "EXECUTION_FAILED"
+            why = str(report.get("error") or ("timed out" if report.get("timed_out") else "crashed"))[:200]
+            return tool_error(
+                f"Page {started['page']} of '{started['layout_name']}' could not be drawn by the isolated "
+                f"QGIS worker ({why}). Lower the render size or hide very dense layers before retrying.",
+                code, hint="render_layout_slow")
         image = QImage(job["output_path"]) if report.get("ok") else None
         if image is None or image.isNull():
             return None
 
         render_look.note_page_seconds(started["page_key"], report.get("export_s"))
-        return {"image": image, "facts": started["facts"]}
+
+        timing = {key: report[key] for key in ("wall_s", "init_s", "read_s", "export_s", "read_parts_s")
+                  if report.get(key)}
+        return {"image": image, "facts": {**started["facts"], "separate_qgis": {"drawn": True, **timing}}}
     finally:
         remove_tree(os.path.dirname(job["project_path"]))
 
@@ -1066,10 +1169,14 @@ def _render_map(args: dict) -> dict:
                           hint="render_targets")
     if target != "canvas":
         return _render_target(args)
+    called = time.monotonic()
     planned = run_on_main_thread(_plan_render, args, timeout=30)
     if "_error" in planned:
         return planned
     settings, width, height = planned["settings"], planned["width"], planned["height"]
+
+
+    timing = {"plan_s": round(time.monotonic() - called, 2), "passes": []}
 
 
 
@@ -1087,7 +1194,8 @@ def _render_map(args: dict) -> dict:
         return result
 
     began = time.monotonic()
-    image, passes, stable, render_errors, labels = _render_once_async(settings, planned["tiles"])
+    image, passes, stable, render_errors, labels = _render_once_async(settings, planned["tiles"], timing["passes"],
+                                                                      planned["invalid"])
     full_errors = list(render_errors)
     if image is None and any(e.get("message") == _STOPPED for e in render_errors):
         return tool_error("The render was stopped.", "CANCELLED")
@@ -1097,7 +1205,7 @@ def _render_map(args: dict) -> dict:
 
 
         small = run_on_main_thread(_shrink_for_fallback, settings, width, height, timeout=10)
-        image, render_errors, labels = _render_pass_async(settings, _FALLBACK_SECONDS)
+        image, render_errors, labels = _render_pass_async(settings, _FALLBACK_SECONDS, timing["passes"])
         passes += 1
         stable = False
         reduced = small
@@ -1116,12 +1224,15 @@ def _render_map(args: dict) -> dict:
     if reduced is not None:
         planned = dict(planned)
         planned["width"], planned["height"] = reduced
+    drawn = time.monotonic()
     if labels is not None and planned.get("labelled"):
         planned = dict(planned)
         planned["labels"] = run_on_main_thread(_label_facts, labels, settings, planned["labelled"], timeout=10)
     result = _render_answer(args, image, planned, passes, stable, render_errors)
     if "_error" in result:
         return result
+    timing.update(answer_s=round(time.monotonic() - drawn, 2), total_s=round(time.monotonic() - called, 2))
+    result["timing_s"] = timing
     if reduced is not None:
         result["reduced_from"] = {"width": width, "height": height}
         result["reduced_note"] = coded_fact(hint="render_reduced", width=width, height=height,
@@ -1326,7 +1437,8 @@ def _plan_render(args: dict) -> dict:
             "labelled": [layer.id() for layer in layers if isinstance(layer, QgsVectorLayer) and layer.labelsEnabled()],
             "width": width, "height": height, "tiles": tiles, "extent_note": " ".join(notes),
             "slow_layers": _slow_layer_names(layers), "off_extent": outside, "in_extent": inside,
-            "out_of_scale": _out_of_scale(layers, settings)}
+            "out_of_scale": _out_of_scale(layers, settings),
+            "invalid": frozenset(layer.id() for layer in layers if not layer.isValid())}
     if size_note:
         plan["size_note"] = size_note
     if frame_advice:

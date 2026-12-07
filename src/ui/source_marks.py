@@ -72,12 +72,14 @@ from .style import (
     DARK,
     FONT_BODY,
     FONT_HINT,
+    HIT_PX,
     INK,
     INK_2,
     INK_3,
     LINE,
     LINE_SOFT,
     LINE_STRONG,
+    PAGE,
     RADIUS_CARD,
     RADIUS_CHIP,
     RADIUS_CONTROL,
@@ -89,7 +91,7 @@ from .style import (
     hover_pill,
     qcolor,
 )
-from .widgets import ChatLabel, ElidedLabel
+from .widgets import ChatLabel, ElidedLabel, paint_keyboard_ring
 
 
 
@@ -493,12 +495,12 @@ class SourcesButton(PressSurface):
 
 
     def __init__(self, parent=None):
-        super().__init__(parent, Qt.FocusPolicy.StrongFocus)
+        super().__init__(parent, Qt.FocusPolicy.TabFocus)
         self._items: list = []
         self._hover = False
         self._popover: SourcesPopover | None = None
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedHeight(scale_px_length(24))
+        self.setFixedHeight(scale_px_length(HIT_PX))
         self.clicked.connect(self.open_popover)
         self.hide()
 
@@ -582,7 +584,7 @@ class SourcesButton(PressSurface):
                 pixmap = item_mark_pixmap(item, MARK_PX, ratio)
                 left = x + index * (MARK_PX - STACK_OVERLAP)
 
-                painter.setPen(QPen(qcolor(SURFACE), 2))
+                painter.setPen(QPen(qcolor(PAGE), 2))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawEllipse(QRectF(left, y, MARK_PX, MARK_PX))
                 painter.drawPixmap(left, y, pixmap)
@@ -595,6 +597,7 @@ class SourcesButton(PressSurface):
                              Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self._label())
         finally:
             painter.end()
+        paint_keyboard_ring(self, self.height() / 2.0)
 
 
 def _day(iso: str, pattern: str) -> str:
@@ -640,10 +643,11 @@ class _TextButton(PressSurface):
 
 
     def __init__(self, text: str, glyph: str = "", parent=None):
-        super().__init__(parent, Qt.FocusPolicy.StrongFocus)
+        super().__init__(parent, Qt.FocusPolicy.TabFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setMinimumHeight(scale_px_length(HIT_PX))
         row = QHBoxLayout(self)
-        row.setContentsMargins(0, SPACE_TIGHT, 0, SPACE_TIGHT)
+        row.setContentsMargins(SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
         row.setSpacing(SPACE_TIGHT)
         self._glyph_name = glyph
         self._glyph = QLabel(self)
@@ -699,6 +703,10 @@ class _TextButton(PressSurface):
             self.click()
             return
         event.accept()
+
+    def paintEvent(self, event):  # noqa: N802
+        super().paintEvent(event)
+        paint_keyboard_ring(self, RADIUS_CHIP)
 
 
 def _via_text(widget, via: str) -> str:
@@ -1066,7 +1074,10 @@ class SourcesPopover(QFrame):
     def _copy_credits(self) -> None:
         if not self._credits:
             return
-        QApplication.clipboard().setText(self._credits)
+        clipboard = QApplication.clipboard()
+        if clipboard is None:
+            return
+        clipboard.setText(self._credits)
         self._copy.set_text(self.tr("Copied"))
         self._copied.start()
 

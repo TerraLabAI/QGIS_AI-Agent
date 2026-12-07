@@ -44,7 +44,6 @@ from qgis.core import (
     QgsFeedback,
     QgsProject,
     QgsVectorLayer,
-    QgsVectorLayerFeatureSource,
 )
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 
@@ -75,13 +74,12 @@ _TABLE_HEAD = 30
 _DISTINCT_PER_BAR = 50
 _LABEL_CHARS = 24
 
-_PAPER = "#ffffff"
-_INK = "#1f2328"
-_MUTED = "#57606a"
-_GRID = "#d8dee4"
-_FILL = "#3572a5"
-_EDGE = "#24527a"
-_OTHER = "#8c959f"
+
+def _palette() -> dict:
+    from ..core import tool_rules
+
+    raw = tool_rules.section("cartography").get("chart_palette")
+    return raw if isinstance(raw, dict) else {}
 
 
 def register_chart_tools(registry: ToolRegistry):
@@ -348,10 +346,14 @@ def _open(plan: dict, state: dict) -> dict | None:
         request.setSubsetOfAttributes(sorted(set(columns)))
 
     request.setLimit(plan["max_features"] + 1)
+    from .layer_lookup import safe_feature_source
+    source, err = safe_feature_source(layer)
+    if err:
+        return err
     feedback = background.prime(QgsFeedback())
     if hasattr(request, "setFeedback"):
         request.setFeedback(feedback)
-    state.update(source=QgsVectorLayerFeatureSource(layer), request=request, feedback=feedback)
+    state.update(source=source, request=request, feedback=feedback)
     return None
 
 
@@ -560,7 +562,6 @@ def _edge(value: float) -> float:
 def _histogram(plan: dict, values: _Values) -> dict:
     data = values.xs
     n = len(data)
-    lo, hi = min(data), max(data)
     cuts = []
     asked = plan.get("bins")
     if asked:
@@ -571,19 +572,34 @@ def _histogram(plan: dict, values: _Values) -> dict:
     else:
 
         bins = min(plan["max_bins"], max(5, min(30, math.ceil(math.log2(n)) + 1))) if n > 1 else 1
-    if hi == lo:
-        bins, edges = 1, [lo, hi]
+    if n >= 256:
+        import numpy as np
+
+        arr = np.frombuffer(data, dtype=np.float64)
+        lo, hi = float(arr.min()), float(arr.max())
+        if hi == lo:
+            bins, edges, counts = 1, [lo, hi], [n]
+        else:
+            width = (hi - lo) / bins
+
+
+
+            edges = [_edge(lo + i * width) for i in range(bins)] + [_edge(hi)]
+            idx = np.searchsorted(np.asarray(edges, dtype=np.float64), arr, side="right") - 1
+            np.clip(idx, 0, bins - 1, out=idx)
+            counts = np.bincount(idx, minlength=bins).tolist()
     else:
-        width = (hi - lo) / bins
-
-
-
-        edges = [_edge(lo + i * width) for i in range(bins)] + [_edge(hi)]
-    counts = [0] * bins
-    last = bins - 1
-    for value in data:
-        index = bisect_right(edges, value) - 1
-        counts[0 if index < 0 else min(index, last)] += 1
+        lo, hi = min(data), max(data)
+        if hi == lo:
+            bins, edges, counts = 1, [lo, hi], [n]
+        else:
+            width = (hi - lo) / bins
+            edges = [_edge(lo + i * width) for i in range(bins)] + [_edge(hi)]
+            counts = [0] * bins
+            last = bins - 1
+            for value in data:
+                index = bisect_right(edges, value) - 1
+                counts[0 if index < 0 else min(index, last)] += 1
     rows = [{"lower": edges[i], "upper": edges[i + 1], "count": counts[i]} for i in range(bins)]
     return {"n": n, "rows": rows, "cuts": cuts,
             "result": {"bins": bins, "table": _head_tail(rows),
@@ -637,31 +653,57 @@ def _grouped(plan: dict, values: _Values) -> dict:
 def _pairs(plan: dict, values: _Values) -> dict:
     xs, ys = values.xs, values.ys
     n = len(xs)
-    mean_x, mean_y = sum(xs) / n, sum(ys) / n
-    sxx = sum((x - mean_x) ** 2 for x in xs)
-    syy = sum((y - mean_y) ** 2 for y in ys)
-    sxy = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
     x_kind = plan["x"]["kind"]
 
     def shown(value: float):
 
         return value if x_kind == "number" else _label(value, x_kind)
 
-    summary = {"points": n, "x_min": shown(min(xs)), "x_max": shown(max(xs)), "x_mean": shown(mean_x),
-               "y_min": min(ys), "y_max": max(ys), "y_mean": mean_y}
+    use_numpy = n >= 256
+    if use_numpy:
+        import numpy as np
+
+        x_arr = np.frombuffer(xs, dtype=np.float64)
+        y_arr = np.frombuffer(ys, dtype=np.float64)
+        mean_x = float(x_arr.mean())
+        mean_y = float(y_arr.mean())
+        dx = x_arr - mean_x
+        dy = y_arr - mean_y
+        sxx = float(np.dot(dx, dx))
+        syy = float(np.dot(dy, dy))
+        sxy = float(np.dot(dx, dy))
+        x_min, x_max = float(x_arr.min()), float(x_arr.max())
+        y_min, y_max = float(y_arr.min()), float(y_arr.max())
+    else:
+        mean_x, mean_y = sum(xs) / n, sum(ys) / n
+        sxx = sum((x - mean_x) ** 2 for x in xs)
+        syy = sum((y - mean_y) ** 2 for y in ys)
+        sxy = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
+        x_min, x_max = min(xs), max(xs)
+        y_min, y_max = min(ys), max(ys)
+
+    summary = {"points": n, "x_min": shown(x_min), "x_max": shown(x_max), "x_mean": shown(mean_x),
+               "y_min": y_min, "y_max": y_max, "y_mean": mean_y}
     if sxx > 0 and syy > 0:
         summary["correlation"] = round(sxy / math.sqrt(sxx * syy), 4)
-    order = range(n)
     result: dict = {"summary": summary}
+    stride = max(1, math.ceil(n / plan["max_points"]))
     if plan["kind"] == "line":
-        order = sorted(range(n), key=xs.__getitem__)
-
         short = n <= _TABLE_ROWS
-        picked = order if short else order[:_TABLE_HEAD] + order[_TABLE_HEAD - _TABLE_ROWS:]
+        if use_numpy:
+            order = np.argsort(x_arr, kind="mergesort")
+            picked = (order.tolist() if short
+                      else order[:_TABLE_HEAD].tolist() + order[_TABLE_HEAD - _TABLE_ROWS:].tolist())
+            drawn = order[::stride].tolist()
+        else:
+            order = sorted(range(n), key=xs.__getitem__)
+            picked = order if short else order[:_TABLE_HEAD] + order[_TABLE_HEAD - _TABLE_ROWS:]
+            drawn = order[::stride]
+
         rows = [{"x": shown(xs[i]), "y": ys[i]} for i in picked]
         result["table"] = rows if short else rows[:_TABLE_HEAD] + [{"omitted": n - _TABLE_ROWS}] + rows[_TABLE_HEAD:]
-    stride = max(1, math.ceil(n / plan["max_points"]))
-    drawn = list(order)[::stride]
+    else:
+        drawn = range(0, n, stride)
     cuts = []
     if stride > 1:
         cuts.append(f"{n:,} points: every {stride}th is drawn ({len(drawn):,}, CHART_MAX_POINTS); the summary "
@@ -757,11 +799,20 @@ def _render(plan: dict, chart: dict, note: str):
     from qgis.PyQt.QtCore import QPointF, QRectF, Qt
     from qgis.PyQt.QtGui import QColor, QFont, QImage, QPainter, QPen, QPolygonF
 
+    pal = _palette()
+    paper = str(pal.get("paper") or "#ffffff")
+    ink = str(pal.get("ink") or "#000000")
+    muted = str(pal.get("muted") or "#666666")
+    grid = str(pal.get("grid") or "#cccccc")
+    fill = str(pal.get("fill") or "#336699")
+    edge = str(pal.get("edge") or "#224466")
+    other = str(pal.get("other") or "#888888")
+
     image = QImage(WIDTH, HEIGHT, QImage.Format.Format_ARGB32)
     dots = int(round(_DPI / 0.0254))
     image.setDotsPerMeterX(dots)
     image.setDotsPerMeterY(dots)
-    image.fill(QColor(_PAPER))
+    image.fill(QColor(paper))
     painter = QPainter(image)
 
     def font(pixels: int, bold: bool = False):
@@ -811,7 +862,7 @@ def _render(plan: dict, chart: dict, note: str):
 
         painter.setFont(title_font)
         title_height = painter.fontMetrics().height()
-        painter.setPen(QColor(_INK))
+        painter.setPen(QColor(ink))
         title = painter.fontMetrics().elidedText(plan["title"], Qt.TextElideMode.ElideRight, WIDTH - 2 * pad)
         painter.drawText(QRectF(pad, 28, WIDTH - 2 * pad, title_height), left_middle, title)
         painter.setFont(tick_font)
@@ -845,17 +896,17 @@ def _render(plan: dict, chart: dict, note: str):
         painter.setFont(tick_font)
         for value, text in y_ticks:
             y = y_at(value)
-            painter.setPen(QPen(QColor(_GRID), 1))
+            painter.setPen(QPen(QColor(grid), 1))
             painter.drawLine(QPointF(plot_left, y), QPointF(plot_right, y))
-            painter.setPen(QColor(_MUTED))
+            painter.setPen(QColor(muted))
             painter.drawText(QRectF(pad + axis_height + 16, y - tick_height / 2, y_label_width, tick_height),
                              right_middle, text)
         if kind != "bar":
             for value, text in x_ticks:
                 x = x_at(value)
-                painter.setPen(QPen(QColor(_GRID), 1))
+                painter.setPen(QPen(QColor(grid), 1))
                 painter.drawLine(QPointF(x, plot_top), QPointF(x, plot_bottom))
-                painter.setPen(QColor(_MUTED))
+                painter.setPen(QColor(muted))
                 width = ticks_metrics.horizontalAdvance(text) + 8
                 painter.drawText(QRectF(x - width / 2, plot_bottom + 8, width, tick_height), center_top, text)
 
@@ -864,11 +915,11 @@ def _render(plan: dict, chart: dict, note: str):
             for row in rows:
                 x0, x1 = x_at(row["lower"]), x_at(row["upper"])
                 top = y_at(row["count"])
-                painter.setPen(QPen(QColor(_EDGE), 1))
-                painter.setBrush(QColor(_FILL))
+                painter.setPen(QPen(QColor(edge), 1))
+                painter.setBrush(QColor(fill))
                 painter.drawRect(QRectF(x0 + 1, top, max(1.0, x1 - x0 - 2), plot_bottom - top))
                 if show_counts and row["count"]:
-                    painter.setPen(QColor(_INK))
+                    painter.setPen(QColor(ink))
                     painter.drawText(QRectF(x0, top - tick_height - 4, x1 - x0, tick_height), center_bottom,
                                      _number_text(row["count"], 0))
         elif kind == "bar":
@@ -879,18 +930,18 @@ def _render(plan: dict, chart: dict, note: str):
                 centre = plot_left + slot * (index + 0.5)
                 half = slot * 0.36
                 top = y_at(worth)
-                painter.setPen(QPen(QColor(_EDGE), 1))
+                painter.setPen(QPen(QColor(edge), 1))
                 color = plan.get("renderer_colors", {}).get(
-                    str(row.get("category")), _OTHER if row.get("other") else _FILL
+                    str(row.get("category")), other if row.get("other") else fill
                 )
                 painter.setBrush(QColor(color))
                 painter.drawRect(QRectF(centre - half, min(top, zero), 2 * half, abs(zero - top)))
                 if show_values:
-                    painter.setPen(QColor(_INK))
+                    painter.setPen(QColor(ink))
                     text = _number_text(worth, 0 if float(worth).is_integer() else 2)
                     painter.drawText(QRectF(centre - slot / 2, min(top, zero) - tick_height - 4, slot, tick_height),
                                      center_bottom, text)
-                painter.setPen(QColor(_MUTED))
+                painter.setPen(QColor(muted))
                 if rotate:
                     painter.save()
                     painter.translate(centre, plot_bottom + 10)
@@ -904,7 +955,7 @@ def _render(plan: dict, chart: dict, note: str):
                                      labels[index])
         elif kind == "scatter":
 
-            colour = QColor(_FILL)
+            colour = QColor(fill)
             colour.setAlpha(150 if len(points) > 500 else 220)
             pen = QPen(colour, 6.0 if len(points) > 2000 else 9.0)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -912,14 +963,14 @@ def _render(plan: dict, chart: dict, note: str):
             painter.drawPoints(QPolygonF([QPointF(x_at(x), y_at(y)) for x, y in points]))
         else:
             line = QPolygonF([QPointF(x_at(x), y_at(y)) for x, y in points])
-            painter.setPen(QPen(QColor(_FILL), 3))
+            painter.setPen(QPen(QColor(fill), 3))
             painter.drawPolyline(line)
             if len(points) <= 60:
-                painter.setBrush(QColor(_FILL))
+                painter.setBrush(QColor(fill))
                 for point in line:
                     painter.drawEllipse(point, 4.5, 4.5)
 
-        painter.setPen(QPen(QColor(_INK), 2))
+        painter.setPen(QPen(QColor(ink), 2))
         painter.drawLine(QPointF(plot_left, plot_bottom), QPointF(plot_right, plot_bottom))
         painter.drawLine(QPointF(plot_left, plot_top), QPointF(plot_left, plot_bottom))
         painter.setFont(axis_font)
@@ -932,7 +983,7 @@ def _render(plan: dict, chart: dict, note: str):
                          painter.fontMetrics().elidedText(y_title, Qt.TextElideMode.ElideRight, int(plot_height)))
         painter.restore()
         painter.setFont(note_font)
-        painter.setPen(QColor(_MUTED))
+        painter.setPen(QColor(muted))
         painter.drawText(QRectF(pad, HEIGHT - pad // 2 - note_height, WIDTH - 2 * pad, note_height), left_middle,
                          painter.fontMetrics().elidedText(note, Qt.TextElideMode.ElideRight, WIDTH - 2 * pad))
     finally:

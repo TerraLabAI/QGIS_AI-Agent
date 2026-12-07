@@ -32,8 +32,12 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
+
 from qgis.PyQt.QtCore import QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QImage, QPainter, QPainterPath, QPixmap
+
+from .image_guard import read_bounded_image
 
 
 
@@ -55,19 +59,25 @@ _INK = 24
 
 _SCAN = 48
 
-_cache: dict = {}
+_CACHE_MAX = 256
+_MAX_LOGO_PIXELS = 16_000_000
+_cache: OrderedDict = OrderedDict()
 
 
 def logo_pixmap(path: str, side: int, ratio: float = 1.0):
 
     key = (str(path), int(side), round(float(ratio or 1.0), 2))
-    if key in _cache:
-        return _cache[key]
-    source = QPixmap(str(path))
-    if source.isNull():
+    cached = _cache.get(key)
+    if cached is not None:
+        _cache.move_to_end(key)
+        return cached
+    image = read_bounded_image(str(path), _MAX_LOGO_PIXELS)
+    if image is None or image.isNull():
         return None
-    chip = _chip(source, int(side), max(1.0, float(ratio or 1.0)))
+    chip = _chip(image, int(side), max(1.0, float(ratio or 1.0)))
     _cache[key] = chip
+    while len(_cache) > _CACHE_MAX:
+        _cache.popitem(last=False)
     return chip
 
 
@@ -152,13 +162,15 @@ def ink_bounds(image: QImage):
     return (x0, y0, x1 - x0, y1 - y0)
 
 
-def _chip(source: QPixmap, side: int, ratio: float):
-    image = source.toImage().convertToFormat(QImage.Format.Format_ARGB32)
+def _chip(source: QImage | QPixmap, side: int, ratio: float):
+    raw = source.toImage() if isinstance(source, QPixmap) else source
+    image = raw.convertToFormat(QImage.Format.Format_ARGB32)
     box = ink_bounds(image)
     if box is not None:
         image = image.copy(*box)
 
-    chip = QPixmap(int(side * ratio), int(side * ratio))
+    px = max(1, int(side * ratio))
+    chip = QPixmap(px, px)
     chip.setDevicePixelRatio(ratio)
     chip.fill(Qt.GlobalColor.transparent)
 
@@ -167,21 +179,25 @@ def _chip(source: QPixmap, side: int, ratio: float):
     rounded.addRoundedRect(QRectF(0.5, 0.5, side - 1, side - 1), radius, radius)
 
     painter = QPainter(chip)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-    painter.fillPath(rounded, GROUND)
-    painter.setClipPath(rounded)
-    inner = max(1, int(side * (1 - INSET * 2)))
-    art = QPixmap.fromImage(image).scaled(
-        int(inner * ratio), int(inner * ratio),
-        Qt.AspectRatioMode.KeepAspectRatio,
-        Qt.TransformationMode.SmoothTransformation,
-    )
-    art.setDevicePixelRatio(ratio)
-    painter.drawPixmap(int((side - art.width() / ratio) / 2),
-                       int((side - art.height() / ratio) / 2), art)
-    painter.setClipping(False)
-    painter.setPen(EDGE)
-    painter.drawPath(rounded)
-    painter.end()
+    if not painter.isActive():
+        return chip
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        painter.fillPath(rounded, GROUND)
+        painter.setClipPath(rounded)
+        inner = max(1, int(side * (1 - INSET * 2)))
+        art = QPixmap.fromImage(image).scaled(
+            max(1, int(inner * ratio)), max(1, int(inner * ratio)),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        art.setDevicePixelRatio(ratio)
+        painter.drawPixmap(int((side - art.width() / ratio) / 2),
+                           int((side - art.height() / ratio) / 2), art)
+        painter.setClipping(False)
+        painter.setPen(EDGE)
+        painter.drawPath(rounded)
+    finally:
+        painter.end()
     return chip

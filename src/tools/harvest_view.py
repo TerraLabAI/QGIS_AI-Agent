@@ -39,7 +39,7 @@ from ..core.policy import create_managed_temp_dir
 from ..core.postcondition import read_ahead
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
-from ..core.vsi import thread_options
+from ..core.vsi import gtiff_thread_options, thread_options
 from ._layers import file_gone_error, layer_not_found, resolve_layer, wfs_feature_cap
 from .data_common import built_here, worker_options
 from .layer_files import release_layers_at_path
@@ -143,12 +143,16 @@ def register_harvest_view_tools(registry: ToolRegistry):
 
 def _feature_count(layer) -> int:
 
+
+
+
+
+
+    if layer_order.source_gone(layer) or layer_order.is_remote_vector(layer):
+        return -1
     count = layer.featureCount()
     if count is not None and count >= 0:
         return int(count)
-
-
-
     request = QgsFeatureRequest()
     request.setNoAttributes()
     request.setLimit(_COUNT_CAP)
@@ -156,7 +160,12 @@ def _feature_count(layer) -> int:
         request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
     except Exception:  # nosec B110
         pass
-    return sum(1 for _ in layer.getFeatures(request))
+    deadline = time.monotonic() + 0.5
+    counted = 0
+    for counted, _ in enumerate(layer.getFeatures(request), start=1):
+        if (counted & 255) == 0 and time.monotonic() > deadline:
+            return -1
+    return counted
 
 
 _COUNT_CAP = 10_000
@@ -190,7 +199,7 @@ def _set_layer_filter(args: dict) -> dict:
             "INVALID_ARGS",
             hint="filter_edit_session_open", layer=layer.name(),
         )
-    if layer_order.file_gone(layer):
+    if layer_order.source_gone(layer) or layer_order.file_gone(layer):
         return file_gone_error(layer)
     previous = layer.subsetString() or ""
     lifted = None
@@ -215,19 +224,21 @@ def _set_layer_filter(args: dict) -> dict:
         "filter": layer.subsetString() or "",
         "previous_filter": previous,
         "cleared": expression == "",
-        "feature_count": count if cap is None else min(count, cap),
     }
+    if count >= 0:
+        out["feature_count"] = count if cap is None else min(count, cap)
     if cap is not None:
+        if count >= 0:
 
 
-        out["features_available"] = count
+            out["features_available"] = count
 
 
-        layer_order.mark_truncated_count(layer, min(count, cap))
+            layer_order.mark_truncated_count(layer, min(count, cap))
+            if count > cap:
+                out["truncated"] = True
         if lifted is not None:
             out["max_features"] = lifted
-        if count > cap:
-            out["truncated"] = True
             out["warning"] = (f"The service holds {count:,} features under this filter and the layer loads "
                               f"{cap:,} of them, the first in the service's own order.")
             out.update(coded_fact(hint="filter_wfs_capped", features_available=count, loaded=cap))
@@ -494,15 +505,17 @@ def _open_attribute_table(args: dict) -> dict:
             "ATTRIBUTE_TABLE_FAILED",
             hint="attribute_table_failed", layer=layer.name(),
         )
+    count = _feature_count(layer)
     out = {
         "layer_id": layer.id(),
         "layer_name": layer.name(),
         "opened": True,
         "object": {"kind": "table", "name": layer.name(), "id": layer.id()},
-        "feature_count": _feature_count(layer),
         "selected_count": layer.selectedFeatureCount(),
         "window_title": dialog.windowTitle(),
     }
+    if count >= 0:
+        out["feature_count"] = count
     if expression:
         out["filter_expression"] = expression
     subset = layer.subsetString()
@@ -586,7 +599,7 @@ class _HillshadeTask(QgsTask):
             zFactor=chosen["z_factor"],
             altitude=chosen["altitude"],
             computeEdges=True,
-            creationOptions=["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"],
+            creationOptions=["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER", *gtiff_thread_options(gdal)],
             callback=report,
             **sun,
         )

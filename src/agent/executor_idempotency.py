@@ -67,6 +67,9 @@ class IdempotencyTable:
         self._lock = threading.RLock()
         self._loaded = threading.Event()
         self._writer = writer or WriteBehind(name="ai-agent-idempotency")
+        self._prev_on_write = getattr(self._writer, "on_write", None)
+        self._writer.on_write = self._on_written
+        self._pending_drop: list[str] = []
         self._set_aside: list[str] = []
         self._writes_off = False
         try:
@@ -111,16 +114,20 @@ class IdempotencyTable:
 
 
 
-                self._set_aside.append(path)
+                with self._lock:
+                    self._set_aside.append(path)
                 log_warning(f"The saved tool history could not be read ({exc}); it is set aside as "
                             f"{os.path.basename(path)}.unreadable at the first write and no earlier call is "
                             "replayed from it this session.")
                 continue
             if path != self._path:
-                self._taken_over.append(path)
+                with self._lock:
+                    self._taken_over.append(path)
             if isinstance(data, dict) and isinstance(data.get("entries"), list):
                 entries.extend(entry for entry in data["entries"] if isinstance(entry, dict) and entry.get("id"))
-        if self._taken_over:
+        with self._lock:
+            has_taken_over = bool(self._taken_over)
+        if has_taken_over:
             entries.sort(key=lambda entry: entry.get("ts") if isinstance(entry.get("ts"), (int, float)) else 0.0)
         texts: OrderedDict[str, str] = OrderedDict()
         for entry in entries[-self._keep_now():]:
@@ -151,23 +158,36 @@ class IdempotencyTable:
             self._loaded.wait(timeout=10.0)
 
     def _save(self) -> None:
-        if self._writes_off:
+        if self._writes_off or not self._loaded.is_set():
             return
-        while self._set_aside:
-            path = self._set_aside.pop()
+        with self._lock:
+            aside, self._set_aside = list(self._set_aside), []
+        for index, path in enumerate(aside):
             try:
                 retry_file_op(os.replace, path, path + ".unreadable")
             except OSError as exc:
 
+                with self._lock:
+                    self._set_aside = aside[index:] + self._set_aside
                 self._writes_off = True
                 log_warning(f"The unreadable tool history was not set aside ({exc}); it is left as it is "
                             "and this session's answers are kept in memory only.")
                 return
+        with self._lock:
+            if self._taken_over:
+                self._pending_drop.extend(self._taken_over)
+                self._taken_over = []
         self._writer.schedule(self._path, self._text)
-        if self._taken_over:
 
-            taken, self._taken_over = self._taken_over, []
-            self._writer.schedule_job(lambda: self._drop(taken))
+    def _on_written(self, path: str, stamp=None) -> None:
+        if callable(self._prev_on_write):
+            self._prev_on_write(path, stamp)
+        if path != self._path:
+            return
+        with self._lock:
+            taken, self._pending_drop = self._pending_drop, []
+        if taken:
+            self._drop(taken)
 
     def _drop(self, paths: list[str]) -> None:
         if not os.path.isfile(self._path):

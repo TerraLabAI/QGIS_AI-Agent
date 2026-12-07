@@ -61,7 +61,7 @@ from ..core.settings import account_tag
 from .card_base import on_screen
 from .cards_click import PressSurface
 from .confirm_dialog import ask_confirm
-from .font_scale import scale_qss_font_px
+from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
 from .shared import keep_on_screen, released_on, screen_area_at
 from .style import (
@@ -309,7 +309,7 @@ class _Row(PressSurface):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setFixedHeight(ROW_HEIGHT)
+        self.setFixedHeight(scale_px_length(ROW_HEIGHT))
         self._hover = False
         self._down = False
         self._selected = False
@@ -476,7 +476,7 @@ class HistoryPopup(QWidget):
         col.setSpacing(0)
 
         head_host = QWidget(self._frame)
-        head_host.setFixedHeight(SEARCH_ROW_PX)
+        head_host.setFixedHeight(scale_px_length(SEARCH_ROW_PX))
         head = QHBoxLayout(head_host)
         head.setContentsMargins(CARD_PADDING, 0, CARD_PADDING, 0)
         head.setSpacing(SPACE_CARD)
@@ -535,7 +535,8 @@ class HistoryPopup(QWidget):
 
     def set_current_thread(self, thread_id: str) -> None:
         self._current_thread = str(thread_id or "")
-        self._rebuild()
+        if self.isVisible():
+            self._rebuild()
 
     def threads(self) -> list:
         return list(self._threads)
@@ -570,7 +571,7 @@ class HistoryPopup(QWidget):
 
         self._list.activate()
         rows = self._list.sizeHint().height()
-        chrome = SEARCH_ROW_PX + 1 + 2
+        chrome = scale_px_length(SEARCH_ROW_PX) + 1 + 2
         self.setFixedHeight(min(cap, rows + chrome) + 2 * _SHADOW)
 
     def _pop_in(self, panel: QWidget) -> None:

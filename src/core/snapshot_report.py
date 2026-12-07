@@ -246,6 +246,25 @@ def _run_change_items(report: dict, touched: list, answer: str = "") -> dict:
     transformations = [entry for entry in transformations if entry]
     if transformations:
         out["transformations"] = transformations
+    project_crs = _project_crs_change(report.get("project_crs_change"))
+    if project_crs:
+        out["project_crs"] = project_crs
+    return out
+
+
+def _project_crs_change(entry) -> dict:
+
+    if not isinstance(entry, dict):
+        return {}
+    before = str(entry.get("before") or "").strip()
+    after = str(entry.get("after") or "").strip()
+    if not before or not after or before == after:
+        return {}
+    out = {"before": before, "after": after}
+    for key in ("before_name", "after_name"):
+        val = entry.get(key)
+        if isinstance(val, str) and val.strip():
+            out[key] = val.strip()
     return out
 
 

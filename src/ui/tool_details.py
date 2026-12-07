@@ -113,9 +113,7 @@ _MARK_PX = 14
 
 
 SEARCH_TOOLS = frozenset({
-    "search_open_data", "geocode", "reverse_geocode", "search_stac_items",
-    "search_earthdata_collections", "search_earthdata_granules", "search_gee_catalog",
-    "search_web", "find_data_on_web", "qgis_docs", "search_plugin_repository", "list_stac_collections",
+    "search_open_data", "geocode", "reverse_geocode", "search_plugin_repository",
 })
 
 _LIST_KEYS = ("results", "items", "datasets", "collections", "granules", "matches",
@@ -129,7 +127,14 @@ _SOURCE_KEYS = ("provider", "source", "portal", "publisher", "domain", "host", "
 def is_search_tool(name: str, args=None) -> bool:
 
     name = str(name or "")
-    return name in SEARCH_TOOLS or name.startswith(("search_", "find_"))
+    if name in SEARCH_TOOLS or name.startswith(("search_", "find_")):
+        return True
+    try:
+        from ..core import tool_rules
+
+        return name in (tool_rules.section("ui_tools").get("search_tools") or ())
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def search_results(detail: str) -> list[tuple[str, str, dict, str]]:
@@ -412,7 +417,8 @@ def call_rows(name: str, args) -> list:
         params = args["parameters"]
         for key, value in params.items():
             definition = found.parameterDefinition(str(key)) if found is not None else None
-            label = definition.description() if definition is not None and definition.description() else str(key)
+            label = (definition.description() if definition is not None and definition.description()
+                     else humanise_tool_name(str(key)))
             text = _enum_text(definition, value) or _value_text(value, layers)
             unit = _distance_unit(definition, params, layers)
             rows.append((label, f"{text} {unit}" if unit else text, str(key), _is_default(definition, value),
@@ -430,6 +436,10 @@ def call_rows(name: str, args) -> list:
         rows.append((humanise_tool_name(str(key)), _value_text(value, layers), str(key), False,
                      value_mark(value, layers)))
     return [row for row in rows if not row[3]] + [row for row in rows if row[3]]
+
+
+
+_SAID_CHARS = 32
 
 
 def asked_rows(name: str, args) -> list:
@@ -497,7 +507,7 @@ class ToolDetails(QWidget):
         box.setStyleSheet(_CARD_QSS)
         outer.addWidget(box)
         col = QVBoxLayout(box)
-        col.setContentsMargins(_PAD_PX, _PAD_PX - 2, _PAD_PX, _PAD_PX - 2)
+        col.setContentsMargins(_PAD_PX, _PAD_PX, _PAD_PX, _PAD_PX)
         col.setSpacing(SPACE_CARD)
 
         self._result_host = QWidget(box)
@@ -530,7 +540,7 @@ class ToolDetails(QWidget):
         self._grid.setVerticalSpacing(SPACE_TIGHT)
         self._grid.setColumnStretch(1, 1)
         col.addLayout(self._grid)
-        self._more = _TextButton("", "", box)
+        self._more = _TextButton("", "chevron_down", box)
         self._more.clicked.connect(self._toggle_all)
         col.addWidget(self._more)
 
@@ -608,7 +618,8 @@ class ToolDetails(QWidget):
         for part in ("subject_text", "chip_text", "source_text"):
             read = getattr(card, part, None)
             text = str(read() or "").strip() if callable(read) else ""
-            if text:
+
+            if text and len(text) <= _SAID_CHARS:
                 said.add(text)
 
 
@@ -708,6 +719,7 @@ class ToolDetails(QWidget):
                 name.setFixedWidth(width)
         extra = len(fields) - first
         self._more.set_text(self.tr("Fewer") if self._all else self.tr("{n} more").format(n=extra))
+        self._more.set_glyph("chevron_up" if self._all else "chevron_down")
         self._more.setVisible(extra > 0)
 
 
@@ -732,7 +744,10 @@ class ToolDetails(QWidget):
         self._box.setVisible(self.has_content)
 
     def _copy_python(self) -> None:
-        QApplication.clipboard().setText(console_script(self._card.name, self._card.args))
+        clipboard = QApplication.clipboard()
+        if clipboard is None:
+            return
+        clipboard.setText(console_script(self._card.name, self._card.args))
         self._copy.set_text(self.tr("Copied"))
         self._copy.set_glyph("check")
         self._timer.start(_COPIED_MS)

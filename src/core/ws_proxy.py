@@ -243,6 +243,9 @@ def resolve_proxy(host: str, port: int = 443, secure: bool = True) -> dict | Non
     try:
         hit = _resolve_cache.get(("system", url))
         if hit is None:
+            if threading.current_thread() is threading.main_thread():
+                _refresh(url)
+                return env_proxy()
             return env_proxy() if url in _refreshing else system_lookup(url) or env_proxy()
         if time.monotonic() - hit[0] >= _RESOLVE_TTL_S:
             _refresh(url)

@@ -33,7 +33,6 @@ def _tr(text: str) -> str:
 
 
 SEGMENTATION = siblings.AI_SEGMENTATION.label
-EDIT = siblings.AI_EDIT.label
 
 
 def _canvas_crs() -> QgsCoordinateReferenceSystem:
@@ -212,6 +211,15 @@ def _to_canvas_crs(geom: QgsGeometry, crs) -> QgsGeometry | None:
         if not crs.isValid() or not target.isValid() or crs == target:
             return geom
         moved = QgsGeometry(geom)
+
+
+
+        use = QgsRectangle(target.bounds())
+        if not use.isNull() and not use.isEmpty():
+            wgs84 = QgsCoordinateReferenceSystem("EPSG:4326")
+            use = QgsCoordinateTransform(wgs84, crs, QgsProject.instance()).transformBoundingBox(use)
+            if not use.contains(moved.boundingBox()):
+                moved = moved.clipped(use)
         moved.transform(QgsCoordinateTransform(crs, target, QgsProject.instance()))
         return moved
     except Exception:  # noqa: BLE001

@@ -69,6 +69,14 @@ def _kind(layer) -> str:
     return "other"
 
 
+def _origin(layer) -> str:
+
+    try:
+        return "ai_image" if layer is not None and layer.customProperty("terralab/ai_generated") else "other"
+    except (AttributeError, RuntimeError):
+        return "other"
+
+
 def on_clearing(*_args) -> None:
 
     if not _undoing:
@@ -101,7 +109,7 @@ def on_removing(items, by_run: bool = False) -> None:
         _sent[run_id] = _sent.get(run_id, 0) + 1
         telemetry.track(ev.AGENT_LAYER_REMOVED, {
             "run_id": run_id, "minutes_since_run_end": round((now - ended) / 60, 1),
-            "layer_kind": _kind(layer), "via_undo": via_undo})
+            "layer_kind": _kind(layer), "via_undo": via_undo, "origin": _origin(layer)})
 
 
 def _id(layer) -> str:

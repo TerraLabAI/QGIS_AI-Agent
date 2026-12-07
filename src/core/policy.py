@@ -14,6 +14,7 @@ import contextlib
 import os
 import shutil
 import stat
+import threading
 import time
 import uuid
 import zipfile
@@ -86,9 +87,65 @@ def state_dir() -> str:
 MAX_LIST_CHARS = 8_000
 
 
-def ensure_agent_directories():
+_ENSURE_LOCK = threading.Lock()
+
+
+def _ensure_dir(path: str) -> None:
+    if os.path.isdir(path):
+        return
+    with _ENSURE_LOCK:
+        try:
+            os.makedirs(path, mode=0o700, exist_ok=True)
+            return
+        except FileExistsError:
+            if os.path.isdir(path):
+                return
+
+
+
+            if os.path.lexists(path) and not os.path.isdir(path):
+                displaced = f"{path}.file-{uuid.uuid4().hex[:8]}"
+                try:
+                    if not os.path.isdir(path):
+                        retry_file_op(os.replace, path, displaced)
+                        log_warning(f"Moved blocking file aside from {path} to {displaced}")
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    if os.path.isdir(path):
+                        return
+                    if os.path.islink(path):
+                        try:
+                            retry_file_op(os.unlink, path)
+                        except FileNotFoundError:
+                            pass
+                    else:
+                        raise
+            retry_file_op(lambda: os.makedirs(path, mode=0o700, exist_ok=True))
+
+
+def _managed_directories() -> tuple[str, ...]:
+
+
+
+    dirs: list[str] = []
+    home_norm = os.path.normcase(os.path.abspath(AGENT_HOME))
+    root_norm = os.path.normcase(os.path.abspath(AGENT_ROOT))
+    if home_norm == root_norm or home_norm.startswith(root_norm + os.sep):
+        dirs.append(AGENT_ROOT)
+        profiles_dir = os.path.join(AGENT_ROOT, "profiles")
+        profiles_norm = os.path.normcase(os.path.abspath(profiles_dir))
+        if home_norm.startswith(profiles_norm + os.sep):
+            dirs.append(profiles_dir)
     for path in (AGENT_HOME, AGENT_CACHE_DIR, AGENT_TMP_DIR, AGENT_EXPORT_DIR):
-        os.makedirs(path, mode=0o700, exist_ok=True)
+        if path not in dirs:
+            dirs.append(path)
+    return tuple(dirs)
+
+
+def ensure_agent_directories():
+    for path in _managed_directories():
+        _ensure_dir(path)
 
 
 def create_managed_temp_dir(prefix: str = "job") -> str:

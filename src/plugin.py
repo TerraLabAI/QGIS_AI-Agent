@@ -26,7 +26,7 @@ from .api.terralab_client import HARD_CONNECTIVITY_CODES
 from .core import i18n, policy, telemetry, tuning
 from .core import telemetry_events as ev
 from .core.logger import log, log_warning, start_log_capture, stop_log_capture
-from .core.qt_compat import disconnect_quietly
+from .core.qt_compat import disconnect_quietly, enum_member, qt_deleted
 from .core.served_state import PRODUCT_ID, set_server_config
 from .core.settings import Settings
 from .ui.shared import TOGGLE_DOCK_OBJECT, TOGGLE_PANEL_KEYS
@@ -84,6 +84,12 @@ _IMPORT_SLICE_S = 0.04
 
 _PANEL_MODULES = ("ui.bubbles", "ui.chat_panel", "ui.dock", "agent.controller")
 
+
+
+def _close_live_detections() -> None:
+    from .geoai import seg_live
+
+    seg_live.close_all()
 
 class AIAgentPlugin:
     def __init__(self, iface):
@@ -196,6 +202,16 @@ class AIAgentPlugin:
             vsi.size_block_cache()
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Remote block cache not sized: {exc}")
+        try:
+            from osgeo import osr
+
+            from .core.crs_ref import ensure_osr_proj_paths
+
+
+
+            ensure_osr_proj_paths(osr)
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"PROJ search paths not synced: {exc}")
         icon_path = os.path.join(self.plugin_dir, "icons", "icon.png")
         try:
             icon = QIcon(icon_path) if os.path.exists(icon_path) else QgsApplication.getThemeIcon("/mActionOptions.svg")
@@ -570,17 +586,25 @@ class AIAgentPlugin:
 
             area = window.dockWidgetArea(dock)
             left, right = dock.x(), dock.x() + dock.width()
-            column = [other for other in window.findChildren(QDockWidget)
-                      if other.isVisible() and not other.isFloating()
-                      and window.dockWidgetArea(other) == area
-                      and other.x() < right and left < other.x() + other.width()]
-            height = max(o.y() + o.height() for o in column) - min(o.y() for o in column)
+
+
+
+            direct = enum_member(Qt, "FindChildOption", "FindDirectChildrenOnly")
+            column = [QDockWidget.geometry(other)
+                      for other in window.findChildren(QDockWidget, options=direct)
+                      if not qt_deleted(other) and QDockWidget.isVisible(other)
+                      and not QDockWidget.isFloating(other) and window.dockWidgetArea(other) == area]
+            column = [g for g in column if g.x() < right and left < g.x() + g.width()]
+            if not column:
+                return
+            height = max(g.y() + g.height() for g in column) - min(g.y() for g in column)
             if dock.height() < height * _DOCK_MIN_HEIGHT_SHARE:
-                window.resizeDocks([dock], [int(height * _DOCK_HEIGHT_SHARE)], Qt.Orientation.Vertical)
+                window.resizeDocks([dock], [int(height * _DOCK_HEIGHT_SHARE)],
+                                   enum_member(Qt, "Orientation", "Vertical"))
             width = scale_px_length(_DOCK_WIDTH_PX)
             if dock.width() < width:
-                window.resizeDocks([dock], [width], Qt.Orientation.Horizontal)
-        except (RuntimeError, AttributeError) as exc:
+                window.resizeDocks([dock], [width], enum_member(Qt, "Orientation", "Horizontal"))
+        except (RuntimeError, AttributeError, ValueError, TypeError) as exc:
             log_warning(f"Panel size not adjusted: {exc}")
 
     def _on_account_changed(self, *_args) -> None:
@@ -751,10 +775,14 @@ class AIAgentPlugin:
         scan = sys.modules.get(f"{__package__}.tools.scratch_scan")
         return len(scan.writing()) if scan is not None else 0
 
-    @staticmethod
-    def _keep_layers() -> dict:
-        from .tools.persist_tools import _make_layers_permanent
+    def _keep_layers(self, layers=()) -> dict:
 
+
+
+        from .tools.persist_tools import _make_layers_permanent, store_in_background
+
+        if layers and store_in_background(list(layers), self._run_open, save=True):
+            return {}
         return _make_layers_permanent({})
 
 
@@ -935,6 +963,9 @@ class AIAgentPlugin:
 
             from .core import canvas_glide
             canvas_glide.stop()
+        with contextlib.suppress(Exception):
+            from .geoai import progress
+            progress.stop()
         try:
             from .core import crash_note
 
@@ -976,12 +1007,20 @@ class AIAgentPlugin:
             with contextlib.suppress(RuntimeError):
                 self._update_refresh_timer.stop()
             self._update_refresh_timer = None
+        with contextlib.suppress(Exception):
+            from .ui.plugin_self_update import cancel_pending_updates
+            cancel_pending_updates()
+        with contextlib.suppress(Exception):
+            from .ui.library import pictures
+            pictures.shutdown()
         if self._release_reply is not None:
 
             with contextlib.suppress(RuntimeError, TypeError):
                 self._release_reply.finished.disconnect()
             with contextlib.suppress(RuntimeError):
                 self._release_reply.abort()
+            with contextlib.suppress(RuntimeError):
+                self._release_reply.deleteLater()
             self._release_reply = None
         if self._config_refresh_timer is not None:
             with contextlib.suppress(RuntimeError):
@@ -991,6 +1030,7 @@ class AIAgentPlugin:
 
 
             disconnect_quietly(self._config_task, "succeeded", self._on_server_config_loaded)
+            disconnect_quietly(self._config_task, "failed", self._on_server_config_failed)
             try:
                 self._config_task.cancel()
             except Exception:  # nosec B110
@@ -1010,6 +1050,7 @@ class AIAgentPlugin:
             ("map hooks", self._remove_map_hooks),
             ("locator", self._remove_locator),
             ("options page", self._remove_options_page),
+            ("live detection layers", _close_live_detections),
         ):
             try:
                 step()
@@ -1350,6 +1391,10 @@ class AIAgentPlugin:
             self.controller.open_stamps(dict(self._open_facts, load_ms=self._load_ms), self._open_began)
             self._early_account = None
         except Exception as exc:  # noqa: BLE001
+            from .core.telemetry_errors import report_exception
+
+
+            report_exception(exc, "panel_open", __name__, slot="open_panel")
             log_warning(f"AI Agent could not open its panel: {exc}")
             if self.dock is None and self.controller is not None:
 
@@ -1526,12 +1571,34 @@ class AIAgentPlugin:
         self._call_user("_finished_bar_item", message, level, (self._settings or Settings()).notify_sound_finished,
                         "finished", run_id)
 
-    def _push(self, message: str, kind: str = "info"):
+    def _push(self, message: str, kind: str = "info", duration: int = 8):
         level = Qgis.MessageLevel.Warning if kind == "warning" else Qgis.MessageLevel.Info
         try:
-            self.iface.messageBar().pushMessage(PLUGIN_NAME, message, level=level, duration=8)
+            self.iface.messageBar().pushMessage(PLUGIN_NAME, message, level=level, duration=duration)
         except (RuntimeError, AttributeError):
             log(message)
+
+    def _push_action(self, message: str, button_label: str, on_click, duration: int = 6) -> None:
+
+        try:
+            from qgis.PyQt.QtWidgets import QPushButton
+
+            bar = self.iface.messageBar()
+            item = bar.createMessage(PLUGIN_NAME, message)
+            button = QPushButton(button_label, item)
+
+            def trigger():
+                try:
+                    bar.popWidget(item)
+                except (RuntimeError, AttributeError):
+                    pass
+                on_click()
+
+            button.clicked.connect(trigger)
+            item.layout().addWidget(button)
+            bar.pushWidget(item, Qgis.MessageLevel.Info, duration=duration)
+        except (RuntimeError, AttributeError):
+            self._push(message, "info", duration=duration)
 
 
 
@@ -1664,15 +1731,18 @@ class AIAgentPlugin:
             if action == "show":
                 from .ui.map_preview import flash_native
 
-                flash_native(layer.id())
+                lid = layer.id()
+                status = flash_native(lid)
+                if status == "hidden":
+                    self._push_action(
+                        tr("{name} is hidden in the Layers panel.").format(name=layer.name()),
+                        tr("Show layer"),
+                        lambda target_id=lid: self._reveal_hidden_layer(target_id),
+                    )
+                elif status == "offscreen":
+                    self._zoom_to_layer_id(lid)
             if action == "zoom":
-                from .core.layer_order import source_gone
-
-                if source_gone(layer):
-                    self._push(tr("Can't zoom: this layer's file can no longer be read."),
-                               "warning")
-                else:
-                    iface.zoomToActiveLayer()
+                self._zoom_to_layer_id(layer.id())
             elif action == "table":
                 if isinstance(layer, QgsVectorLayer):
                     iface.showAttributeTable(layer)
@@ -1683,6 +1753,66 @@ class AIAgentPlugin:
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Layer action {action} failed: {exc}")
             self._push(tr("QGIS could not open that layer: {error}").format(error=exc), "warning")
+
+    def _reveal_hidden_layer(self, layer_id: str) -> None:
+
+        from qgis.core import QgsProject
+
+        project = QgsProject.instance()
+        layer = project.mapLayer(layer_id) if layer_id else None
+        if layer is None:
+            return
+        node = project.layerTreeRoot().findLayer(layer.id())
+        if node is not None:
+            node.setItemVisibilityCheckedParentRecursive(True)
+        canvas = self.iface.mapCanvas()
+        if canvas is not None:
+            canvas.refresh()
+        from .ui.map_preview import flash_native
+
+        if flash_native(layer.id()) == "offscreen":
+            self._zoom_to_layer_id(layer.id())
+
+    def _zoom_to_layer_id(self, layer_id: str) -> None:
+
+        from qgis.core import QgsCoordinateTransform, QgsProject
+
+        from .core.layer_order import extent_known, source_gone
+
+        project = QgsProject.instance()
+        layer = project.mapLayer(layer_id) if layer_id else None
+        if layer is None:
+            return
+        if source_gone(layer):
+            self._push(tr("Can't zoom: this layer's file can no longer be read."), "warning")
+            return
+        self.iface.setActiveLayer(layer)
+        canvas = self.iface.mapCanvas()
+        if canvas is not None:
+            from .core import canvas_glide
+            from .tools.project_tools import _frame_layer_extent
+            from .ui.map_preview import flash_after_glide
+
+            framed = None
+            extent = extent_known(layer)
+            if extent is not None and not extent.isNull():
+                try:
+                    dest_crs = canvas.mapSettings().destinationCrs()
+                    box = extent
+                    if layer.crs().isValid() and dest_crs.isValid() and layer.crs() != dest_crs:
+                        box = QgsCoordinateTransform(layer.crs(), dest_crs, project).transformBoundingBox(extent)
+                    framed = _frame_layer_extent(box, dest_crs)
+                except Exception:  # noqa: BLE001
+                    framed = None
+            with canvas_glide.gliding(canvas):
+                if framed is not None:
+                    canvas.setExtent(framed)
+                    canvas.refresh()
+                else:
+                    self.iface.zoomToActiveLayer()
+            flash_after_glide(layer.id())
+        else:
+            self.iface.zoomToActiveLayer()
 
     def _show_layers_panel(self) -> None:
         window = self.iface.mainWindow()

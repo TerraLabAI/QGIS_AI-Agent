@@ -29,6 +29,7 @@ from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
 from .loader import DotsLoader, ElapsedClock, ShimmerLabel, user_waiting
 from .mascot_stage import CARD, QUESTION
+from .plain_fallback import built_or_plain
 from .plugin_self_update import one_click_result_tracker, start_plugin_self_update
 from .shared import AGENT_ACTION, PLUGIN_DIR
 from .style import FONT_BASE, FONT_BODY, FONT_HINT, SPACE_CARD, SPACE_STAGE, SPACE_TIGHT
@@ -67,7 +68,7 @@ class _ChatPanelPrompts:
 
 
 
-            self.permission_decided.emit(tool_call_id, "deny", None)
+            self.permission_decided.emit(tool_call_id, "deny", False)
             return
         tool = self.message_list.tool_card(tool_call_id)
         name = tool.name if tool is not None else ""
@@ -120,7 +121,7 @@ class _ChatPanelPrompts:
 
         tool = self.message_list.tool_card(tool_call_id)
         if tool is not None and self._live_run(run_id) is not None:
-            self.set_status_line(run_id, tool.line())
+            self.set_status_line(run_id, self.tr("Working"))
 
     def _wait_on_user(self, run_id: str, text: str) -> None:
 
@@ -210,7 +211,8 @@ class _ChatPanelPrompts:
     def ask_question(self, tool_call_id: str, run_id: str, question: str, options,
                      allow_free_text: bool, recommended: int = -1, why: str = "",
                      multiple: bool = False, details=None,
-                     header: str = "") -> None:
+                     header: str = "", pictures=None) -> None:
+
 
 
 
@@ -234,14 +236,14 @@ class _ChatPanelPrompts:
         if open_card is not None:
             open_card.add_page(tool_call_id, question, list(options or []), allow_free_text,
                                recommended=recommended, why=why,
-                               multiple=multiple, details=details, header=header)
+                               multiple=multiple, details=details, header=header, pictures=pictures)
             self.message_list.register_permission_card(tool_call_id, open_card)
             for row in open_card.option_rows():
                 self.mascot_stage.watch(row, "question.hover")
             return
         card = QuestionCard(tool_call_id, question, list(options or []), allow_free_text,
                             recommended=recommended, why=why,
-                            multiple=multiple, details=details, header=header)
+                            multiple=multiple, details=details, header=header, pictures=pictures)
         card.answered.connect(self.question_answered.emit)
         if not task:
             self._wait_on_user(run_id, self.tr("Waiting for your answer"))
@@ -455,23 +457,28 @@ class _ChatPanelPrompts:
         short, more = run_ending(code, reason, message)
         retryable = bool(retryable) and ending not in _NO_RETRY
         run = self._runs.get(run_id) if run_id else None
-        card = ErrorCard(run_id or "", code, short, retryable, details,
-                         continuable=str(code or "") in StopCode.RESUMABLE, more=more,
-                         new_chat=ending in _NEW_CHAT, glyph=run is None or run.trace is None)
-        card.new_chat_requested.connect(self.new_thread_requested.emit)
-        key = str(retry_key or "")[:256]
-        if key and not run_id:
 
-            card.retry_requested.connect(lambda _run_id, key=key: self.retry_requested.emit(key))
-        else:
-            card.retry_requested.connect(self.retry_requested.emit)
-        card.continue_requested.connect(self.continue_requested.emit)
-        if run_id and retryable:
-            card.undo_retry_requested.connect(self.undo_retry_requested.emit)
-            self._error_cards[run_id] = card
-            if self._current_run is None:
-                card.set_undo_retry(self._answer_points().get(run_id, ("",))[0] == "undo")
-        self._add(card)
+        def build():
+            card = ErrorCard(run_id or "", code, short, retryable, details,
+                             continuable=str(code or "") in StopCode.RESUMABLE, more=more,
+                             new_chat=ending in _NEW_CHAT, glyph=run is None or run.trace is None)
+            card.new_chat_requested.connect(self.new_thread_requested.emit)
+            key = str(retry_key or "")[:256]
+            if key and not run_id:
+
+                card.retry_requested.connect(lambda _run_id, key=key: self.retry_requested.emit(key))
+            else:
+                card.retry_requested.connect(self.retry_requested.emit)
+            card.continue_requested.connect(self.continue_requested.emit)
+            if run_id and retryable:
+                card.undo_retry_requested.connect(self.undo_retry_requested.emit)
+                if self._current_run is None:
+                    card.set_undo_retry(self._answer_points().get(run_id, ("",))[0] == "undo")
+                self._error_cards[run_id] = card
+            return card
+
+        self._add(built_or_plain(build, "\n".join(part for part in (short or message or code, more) if part),
+                                 "ErrorCard", run_id))
 
     def open_checkpoints(self) -> None:
 
@@ -555,10 +562,14 @@ class _ChatPanelPrompts:
             self._restore_dialog = None
 
     def _on_restore_confirmed(self, checkpoint_id: str, discard: bool) -> None:
+
+
+
         if discard:
-            self.discard_all_requested.emit(True)
+            QTimer.singleShot(1, lambda: None if qt_deleted(self) else self.discard_all_requested.emit(True))
         else:
-            self.restore_requested.emit(checkpoint_id, True)
+            QTimer.singleShot(
+                1, lambda: None if qt_deleted(self) else self.restore_requested.emit(checkpoint_id, True))
 
     def show_quota_pause(self, run_id: str, message: str) -> None:
 

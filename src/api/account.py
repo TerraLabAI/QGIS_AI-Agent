@@ -145,7 +145,11 @@ def usage_to_runs(payload: dict) -> dict:
                             if isinstance(payload.get("cancel_scheduled"), dict) else None,
 
 
-            "trial_cap": payload.get("trial_cap") if isinstance(payload.get("trial_cap"), dict) else None}
+            "trial_cap": payload.get("trial_cap") if isinstance(payload.get("trial_cap"), dict) else None,
+
+            "images": payload.get("images") if isinstance(payload.get("images"), dict) else None,
+
+            "detection": payload.get("detection") if isinstance(payload.get("detection"), dict) else None}
 
 
 def site_url(url: object) -> str:
@@ -222,6 +226,26 @@ def get_device_platform() -> str:
     return _cached_platform
 
 
+def stored_auth_header() -> dict:
+
+
+    try:
+        settings = Settings()
+        if not settings.has_activation_key:
+            return {}
+        headers = {"Authorization": f"Bearer {settings.activation_key}", "X-Product-ID": PRODUCT_ID}
+        try:
+            headers["X-Device-Hash"] = settings.device_hash
+            platform_label = get_device_platform()
+            if platform_label:
+                headers["X-Device-Platform"] = platform_label
+        except Exception:  # nosec B110
+            pass
+        return headers
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def format_local_date(stamp: str) -> str:
 
 
@@ -253,8 +277,11 @@ class GenericRequestTask(QgsTask):
 
     def is_active(self) -> bool:
         try:
-            return self.status() in (QgsTask.TaskStatus.Running, QgsTask.TaskStatus.Queued,
-                                     QgsTask.TaskStatus.OnHold)
+            from ..core.qt_compat import enum_member
+            active = (enum_member(QgsTask, "TaskStatus", "Running"),
+                      enum_member(QgsTask, "TaskStatus", "Queued"),
+                      enum_member(QgsTask, "TaskStatus", "OnHold"))
+            return self.status() in active
         except Exception:
             return False
 

@@ -129,7 +129,9 @@ PERSISTENT_OPTIONS: dict[str, str] = {
 
     "GDAL_HTTP_MULTIRANGE": "YES",
     "GDAL_HTTP_MERGE_CONSECUTIVE_RANGES": "YES",
-    "CPL_VSIL_CURL_CHUNK_SIZE": "262144",
+
+
+    "CPL_VSIL_CURL_CHUNK_SIZE": "131072",
 
 
     "GDAL_HTTP_VERSION": "2",
@@ -201,6 +203,16 @@ def _without_broken_threads(gdal, options: dict) -> dict:
     except (AttributeError, TypeError, ValueError):
         pass
     return {key: value for key, value in options.items() if key != "GDAL_NUM_THREADS"}
+
+
+def gtiff_thread_options(gdal) -> list[str]:
+
+    try:
+        if int(gdal.VersionInfo("VERSION_NUM")) >= _THREADED_GTIFF_FIXED:
+            return ["NUM_THREADS=ALL_CPUS"]
+    except (AttributeError, TypeError, ValueError):
+        pass
+    return []
 
 
 _state = {"applied": False}
@@ -513,6 +525,47 @@ def apply_persistent() -> bool:
         log_warning(f"Intermediates not handed to GDAL: {exc}")
     _state["applied"] = True
     return True
+
+
+def child_options() -> dict:
+
+
+
+
+
+
+
+
+
+
+
+
+    try:
+        from osgeo import gdal
+    except ImportError:
+        return {}
+    found = {key: value for key, value in PERSISTENT_OPTIONS.items()
+             if key not in REMOTE_ONLY_OPTIONS and key != "CPL_VSIL_CURL_ALLOWED_EXTENSIONS"}
+    for key in (*PERSISTENT_OPTIONS, "CPL_VSIL_CURL_CACHE_SIZE", *CA_KEYS):
+        value = gdal.GetConfigOption(key)
+        if value:
+            found[key] = value
+    per_path = []
+    get_per_path = getattr(gdal, "GetPathSpecificOption", None)
+    if get_per_path is not None:
+        from . import missing_roots
+
+        for prefix in STREAMED_PREFIXES:
+            for key in REMOTE_ONLY_OPTIONS:
+                per_path.append([prefix, key, get_per_path(prefix, key, None) or PERSISTENT_OPTIONS[key]])
+        for host in missing_roots.intermediate_hosts():
+            for prefix in _CHAIN_PREFIXES:
+                path = f"{prefix}https://{host}/"
+                for key in CA_KEYS:
+                    value = get_per_path(path, key, None)
+                    if value and value != found.get(key):
+                        per_path.append([path, key, value])
+    return {"global": found, "per_path": per_path}
 
 
 

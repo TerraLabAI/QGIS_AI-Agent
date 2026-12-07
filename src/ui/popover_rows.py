@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QRectF, Qt
+from qgis.PyQt.QtCore import QEvent, QRectF, Qt
 from qgis.PyQt.QtGui import QBrush, QPainter
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout
 
@@ -105,6 +105,8 @@ class _Row(PressSurface):
         row = QHBoxLayout(self)
         row.setContentsMargins(_ROW_PAD_X, _ROW_PAD_Y, _ROW_PAD_X, _ROW_PAD_Y)
         row.setSpacing(SPACE_CARD)
+        self._bare = bool(bare)
+        self._glyph_name = glyph
         if bare:
             mark = QLabel(self)
             mark.setFixedSize(_TILE, _TILE)
@@ -113,6 +115,7 @@ class _Row(PressSurface):
             mark.setPixmap(pixmap_for(self, glyph, _BARE_GLYPH, qcolor(INK_2)))
         else:
             mark = glyph_tile(self, glyph, accent, _TILE, 15, tinted=bool(accent))
+        self._mark = mark
         row.addWidget(mark, 0, Qt.AlignmentFlag.AlignVCenter)
         col = QVBoxLayout()
         col.setContentsMargins(0, 0, 0, 0)
@@ -150,6 +153,8 @@ class _Row(PressSurface):
 
         self.setAccessibleName(self._full_title)
         self.setAccessibleDescription(", ".join(w for w in (self._full_note, self._tag.text()) if w))
+        self._title.ensurePolished()
+        self._note.ensurePolished()
         width = self._title.width()
         if width < 30 or self._width_hint:
             width = self.text_width()
@@ -158,6 +163,15 @@ class _Row(PressSurface):
             self._full_title, Qt.TextElideMode.ElideRight, width))
         self._note.setText(self._note.fontMetrics().elidedText(
             self._full_note, Qt.TextElideMode.ElideRight, width))
+
+    def changeEvent(self, event):  # noqa: N802
+        super().changeEvent(event)
+        try:
+            if self._bare and event.type() in (QEvent.Type.EnabledChange, QEvent.Type.PaletteChange):
+                colour = qcolor(INK_2 if self.isEnabled() else INK_3)
+                self._mark.setPixmap(pixmap_for(self, self._glyph_name, _BARE_GLYPH, colour))
+        except (RuntimeError, AttributeError):
+            pass
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)

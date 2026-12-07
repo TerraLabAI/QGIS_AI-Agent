@@ -11,13 +11,18 @@
 
 
 
+
 from __future__ import annotations
+
+import html
+import math
 
 from qgis.PyQt.QtCore import QLocale, Qt
 from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
+from ..core import datum_choice
 from ..core.logger import log_warning
-from ..core.qt_compat import qgis_iface
+from ..core.qt_compat import qgis_iface, qt_deleted
 from .cards_click import _ClickRow
 from .icons import pixmap_for
 from .style import CARD_PADDING, INK_2, INK_3, SPACE_CARD, SPACE_TIGHT, qcolor
@@ -26,6 +31,7 @@ from .widgets import ChatLabel, ElidedLabel
 GLYPH_PX = 13
 CHEVRON_PX = 12
 
+CRS_PAGE = "mProjOptsCRS"
 TRANSFORMATIONS_PAGE = "mProjTransformations"
 
 
@@ -48,6 +54,21 @@ def _metres(value) -> str:
     return f"{value:g}".replace(".", QLocale().decimalPoint()) + " m"
 
 
+def _clean_crs_change(project_crs) -> dict:
+    if not isinstance(project_crs, dict):
+        return {}
+    before = str(project_crs.get("before") or "").strip()
+    after = str(project_crs.get("after") or "").strip()
+    if not before or not after or before == after:
+        return {}
+    return {
+        "before": before,
+        "before_name": str(project_crs.get("before_name") or "").strip(),
+        "after": after,
+        "after_name": str(project_crs.get("after_name") or "").strip(),
+    }
+
+
 class _Head(_ClickRow):
 
 
@@ -59,13 +80,14 @@ class _Head(_ClickRow):
 class TransformationRow(QFrame):
 
 
-    def __init__(self, transformations, parent=None):
+    def __init__(self, transformations, parent=None, project_crs=None):
         super().__init__(parent)
         self.entries = [x for x in (transformations or ()) if isinstance(x, dict) and x.get("operation")]
+        self.project_crs = _clean_crs_change(project_crs)
         self.setObjectName("transformRow")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
-        if not self.entries:
+        if not self.entries and not self.project_crs:
             self.setVisible(False)
             return
         column = QVBoxLayout(self)
@@ -80,8 +102,13 @@ class TransformationRow(QFrame):
         globe.setPixmap(pixmap_for(globe, "globe", GLYPH_PX, qcolor(INK_2)))
         globe.setFixedSize(GLYPH_PX, GLYPH_PX)
         line.addWidget(globe)
-        title = QLabel(self.tr("Transformation") if len(self.entries) == 1
-                       else self.tr("{count} transformations").format(count=len(self.entries)), self._head)
+        if self.project_crs:
+            heading = self.tr("Project CRS")
+        elif len(self.entries) == 1:
+            heading = self.tr("Transformation")
+        else:
+            heading = self.tr("{count} transformations").format(count=len(self.entries))
+        title = QLabel(heading, self._head)
         title.setObjectName("transformTitle")
         line.addWidget(title)
         summary = ElidedLabel(self._summary(), self._head, Qt.TextElideMode.ElideRight)
@@ -98,33 +125,54 @@ class TransformationRow(QFrame):
         body = QVBoxLayout(self._body)
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(SPACE_TIGHT)
+        if self.project_crs:
+            crs_said = ChatLabel(self._crs_sentence(), self._body, wrap=True, selectable=True)
+            crs_said.setObjectName("transformHint")
+            body.addWidget(crs_said)
         for entry in self.entries:
             said = ChatLabel(self._sentence(entry), self._body, wrap=True, selectable=True)
             said.setObjectName("transformHint")
             said.setToolTip(str(entry.get("operation") or ""))
             body.addWidget(said)
-        change = QLabel(f'<a href="change" style="color: {INK_2};">{self.tr("Change in Project Properties")}</a>',
-                        self._body)
-        change.setObjectName("transformLink")
-        change.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse
-                                       | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
-        change.linkActivated.connect(self._open_properties)
-        body.addWidget(change, 0, Qt.AlignmentFlag.AlignLeft)
+
+        self._actions_label = QLabel(self._actions_html(), self._body)
+        self._actions_label.setObjectName("transformLink")
+        self._actions_label.setWordWrap(True)
+        self._actions_label.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse
+                                                    | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
+        self._actions_label.linkActivated.connect(self._on_action)
+        body.addWidget(self._actions_label)
         column.addWidget(self._body)
         self._open = False
         self._show_fold()
-        said = self.tr("Coordinate transformation: {what}").format(what=self._summary())
+        said = (self.tr("Project CRS: {what}") if self.project_crs
+                else self.tr("Coordinate transformation: {what}")).format(what=self._summary())
         self.setAccessibleName(said)
         self._head.setAccessibleName(said)
 
     def is_empty(self) -> bool:
-        return not self.entries
+        return not self.entries and not self.project_crs
 
     def _summary(self) -> str:
+        if self.project_crs:
+            pair = f"{self.project_crs['before']} → {self.project_crs['after']}"
+            after_name = self.project_crs.get("after_name") or ""
+            if after_name:
+                return f"{pair} ({after_name})"
+            return pair
         first = self.entries[0]
         pair = f"{first.get('from', '')} → {_code(str(first.get('to', '')))}"
         accuracy = _metres(first.get("accuracy_m"))
         return f"{pair} · {accuracy}" if accuracy and len(self.entries) == 1 else pair
+
+    def _crs_sentence(self) -> str:
+        before = self.project_crs["before"]
+        after = self.project_crs["after"]
+        after_name = self.project_crs.get("after_name") or ""
+        target = f"{after} ({after_name})" if after_name else after
+        return self.tr(
+            "Display CRS changed from {before} to {after}. Layer files were not modified."
+        ).format(before=before, after=target)
 
     def _sentence(self, entry: dict) -> str:
         operation = _datum_steps(str(entry.get("operation") or ""))
@@ -158,9 +206,103 @@ class TransformationRow(QFrame):
         self._head.setToolTip(self.tr("Hide details") if self._open else self.tr("Show details"))
         self.updateGeometry()
 
-    def _open_properties(self, _href: str = "") -> None:
+    def _actions_html(self, restored: bool = False, status_note: str = "") -> str:
+        parts = []
+        if self.project_crs and self.entries:
+            crs_label = html.escape(self.tr("CRS in Project Properties"))
+            tr_label = html.escape(self.tr("Transformations"))
+            parts.append(f'<a href="change_crs" style="color: {INK_2};">{crs_label}</a>')
+            parts.append(f'<a href="change_transforms" style="color: {INK_2};">{tr_label}</a>')
+        else:
+            label = html.escape(self.tr("Change in Project Properties"))
+            href = "change_crs" if self.project_crs else "change_transforms"
+            parts.append(f'<a href="{href}" style="color: {INK_2};">{label}</a>')
+        if self.project_crs:
+            before = self.project_crs["before"]
+            if status_note:
+                parts.append(f'<span style="color: {INK_3};">{html.escape(status_note)}</span>')
+            elif restored:
+                text = html.escape(self.tr("Restored {crs}").format(crs=before))
+                parts.append(f'<span style="color: {INK_3};">{text}</span>')
+            else:
+                text = html.escape(self.tr("Restore {crs}").format(crs=before))
+                parts.append(f'<a href="restore" style="color: {INK_2};">{text}</a>')
+        return " &nbsp;·&nbsp; ".join(parts)
+
+    def _on_action(self, href: str = "") -> None:
+        if href == "restore":
+            self._restore_crs()
+        elif href == "change_transforms":
+            self._open_properties(TRANSFORMATIONS_PAGE)
+        else:
+            self._open_properties(CRS_PAGE if self.project_crs else TRANSFORMATIONS_PAGE)
+
+    def _open_properties(self, page: str = "") -> None:
         iface = qgis_iface()
+        if iface is None:
+            return
+        target = page or (CRS_PAGE if self.project_crs else TRANSFORMATIONS_PAGE)
         try:
-            iface.showProjectPropertiesDialog(TRANSFORMATIONS_PAGE)
+            iface.showProjectPropertiesDialog(target)
         except Exception as exc:  # noqa: BLE001
-            log_warning(f"Project Properties not opened on Transformations: {exc}")
+            log_warning(f"Project Properties not opened on {target}: {exc}")
+
+    def _set_actions_state(self, *, restored: bool = False, status_note: str = "") -> None:
+        if not qt_deleted(self._actions_label):
+            self._actions_label.setText(self._actions_html(restored=restored, status_note=status_note))
+
+    def _restore_crs(self, _href: str = "") -> None:
+        before = self.project_crs.get("before") or ""
+        after = self.project_crs.get("after") or ""
+        if not before:
+            return
+        try:
+            from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCsException, QgsProject
+
+            from ..core.context_layers import box_to_4326
+            from ..core.follow import _CENTERED_MAX_SPAN_DEG, _MIN_HOLD_MARGIN_DEG, _crs_holds
+
+            project = QgsProject.instance()
+            current = project.crs()
+            cur_id = current.authid() if current.isValid() else ""
+            if after and cur_id.upper() != after.upper():
+                self._set_actions_state(status_note=self.tr("Project CRS already changed"))
+                return
+            crs = QgsCoordinateReferenceSystem(before)
+            if not crs.isValid():
+                return
+            iface = qgis_iface()
+            canvas = iface.mapCanvas() if iface is not None else None
+            if canvas is not None and project.mapLayers():
+                extent = canvas.extent()
+                canvas_crs = canvas.mapSettings().destinationCrs()
+                if not extent.isNull() and canvas_crs.isValid() and canvas_crs != crs:
+                    try:
+                        projected = QgsCoordinateTransform(canvas_crs, crs, project).transformBoundingBox(extent)
+                        corners = (projected.xMinimum(), projected.yMinimum(),
+                                   projected.xMaximum(), projected.yMaximum())
+                        if projected.isNull() or not all(math.isfinite(v) for v in corners):
+                            self._set_actions_state(
+                                status_note=self.tr("Move back to the original area before restoring {crs}").format(
+                                    crs=before))
+                            return
+                        geo_rect = box_to_4326(extent, canvas_crs, project)
+                        if geo_rect is not None and not _crs_holds(
+                                crs, geo_rect, min_margin=_MIN_HOLD_MARGIN_DEG,
+                                centered_max_span=_CENTERED_MAX_SPAN_DEG):
+                            self._set_actions_state(
+                                status_note=self.tr("Move back to the original area before restoring {crs}").format(
+                                    crs=before))
+                            return
+                    except QgsCsException:
+                        self._set_actions_state(
+                            status_note=self.tr("Move back to the original area before restoring {crs}").format(
+                                crs=before))
+                        return
+            with datum_choice.suppressed():
+                project.setCrs(crs)
+            if canvas is not None:
+                canvas.refresh()
+            self._set_actions_state(restored=True)
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"Project CRS not restored to {before}: {exc}")

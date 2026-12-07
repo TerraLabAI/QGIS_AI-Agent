@@ -280,7 +280,10 @@ def painted_renderer(symbol, layer) -> tuple:
         material_access(target)[1](material)
         return owned
 
-    base = QColor(first) if first is not None else QColor("#b4b4b4")
+    from ..core import tool_rules
+
+    fallback_3d = str(tool_rules.section("cartography").get("default_3d_color") or "#a0a0a0")
+    base = QColor(first) if first is not None else QColor(fallback_3d)
     facts = {"color_from": reads, "color": base.name()}
     if not arms:
         return QgsVectorLayer3DRenderer(coloured(held, base)), facts
@@ -308,8 +311,11 @@ def paint(symbol, layer) -> dict:
 
 
 
+    from ..core import tool_rules
+
     read_material, hand_material = material_access(symbol)
-    base = QColor(first) if first is not None else QColor("#b4b4b4")
+    fallback_3d = str(tool_rules.section("cartography").get("default_3d_color") or "#a0a0a0")
+    base = QColor(first) if first is not None else QColor(fallback_3d)
     material = _material_like(read_material(), base, base.darker(200))
     facts = {"color_from": reads, "color": base.name()}
 

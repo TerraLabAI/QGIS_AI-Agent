@@ -25,19 +25,24 @@
 
 
 
+
+
 from __future__ import annotations
 
+import collections
+import hashlib
 import os
+import re
 import threading
 import time
 
-from qgis.core import QgsDataSourceUri, QgsFeatureRequest, QgsProject, QgsVectorLayer
+from qgis.core import QgsDataSourceUri, QgsFeature, QgsFeatureRequest, QgsProject, QgsSettings, QgsVectorLayer
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QEventLoop, Qt
 
 from ..core import background, limits, net, quiet_credentials
 from ..core.background import run_on_main_thread
-from ..core.crs_ref import crs_ref
+from ..core.crs_ref import crs_ref, ensure_osr_proj_paths, osr_wgs84
 from ..core.host_platform import remove_tree
 from ..core.numbers import as_int
 from ..core.output_paths import file_stem
@@ -58,6 +63,11 @@ _POLL_S = 0.1
 
 _CLOSE_WAIT_S = 30.0
 _ADD_TIMEOUT = 30
+
+
+_SEEN_MAX = 100_000
+
+_PAGING_KEYS_RE = re.compile(r"(?i)([?&])(?:startindex|count|maxfeatures)=[^&]*&?")
 
 
 
@@ -99,8 +109,10 @@ def _plain(value, number: int):
 
     if value is None:
         return None
+    if isinstance(value, (str, int, float)):
+        return int(bool(value)) if number == _BOOL else value
     is_null = getattr(value, "isNull", None)
-    if callable(is_null) and not isinstance(value, (str, bytes)):
+    if callable(is_null) and not isinstance(value, bytes):
         try:
             if is_null():
                 return None
@@ -114,8 +126,6 @@ def _plain(value, number: int):
         return value.toString("yyyy-MM-dd" if number == _DATE else "HH:mm:ss") or None
     if number == _BOOL:
         return int(bool(value))
-    if isinstance(value, (bool, int, float, str)):
-        return value
     return str(value)
 
 
@@ -128,8 +138,17 @@ def _create_layer(ogr, osr, path: str, name: str, state: dict):
         raise OSError(f"OGR could not create {path}")
     srs = osr.SpatialReference()
     authid = str(state.get("authid") or "")
-    if authid.upper().startswith("EPSG:") and authid[5:].isdigit():
-        srs.ImportFromEPSG(int(authid[5:]))
+    if authid.upper() == "EPSG:4326":
+        srs = osr_wgs84(osr)
+    elif authid.upper().startswith("EPSG:") and authid[5:].isdigit():
+        ensure_osr_proj_paths(osr)
+        try:
+            srs.ImportFromEPSG(int(authid[5:]))
+        except RuntimeError:
+            if state.get("wkt"):
+                srs.ImportFromWkt(state["wkt"])
+            else:
+                srs = None
     elif state.get("wkt"):
         srs.ImportFromWkt(state["wkt"])
     else:
@@ -161,59 +180,157 @@ def _create_layer(ogr, osr, path: str, name: str, state: dict):
     return dataset, layer, geometry_type, columns
 
 
-def _write(state: dict, layer, path: str, name: str, halted: threading.Event) -> None:
-
-    from osgeo import ogr, osr
-
-    dataset, table, geometry_type, columns = _create_layer(ogr, osr, path, name, state)
-    definition = table.GetLayerDefn()
-    numbers = [number for _name, number in state["fields"]]
-    flat_multi = geometry_type not in (ogr.wkbNone, ogr.wkbUnknown) and ogr.GT_IsSubClassOf(
-        ogr.GT_Flatten(geometry_type), ogr.wkbGeometryCollection)
-    cap = int(limits.current("MAX_STREAM_BYTES"))
-    written = 0
-    features = layer.getFeatures(QgsFeatureRequest())
-    table.StartTransaction()
-    try:
-        for feature in features:
-            if halted.is_set():
-                break
-            out = ogr.Feature(definition)
-            for index, value in enumerate(feature.attributes()[:len(numbers)]):
-                plain = _plain(value, numbers[index])
-                if plain is not None and columns[index] is not None:
-                    out.SetField(columns[index], plain)
-            geometry = feature.geometry()
-            if geometry is not None and not geometry.isNull():
-                shape = ogr.CreateGeometryFromWkb(bytes(geometry.asWkb()))
-                if shape is not None:
-                    if flat_multi and shape.GetGeometryType() != geometry_type and hasattr(ogr, "ForceTo"):
-                        shape = ogr.ForceTo(shape, geometry_type)
-                    out.SetGeometry(shape)
-            table.CreateFeature(out)
-            written += 1
-            state["written"] = written
+class _GeoPackage:
 
 
-            background.breathe(written)
-            if written % _COMMIT_EVERY == 0:
-                table.CommitTransaction()
-                state["written"] = written
-                size = os.path.getsize(path)
-                free = net.free_disk_bytes(os.path.dirname(path))
-                if size >= cap or (free is not None and free < net.STREAM_KEEP_FREE_BYTES):
-                    state["ended_by"] = "disk"
-                    table.StartTransaction()
-                    break
-                table.StartTransaction()
-    finally:
-        features.close()
 
-        del features
-        table.CommitTransaction()
-        state["written"] = written
-        del table
-        dataset = None  # noqa: F841
+
+
+
+
+    def __init__(self, state: dict, path: str, name: str):
+        from osgeo import ogr, osr
+
+        self._ogr, self._state, self._path = ogr, state, path
+        self._dataset, self._table, geometry_type, self._columns = _create_layer(ogr, osr, path, name, state)
+        self._definition = self._table.GetLayerDefn()
+        self._numbers = [number for _name, number in state["fields"]]
+        self._geometry_type = geometry_type
+        self._flat_multi = geometry_type not in (ogr.wkbNone, ogr.wkbUnknown) and ogr.GT_IsSubClassOf(
+            ogr.GT_Flatten(geometry_type), ogr.wkbGeometryCollection)
+        self._cap = int(limits.current("MAX_STREAM_BYTES"))
+        self._seen: set[bytes] = set()
+        self._order: collections.deque = collections.deque()
+
+    def _key(self, plains: list, wkb: bytes) -> bytes:
+        digest = hashlib.blake2b(repr(plains).encode("utf-8", "replace"), digest_size=12)
+        digest.update(b"\0")
+        if wkb:
+            digest.update(wkb)
+        return digest.digest()
+
+    def add(self, layer, halted: threading.Event, drop_seen: bool = False) -> tuple[int, int]:
+
+        ogr, state, table = self._ogr, self._state, self._table
+        written = start = int(state.get("written") or 0)
+        sent = 0
+        numbers = self._numbers
+        num_count = len(numbers)
+        columns = self._columns
+        definition = self._definition
+        geom_type = self._geometry_type
+        flat_multi = self._flat_multi
+        force_to = getattr(ogr, "ForceTo", None) if flat_multi else None
+        new_feature = ogr.Feature
+        geom_from_wkb = ogr.CreateGeometryFromWkb
+        create_feature = table.CreateFeature
+        seen = self._seen
+        order = self._order
+        is_halted = halted.is_set
+        key_of = self._key
+        breathe = background.breathe
+        plain_of = _plain
+        bool_kind = _BOOL
+        features = layer.getFeatures(QgsFeatureRequest())
+        next_feature = features.nextFeature
+        buf = QgsFeature()
+        out = new_feature(definition)
+        set_fid = out.SetFID
+        set_str = out.SetFieldString
+        set_field = out.SetField
+        unset_field = out.UnsetField
+        set_geom = out.SetGeometryDirectly
+        table.StartTransaction()
+        in_tx = True
+        try:
+            if not is_halted():
+                while next_feature(buf):
+                    if sent & 63 == 0 and is_halted():
+                        break
+                    sent += 1
+                    attrs = buf.attributes()
+                    n_attrs = min(len(attrs), num_count)
+                    plains = [None] * n_attrs
+                    for index in range(n_attrs):
+                        val = attrs[index]
+                        if val is None:
+                            continue
+                        t = type(val)
+                        num = numbers[index]
+                        if t is str or t is float or (t is int and num != bool_kind):
+                            plains[index] = val
+                        else:
+                            plains[index] = plain_of(val, num)
+                    geometry = buf.geometry()
+                    wkb = bytes(geometry.asWkb()) if geometry is not None and not geometry.isNull() else b""
+                    key = key_of(plains, wkb)
+                    if key in seen:
+                        if drop_seen:
+                            continue
+                    else:
+                        seen.add(key)
+                        order.append(key)
+                        if len(order) > _SEEN_MAX:
+                            seen.discard(order.popleft())
+                    set_fid(-1)
+                    for index in range(n_attrs):
+                        col = columns[index]
+                        if col is None:
+                            continue
+                        plain = plains[index]
+                        if plain is None:
+                            unset_field(col)
+                        elif type(plain) is str:
+                            set_str(col, plain)
+                        else:
+                            set_field(col, plain)
+                    for index in range(n_attrs, num_count):
+                        col = columns[index]
+                        if col is not None:
+                            unset_field(col)
+                    if wkb:
+                        shape = geom_from_wkb(wkb)
+                        if shape is not None:
+                            if force_to is not None and shape.GetGeometryType() != geom_type:
+                                shape = force_to(shape, geom_type)
+                            set_geom(shape)
+                        else:
+                            set_geom(None)
+                    else:
+                        set_geom(None)
+                    create_feature(out)
+                    written += 1
+                    state["written"] = written
+
+
+                    breathe(written)
+                    if written % _COMMIT_EVERY == 0:
+                        table.CommitTransaction()
+                        in_tx = False
+                        size = os.path.getsize(self._path)
+                        free = net.free_disk_bytes(os.path.dirname(self._path))
+                        table.StartTransaction()
+                        in_tx = True
+                        if size >= self._cap or (free is not None and free < net.STREAM_KEEP_FREE_BYTES):
+                            state["ended_by"] = "disk"
+                            break
+        finally:
+            del out
+            features.close()
+
+            del features
+            if in_tx:
+                try:
+                    table.CommitTransaction()
+                except Exception as exc:  # noqa: BLE001
+                    from ..core.logger import log_warning
+
+                    log_warning(f"WFS copy transaction not committed: {exc}")
+        return sent, written - start
+
+    def close(self) -> None:
+        self._table = None
+        self._dataset = None
 
 
 def _fell_short(written: int, uri: str, layer) -> bool:
@@ -225,6 +342,116 @@ def _fell_short(written: int, uri: str, layer) -> bool:
         return False
     wanted = [number for number in (asked, counted) if number > 0]
     return bool(wanted) and written < min(wanted)
+
+
+def _flush_deletes() -> None:
+
+
+    deferred = enum_member(QEvent, "Type", "DeferredDelete")
+    QCoreApplication.sendPostedEvents(None, int(getattr(deferred, "value", deferred)))
+
+
+def _page_source(source: QgsDataSourceUri, start: int, count: int) -> str:
+
+
+    page = QgsDataSourceUri(source.uri(False))
+    url = _PAGING_KEYS_RE.sub(r"\1", page.param("url")).rstrip("?&")
+    for key, value in (("url", f"{url}{'&' if '?' in url else '?'}STARTINDEX={start}"),
+                       ("pagingEnabled", "false"), ("maxNumFeatures", str(count))):
+        page.removeParam(key)
+        page.setParam(key, value)
+    return page.uri(False)
+
+
+def _service_count(uri: str, name: str) -> int:
+
+
+    layer = QgsVectorLayer(uri, name, "WFS", worker_options())
+    try:
+        return int(layer.featureCount()) if layer.isValid() else -1
+    finally:
+        sip.delete(layer)
+        _flush_deletes()
+
+
+def _rest(source: QgsDataSourceUri, name: str, state: dict, halted: threading.Event, copy: _GeoPackage) -> None:
+
+
+
+
+
+
+
+
+
+
+
+
+
+    written = int(state["written"])
+    cap = as_int(source.param("maxNumFeatures"), 0)
+    total = state.get("total")
+    if written == 0:
+
+        return
+    if total and written >= total:
+        state["complete"] = True
+        return
+    if cap and written >= cap:
+        return
+    if source.param("version") not in ("", "2.0.0") or source.param("pagingEnabled") == "false":
+        return
+    paging_of = state.get("paging_of")
+    said, pages_at_all = paging_of() if paging_of is not None else (0, False)
+    if not pages_at_all or halted.is_set():
+        return
+    page = said or as_int(QgsSettings().value("wfs/max_feature_count_if_not_provided", 1000), 1000)
+    if page <= 0:
+        return
+    if said or written > page:
+
+
+        full = written // page
+        start = written if written % page == 0 else full * page + (min(page, cap - full * page) if cap else page)
+        step = page
+    else:
+        start = step = written
+    pages = 0
+    try:
+        while not halted.is_set() and not state.get("ended_by"):
+            ask = min(page, cap - int(state["written"])) if cap else page
+            if ask <= 0:
+                return
+            layer = QgsVectorLayer(_page_source(source, start, ask), name, "WFS", worker_options())
+            reported: list[str] = []
+            layer.raiseError.connect(reported.append)
+            try:
+                if not layer.isValid():
+                    state["page_error"] = "QGIS could not open the next page."
+                    return
+                sent, new = copy.add(layer, halted, drop_seen=True)
+                QCoreApplication.processEvents()
+                if halted.is_set():
+                    return
+                if not sent:
+                    if reported:
+                        state["page_error"] = str(reported[-1])[:400]
+                    else:
+                        state["complete"] = True
+                    return
+                if not new:
+                    state["repeated"] = True
+                    return
+                pages += 1
+                if total and int(state["written"]) >= total:
+                    state["complete"] = True
+                    return
+            finally:
+                sip.delete(layer)
+                _flush_deletes()
+            start += step
+    finally:
+        state["pages"] = pages
 
 
 def _read(uri: str, name: str, path: str, table: str, state: dict, halted: threading.Event) -> None:
@@ -240,6 +467,7 @@ def _read(uri: str, name: str, path: str, table: str, state: dict, halted: threa
 
     reported: list[str] = []
     layer.raiseError.connect(reported.append)
+    copy = None
     try:
         if not layer.isValid():
             try:
@@ -253,6 +481,7 @@ def _read(uri: str, name: str, path: str, table: str, state: dict, halted: threa
                      authid=crs.authid(), wkt=crs.toWkt())
         if halted.is_set():
             return
+        source = QgsDataSourceUri(uri)
         if state.get("view"):
 
 
@@ -264,17 +493,18 @@ def _read(uri: str, name: str, path: str, table: str, state: dict, halted: threa
             counted = layer.featureCount()
             state["where_count"] = counted
             if not 0 < counted <= most:
-                if not layer.setSubsetString(f"({layer.subsetString()}) AND ({view_filter})"):
+                subset = f"({layer.subsetString()}) AND ({view_filter})"
+                if not layer.setSubsetString(subset):
                     raise RuntimeError("QGIS did not take the map view's box on the where")
                 state["in_view"] = True
-        _write(state, layer, path, table, halted)
+                source.removeParam("filter")
+                source.setParam("filter", subset)
+            elif counted > 0:
+                state["total"] = counted
+        copy = _GeoPackage(state, path, table)
+        copy.add(layer, halted)
         if halted.is_set():
             return
-        count_at = state.get("count_at")
-        if count_at and state["written"] >= count_at:
-
-
-            state["matched"] = layer.featureCount()
 
 
         QCoreApplication.processEvents()
@@ -283,12 +513,20 @@ def _read(uri: str, name: str, path: str, table: str, state: dict, halted: threa
 
         if reported and (not state["written"] or _fell_short(state["written"], uri, layer)):
             state["service_error"] = str(reported[-1])[:400]
+        elif not state.get("ended_by"):
+            _rest(source, name, state, halted, copy)
+        count_at = state.get("count_at")
+        if count_at and state["written"] >= count_at and not halted.is_set():
+
+
+
+            state["matched"] = _service_count(source.uri(False), name) if state.get("pages") \
+                else layer.featureCount()
     finally:
+        if copy is not None:
+            copy.close()
         sip.delete(layer)
-
-
-        deferred = enum_member(QEvent, "Type", "DeferredDelete")
-        QCoreApplication.sendPostedEvents(None, int(getattr(deferred, "value", deferred)))
+        _flush_deletes()
 
 
 def misses_the_view(layer) -> tuple[str, str]:
@@ -326,7 +564,13 @@ def misses_the_view(layer) -> tuple[str, str]:
 
 
 def extract(url: str, typename: str, name: str, uri: str, count_at: int | None = None,
-            view: tuple[str, int] | None = None, budget_s: float | None = None) -> dict:
+            view: tuple[str, int] | None = None, budget_s: float | None = None, total: int | None = None,
+            paging_of=None) -> dict:
+
+
+
+
+
 
 
 
@@ -347,7 +591,8 @@ def extract(url: str, typename: str, name: str, uri: str, count_at: int | None =
     directory = create_managed_temp_dir("wfs")
     stem = table = file_stem(typename, "wfs")
     path = os.path.join(directory, f"{stem}.gpkg")
-    state: dict = {"written": 0, "ended_by": "", "count_at": count_at, "view": view}
+    state: dict = {"written": 0, "ended_by": "", "count_at": count_at, "view": view, "total": total,
+                   "paging_of": paging_of}
     halted, over, failure = threading.Event(), threading.Event(), []
     keep = {"file": True}
     try:
@@ -475,7 +720,8 @@ def extract(url: str, typename: str, name: str, uri: str, count_at: int | None =
         return out
     out.update({"path": path, "size_bytes": os.path.getsize(path) if os.path.exists(path) else None,
                 "wall_s": round(time.monotonic() - started, 1)})
-    for key in ("ended_by", "matched", "service_error", "where_count", "in_view"):
+    for key in ("ended_by", "matched", "service_error", "where_count", "in_view", "complete", "pages", "repeated",
+                "page_error"):
         if state.get(key) not in (None, ""):
             out[f"_{key}"] = state[key]
     return out

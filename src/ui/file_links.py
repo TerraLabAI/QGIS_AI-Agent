@@ -321,8 +321,13 @@ def _is_remote_windows_root(path: str) -> bool:
         return False
 
 
+def is_remote_path(path: str) -> bool:
+
+    return is_remote_or_device(path) or _is_remote_windows_root(path)
+
+
 def _exists(path: str, budget: _ExistsBudget) -> bool:
-    if _UNC_PREFIX.match(path) or _is_remote_windows_root(path):
+    if is_remote_path(path):
         return False
     if not budget.spend():
         return False

@@ -188,6 +188,82 @@ def expand_leading_env(text: str) -> str:
     return text
 
 
+def _home_patterns(home: str) -> tuple:
+
+
+    if len(home) <= 3 or home == "~":
+        return ()
+    from urllib.parse import quote
+
+    forward = home.replace("\\", "/")
+    doubled = home.replace("\\", "\\\\")
+    encoded = quote(forward, safe="/:")
+
+
+
+
+    parts = [p for p in re.split(r"[\\/]+", home) if p]
+    lead = r"[\\/]" if home[0] in "\\/" else ""
+    pattern = lead + r"[\\/]+".join(
+        "(?:" + "|".join(re.escape(v) for v in sorted({p, quote(p, safe=":")}, key=len, reverse=True)) + ")"
+        for p in parts
+    )
+
+    hide = re.compile(r"(?i)(?<![\w.~-])(?:" + pattern + r")(?=[/\\\s\"'|,;)\]]|$)")
+    name = os.path.basename(forward.rstrip("/"))
+
+    needles = tuple({name.lower(), quote(name).lower()})
+    return hide, needles, forward, doubled, encoded
+
+
+_HOME = _home_patterns(os.path.expanduser("~"))
+
+
+_TILDE_RE = re.compile(r"~(?=[/\\])")
+_SLASH_PREFIX_RE = re.compile(r"(?i)(?:/vsi[a-z0-9_]+/|file:/{1,3})$")
+_DRIVER_PREFIX_RE = re.compile(r"(?:^|[^\w])[A-Za-z][A-Za-z0-9_]+:$")
+
+
+def hide_home(text: str) -> str:
+
+
+
+
+
+    if not _HOME or not text:
+        return text
+    lowered = text.lower()
+    if not any(needle in lowered for needle in _HOME[1]):
+        return text
+    return _HOME[0].sub("~", text)
+
+
+def restore_home(text: str) -> str:
+
+
+
+
+
+
+
+    if not _HOME or "~" not in text:
+        return text
+    if text == "~":
+        return _HOME[2]
+
+    def put_back(match):
+        before = text[max(0, match.start() - 16):match.start()]
+        prev = before[-1:]
+        if prev == "/" and _SLASH_PREFIX_RE.search(before):
+            return _HOME[4] if "file:" in before.lower() else _HOME[2]
+        if prev == ":" and _DRIVER_PREFIX_RE.search(before):
+            return _HOME[2]
+        if prev and (prev.isalnum() or prev in "_~.-:%/"):
+            return "~"
+        return _HOME[3] if text.startswith("\\\\", match.end()) else _HOME[2]
+    return _TILDE_RE.sub(put_back, text)
+
+
 def qgis_version() -> str:
 
     try:
@@ -502,3 +578,28 @@ def os_label() -> str:
 
     system, release, _machine = os_info()
     return f"{system} {release}".strip()
+
+
+def contact_versions() -> dict:
+
+
+
+    system, release, _machine = os_info()
+    if system == "Darwin":
+        import platform
+
+        release = platform.mac_ver()[0] or release
+        system = "macOS"
+    found = report_versions("plugin_version", "qgis_version")
+    readable = f"{system} {release}".strip()
+    return {**found, "os": readable} if readable else found
+
+
+def report_versions(*keys: str) -> dict:
+
+
+    system, release, machine = os_info()
+    python = ".".join(str(part) for part in sys.version_info[:3])
+    found = {"plugin_version": plugin_version(), "qgis_version": qgis_version(), "os": system,
+             "os_version": release, "arch": machine, "python_version": python}
+    return {key: value for key, value in found.items() if value and (not keys or key in keys)}

@@ -33,7 +33,6 @@
 
 
 
-
 from __future__ import annotations
 
 import re
@@ -73,7 +72,6 @@ from .cross_plugin_discovery import open_sibling
 from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for, sibling_logo_pixmap
 from .style import (
-    _BTN_QUIET,
     ACCENT_INK,
     CHIP_PX,
     FIELD,
@@ -81,6 +79,9 @@ from .style import (
     FONT_BODY,
     FONT_HINT,
     GREEN,
+    HIT_PX,
+    HOVER,
+    HOVER_ON,
     INK,
     INK_2,
     INK_3,
@@ -178,12 +179,9 @@ class _MonoChip(QLabel):
 
 
 
-
 _SIBLING_RUNS = {
     ("ai_segment", "detect_auto"): "ai-segmentation",
-    ("ai_edit", "generate"): "ai-edit",
     ("ai_segment", "prepare"): "ai-segmentation",
-    ("ai_edit", "prepare"): "ai-edit",
 }
 
 
@@ -234,9 +232,19 @@ _TOOL_SUB_QSS = scale_qss_font_px(
 )
 _TOOL_NOTE_CARD_QSS = scale_qss_font_px(
     f"QLabel {{ font-size: {FONT_BODY}px; color: {INK}; background: {TAGS['danger'][0]};"
-    f" border: none; border-radius: {RADIUS_CONTROL}px; padding: 8px 8px; }}")
+    f" border: none; border-radius: {RADIUS_CONTROL}px; padding: 8px 12px; }}")
 _TOOL_NOTE_QSS = scale_qss_font_px(
     f"QLabel {{ font-size: {FONT_HINT}px; color: {INK_3}; background: transparent; border: none; }}"
+)
+
+
+_TOOL_LINK_QSS = scale_qss_font_px(
+    "QPushButton { background: transparent; border: none;"
+    f" color: {INK_2}; font-size: {FONT_HINT}px; font-weight: 400; padding: 4px 8px;"
+    f" border-radius: {RADIUS_CONTROL}px; min-height: {HIT_PX - 8}px; }}"
+    f"QPushButton:hover {{ color: {INK}; background: {HOVER}; }}"
+    f"QPushButton:pressed {{ color: {INK}; background: {HOVER_ON}; }}"
+    f'QPushButton[ring="true"]:focus {{ border: 2px solid {ACCENT_INK}; padding: 2px 6px; outline: none; }}'
 )
 _ROW_HOVER_QSS = (
 
@@ -457,9 +465,7 @@ class ToolCard(QWidget):
         if self._sibling_id:
             self._sibling_host = QWidget(self._body)
             sibling_row = FlowLayout(self._sibling_host, SPACE_CARD, SPACE_CARD)
-            self._sibling_btn = self._button(
-                self.tr("Open AI Edit") if self._sibling_id == "ai-edit"
-                else self.tr("Open AI Segmentation"), self._on_open_sibling)
+            self._sibling_btn = self._button(self.tr("Open AI Segmentation"), self._on_open_sibling)
             self._sibling_btn.setToolTip(
                 self.tr("Show that plugin's panel again. Nothing runs or is spent."))
             sibling_row.addWidget(self._sibling_btn)
@@ -668,7 +674,7 @@ class ToolCard(QWidget):
 
     def _button(self, text: str, slot):
         button = QPushButton(text, self)
-        button.setStyleSheet(_BTN_QUIET)
+        button.setStyleSheet(_TOOL_LINK_QSS)
         keyboard_ring(button)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setAutoDefault(False)

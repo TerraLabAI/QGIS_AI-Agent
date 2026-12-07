@@ -310,8 +310,6 @@ def _add_features(args: dict) -> dict:
             "added": len(new_features),
             "fids": new_fids if one_per_feature else None,
             "committed": False,
-            "note": "added to the open edit session, not committed.",
-            "note_hint": "features_added_uncommitted",
         }
         if truncations:
             result["truncated_values"] = truncations[:20]
@@ -473,7 +471,6 @@ def _update_features(args: dict) -> dict:
     result: dict = {"updated": updated}
     if not started:
         result["committed"] = False
-        result["note"] = "written into the open edit session, not committed; qgis_edit_commit decides it"
     if truncations:
         result["truncated_values"] = truncations[:20]
     if partial:
@@ -516,8 +513,8 @@ def _delete_features(args: dict) -> dict:
                           "INVALID_ARGS")
     if expression:
         if layer_order.is_remote_vector(layer):
-            return tool_error(f"{layer.name()!r} is read over the network: list the ids to delete with "
-                              "get_features first, then pass them as fids.", "INVALID_ARGS",
+            return tool_error(f"{layer.name()!r} is read over the network, so an "
+                              "expression cannot select what to delete.", "INVALID_ARGS",
                               hint="delete_expression_remote")
         fids, problem = matching_ids(layer, str(expression), _MAX_FEATURE_BATCH)
         if fids is None:
@@ -574,7 +571,6 @@ def _delete_features(args: dict) -> dict:
         result["not_found"] = not_found
     if not started:
         result["committed"] = False
-        result["note"] = "deleted in the open edit session (not committed)"
     return result
 
 
@@ -840,6 +836,13 @@ def _select_by_geometry(args: dict) -> dict:
     behavior_name, behavior, error = _select_behavior(args)
     if error:
         return error
+    if layer_order.source_gone(layer):
+        return tool_error(f"Layer {layer.name()!r} has no readable data source.", "INVALID_ARGS",
+                          hint="layer_source_gone", layer=layer.name())
+    if layer_order.is_web_vector(layer):
+        return tool_error(
+            f"Layer {layer.name()!r} is read over the network; clip or copy a local subset before spatial selection.",
+            "INVALID_ARGS", hint="remote_vector_select_geometry", layer=layer.name())
     previously = layer.selectedFeatureCount()
     mode = args["mode"]
 
@@ -864,10 +867,19 @@ def _select_by_geometry(args: dict) -> dict:
             ellipsoid = str(QgsProject.instance().ellipsoid() or "")
             calculator.setEllipsoid(ellipsoid if ellipsoid.upper() not in ("", "NONE") else "WGS84")
 
+        budget = VertexBudget()
         for feat in layer.getFeatures(QgsFeatureRequest().setSubsetOfAttributes([])):
+            stopped = budget.exhausted()
+            if stopped:
+                return tool_error(
+                    f"select_by_geometry stopped while ranking {layer.name()!r} to keep QGIS responsive "
+                    f"({budget.stop_reason(stopped)} reached). Nothing was selected.",
+                    "INVALID_ARGS", hint="select_geometry_stopped", layer=layer.name())
             geom = feat.geometry()
             if geom.isNull():
                 continue
+            if budget.oversize(geom):
+                budget.walked += budget.per_geometry
             if calculator is not None:
                 size = calculator.measureArea(geom) if polygons else calculator.measureLength(geom)
             else:
@@ -904,6 +916,10 @@ def _select_by_geometry(args: dict) -> dict:
 
         ref_error["_error"] = f"reference_layer: {ref_error['_error']}"
         return ref_error
+    if layer_order.source_gone(ref_layer) or layer_order.is_web_vector(ref_layer):
+        return tool_error(
+            f"Reference layer {ref_name!r} is missing or read over the network; use a local layer.",
+            "INVALID_ARGS", hint="reference_layer_unavailable", layer=ref_name)
 
 
 

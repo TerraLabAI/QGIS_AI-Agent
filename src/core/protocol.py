@@ -12,7 +12,8 @@ import json
 import math
 from typing import Any
 
-from . import link_vault, tasks_mode
+from . import link_vault, switches, tasks_mode
+from .host_platform import hide_home
 from .log_scrub import scrub_result
 from .numbers import as_int
 from .serialization import dump_json
@@ -100,6 +101,10 @@ class FrameType:
     TRANSCRIPT = "transcript"
 
 
+    DICTATION_AUDIO = "dictation_audio"
+    TRANSCRIPT_DELTA = "transcript_delta"
+
+
     SUGGEST = "suggest"
     SUGGESTIONS = "suggestions"
 
@@ -119,8 +124,8 @@ class FrameType:
     SERVER = frozenset(
         {SESSION, TOKEN, PLAN, PLAN_UPDATE, TOOL_CALL, RUN_END, ERROR, USAGE, PONG, THREAD_TITLE, STATUS_LINE,
          POLICY, MEMORY_NOTE, FOLLOWUPS, SOURCES, COUNTS, SERVER_TOOL, STEER_ACK, SEND_MANIFEST,
-         PROJECT_MEMORY, TASK_UPDATE, TASK_RESULT, TRANSCRIPT, SUGGESTIONS, NEXT_PROMPT, CRASH_COMMENT_ACK,
-         REPORT_OFFER, COMPACTION}
+         PROJECT_MEMORY, TASK_UPDATE, TASK_RESULT, TRANSCRIPT, TRANSCRIPT_DELTA, SUGGESTIONS, NEXT_PROMPT,
+         CRASH_COMMENT_ACK, REPORT_OFFER, COMPACTION}
     )
 
 
@@ -288,8 +293,16 @@ def hello(activation_key: str, device_hash: str, plugin_version: str, qgis_versi
 
 
 
-        "renders": ["openui", "memory_silent", "ask_round", "link_handles", "mascot", "memory_open", "next_prompt",
-                    "crash_comment", "crash_comment_ack", "feedback_ask", "report_offer", "compaction"]
+
+
+
+
+
+        "renders": [word for word in (
+            "openui", "memory_silent", "ask_round", "link_handles", "mascot", "memory_open", "next_prompt",
+            "crash_comment", "crash_comment_ack", "feedback_ask", "report_offer", "compaction",
+            "transcript_delta", "bbox_antimeridian")
+            if switches.on("render." + ("crash_comment" if word == "crash_comment_ack" else word))]
         + (["tasks"] if tasks_mode.on() else []),
     }
     if tool_manifest is not None:
@@ -352,7 +365,7 @@ def manifest_upload(tool_manifest_hash: str, tool_manifest: list) -> dict:
 
 CATALOG_FIELDS = ("connectors", "qgis_plugins", "qgis_plugins_hidden", "basemaps", "basemaps_reset",
                   "overpass_mirrors", "connector_shelves", "source_licences", "plugin_roster", "use_cases",
-                  "use_case_groups", "tool_lines")
+                  "use_case_groups", "tool_lines", "capabilities")
 
 
 
@@ -636,6 +649,15 @@ def transcribe(request_id: str, audio_base64: str) -> dict:
     return {"type": FrameType.TRANSCRIBE, "id": request_id, "audio_base64": audio_base64}
 
 
+def dictation_audio(request_id: str, pcm_base64: str = "", end: bool = False, cancel: bool = False) -> dict:
+    frame = {"type": FrameType.DICTATION_AUDIO, "id": request_id, "pcm_base64": pcm_base64}
+    if end:
+        frame["end"] = True
+    if cancel:
+        frame["cancel"] = True
+    return frame
+
+
 def suggest(request_id: str, text: str, facts: dict, thread_id: str = "") -> dict:
     frame = {"type": FrameType.SUGGEST, "id": request_id, "text": text, "facts": facts}
     if thread_id:
@@ -658,7 +680,11 @@ def busy(seconds: float, where: str, calls: str, ended: bool = False) -> dict:
 def encode(frame: dict) -> str:
     if not isinstance(frame, dict) or not isinstance(frame.get("type"), str):
         raise ProtocolError("a frame is a dict with a string 'type'")
-    return dump_json(frame)
+
+
+
+    text = dump_json(frame)
+    return text if frame["type"] == FrameType.UPLOAD else hide_home(text)
 
 
 def _reject_constant(name: str):

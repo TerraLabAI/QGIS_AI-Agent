@@ -515,7 +515,10 @@ def _terrain_in_project_crs(dem):
     wkt = target.toWkt(enum_value((Qgis, "CrsWktVariant.PreferredGdal"),
                                   (QgsCoordinateReferenceSystem, "WKT_PREFERRED_GDAL")))
     read = _with_virtual_overviews(gdal, source, path[:-4] + ".base.vrt")
-    warped = gdal.Warp(path, read, format="VRT", dstSRS=wkt, resampleAlg="bilinear")
+    try:
+        warped = gdal.Warp(path, read, format="VRT", dstSRS=wkt, resampleAlg="bilinear")
+    except RuntimeError as exc:
+        return dem, {"from": dem.crs().authid(), "to": target.authid(), "failed": str(exc)[:200]}
     if warped is None:
         return dem, {"from": dem.crs().authid(), "to": target.authid(), "failed": gdal.GetLastErrorMsg()[:200]}
     warped = None
@@ -532,8 +535,14 @@ def _with_virtual_overviews(gdal, source: str, base: str) -> str:
 
 
 
-    opened = gdal.Open(source)
-    if opened is None or opened.GetRasterBand(1).GetOverviewCount() > 0:
+    try:
+        opened = gdal.Open(source)
+    except RuntimeError:
+        return source
+    if opened is None or opened.RasterCount < 1:
+        return source
+    band = opened.GetRasterBand(1)
+    if band is None or band.GetOverviewCount() > 0:
         return source
     side = max(opened.RasterXSize, opened.RasterYSize)
     opened = None
@@ -541,8 +550,15 @@ def _with_virtual_overviews(gdal, source: str, base: str) -> str:
     while side // factor >= 256:
         factors.append(str(factor))
         factor *= 2
-    if not factors or gdal.BuildVRT(base, [source]) is None:
+    if not factors:
         return source
+    try:
+        vrt = gdal.BuildVRT(base, [source])
+    except RuntimeError:
+        return source
+    if vrt is None:
+        return source
+    vrt = None
     with open(base, encoding="utf-8") as handle:
         text = handle.read()
     listed = " ".join(factors)

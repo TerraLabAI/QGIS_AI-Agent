@@ -17,7 +17,6 @@ from qgis.PyQt.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -25,11 +24,10 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from ..core.profile import MEMORY_NOTE_MAX_CHARS
 from ..core.settings import state_dir
 from . import style as S
 from . import tokens
-from .font_scale import scale_px_length
+from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import ink_of, pixmap_for
 from .style import (
     ACCENT,
@@ -52,6 +50,7 @@ from .style import (
     LINE,
     LINE_INPUT,
     LINE_STRONG,
+    ON_ACCENT,
     PANEL_TEXT,
     RADIUS_CARD,
     RADIUS_CHIP,
@@ -64,7 +63,7 @@ from .style import (
     WEIGHT_MEDIUM,
     WEIGHT_TITLE,
 )
-from .widgets import IconButton, plain_tip
+from .widgets import IconButton
 
 
 MUTED = INK_2
@@ -83,12 +82,14 @@ CONTROL_PX = BTN_PX
 FOCUS_RING = ACCENT_INK
 FOCUS_RING_ON_FILL = INK
 
-PAGE_TITLE_QSS = f"font-size: {FONT_TITLE}px; font-weight: {WEIGHT_TITLE}; color: {INK}; background: transparent;"
-PAGE_SUBTITLE_QSS = f"font-size: {FONT_BODY}px; color: {MUTED}; background: transparent;"
-ROW_TITLE_QSS = f"font-size: {FONT_BASE}px; color: {INK}; background: transparent;"
-ROW_NOTE_QSS = f"font-size: {FONT_HINT}px; color: {MUTED}; background: transparent;"
-SAVED_HINT_QSS = f"font-size: {FONT_HINT}px; color: {MUTED}; background: transparent;"
-GROUP_TITLE_QSS = f"font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: {INK}; background: transparent;"
+PAGE_TITLE_QSS = scale_qss_font_px(
+    f"font-size: {FONT_TITLE}px; font-weight: {WEIGHT_TITLE}; color: {INK}; background: transparent;")
+PAGE_SUBTITLE_QSS = scale_qss_font_px(f"font-size: {FONT_BODY}px; color: {MUTED}; background: transparent;")
+ROW_TITLE_QSS = scale_qss_font_px(f"font-size: {FONT_BASE}px; color: {INK}; background: transparent;")
+ROW_NOTE_QSS = scale_qss_font_px(f"font-size: {FONT_HINT}px; color: {MUTED}; background: transparent;")
+SAVED_HINT_QSS = scale_qss_font_px(f"font-size: {FONT_HINT}px; color: {MUTED}; background: transparent;")
+GROUP_TITLE_QSS = scale_qss_font_px(
+    f"font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: {INK}; background: transparent;")
 
 
 
@@ -113,8 +114,6 @@ def nav_qss(name: str) -> str:
         f" color: {INK}; margin: 0; }}"
         f"QListWidget#{name}::item:hover {{ background: {HOVER}; }}"
         f"QListWidget#{name}::item:selected {{ background: {HOVER_ON}; color: {INK}; }}"
-
-        f"QListWidget#{name}::item:selected:focus {{ border-color: {FOCUS_RING}; }}"
     )
 
 
@@ -127,8 +126,9 @@ def _sized(qss: str, border: int, ring: str) -> str:
 
 
 
-    return (qss + f"QPushButton {{ min-height: {BTN_PX - 2 * border}px; }}"
-            f"QPushButton:focus {{ border: 2px solid {ring}; min-height: {BTN_PX - 4}px;"
+    h = scale_px_length(BTN_PX)
+    return (qss + f"QPushButton {{ min-height: {h - 2 * border}px; }}"
+            f'QPushButton[ring="true"]:focus {{ border: 2px solid {ring}; min-height: {h - 4}px;'
             f" padding: 0 {S.CARD_PADDING - 2}px; }}")
 
 
@@ -138,10 +138,10 @@ GHOST_BTN_QSS = _sized(S._BTN_GHOST, 1, FOCUS_RING)
 DANGER_GHOST_BTN_QSS = _sized(S._BTN_DANGER_GHOST, 1, RED)
 
 
-COMBO_QSS = (
+COMBO_QSS = scale_qss_font_px(
     f"QComboBox {{ color: {INK}; background: {SURFACE}; border: 1px solid {LINE_INPUT};"
     f" border-radius: {RADIUS_CONTROL}px; padding: 0 28px 0 {SPACE_CARD}px; font-size: {FONT_BODY}px;"
-    f" min-height: {BTN_PX - 2}px; }}"
+    f" min-height: {scale_px_length(BTN_PX) - 2}px; }}"
     f"QComboBox:hover {{ border-color: {EDGE_HOVER}; }}"
     f"QComboBox:focus {{ border-color: {ACCENT_BORDER}; }}"
     "QComboBox::drop-down { border: none; width: 28px; subcontrol-origin: padding;"
@@ -173,15 +173,15 @@ def _chevron_rule(widget) -> str:
     return f'QComboBox::down-arrow {{ image: url("{url}"); width: 12px; height: 12px; }}'
 
 
-INPUT_QSS = (
+INPUT_QSS = scale_qss_font_px(
     f"QLineEdit {{ color: {INK}; background: {SURFACE}; border: 1px solid {LINE_INPUT};"
     f" border-radius: {RADIUS_CONTROL}px; padding: 0 {SPACE_CARD}px; font-size: {FONT_BODY}px;"
-    f" min-height: {BTN_PX - 2}px; }}"
+    f" min-height: {scale_px_length(BTN_PX) - 2}px; }}"
     f"QLineEdit:hover {{ border-color: {EDGE_HOVER}; }}"
     f"QLineEdit:focus {{ border-color: {ACCENT_BORDER}; }}"
     f"QLineEdit:disabled {{ background: {S.INSET}; border-color: {LINE}; color: {INK_3}; }}"
 )
-TEXTAREA_QSS = (
+TEXTAREA_QSS = scale_qss_font_px(
     f"QPlainTextEdit {{ color: {INK}; background: {SURFACE}; border: 1px solid {LINE_INPUT};"
     f" border-radius: {RADIUS_CONTROL}px; padding: {SPACE_TIGHT}px {SPACE_CARD}px; font-size: {FONT_BODY}px; }}"
     f"QPlainTextEdit:hover {{ border-color: {EDGE_HOVER}; }}"
@@ -189,13 +189,13 @@ TEXTAREA_QSS = (
 )
 
 
-SEGMENT_QSS = (
+SEGMENT_QSS = scale_qss_font_px(
     f"QPushButton {{ background: transparent; color: {INK_2}; border: 1px solid transparent;"
     f" border-radius: {RADIUS_CHIP}px; padding: 0 {S.CARD_PADDING}px; font-size: {FONT_BODY}px; }}"
     f"QPushButton:hover {{ color: {INK}; }}"
     f"QPushButton:checked {{ background: {SURFACE}; color: {INK};"
     f" border: 1px solid {LINE}; font-weight: {WEIGHT_MEDIUM}; }}"
-    f"QPushButton:focus {{ border: 1px solid {FOCUS_RING}; }}"
+    f'QPushButton[ring="true"]:focus {{ border: 1px solid {FOCUS_RING}; }}'
 )
 _SEGMENT_PAD_PX = S.CARD_PADDING + SPACE_TIGHT
 SEGMENT_FRAME_QSS = (f"QFrame#segmented {{ background: {FIELD}; border: none;"
@@ -240,8 +240,8 @@ class Switch(QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
 
-        self.setFixedSize(38, 22)
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setFixedSize(40, 24)
+        S.keyboard_ring(self)
 
     def paintEvent(self, _event) -> None:  # noqa: N802
         painter = QPainter(self)
@@ -261,17 +261,15 @@ class Switch(QAbstractButton):
         x = rect.right() - 3 - knob_d if on else rect.left() + 3
         if on:
 
-            knob = QColor("#ffffff")
+            knob = QColor(ON_ACCENT)
         else:
             knob = QColor(ink)
             knob.setAlphaF(0.9)
         painter.setBrush(knob)
         painter.drawEllipse(QRectF(x, rect.top() + 3, knob_d, knob_d))
-        if self.hasFocus():
+        if S.is_keyboard_focused(self):
 
-            ring = QColor(ink)
-            ring.setAlphaF(0.55)
-            painter.setPen(QPen(ring, 1.5))
+            painter.setPen(QPen(QColor(ACCENT_INK), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             inner = rect.adjusted(1, 1, -1, -1)
             painter.drawRoundedRect(inner, inner.height() / 2, inner.height() / 2)
@@ -465,13 +463,9 @@ class NoteRow(QFrame):
 
 
 
-
-
-
     removed = pyqtSignal(str)
-    edited = pyqtSignal(str, str)
 
-    def __init__(self, text: str, caption: str, parent=None, note_id: str = ""):
+    def __init__(self, text: str, parent=None, note_id: str = ""):
         super().__init__(parent)
         self.text = text
         self.note_id = note_id or text
@@ -480,71 +474,18 @@ class NoteRow(QFrame):
         row = QHBoxLayout(self)
         row.setContentsMargins(CARD_PADDING, SPACE_CARD, SPACE_CARD, SPACE_CARD)
         row.setSpacing(SPACE_CARD)
-        words = QVBoxLayout()
-        words.setContentsMargins(0, 0, 0, 0)
-        words.setSpacing(SPACE_TIGHT)
         body = QLabel(text, self)
 
         body.setTextFormat(Qt.TextFormat.PlainText)
         body.setStyleSheet(f"font-size: {FONT_BODY}px; color: " + PANEL_TEXT + "; background: transparent;")
         body.setWordWrap(True)
         body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        body.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-
-        body.setToolTip(plain_tip(text))
-        words.addWidget(body)
-        self._body = body
-        self._field = None
-        self._words = words
-        if caption:
-            meta = QLabel(caption, self)
-            meta.setStyleSheet(ROW_NOTE_QSS)
-            words.addWidget(meta)
-        row.addLayout(words, 1)
-        pencil = IconButton(self, "pencil", 12, self.tr("Edit this note"))
-        pencil.setFixedSize(24, 24)
-        pencil.clicked.connect(self.start_editing)
-        row.addWidget(pencil, 0, Qt.AlignmentFlag.AlignTop)
-        self.edit_button = pencil
+        body.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
+        row.addWidget(body, 1)
         close = IconButton(self, "close", 12, self.tr("Delete this note"))
         close.setFixedSize(24, 24)
         close.clicked.connect(lambda: self.removed.emit(self.note_id))
-        row.addWidget(close, 0, Qt.AlignmentFlag.AlignTop)
-
-    def resizeEvent(self, event):  # noqa: N802
-        super().resizeEvent(event)
-
-        self._body.setMaximumHeight(2 * self._body.fontMetrics().lineSpacing())
-
-    def start_editing(self) -> None:
-
-        if self._field is not None:
-            return
-        field = QLineEdit(self.text, self)
-        field.setStyleSheet(INPUT_QSS)
-        field.setMaxLength(MEMORY_NOTE_MAX_CHARS)
-        field.returnPressed.connect(self._commit)
-        field.editingFinished.connect(self._commit)
-        self._words.replaceWidget(self._body, field)
-        self._body.hide()
-        self._field = field
-        self.edit_button.setEnabled(False)
-        field.setFocus()
-        field.selectAll()
-
-    def _commit(self) -> None:
-
-        field, self._field = self._field, None
-        if field is None:
-            return
-        text = field.text().strip()
-        field.blockSignals(True)
-        self._words.replaceWidget(field, self._body)
-        field.deleteLater()
-        self._body.show()
-        self.edit_button.setEnabled(True)
-        if text and text != self.text:
-            self.edited.emit(self.note_id, text)
+        row.addWidget(close, 0, Qt.AlignmentFlag.AlignVCenter)
 
 
 class Page(QWidget):

@@ -36,7 +36,6 @@ from ._compat import enum_value
 from ._layers import layer_not_found, resolve_layer
 from .colour_text import qcolor_from_text, qgis_colour_text
 from .layer_lookup import _field_not_found_error
-from .style_tools import _color_error, _expression_error
 
 _LAYOUTS = {"auto", "drag_and_drop", "ui_file"}
 
@@ -238,8 +237,8 @@ def _configure_attribute_form(args: dict) -> dict:
             result["widget_config"] = layer.editorWidgetSetup(index).config()
         if "default_expression" in entry:
             expression = str(entry.get("default_expression") or "")
-            from qgis.core import Qgis
-            if 33600 <= Qgis.QGIS_VERSION_INT < 33602 and "now(" in expression.lower().replace(" ", ""):
+            if (Qgis is not None and 33600 <= Qgis.QGIS_VERSION_INT < 33602
+                    and "now(" in expression.lower().replace(" ", "")):
 
                 result["default_expression_not_set"] = ("QGIS 3.36.0 and 3.36.1 crash on a default using now(); "
                                                         "fixed in 3.36.2.")
@@ -275,8 +274,18 @@ def _configure_attribute_form(args: dict) -> dict:
             form_applied["label_on_top"] = bool(form_args["label_on_top"])
         if "suppress" in form_args:
             suppress = bool(form_args["suppress"])
-            if Qgis is not None and hasattr(Qgis, "AttributeFormSuppression"):
-                config.setSuppress(Qgis.AttributeFormSuppression.On if suppress else Qgis.AttributeFormSuppression.Off)
+            suppress_on = enum_value(
+                (Qgis, "AttributeFormSuppression.On") if Qgis is not None else (None, ""),
+                (QgsEditFormConfig, "FeatureFormSuppress.SuppressOn"),
+                (QgsEditFormConfig, "SuppressOn"),
+            )
+            suppress_off = enum_value(
+                (Qgis, "AttributeFormSuppression.Off") if Qgis is not None else (None, ""),
+                (QgsEditFormConfig, "FeatureFormSuppress.SuppressOff"),
+                (QgsEditFormConfig, "SuppressOff"),
+            )
+            if suppress_on is not None and suppress_off is not None:
+                config.setSuppress(suppress_on if suppress else suppress_off)
             else:
                 config.setSuppress(suppress)
             form_applied["suppress"] = bool(form_args["suppress"])
@@ -316,6 +325,8 @@ def _configure_attribute_form(args: dict) -> dict:
 
 
 def _rule_error(layer, rule: dict):
+    from .style_tools import _color_error, _expression_error
+
     text = str(rule.get("rule") or "").strip()
     if not text:
         return tool_error("Each conditional_styles rule needs 'rule', a boolean expression.", "INVALID_ARGS",
@@ -459,6 +470,8 @@ def _value_relation_config(layer, name: str, config: dict):
         config[key] = field_name
     text = str(config.get("FilterExpression") or "").strip()
     if text:
+        from .style_tools import _expression_error
+
         bad = _expression_error(choices, text, f"FilterExpression of {name!r}")
         if bad:
             return None, bad
@@ -567,7 +580,7 @@ def _plan_form_tree(layer, source, form_args: dict):
         return None, tool_error("form.remove_containers must be a list of container names.", "INVALID_ARGS",
                                 hint="form_remove_containers")
     specs = specs or []
-    removals = [str(r).strip() for r in removals or [] if str(r).strip()]
+    removals = list(dict.fromkeys(str(r).strip() for r in removals or [] if str(r).strip()))
     fields = layer.fields()
     tree = _read_tree(source.invisibleRootContainer())
     if not tree["children"]:
@@ -624,6 +637,8 @@ def _plan_form_tree(layer, source, form_args: dict):
                                     hint="form_show_as")
         text = str(spec.get("visibility_expression") or "").strip()
         if text:
+            from .style_tools import _expression_error
+
             bad = _expression_error(layer, text, f"visibility_expression of {name!r}")
             if bad:
                 return None, bad

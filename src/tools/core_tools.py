@@ -9,54 +9,76 @@
 
 from __future__ import annotations
 
+import importlib
 import os
 
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 
+from ..core.qgis_plugins import QGIS_PROVIDERS
 from ..core.tool_registry import NAMED_LAYER, Tool, ToolRegistry
-from . import guards
-from ._layers import resolve_layer
-from .data_inspect import _add_vector_source
-from .layer_io_tools import (
-    _add_field,
-    _add_field_off_main,
-    _export_layer,
-)
-from .model_export import FORMATS as MODEL_FORMATS
-from .model_export import MAX_CELLS_CEILING as MODEL_MAX_CELLS
-from .model_export import _export_3d_model
-from .processing_help import _get_algorithm_help, _list_algorithms
-from .processing_run import _cancel_task, _get_task_status, _list_tasks, _run_processing, prepare_inputs
-from .project_tools import (
-    _get_layer_info,
-    _get_project_context,
-    _get_project_info,
-    _list_layers,
-    _remove_layer,
-    _zoom_to_layer,
-)
-from .query_tools import (
-    _check_geometry_validity,
-    _evaluate_expression,
-    _get_features,
-    _get_features_off_main,
-    _get_field_statistics,
-    _get_provider_capabilities,
-    _get_raster_band_stats,
-    _get_renderer_info,
-    _raster_sample,
-    _samples_in_worker,
-)
-from .style_tools import (
-    _flash_features,
-    _set_layer_labels,
-    _set_layer_legend_image,
-    _set_layer_style,
-    _style_reads_rows,
-)
+
+
+
+MODEL_FORMATS = ("obj", "stl")
+MODEL_MAX_CELLS = 1_000_000
+
+
+def _lazy(module_name: str, attr: str):
+
+    target = None
+
+    def call(*args, **kwargs):
+        nonlocal target
+        if target is None:
+            target = getattr(importlib.import_module(f".{module_name}", __package__), attr)
+        return target(*args, **kwargs)
+
+    call.__name__ = attr
+    return call
+
+
+_add_vector_source = _lazy("data_inspect", "_add_vector_source")
+_add_field = _lazy("layer_io_tools", "_add_field")
+_add_field_off_main = _lazy("layer_io_tools", "_add_field_off_main")
+_export_layer = _lazy("layer_io_tools", "_export_layer")
+_export_3d_model = _lazy("model_export", "_export_3d_model")
+_get_algorithm_help = _lazy("processing_help", "_get_algorithm_help")
+_list_algorithms = _lazy("processing_help", "_list_algorithms")
+_cancel_task = _lazy("processing_run", "_cancel_task")
+_get_task_status = _lazy("processing_run", "_get_task_status")
+_list_tasks = _lazy("processing_run", "_list_tasks")
+_run_processing = _lazy("processing_run", "_run_processing")
+prepare_inputs = _lazy("processing_run", "prepare_inputs")
+_get_layer_info = _lazy("project_tools", "_get_layer_info")
+_get_project_context = _lazy("project_tools", "_get_project_context")
+_get_project_info = _lazy("project_tools", "_get_project_info")
+_list_layers = _lazy("project_tools", "_list_layers")
+_remove_layer = _lazy("project_tools", "_remove_layer")
+_zoom_to_layer = _lazy("project_tools", "_zoom_to_layer")
+_check_geometry_validity = _lazy("query_tools", "_check_geometry_validity")
+_evaluate_expression = _lazy("query_tools", "_evaluate_expression")
+_get_features = _lazy("query_tools", "_get_features")
+_get_features_off_main = _lazy("query_tools", "_get_features_off_main")
+_get_field_statistics = _lazy("query_tools", "_get_field_statistics")
+_get_provider_capabilities = _lazy("query_tools", "_get_provider_capabilities")
+_get_raster_band_stats = _lazy("query_tools", "_get_raster_band_stats")
+_get_renderer_info = _lazy("query_tools", "_get_renderer_info")
+_raster_sample = _lazy("query_tools", "_raster_sample")
+_samples_in_worker = _lazy("query_tools", "_samples_in_worker")
+_flash_features = _lazy("style_tools", "_flash_features")
+_set_layer_labels = _lazy("style_tools", "_set_layer_labels")
+_set_layer_legend_image = _lazy("style_tools", "_set_layer_legend_image")
+_set_layer_style = _lazy("style_tools", "_set_layer_style")
+_style_reads_rows = _lazy("style_tools", "_style_reads_rows")
+_prepare_layer_style = _lazy("raster_overviews", "prepare_layer_style")
+_paid_algorithm_refusal = _lazy("guards", "paid_algorithm_refusal")
+_labels_field_refusal = _lazy("guards", "labels_field_refusal")
+resolve_layer = _lazy("_layers", "resolve_layer")
 
 
 _PYTHON_ALGORITHMS = frozenset({"qgis:advancedpythonfieldcalculator"})
+
+
 
 _FORMULA_FILE_NAMES = frozenset({
     "load", "loads", "save", "savez", "savez_compressed", "savetxt", "loadtxt", "genfromtxt", "fromfile",
@@ -132,8 +154,10 @@ def _runs_a_script(args: dict) -> bool:
 
 
 
+
     algorithm = str(args.get("algorithm_id") or "").strip().lower()
     return (algorithm.startswith(("script:", "model:", "project:")) or algorithm in _PYTHON_ALGORITHMS
+            or (":" in algorithm and algorithm.split(":", 1)[0] not in QGIS_PROVIDERS)
             or algorithm.endswith(("postgisexecutesql", "spatialiteexecutesql", "postgisexecuteandloadsql"))
             or _formula_is_code(args))
 
@@ -148,6 +172,8 @@ def _export_gpkg_table(args: dict, path: str) -> str | None:
         return None
     if args.get("layer_name_in_file"):
         return str(args["layer_name_in_file"])
+    from . import guards
+
     return guards.layer_table_name(args.get("layer_name"), strip=False)
 
 
@@ -368,7 +394,7 @@ def register_core_tools(registry: ToolRegistry):
 
         prepare=prepare_inputs,
         always_confirm=_runs_a_script,
-        argument_check=guards.paid_algorithm_refusal,
+        argument_check=_paid_algorithm_refusal,
         processing=_processing_plan,
     ))
 
@@ -643,6 +669,9 @@ def register_core_tools(registry: ToolRegistry):
 
 
         background=_style_reads_rows,
+
+
+        prepare=_prepare_layer_style,
     ))
 
     registry.register(Tool(
@@ -751,7 +780,7 @@ def register_core_tools(registry: ToolRegistry):
             "required": ["layer_name"],
         },
         handler=_set_layer_labels,
-        argument_check=guards.labels_field_refusal,
+        argument_check=_labels_field_refusal,
     ))
 
     registry.register(Tool(

@@ -278,6 +278,12 @@ def _filtered_outline(layer: QgsVectorLayer, expression: str):
         referenced = list(parsed.referencedColumns())
         if "*" not in referenced:
             request.setSubsetOfAttributes(referenced, layer.fields())
+    from ..core import layer_order
+    if layer_order.source_gone(layer):
+        return tool_error(f"Layer '{layer.name()}' has no readable data source.", "INVALID_ARGS",
+                          hint="layer_source_gone")
+    if layer_order.is_remote_vector(layer):
+        request.setLimit(zoi.MAX_UNION_FEATURES + 1)
     try:
         request.setFilterExpression(expression)
     except Exception as exc:  # noqa: BLE001
@@ -340,10 +346,16 @@ def _parts_of(layer: QgsVectorLayer, use_selection: bool) -> list[QgsGeometry]:
 
     if not isinstance(layer, QgsVectorLayer):
         return []
+    from ..core import layer_order
+    if layer_order.source_gone(layer) or layer_order.is_web_vector(layer):
+        return []
     try:
+        if use_selection and layer.selectedFeatureCount() > zoi.MAX_UNION_FEATURES:
+            return []
 
-        features = (layer.selectedFeatures() if use_selection
-                    else layer.getFeatures(QgsFeatureRequest().setSubsetOfAttributes([])))
+        req = QgsFeatureRequest().setNoAttributes().setLimit(zoi.MAX_UNION_FEATURES + 1)
+        features = (layer.getSelectedFeatures(req) if use_selection and hasattr(layer, "getSelectedFeatures")
+                    else (layer.selectedFeatures() if use_selection else layer.getFeatures(req)))
         out = []
         for feature in features:
             geom = feature.geometry()

@@ -22,7 +22,7 @@ from ..core.settings import Settings
 from ..core.tool_registry import Tool, ToolRegistry
 
 _DISABLED = {"stored": False, "reason": "memory_disabled",
-             "message": "The user turned the memory off in Settings > Memory."}
+             "message": "The user turned the memory off in Settings > Personalization."}
 
 
 def _shown(note: dict) -> dict:

@@ -53,6 +53,7 @@ OAUTH = "oauth"
 CLOUD = "cloud"
 
 _lock = threading.Lock()
+_settings_lock = threading.RLock()
 _call_grants: dict[str, set[str]] = {}
 _thread_grants: dict[str, set[str]] = {}
 _call_thread: dict[str, str] = {}
@@ -137,16 +138,22 @@ def label_of(key: str, entry: dict | None) -> str:
 
 
 def _read() -> dict:
-    try:
-        raw = QgsSettings().value(_KEY, "", type=str) or ""
-        data = json.loads(raw) if raw else {}
-    except (ValueError, TypeError):
-        return {}
-    return {k: v for k, v in data.items() if isinstance(v, dict) and v.get("authcfg")} if isinstance(data, dict) else {}
+    with _settings_lock:
+        try:
+            raw = QgsSettings().value(_KEY, "", type=str) or ""
+            data = json.loads(raw) if raw else {}
+        except (ValueError, TypeError):
+            return {}
+        return ({k: v for k, v in data.items() if isinstance(v, dict) and v.get("authcfg")}
+                if isinstance(data, dict) else {})
 
 
 def _write(data: dict) -> None:
-    QgsSettings().setValue(_KEY, json.dumps(data, ensure_ascii=False) if data else "")
+
+
+    payload = json.dumps(data, ensure_ascii=False) if data else ""
+    with _settings_lock:
+        QgsSettings().setValue(_KEY, payload)
 
 
 def entries() -> dict:
@@ -159,12 +166,13 @@ def entries() -> dict:
 
 def _note(key: str, **values) -> None:
 
-    data = _read()
-    entry = data.get(key)
-    if entry is None or all(entry.get(k) == v for k, v in values.items()):
-        return
-    entry.update(values)
-    _write(data)
+    with _settings_lock:
+        data = _read()
+        entry = data.get(key)
+        if entry is None or all(entry.get(k) == v for k, v in values.items()):
+            return
+        entry.update(values)
+        _write(data)
 
 
 def worked(key: str) -> None:
@@ -854,11 +862,40 @@ _SOURCE_SECRET_NAMES = ("password", "passwd", "pwd", "token", "access_token", "a
 _SOURCE_HINTS = ("pass", "pwd", "token", "key", "secret", "sig", "@")
 
 
+_saved_uris_cache: tuple[float, list[str]] = (0.0, [])
+_cached_layer_secrets: set[str] = set()
+
+
+def _processing_running() -> bool:
+
+
+    try:
+        from .layer_release import PROCESSING_TASKS
+        plugin_running = any(entry.get("status") == "running" for entry in list(PROCESSING_TASKS.values()))
+    except Exception:  # noqa: BLE001
+        plugin_running = False
+    if plugin_running:
+        return True
+    try:
+        from qgis.core import QgsProcessingAlgRunnerTask
+        manager = QgsApplication.taskManager()
+        active = manager.activeTasks() if manager is not None else ()
+        return any(isinstance(task, QgsProcessingAlgRunnerTask) for task in active)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _saved_connection_uris() -> list[str]:
 
 
 
 
+
+    global _saved_uris_cache
+    with _lock:
+        fallback = list(_saved_uris_cache[1])
+    if threading.current_thread() is not threading.main_thread() or _processing_running():
+        return fallback
     registry = QgsProviderRegistry.instance()
     uris = []
     for key in registry.providerList():
@@ -868,6 +905,8 @@ def _saved_connection_uris() -> list[str]:
         except Exception:  # noqa: BLE001
             connections = {}
         uris.extend(connection.uri() for connection in connections.values())
+    with _lock:
+        _saved_uris_cache = (time.monotonic(), list(uris))
     return uris
 
 
@@ -876,6 +915,10 @@ def _layer_secrets() -> set[str]:
 
 
 
+    global _cached_layer_secrets
+    if threading.current_thread() is not threading.main_thread():
+        with _lock:
+            return set(_cached_layer_secrets)
     found: set[str] = set()
     names: set[str] = set()
     try:
@@ -923,7 +966,10 @@ def _layer_secrets() -> set[str]:
                         found.add(value)
 
 
-    return {value.strip() for value in found if len(value.strip()) >= 8 and value.strip().lower() not in names}
+    cleaned = {value.strip() for value in found if len(value.strip()) >= 8 and value.strip().lower() not in names}
+    with _lock:
+        _cached_layer_secrets = set(cleaned)
+    return cleaned
 
 
 def _encoded_forms(secrets: set[str]) -> set[str]:
@@ -1069,23 +1115,24 @@ def store(url: str, kind: str, values: dict, label: str = "", key: str = "", fac
         return ""
     with _lock:
         _opened[cfg.id()] = (cfg.method(), dict(cfg.configMap()))
-    data = _read()
-    previous = (data.get(key) or {}).get("authcfg")
+    with _settings_lock:
+        data = _read()
+        previous = (data.get(key) or {}).get("authcfg")
 
 
-    replaced = vault_values(key) if (data.get(key) or {}).get("via") == "browser" and via != "browser" else {}
-    shown = PROVIDERS.get(key, {}).get("host") or str((meta or {}).get("host") or "") or _shown(key)
-    data[key] = {"authcfg": cfg.id(), "kind": kind, "label": label or shown or key, "host": shown, "state": "ok",
-                 **{k: v for k, v in (facts or {}).items() if k in ("account", "expires")},
-                 **({"via": via} if via else {}),
-                 **{name: (meta or {})[name] for name in _CLOUD_META if kind == CLOUD and name in (meta or {})},
-                 **({"always": True} if renewal and (data.get(key) or {}).get("always") else {})}
-    if kind == HEADER and values.get("header"):
-        data[key]["header"] = str(values["header"])[:64]
-    if kind == BASIC and values.get("username"):
-        data[key].setdefault("account", str(values["username"])[:64])
-    drop_gdal(key)
-    _write(data)
+        replaced = vault_values(key) if (data.get(key) or {}).get("via") == "browser" and via != "browser" else {}
+        shown = PROVIDERS.get(key, {}).get("host") or str((meta or {}).get("host") or "") or _shown(key)
+        data[key] = {"authcfg": cfg.id(), "kind": kind, "label": label or shown or key, "host": shown, "state": "ok",
+                     **{k: v for k, v in (facts or {}).items() if k in ("account", "expires")},
+                     **({"via": via} if via else {}),
+                     **{name: (meta or {})[name] for name in _CLOUD_META if kind == CLOUD and name in (meta or {})},
+                     **({"always": True} if renewal and (data.get(key) or {}).get("always") else {})}
+        if kind == HEADER and values.get("header"):
+            data[key]["header"] = str(values["header"])[:64]
+        if kind == BASIC and values.get("username"):
+            data[key].setdefault("account", str(values["username"])[:64])
+        drop_gdal(key)
+        _write(data)
     if previous and previous != cfg.id():
         _remove_config(previous)
     if replaced:
@@ -1119,9 +1166,10 @@ def remove(key: str) -> None:
 
     signed_in = (_read().get(key) or {}).get("via") == "browser"
     browser = vault_values(key) if signed_in and vault_ready(prompt=True) else {}
-    data = _read()
-    entry = data.pop(key, None)
-    _write(data)
+    with _settings_lock:
+        data = _read()
+        entry = data.pop(key, None)
+        _write(data)
     if entry:
         _remove_config(str(entry.get("authcfg") or ""))
     if browser:

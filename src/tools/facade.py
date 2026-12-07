@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import dataclasses
+import importlib
 import os
 import posixpath
 import re
@@ -34,24 +35,27 @@ from ..core.layer_order import feature_count_of, is_remote_vector
 from ..core.logger import log_warning
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
-from . import aiseg_vectorize, cloud_data, data_basemaps, data_inspect, data_ogc, ogc_inspect
-from . import integration_tools as _integration
-from . import layer_io_tools as _layer_io
-from . import sibling_setup as _setup
-from . import stac_tools as _stac
-from .adapters.ai_edit_access import ACCESS as _AIEDIT
-from .crs_at_load import check_loaded
-from .csv_loader import CSV_EXTENSIONS
-from .data_basemaps import VECTOR_TILE_EXTENSIONS, _add_oapif_layer, _add_vector_tile_layer, _oapif_collection
-from .data_inspect import hosted_department_url
-from .data_ogc import _add_wcs_layer, _wfs_typenames, _wms_capabilities
-from .harvest_remote import _add_arcgis_rest_layer, _arcgis_parse
-from .layer_io_tools import NO_CRS_WARNING, _add_point_cloud_layer, _add_raster_layer, point_cloud_provider
+from . import aiseg_vectorize
+
+
+def _lazy_tool_fn(module_name: str, attr: str):
+    target = None
+
+    def call(*args, **kwargs):
+        nonlocal target
+        if target is None:
+            target = getattr(importlib.import_module(f".{module_name}", __package__), attr)
+        return target(*args, **kwargs)
+
+    call.__name__ = attr
+    return call
+
+
+_aiseg_points_off_main = _lazy_tool_fn("integration_tools", "aiseg_points_off_main")
+_aiseg_argument_refusal = _lazy_tool_fn("integration_tools", "aiseg_argument_refusal")
 
 
 
-AI_EDIT_ACTIONS = ("status", "generate", "generation_status", "select_version", "vectorize", "cancel", "presets",
-                   "setup", "credits", "prepare")
 AI_SEGMENT_ACTIONS = (
     "status", "detect_auto", "auto_status", "set_zone", "presets", "cancel", "setup",
     "detect_points", "prepare", "quote", "capabilities",
@@ -59,18 +63,6 @@ AI_SEGMENT_ACTIONS = (
 
 
 
-AI_EDIT_ACTION_DANGER = {
-    "status": "read",
-    "generation_status": "read",
-    "presets": "read",
-    "select_version": "write",
-    "cancel": "write",
-    "generate": "destructive",
-    "vectorize": "destructive",
-
-    "setup": "write",
-    "prepare": "write",
-}
 AI_SEGMENT_ACTION_DANGER = {
     "status": "read",
     "auto_status": "read",
@@ -183,66 +175,6 @@ def register_facade_tools(registry: ToolRegistry):
     ))
 
     registry.register(Tool(
-        name="ai_edit",
-        long_main=True,
-        danger="write",
-        visible=11,
-        label=QT_TRANSLATE_NOOP("AIAgent", "AI Edit: {action}"),
-        label_for=_setup_label("ai_edit"),
-        input_schema={
-            "type": "object",
-            "properties": {
-                "action": {"type": "string", "enum": list(AI_EDIT_ACTIONS)},
-                "confirm_area_km2": {
-                    "type": "number",
-                },
-                "prompt": {
-                    "type": "string",
-                },
-                "bbox": {
-                    "type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,
-                },
-
-                "crs": {"type": "string"},
-                "use_canvas_extent": {
-                    "type": "boolean",
-                },
-                "use_zone": {
-                    "type": "boolean",
-                },
-                "resolution": {
-                    "type": "string",
-                    "enum": ["1K", "2K", "4K"],
-                },
-                "reference_layers": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                },
-                "template_id": {"type": "string"},
-                "index": {"type": "integer"},
-                "layer_name": {
-                    "type": "string",
-                },
-                "target_rgb": {
-                    "type": "array", "items": {"type": "integer"}, "minItems": 3, "maxItems": 3,
-                },
-                "tolerance": {"type": "integer"},
-                "simplify_factor": {"type": "number"},
-                "class_label": {
-                    "type": "string",
-                },
-                "exit": {"type": "boolean"},
-                "interaction": {"type": "string", "enum": ["review", "draw_zone", "markup"]},
-                "markup_wkt": {"type": "string"},
-            },
-            "required": ["action"],
-            "x-interactive-prepare": True,
-        },
-        handler=_ai_edit,
-        action_danger=AI_EDIT_ACTION_DANGER,
-    ))
-
-    registry.register(Tool(
         name="ai_segment",
         long_main=True,
         danger="write",
@@ -330,9 +262,11 @@ def register_facade_tools(registry: ToolRegistry):
             "x-interactive-prepare": True,
         },
         handler=_ai_segment,
-        background=_integration.aiseg_points_off_main,
+        background=_aiseg_points_off_main,
         action_danger=AI_SEGMENT_ACTION_DANGER,
-        argument_check=_integration.aiseg_argument_refusal,
+
+        always_confirm=lambda args: str(args.get("action") or "") == "detect_points",
+        argument_check=_aiseg_argument_refusal,
     ))
 
     registry.register(Tool(
@@ -358,6 +292,12 @@ def register_facade_tools(registry: ToolRegistry):
                     "type": "boolean",
                 },
                 "details": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                },
+
+
+                "pictures": {
                     "type": "array",
                     "items": {"type": "string"},
                 },
@@ -388,15 +328,16 @@ def _raster_tiles_only(path: str, ext: str) -> bool:
 
 
 
-    import pathlib
     import sqlite3
+
+    from ..core.snapshot_files import sqlite_read_only_uri
 
     if path.startswith(("\\\\", "//")):
         return False
     query = ("SELECT group_concat(DISTINCT data_type) FROM gpkg_contents" if ext == ".gpkg"
              else "SELECT value FROM metadata WHERE name = 'format'")
     try:
-        connection = sqlite3.connect(pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro", uri=True, timeout=1)
+        connection = sqlite3.connect(sqlite_read_only_uri(os.path.abspath(path)), uri=True, timeout=1)
         try:
             found = (connection.execute(query).fetchone() or [""])[0] or ""
         finally:
@@ -414,6 +355,10 @@ def deduce_kind(source: str, kind: str | None = None, open_file: bool = True) ->
 
 
 
+
+    from .csv_loader import CSV_EXTENSIONS
+    from .data_basemaps import VECTOR_TILE_EXTENSIONS, _oapif_collection
+    from .layer_io_tools import point_cloud_provider
 
     kind = (kind or "auto").strip().lower()
     if kind in ("csv", "geojson", "gpkg"):
@@ -508,6 +453,9 @@ def deduce_kind(source: str, kind: str | None = None, open_file: bool = True) ->
 
 def _service_layer(kind: str, source: str) -> str | dict:
 
+    from . import ogc_inspect
+    from .data_ogc import _wfs_typenames, _wms_capabilities
+
     request = ogc_inspect.ogc_request(source)
     if request and request["service"].lower() == kind and len(request["layers"]) == 1:
         return request["layers"][0]
@@ -550,6 +498,8 @@ def _drawn_service(kind: str, source: str) -> str:
     query = {key.lower(): value.lower() for key, value in urllib.parse.parse_qsl(urllib.parse.urlsplit(source).query)}
     if query.get("request") == "getmap" or query.get("service") == "wms":
         return "a WMS service"
+    from .harvest_remote import _arcgis_parse
+
     parsed = _arcgis_parse(source)
 
 
@@ -566,6 +516,14 @@ def _add_local_copy(path: str, args: dict) -> tuple[str, dict]:
 
 
 def _dispatch_add(kind: str, args: dict) -> dict:
+    from . import data_basemaps, data_inspect, data_ogc, ogc_inspect
+    from . import layer_io_tools as _layer_io
+    from . import stac_tools as _stac
+    from .data_basemaps import _add_oapif_layer, _add_vector_tile_layer, _oapif_collection
+    from .data_ogc import _add_wcs_layer
+    from .harvest_remote import _add_arcgis_rest_layer, _arcgis_parse
+    from .layer_io_tools import _add_point_cloud_layer, _add_raster_layer
+
     source = args["source"]
     name = args.get("name")
     layer = args.get("layer")
@@ -620,6 +578,15 @@ def _dispatch_add(kind: str, args: dict) -> dict:
 
             if _oapif_collection(source) is not None:
                 return _add_oapif_layer({"url": source, "name": name, "bbox": bbox})
+
+
+            wfs_req = ogc_inspect.ogc_request(source)
+            if wfs_req and wfs_req.get("service", "").lower() == "wfs" and len(wfs_req.get("layers") or ()) == 1:
+                return data_ogc._add_wfs_layer({
+                    "url": ogc_inspect.service_base(source), "typename": wfs_req["layers"][0],
+                    "name": name, "crs": crs, "bbox": bbox, "where": where,
+                    "full_extent": args.get("full_extent"),
+                })
             return data_inspect._add_vector_from_url({"url": source.replace("/vsicurl/", "", 1),
                                                       "layer_name": name, "layer": layer, "bbox": bbox, "crs": crs,
                                                       "full_extent": args.get("full_extent")})
@@ -798,8 +765,13 @@ def _add_data_off_main(args: dict) -> bool:
     if not source:
         return False
     kind = deduce_kind(source, args.get("kind"), open_file=False)
+    if kind in _LOCAL_FILE_KINDS:
+        return True
+    if kind == "xyz":
+        from . import data_basemaps
 
-    return kind in _LOCAL_FILE_KINDS or (kind == "xyz" and data_basemaps.add_xyz_runs_in_background(args))
+        return data_basemaps.add_xyz_runs_in_background(args)
+    return False
 
 
 
@@ -819,6 +791,8 @@ def _add_data_is_remote(args: dict) -> bool:
     source = str(args.get("source") or "").strip()
     if not source:
         return False
+    from . import cloud_data
+
     if _remote_zip_member(source) or cloud_data.ref_of(source):
         return True
     kind = deduce_kind(source, args.get("kind"), open_file=False)
@@ -840,12 +814,17 @@ def _merge_crs_check(described: dict, found: dict) -> None:
 
 
 
+    from .layer_io_tools import NO_CRS_WARNING
+
     described["crs_check"] = found["crs_check"]
     if described.get("warning") == NO_CRS_WARNING:
         del described["warning"]
 
 
 def _add_data(args: dict) -> dict:
+    from . import cloud_data
+    from .data_inspect import hosted_department_url
+
     source = links.query_separators(hosted_department_url(str(args.get("source") or "").strip()))
     if not source:
         return tool_error("source is empty.", "INVALID_ARGS", hint="add_data_source_empty")
@@ -975,6 +954,9 @@ def _finished_add(result: dict, kind: str, args: dict, source: str) -> dict:
 
 
 
+        from .crs_at_load import check_loaded
+        from .csv_loader import CSV_EXTENSIONS
+
         if kind in _CRS_CHECKED_KINDS and not source.lower().split("?", 1)[0].endswith(CSV_EXTENSIONS):
             found = check_loaded(layer, crs_assigned=bool(result.get("crs_assigned")))
             if found:
@@ -1011,6 +993,8 @@ def _aiseg_not_running(presence: dict) -> dict:
 
     if presence.get("state") == "absent":
         return _plugin_missing("AI Segmentation by TerraLab", "ai_segment")
+    from . import integration_tools as _integration
+
     status = _integration.aiseg_not_running_status(presence)
     return tool_error(
         f"AI Segmentation by TerraLab is installed but not running ({status['state']}).",
@@ -1020,65 +1004,9 @@ def _aiseg_not_running(presence: dict) -> dict:
     )
 
 
-def _ai_edit(args: dict) -> dict:
-    action = args.get("action")
-    if action == "status":
-        return _integration._aiedit_status(args)
-    if action == "setup":
-        return _setup.setup("ai_edit")
-    if action == "prepare":
-        from .integration_handoff import prepare
-        return prepare("ai_edit", args)
-    if siblings.find(siblings.AI_EDIT)[1] is None:
-        found = _setup.presence(siblings.AI_EDIT)
-        if found["state"] == "absent":
-            return _plugin_missing("AI Edit by TerraLab", "ai_edit")
-        return tool_error(
-            "AI Edit by TerraLab is installed but not running.", "PERMISSION_DENIED",
-            hint="sibling_disabled" if found["state"] == "disabled" else "sibling_not_started",
-            tool="ai_edit",
-        )
-    if _setup.outdated("ai_edit", _setup.presence(siblings.AI_EDIT)["plugin"]):
-        return tool_error(
-            "AI Edit by TerraLab is older than this agent supports.", "PLUGIN_OUTDATED",
-            hint="ai_edit_outdated",
-        )
-    if action == "generate":
-        if "prompt" in args and not str(args.get("prompt") or "").strip():
-            return tool_error(
-                "The supplied prompt is empty.", "INVALID_ARGS", hint="ai_edit_prompt_missing",
-            )
-        if _setup.signed_in("ai_edit", _setup.presence(siblings.AI_EDIT)["plugin"]) is False:
-            return _signed_out("ai_edit", siblings.AI_EDIT.label)
-        return _integration._aiedit_generate(args)
-    if action == "generation_status":
-        return _AIEDIT.generation_status()
-    if action == "select_version":
-        if args.get("index") is None:
-            return tool_error(
-                "select_version needs index.", "INVALID_ARGS", hint="ai_edit_select_version_index",
-            )
-        return _integration._aiedit_select_version(args)
-    if action == "vectorize":
-        if not args.get("target_rgb"):
-            return tool_error(
-                "vectorize needs target_rgb.", "INVALID_ARGS", hint="ai_edit_vectorize_target_rgb",
-            )
-        return _integration._aiedit_vectorize(args)
-    if action == "cancel":
-        return _integration._aiedit_cancel(args)
-    if action == "presets":
-        return _integration._aiedit_get_presets(args)
-    if action == "credits":
-        return _integration._aiedit_get_credits(args)
-    return tool_error(f"Unknown action: {action}", "INVALID_ARGS", hint="facade_action_unknown",
-                      actions=list(AI_EDIT_ACTIONS))
-
-
 def _setup_label(tool: str):
 
-    words = {"ai_edit": QT_TRANSLATE_NOOP("AIAgent", "Set up AI Edit"),
-             "ai_segment": QT_TRANSLATE_NOOP("AIAgent", "Set up AI Segmentation")}[tool]
+    words = {"ai_segment": QT_TRANSLATE_NOOP("AIAgent", "Set up AI Segmentation")}[tool]
 
     def label(args: dict) -> str:
         return words if args.get("action") == "setup" else ""
@@ -1087,6 +1015,9 @@ def _setup_label(tool: str):
 
 
 def _ai_segment(args: dict) -> dict:
+    from . import integration_tools as _integration
+    from . import sibling_setup as _setup
+
     action = args.get("action")
     if action == "status":
         return _integration._aiseg_status(args)
@@ -1157,7 +1088,7 @@ def complete_facade_tools(registry: ToolRegistry):
                 and result.get("status") == "complete"
                 and isinstance(result.get("outputs"), dict)
             ):
-                status, message = annotate_outputs(result["outputs"])
+                status, message = _skipped_status(result, *annotate_outputs(result["outputs"]))
                 result["output_status"] = status
                 if message:
                     result["message"] = message
@@ -1190,6 +1121,7 @@ def _invalid_geometry_indexes(config) -> tuple:
 
 
 def _run_processing_guarded(args: dict, inner) -> dict:
+
 
 
 
@@ -1231,10 +1163,20 @@ def check_processing_result(result):
     if not isinstance(outputs, dict):
         return result
     status, message = annotate_outputs(outputs)
+    status, message = _skipped_status(result, status, message)
     result["status"] = status
     if message:
         result["message"] = message
     return result
+
+
+def _skipped_status(result: dict, status: str, message: str) -> tuple:
+
+    skipped = ((result.get("checks") or {}).get("skipped_invalid")) or []
+    if status != "ok" or not skipped:
+        return status, message
+    named = "; ".join(f"{s['count']} in '{s['layer']}'" for s in skipped)
+    return "ambiguous", f"Invalid geometries were skipped, so the output lacks them ({named} sampled)."
 
 
 def _output_layer(value: dict):

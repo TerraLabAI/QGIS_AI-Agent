@@ -160,15 +160,18 @@ def _canvas_held():
             canvas = None
     cursor_set = False
     try:
-        from qgis.PyQt.QtCore import Qt
+        from qgis.PyQt.QtCore import QEventLoop, Qt
         from qgis.PyQt.QtWidgets import QApplication
 
+        from .qt_compat import enum_member
+
         if QApplication.instance() is not None:
-            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            QApplication.setOverrideCursor(enum_member(Qt, "CursorShape", "WaitCursor"))
             cursor_set = True
-            QApplication.processEvents()
-    except Exception:  # noqa: BLE001
-        cursor_set = False
+
+            QApplication.processEvents(enum_member(QEventLoop, "ProcessEventsFlag", "ExcludeUserInputEvents"))
+    except Exception as exc:  # noqa: BLE001
+        log_warning(f"Restore runs without the wait cursor: {exc}")
     try:
         yield
     finally:

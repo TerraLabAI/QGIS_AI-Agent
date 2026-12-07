@@ -166,12 +166,13 @@ class AttachPopover(QFrame):
         if key == Qt.Key.Key_Escape:
             self.hide()
             return
-        if key in (Qt.Key.Key_Down, Qt.Key.Key_Up) and self._rows:
+        enabled = [i for i, row in enumerate(self._rows) if row.isEnabled()]
+        if key in (Qt.Key.Key_Down, Qt.Key.Key_Up) and enabled:
             step = 1 if key == Qt.Key.Key_Down else -1
-            self._set_focus((self._focus + step) % len(self._rows))
+            at = enabled.index(self._focus) if self._focus in enabled else -1
+            self._set_focus(enabled[(at + step) % len(enabled)])
             return
-        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and 0 <= self._focus < len(self._rows):
-            if self._rows[self._focus].isEnabled():
-                self._rows[self._focus].clicked.emit()
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space) and self._focus in enabled:
+            self._rows[self._focus].clicked.emit()
             return
         super().keyPressEvent(event)

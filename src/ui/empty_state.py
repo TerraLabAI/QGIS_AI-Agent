@@ -34,6 +34,7 @@ from .style import (
     FONT_BODY,
     FONT_HINT,
     FONT_TITLE,
+    HIT_PX,
     INK,
     MUTED,
     RADIUS_CHIP,
@@ -67,7 +68,7 @@ _ROW_QSS = scale_qss_font_px(
     f" border-radius: {RADIUS_SHEET}px; padding: 8px 12px; font-size: {FONT_BODY}px; text-align: left; }}"
     f"QPushButton:hover {{ background: {ACCENT_TINT}; color: {INK}; }}"
     f"QPushButton:pressed {{ background: {ACCENT_TINT_ON}; }}"
-    + _focus_ring(ACCENT_INK, "4px 10px")
+    + _focus_ring(ACCENT_INK, "6px 10px")
 )
 _ROW_GLYPH = 18
 
@@ -82,7 +83,6 @@ _FOOT_QSS = scale_qss_font_px(
     f"QPushButton:pressed {{ background: {ACCENT_TINT_ON}; }}"
     + _focus_ring(ACCENT_INK, "2px 6px")
 )
-_FOOT_GLYPH = 14
 
 
 def _row(parent: QWidget, glyph: str, text: str) -> QPushButton:
@@ -111,15 +111,13 @@ def feedback_foot(parent: QWidget) -> QWidget:
     line = QHBoxLayout(foot)
     line.setContentsMargins(0, 0, 0, 0)
     line.setSpacing(SPACE_TIGHT)
-    button = QPushButton(tr("Send feedback"), foot)
-    button.setObjectName("feedbackFoot")
+    button = QPushButton(tr("Contact us"), foot)
+    button.setObjectName("contactFoot")
     button.setStyleSheet(_FOOT_QSS)
+    button.setMinimumHeight(scale_px_length(HIT_PX))
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     button.setAutoDefault(False)
     keyboard_ring(button)
-    button.setIcon(icon_for(button, "lu.bug", _FOOT_GLYPH, QColor(MUTED)))
-    button.setIconSize(QSize(_FOOT_GLYPH, _FOOT_GLYPH))
-    button.setToolTip(tr("Report a bug, suggest an idea, or share what's working well."))
     line.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
     disclosure = QLabel(tr("AI can make mistakes"), foot)
     disclosure.setObjectName("aiDisclosure")
@@ -244,7 +242,8 @@ class EmptyState(QWidget):
 
         question = self._question
         question.ensurePolished()
-        room = self.width() - 32 - self._mark_slot.width() - scale_px_length(_MARK_GAP)
+        mark_room = 0 if self._mark_seat.isHidden() else self._mark_slot.width() + scale_px_length(_MARK_GAP)
+        room = self.width() - 2 * SPACE_STAGE - mark_room
         metrics = question.fontMetrics()
         wide = metrics.horizontalAdvance(question.text()) + 2
         wrapped = wide > room

@@ -12,9 +12,6 @@ from __future__ import annotations
 from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtGui import QPixmap
 from qgis.PyQt.QtWidgets import (
-    QApplication,
-    QDialog,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -23,47 +20,33 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from ...core.host_platform import plugin_version
-from ...core.served_state import SUPPORT_EMAIL
 from ..external_links import open_external_url
-from ..font_scale import apply_font_scale_to_tree, scale_px_length, scale_qss_font_px, widget_pixel_ratio
+from ..font_scale import scale_qss_font_px, widget_pixel_ratio
 from ..shared import (
     PLUGIN_ICON_PATH,
     PRODUCT_NAME,
-    exec_dialog,
-    size_within_screen,
-    tr,
 )
 from ..style import (
-    _BTN_GHOST,
-    _BTN_PRIMARY,
     _BTN_PRIMARY_WIDE,
     _UPDATE_CARD_STYLE,
     _UPDATE_LATER_STYLE,
     _UPDATE_NOTE_STYLE,
     _UPDATE_TITLE_STYLE,
-    BTN_PILL_PX,
     BTN_PRIMARY_WIDE_PX,
     CARD_PADDING,
-    DIALOG_PADDING,
-    FIELD,
     FONT_BODY,
     FONT_HEADING,
     FONT_HINT,
-    FONT_PROSE,
     INK,
     INK_2,
     INK_3,
     LINE,
     PAGE,
     RADIUS_CARD,
-    RADIUS_CONTROL,
     SPACE_CARD,
     SPACE_OUTER,
-    SPACE_STAGE,
     SPACE_TIGHT,
     SURFACE,
-    WEIGHT_MEDIUM,
     WEIGHT_TITLE,
     keyboard_ring,
 )
@@ -210,124 +193,10 @@ class UpdateBanner(QWidget):
 
 
 CONTACT_QSS = scale_qss_font_px(
-    f"QDialog#contactDialog, QDialog#feedbackDialog {{ background: {PAGE}; }}"
+    f"QDialog#feedbackDialog {{ background: {PAGE}; }}"
     f"QLabel#ctTitle {{ font-size: {FONT_HEADING}px; font-weight: {WEIGHT_TITLE}; color: {INK}; background: "
     f"transparent; }}"
     f"QLabel#ctSub {{ font-size: {FONT_BODY}px; color: {INK_2}; background: transparent; }}"
     f"QFrame#ctCard {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: {RADIUS_CARD}px; }}"
-    f"QLabel#ctTopic {{ font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; color: {INK_2};"
-    f" background: {FIELD}; border: 1px solid {LINE}; border-radius: {RADIUS_CONTROL}px; padding: 4px 8px; }}"
-    f"QLabel#ctEmail {{ font-size: {FONT_PROSE}px; font-weight: {WEIGHT_MEDIUM}; color: {INK}; background: "
-    f"transparent; }}"
     f"QLabel#ctNote {{ font-size: {FONT_HINT}px; color: {INK_3}; background: transparent; }}"
-    f"QFrame#ctRule {{ background: {LINE}; border: none; min-height: 1px; max-height: 1px; }}"
 )
-
-
-def show_contact_dialog(parent=None, support_email: str = SUPPORT_EMAIL,
-                        call_url: str = "") -> None:
-
-
-    from ...core.host_platform import prefers_reduced_motion
-    from ..mascot import GAZE, LIVE, Mascot
-    from ..settings_final import InfoButton
-
-    dlg = QDialog(parent)
-    dlg.setObjectName("contactDialog")
-    dlg.setWindowTitle(tr("Contact us"))
-    dlg.setStyleSheet(CONTACT_QSS)
-    lay = QVBoxLayout(dlg)
-    lay.setSpacing(SPACE_OUTER)
-    lay.setContentsMargins(DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING)
-
-    head = QHBoxLayout()
-    head.setSpacing(SPACE_OUTER)
-    seat = QWidget(dlg)
-    seat.setFixedSize(scale_px_length(46), scale_px_length(54))
-    mark = Mascot(seat)
-    mark.set_mode(GAZE if prefers_reduced_motion() else LIVE)
-    mark.set_mood("listen")
-    head.addWidget(seat, 0, Qt.AlignmentFlag.AlignVCenter)
-    words = QVBoxLayout()
-    words.setSpacing(SPACE_TIGHT)
-    title = QLabel(tr("Contact us"), dlg)
-    title.setObjectName("ctTitle")
-    words.addWidget(title)
-    sub = QLabel(tr("We read every message."), dlg)
-    sub.setObjectName("ctSub")
-    words.addWidget(sub)
-    head.addLayout(words, 1)
-    lay.addLayout(head)
-
-    card = QFrame(dlg)
-    card.setObjectName("ctCard")
-    inner = QVBoxLayout(card)
-    inner.setContentsMargins(SPACE_STAGE, SPACE_STAGE, SPACE_STAGE, SPACE_STAGE)
-    inner.setSpacing(SPACE_OUTER)
-    topics = QHBoxLayout()
-    topics.setSpacing(SPACE_CARD)
-    for word in (tr("Bugs"), tr("Questions"), tr("Ideas"), tr("Team needs")):
-        chip = QLabel(word, card)
-        chip.setObjectName("ctTopic")
-        topics.addWidget(chip)
-    topics.addWidget(InfoButton(card, tr("Licences, quotes and invoices for your team, too."), tr("Team needs")),
-                     0, Qt.AlignmentFlag.AlignVCenter)
-    topics.addStretch(1)
-    inner.addLayout(topics)
-
-    line = QHBoxLayout()
-    line.setSpacing(SPACE_OUTER)
-    address = QVBoxLayout()
-    address.setSpacing(SPACE_TIGHT)
-    email_label = QLabel(support_email, card)
-    email_label.setObjectName("ctEmail")
-    email_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    address.addWidget(email_label)
-    version = plugin_version()
-    if version:
-        version_label = QLabel(tr("{product} {version}").format(product=PRODUCT_NAME, version=version), card)
-        version_label.setObjectName("ctNote")
-        address.addWidget(version_label)
-    line.addLayout(address, 1)
-    copy_btn = QPushButton(tr("Copy email address"), card)
-    copy_btn.setStyleSheet(_BTN_PRIMARY)
-    keyboard_ring(copy_btn)
-    copy_btn.setFixedHeight(BTN_PILL_PX)
-    copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    copy_btn.setAutoDefault(False)
-
-    def _copy() -> None:
-        QApplication.clipboard().setText(support_email)
-        copy_btn.setText(tr("Copied"))
-        mark.fire("run.done")
-
-    copy_btn.clicked.connect(_copy)
-    line.addWidget(copy_btn, 0, Qt.AlignmentFlag.AlignVCenter)
-    inner.addLayout(line)
-
-    if call_url:
-        rule = QFrame(card)
-        rule.setObjectName("ctRule")
-        inner.addWidget(rule)
-        team = QHBoxLayout()
-        team.setSpacing(SPACE_OUTER)
-        note = QLabel(tr("For a team, a call is quickest."), card)
-        note.setObjectName("ctSub")
-        note.setWordWrap(True)
-        team.addWidget(note, 1)
-        call_btn = QPushButton(tr("Book a video call"), card)
-        call_btn.setStyleSheet(_BTN_GHOST)
-        keyboard_ring(call_btn)
-        call_btn.setFixedHeight(BTN_PILL_PX)
-        call_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        call_btn.setAutoDefault(False)
-        call_btn.clicked.connect(lambda: open_external_url(call_url, parent=dlg))
-        team.addWidget(call_btn, 0, Qt.AlignmentFlag.AlignVCenter)
-        inner.addLayout(team)
-    lay.addWidget(card)
-
-    apply_font_scale_to_tree(dlg)
-    dlg.adjustSize()
-    size_within_screen(dlg, max(dlg.width(), scale_px_length(520)), dlg.height(), scale_px_length(420), 0)
-    mark.put(seat.width() / 2.0, seat.height() - 2.0, scale_px_length(44))
-    exec_dialog(dlg)

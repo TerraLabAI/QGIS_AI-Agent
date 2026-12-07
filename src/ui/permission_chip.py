@@ -41,7 +41,7 @@ from ..core.plan import autopilot_open
 from ..core.served_state import get_pro_offer
 from .cards_click import PressSurface
 from .confirm_dialog import ask_confirm
-from .font_scale import scale_qss_font_px
+from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import icon_for, pixmap_for
 from .quota_card import get_pro_label, pro_price_per_month, trial_cta, trial_short
 from .shared import paint_styled_ground, place_by_box, released_on, round_popup_corners, settle_hover, show_popped
@@ -73,9 +73,10 @@ from .style import (
     SURFACE,
     TAGS,
     WEIGHT_MEDIUM,
+    keyboard_ring,
     repolish,
 )
-from .widgets import paint_keyboard_ring
+from .widgets import ElidedLabel, paint_keyboard_ring
 
 CAREFUL, ASK, AUTO = "careful", "ask", "auto"
 MODES = (CAREFUL, ASK, AUTO)
@@ -101,7 +102,7 @@ DEFAULT_MODE = ASK
 
 MODE_VISUALS = {
     CAREFUL: ("shield", TAGS["info"][1]),
-    ASK: ("shield_check", ACCENT),
+    ASK: ("shield_check", ACCENT_INK),
     AUTO: ("bolt", RED),
 }
 _TILE_SIZE = 26
@@ -169,6 +170,7 @@ def select_qss(name: str) -> str:
         f" padding: 0 {_CHEVRON_SIZE + 8}px 0 8px; font-size: {FONT_HINT}px; }}"
         f"QToolButton#{name}:hover {{ color: {INK}; }}"
         f'QToolButton#{name}:pressed, QToolButton#{name}[active="true"] {{ color: {INK}; }}'
+        f"QToolButton#{name}:disabled {{ color: {INK_2}; background: transparent; }}"
     )
 
 
@@ -197,6 +199,7 @@ _POPOVER_QSS = scale_qss_font_px(
     f" border-radius: {RADIUS_CONTROL}px; padding: 0 8px; font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; }}"
     f"QPushButton#permissionCta:hover {{ background: {OFFER_FILL_HOVER}; }}"
     f"QPushButton#permissionCta:pressed {{ background: {OFFER_FILL_PRESSED}; }}"
+    f'QPushButton#permissionCta[ring="true"]:focus {{ border: 2px solid {ACCENT_INK}; padding: 0 6px; outline: none; }}'
     "QLabel { background: transparent; border: none; }"
 )
 
@@ -236,7 +239,7 @@ class _ModeRow(PressSurface):
         col = QVBoxLayout()
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(_ROW_GAP)
-        self._name = QLabel(name, self)
+        self._name = ElidedLabel(name, self)
         self._name.setObjectName("permissionName")
         col.addWidget(self._name)
         self._note = QLabel(line, self)
@@ -249,9 +252,10 @@ class _ModeRow(PressSurface):
         col.addWidget(self._price)
         self._cta = QPushButton(self)
         self._cta.setObjectName("permissionCta")
-        self._cta.setFixedHeight(_CTA_PX)
+        self._cta.setFixedHeight(scale_px_length(_CTA_PX))
         self._cta.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._cta.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._cta.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        keyboard_ring(self._cta)
         self._cta.clicked.connect(lambda: self.locked_picked.emit(self.approval))
         self._cta.hide()
         col.addWidget(self._cta, 0, Qt.AlignmentFlag.AlignLeft)
@@ -621,6 +625,7 @@ class PermissionChip(QToolButton):
 
         if compact:
             return BTN_SMALL_PX
+        self.ensurePolished()
         name = self._names().get(self.mode(), "")
         return 6 + _SHIELD_SIZE + self.fontMetrics().horizontalAdvance(name) + 4 + _CHEVRON_SIZE + 10 + 2
 
@@ -666,6 +671,8 @@ class PermissionChip(QToolButton):
         from qgis.PyQt.QtGui import QPainter
 
         painter = QPainter(self)
+        if not self.isEnabled():
+            painter.setOpacity(0.45)
         if self._compact:
             glyph, accent = self._chip_visual()
             painter.drawPixmap((self.width() - _SHIELD_SIZE) // 2, (self.height() - _SHIELD_SIZE) // 2,
@@ -685,7 +692,7 @@ class PermissionChip(QToolButton):
     def changeEvent(self, event):  # noqa: N802
         super().changeEvent(event)
         try:
-            if event.type() == QEvent.Type.PaletteChange:
+            if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.EnabledChange):
                 self._paint()
         except (RuntimeError, AttributeError):
             pass
@@ -750,7 +757,6 @@ class PermissionChip(QToolButton):
                 ("undo", self.tr("Undo is there") + "\n" + self.tr(
                     "It brings your project back. Files on disk are not covered."), ACCENT_INK),
             ),
-            note=self.tr("The next chat starts in Balanced again."),
             cancel_text=self.tr("Cancel"),
             confirm_text=self.tr("Turn on Autopilot"),
             glyph=glyph,

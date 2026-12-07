@@ -17,9 +17,10 @@ from qgis.PyQt.QtCore import QAbstractAnimation, QPropertyAnimation, QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QPainter, QPen
 from qgis.PyQt.QtWidgets import QGraphicsOpacityEffect, QWidget
 
+from ..core.host_platform import prefers_reduced_motion
 from .font_scale import scale_point_size, widget_pixel_ratio
-from .icons import ink_of, paper_of, render_pixmap
-from .style import EASE_ENTER, FONT_BODY, FONT_HEADING, MOTION_FADE_MS, RADIUS_PANEL, accent_color
+from .icons import ink_of, render_pixmap
+from .style import EASE_ENTER, FONT_BODY, FONT_HEADING, MOTION_FADE_MS, PAGE, RADIUS_PANEL, accent_color, qcolor
 
 _INSET = 12
 _GLYPH = 32
@@ -45,9 +46,7 @@ class DropOverlay(QWidget):
         self._title = self.tr("Drop to add to the chat")
         self._subtitle = self.tr("Photos, files, or a layer of this project")
         self._glyph = "layers"
-        self._fade = QGraphicsOpacityEffect(self)
-        self._fade.setOpacity(1.0)
-        self.setGraphicsEffect(self._fade)
+        self._fade_anim = None
         self.hide()
 
     def show_over(self, host: QWidget, glyph: str = "layers") -> None:
@@ -57,34 +56,47 @@ class DropOverlay(QWidget):
         self.raise_()
         if not self.isVisible():
             self.show()
-            self._fade_in()
+            if not prefers_reduced_motion():
+                self._fade_in()
         self.update()
 
     def _fade_in(self) -> None:
         try:
-            self._fade.setOpacity(0.0)
-            fade = QPropertyAnimation(self._fade, b"opacity", self)
+            self.stop_animations()
+            effect = QGraphicsOpacityEffect(self)
+            effect.setOpacity(0.0)
+            self.setGraphicsEffect(effect)
+            fade = QPropertyAnimation(effect, b"opacity", self)
             fade.setDuration(_FADE_MS)
             fade.setStartValue(0.0)
             fade.setEndValue(1.0)
             fade.setEasingCurve(EASE_ENTER)
+            fade.finished.connect(self._clear_effect)
 
 
             self._fade_anim = fade
             fade.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
         except (RuntimeError, AttributeError, TypeError):
-            self._fade.setOpacity(1.0)
+            self.setGraphicsEffect(None)
+
+    def _clear_effect(self) -> None:
+        self._fade_anim = None
+        self.setGraphicsEffect(None)
 
     def stop_animations(self) -> None:
 
         fade = getattr(self, "_fade_anim", None)
         self._fade_anim = None
-        if fade is None:
-            return
-        try:
-            fade.stop()
-        except (RuntimeError, AttributeError):
-            pass
+        if fade is not None:
+            try:
+                fade.stop()
+            except (RuntimeError, AttributeError):
+                pass
+        self.setGraphicsEffect(None)
+
+    def hideEvent(self, event):  # noqa: N802
+        self.stop_animations()
+        super().hideEvent(event)
 
     def sync_geometry(self, host: QWidget) -> None:
         if self.isVisible():
@@ -95,8 +107,7 @@ class DropOverlay(QWidget):
         try:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
             ink = ink_of(self)
-            paper = paper_of(self)
-            ground = QColor(paper)
+            ground = QColor(qcolor(PAGE))
             ground.setAlpha(_GROUND_ALPHA)
             painter.fillRect(self.rect(), ground)
 
@@ -117,10 +128,13 @@ class DropOverlay(QWidget):
             title_font.setWeight(QFont.Weight.DemiBold)
             body_font = QFont(self.font())
             body_font.setPixelSize(scale_point_size(FONT_BODY))
+            text_box = field.adjusted(12, 0, -12, 0)
+            text_w = max(40, int(text_box.width()))
+            wrap_flags = int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap)
             painter.setFont(title_font)
-            title_h = painter.fontMetrics().height()
+            title_h = painter.fontMetrics().boundingRect(0, 0, text_w, 1000, wrap_flags, self._title).height()
             painter.setFont(body_font)
-            body_h = painter.fontMetrics().height()
+            body_h = painter.fontMetrics().boundingRect(0, 0, text_w, 1000, wrap_flags, self._subtitle).height()
 
             total = _GLYPH + _GLYPH_GAP + title_h + _LINE_GAP + body_h
             top = field.center().y() - total / 2
@@ -131,16 +145,14 @@ class DropOverlay(QWidget):
             y = top + _GLYPH + _GLYPH_GAP
             painter.setFont(title_font)
             painter.setPen(ink)
-            painter.drawText(QRectF(field.left(), y, field.width(), title_h),
-                             int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter),
-                             self._title)
+            painter.drawText(QRectF(text_box.left(), y, text_box.width(), title_h + 2),
+                             wrap_flags, self._title)
             y += title_h + _LINE_GAP
             muted = QColor(ink)
             muted.setAlpha(_MUTED_ALPHA)
             painter.setFont(body_font)
             painter.setPen(muted)
-            painter.drawText(QRectF(field.left(), y, field.width(), body_h),
-                             int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter),
-                             self._subtitle)
+            painter.drawText(QRectF(text_box.left(), y, text_box.width(), body_h + 2),
+                             wrap_flags, self._subtitle)
         finally:
             painter.end()

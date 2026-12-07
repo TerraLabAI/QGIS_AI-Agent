@@ -8,13 +8,13 @@
 from __future__ import annotations
 
 import contextlib
-import html
 
 from qgis.PyQt.QtCore import QEvent, QObject, Qt
 from qgis.PyQt.QtGui import QKeyEvent, QKeySequence
 from qgis.PyQt.QtWidgets import (
     QApplication,
     QGraphicsOpacityEffect,
+    QHBoxLayout,
     QLineEdit,
     QPlainTextEdit,
     QShortcut,
@@ -26,13 +26,12 @@ from ..core import trace
 from ..core.background import gc_paused, run_sliced
 from ..core.qt_compat import one_shot
 from . import memory_mascot
-from .bubbles import UserBubble
+from .bubbles import AgentBubble, MemoryButton, UserBubble
 from .chat_panel_shared import RestoreDivider
 from .checkpoint_sheet import changes_tooltip, history_rows, long_reason, losses, not_restored_line, row_target, usable
 from .shared import CHECKPOINTS_KEYS, STEP_BACK_KEYS, STEP_FORWARD_KEYS, TURN_DIVIDER_OBJECT
-from .style import MUTED
+from .style import SPACE_TIGHT
 from .thread_replay import replay_steps
-from .trace import RunFootnote
 
 REPLAY_SLICE_MS = 24
 UNDONE_OPACITY = 0.45
@@ -109,7 +108,6 @@ class _ChatPanelThreads:
         self._composer_host.setVisible(self._composer_shown())
         self.notice_bar.setVisible(not gated and bool(self.notice_bar.notice_id()))
         self.header.set_history_available(signed_in and empty and not gated)
-        self.header.set_feedback_available(signed_in and not empty and not gated)
         self._sync_new_chat()
         stage = getattr(self, "mascot_stage", None)
         if stage is not None:
@@ -137,6 +135,7 @@ class _ChatPanelThreads:
             sidebar.new_thread_requested.connect(self.new_thread_requested.emit)
             sidebar.search_requested.connect(lambda: self.header.history_menu().show_over(self))
             sidebar.thread_selected.connect(self.thread_selected.emit)
+            sidebar.thread_delete_requested.connect(self.thread_delete_requested.emit)
             sidebar.upgrade_requested.connect(lambda: self._on_upgrade("sidebar"))
             sidebar.upgrade_shown.connect(lambda: self._note_upsell("sidebar"))
             self.mascot_stage.watch(sidebar._upgrade_row, "plan.hover")
@@ -537,48 +536,51 @@ class _ChatPanelThreads:
 
 
 
+
         text = str(text or "").strip()
         if not text:
             return
-
-        self._memory_line(self.tr("Added to memory: {0}").format(text.rstrip(" .!?;,")), key,
-                          self.tr("Removed from memory"))
+        self._memory_entry(text, key, self.tr("Removed from memory"))
 
     def note_setting(self, setting: str, value: str, key: str = "") -> None:
 
         if not str(setting or "").strip():
             return
-        self._memory_line(self.tr("Changed {0} to {1}").format(setting, value), key,
-                          self.tr("Setting put back"))
+        self._memory_entry(self.tr("Changed {0} to {1}").format(setting, value), key,
+                           self.tr("Setting put back"))
 
-    def _memory_line(self, sentence: str, key: str, undone: str) -> None:
-        note = RunFootnote()
-        note.setWordWrap(True)
-        if key:
-            note.setTextFormat(Qt.TextFormat.RichText)
-            link = f"<a href=\"undo\" style=\"color: {MUTED};\">{html.escape(self.tr('Undo'))}</a>"
-            note.setText(f"{html.escape(sentence)} · {link}")
-            note.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse
-                                         | Qt.TextInteractionFlag.TextSelectableByMouse)
+    def _memory_entry(self, sentence: str, key: str, undone: str) -> None:
 
-            def _undo(_href: str, line=note, wanted=str(key)) -> None:
-                line.setTextFormat(Qt.TextFormat.PlainText)
-                line.setText(undone)
-                self.memory_undo_requested.emit(wanted)
-                memory_mascot.play(self.mascot_stage.mascot, memory_mascot.UNDONE, line)
-
-            note.linkActivated.connect(_undo)
-        else:
-            note.setText(sentence)
-        note.show()
-
-
+        run = str(key or "").rpartition(":")[0]
+        answers = [w for w in self.message_list.widgets()
+                   if isinstance(w, AgentBubble) and w.run_id and w.is_finished()]
+        bubble = next((b for b in reversed(answers) if b.run_id == run), None) if run else (
+            answers[-1] if answers else None)
         follow = self.message_list.at_bottom()
-        self._add(note)
+        if bubble is not None:
+            button = bubble.memory()
+        else:
+
+            row = QWidget()
+            line = QHBoxLayout(row)
+            line.setContentsMargins(SPACE_TIGHT, 0, SPACE_TIGHT, 0)
+            button = MemoryButton(row)
+            line.addWidget(button)
+            line.addStretch(1)
+            self._add(row)
+        if not button.entries():
+            button.undo_requested.connect(lambda wanted, b=button: self._on_memory_undo(wanted, b))
+            button.manage_requested.connect(lambda: self.open_settings_page_requested.emit("memory"))
+        button.add(sentence, key, undone)
+
         if follow:
             self.message_list.scroll_to_bottom()
 
-        memory_mascot.play(self.mascot_stage.mascot, memory_mascot.SAVED, note)
+        memory_mascot.play(self.mascot_stage.mascot, memory_mascot.SAVED, button)
+
+    def _on_memory_undo(self, key: str, button) -> None:
+        self.memory_undo_requested.emit(key)
+        memory_mascot.play(self.mascot_stage.mascot, memory_mascot.UNDONE, button)
 
     def clear_draft(self) -> None:
 

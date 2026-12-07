@@ -73,7 +73,9 @@ def replaceable(path) -> bool:
         full = os.path.abspath(os.path.expanduser(os.fsdecode(os.fspath(path))))
     except (TypeError, ValueError):
         return False
-    return not refused_share(full) and full in code_tripwire.CREATED and os.path.isfile(full)
+    if refused_share(full) or not os.path.isfile(full):
+        return False
+    return full in code_tripwire.CREATED or code_tripwire.undo_keeps(full)
 
 
 def _read_encoding(file) -> str:

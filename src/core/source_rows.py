@@ -19,12 +19,12 @@ from __future__ import annotations
 import json
 import urllib.parse
 
-from qgis.PyQt.QtCore import QUrl
+from qgis.PyQt.QtCore import QTimer, QUrl
 from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 
 from .i18n import current_locale
 from .numbers import as_int
-from .qt_compat import disconnect_quietly
+from .qt_compat import disconnect_quietly, qt_deleted
 from .settings import Settings
 
 OTHER = "__other__"
@@ -174,7 +174,15 @@ def fetch(on_done, family: str = "", query: str = "", country: str = ""):
     request.setRawHeader(b"Authorization", f"Bearer {key}".encode())
     reply = QgsNetworkAccessManager.instance().get(request)
 
+    done = False
+
     def finished() -> None:
+        nonlocal done
+        if done:
+            return
+        done = True
+        if qt_deleted(reply):
+            return
         try:
             if reply.error() != QNetworkReply.NetworkError.NoError:
                 on_done([], reply.errorString() or "network error")
@@ -193,9 +201,15 @@ def fetch(on_done, family: str = "", query: str = "", country: str = ""):
         except RuntimeError:
             pass
         finally:
-            reply.deleteLater()
+            try:
+                if not qt_deleted(reply):
+                    reply.deleteLater()
+            except RuntimeError:
+                pass
 
     reply.finished.connect(finished)
+    if reply.isFinished():
+        QTimer.singleShot(0, finished)
     return reply
 
 

@@ -5,11 +5,6 @@
 
 
 
-
-
-
-
-
 from __future__ import annotations
 
 import datetime
@@ -20,7 +15,6 @@ from ..core.logger import log, log_warning
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
 from . import aiseg_review, aiseg_vectorize, cost_guard, zone_facts
 from . import sibling_setup as _setup
-from .adapters.ai_edit_access import ACCESS as AIEDIT
 from .aiseg_review import AISEG_REVIEW_API
 from .handoff_reads import (
     _aiseg_raster_layer,
@@ -93,10 +87,6 @@ def aiseg_not_running_status(presence: dict) -> dict:
 
 
 def register_integration_tools(registry: ToolRegistry):
-
-
-
-
     registry.register(Tool(
         name="ai_segment_status",
         danger="read",
@@ -117,124 +107,10 @@ def register_integration_tools(registry: ToolRegistry):
         handler=_aiseg_load_model,
     ))
 
-    _register_aiedit_generate(registry)
-    _register_aiedit_actions(registry)
     _try_register_aiseg_auto(registry)
 
 
     aiseg_review.sync(registry)
-
-
-def _register_aiedit_actions(registry: ToolRegistry):
-
-
-
-
-
-
-
-
-
-
-
-    try:
-        registry.register(Tool(
-            name="ai_edit_vectorize",
-            danger="destructive",
-            input_schema={
-                "type": "object",
-                "properties": {
-                    "layer_name": {
-                        "type": "string",
-                    },
-                    "target_rgb": {
-                        "type": "array",
-                        "items": {"type": "integer", "minimum": 0, "maximum": 255},
-                        "minItems": 3,
-                        "maxItems": 3,
-                    },
-                    "tolerance": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 255,
-                    },
-                    "simplify_factor": {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 100,
-                    },
-                    "class_label": {
-                        "type": "string",
-                    },
-                },
-                "required": ["target_rgb"],
-            },
-            handler=_aiedit_vectorize,
-        ))
-        log("AI Edit action tools registered (vectorize)")
-    except Exception as e:
-        log_warning(f"Failed to register AI Edit action tools: {e}")
-
-
-def _register_aiedit_generate(registry: ToolRegistry):
-
-
-
-    try:
-        registry.register(Tool(
-            name="ai_edit_generate",
-            danger="destructive",
-            input_schema={
-                "type": "object",
-                "properties": {
-                    "prompt": {
-                        "type": "string",
-                    },
-                    "bbox": {
-                        "oneOf": [
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "xmin": {"type": "number"},
-                                    "ymin": {"type": "number"},
-                                    "xmax": {"type": "number"},
-                                    "ymax": {"type": "number"},
-                                },
-                                "required": ["xmin", "ymin", "xmax", "ymax"],
-                            },
-                            {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
-                        ],
-                    },
-
-                    "crs": {"type": "string"},
-                    "use_canvas_extent": {
-                        "type": "boolean",
-                    },
-                    "use_zone": {
-                        "type": "boolean",
-                    },
-                    "resolution": {
-                        "type": "string",
-                        "enum": ["1K", "2K", "4K"],
-                    },
-                    "reference_layers": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                    },
-                    "template_id": {
-                        "type": "string",
-                    },
-                    "confirm_area_km2": {
-                        "type": "number",
-                    },
-                },
-            },
-            handler=_aiedit_generate,
-        ))
-        log("AI Edit integration tools registered")
-
-    except Exception as e:
-        log_warning(f"Failed to register AI Edit tools: {e}")
 
 
 def _try_register_aiseg_auto(registry: ToolRegistry):
@@ -306,100 +182,6 @@ def _try_register_aiseg_auto(registry: ToolRegistry):
         log_warning(f"Failed to register AI Segmentation automatic detection tools: {e}")
 
 
-def _aiedit_get_presets(args: dict) -> dict:
-    try:
-        return AIEDIT.presets()
-    except Exception as e:
-        return tool_error(f"Failed to get presets: {str(e)}")
-
-
-def _aiedit_get_credits(args: dict) -> dict:
-    try:
-        return AIEDIT.credits()
-    except Exception as e:
-        return tool_error(f"Failed to get credits: {str(e)}")
-
-
-def _aiedit_status(args: dict) -> dict:
-
-    try:
-        found = _setup.presence(siblings.AI_EDIT)
-        if found["plugin"] is None:
-            return _setup.not_running("ai_edit", found)
-        status = AIEDIT.status()
-        status["resolutions"] = AIEDIT.resolutions()
-        state = interactive_state(getattr(found["plugin"], "mcp_api", None))
-        if state is not None:
-            status["interactive"] = state
-        if _setup.signed_in("ai_edit", found["plugin"]) is False or status.get("state") == "NEEDS_ACTIVATION":
-            return _setup.signed_out("ai_edit", status)
-        if status.get("state") == "NO_PANEL":
-
-            status["name"], status["label"] = _setup._name("ai_edit"), _setup._label("ai_edit")
-        return status
-    except Exception as e:
-        return {**tool_error(f"AI Edit status failed: {e}"), "ready": False}
-
-
-def _aiedit_generate(args: dict) -> dict:
-
-
-
-    use_canvas = bool(args.get("use_canvas_extent"))
-    use_zone = bool(args.get("use_zone"))
-    if args.get("bbox") is None and not use_canvas and not use_zone and AIEDIT.current_zone() is None:
-        return tool_error("No zone was given for the generation.", "INVALID_ARGS", hint="ai_edit_needs_zone")
-
-
-    shown = _setup.show_panel("ai_edit")
-    try:
-        params = {
-            "bbox": args.get("bbox"),
-            "crs": args.get("crs"),
-            "use_canvas_extent": use_canvas,
-            "use_zone": use_zone,
-            "resolution": args.get("resolution"),
-            "layer_name": args.get("layer_name"),
-            "reference_layers": args.get("reference_layers"),
-            "template_id": args.get("template_id"),
-        }
-        if "prompt" in args:
-            params["prompt"] = args["prompt"]
-        result = AIEDIT.run_generation(params)
-
-        if isinstance(result, dict) and "ai_edit_generation_status" in str(result.get("note") or ""):
-            result["note"] = result["note"].replace("ai_edit_generation_status", "ai_edit action generation_status")
-        if shown and isinstance(result, dict) and "_error" not in result:
-            result["panel_opened"] = True
-            result["tell_user_hint"] = coded_fact(hint="aiedit_panel_open")["hint"]
-        return result
-    except Exception as e:
-        log_warning(f"AI Edit generation failed: {e}")
-        return tool_error(f"AI Edit generation failed: {str(e)}")
-
-
-def _aiedit_cancel(args: dict) -> dict:
-    try:
-        return AIEDIT.cancel(bool(args.get("exit", False)))
-    except Exception as e:
-        log_warning(f"AI Edit cancel failed: {e}")
-        return tool_error(f"AI Edit cancel failed: {str(e)}")
-
-
-def _aiedit_vectorize(args: dict) -> dict:
-    try:
-        return AIEDIT.vectorize({
-            "layer_name": args.get("layer_name"),
-            "target_rgb": args.get("target_rgb"),
-            "tolerance": args.get("tolerance"),
-            "simplify_factor": args.get("simplify_factor"),
-            "class_label": args.get("class_label"),
-        })
-    except Exception as e:
-        log_warning(f"AI Edit vectorize failed: {e}")
-        return tool_error(f"AI Edit vectorize failed: {str(e)}")
-
-
 def _show_sibling(which: str) -> bool:
 
 
@@ -414,14 +196,6 @@ def _show_sibling(which: str) -> bool:
     except Exception as exc:  # noqa: BLE001
         log_warning(f"{which} panel not raised: {exc}")
         return False
-
-
-def _aiedit_select_version(args: dict) -> dict:
-    try:
-        return AIEDIT.select_version(args.get("index"))
-    except Exception as e:
-        log_warning(f"AI Edit select_version failed: {e}")
-        return tool_error(f"AI Edit select_version failed: {str(e)}")
 
 
 def _aiseg_status(args: dict) -> dict:

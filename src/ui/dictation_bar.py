@@ -18,6 +18,9 @@
 
 
 
+
+
+
 from __future__ import annotations
 
 import html
@@ -41,6 +44,7 @@ from .settings_pages import PRIMARY_BTN_QSS
 from .shared import available_screen_rect, exec_dialog
 from .style import (
     ACCENT,
+    ACCENT_INK,
     BTN_PRIMARY_WIDE_PX,
     BTN_PX,
     CARD_PADDING,
@@ -49,10 +53,13 @@ from .style import (
     FONT_BODY,
     FONT_HEADING,
     GREEN_TINT,
+    HOVER,
+    HOVER_ON,
     INK,
     INK_2,
     INK_3,
     RADIUS_CARD,
+    RADIUS_CONTROL,
     SPACE_CARD,
     SPACE_OUTER,
     SPACE_STAGE,
@@ -60,6 +67,7 @@ from .style import (
     WEIGHT_MEDIUM,
     WEIGHT_TITLE,
     accent_ink,
+    keyboard_ring,
     qcolor,
     with_platform_font,
 )
@@ -139,7 +147,8 @@ class DictationBar(_Painted):
         self._frozen = False
         self._tick_at = self._begun = time.monotonic()
         self._bars.start()
-        self._frames.start()
+        if not prefers_reduced_motion():
+            self._frames.start()
         self.update()
 
     def add_level(self, level: float) -> None:
@@ -233,7 +242,7 @@ class _Status(_Painted):
         self._frames = QTimer(self)
         self._frames.setInterval(33)
         self._frames.timeout.connect(self.update)
-        self.setFixedHeight(BTN_PX)
+        self.setFixedHeight(scale_px_length(BTN_PX))
 
     def show_listening(self, word: str, clock_text: str) -> None:
         self._set(word, clock_text, True)
@@ -271,7 +280,7 @@ class _Status(_Painted):
 
         digits = "".join("0" if c.isdigit() else c for c in self._time)
         wide = metrics.horizontalAdvance(self._word) + (metrics.horizontalAdvance("  " + digits) if digits else 0)
-        return QSize(8 + (18 if self._live else 0) + wide + 6, BTN_PX)
+        return QSize(8 + (18 if self._live else 0) + wide + 6, scale_px_length(BTN_PX))
 
     def _paint(self, painter: QPainter) -> None:
         x, mid = 8.0, self.height() / 2.0
@@ -298,12 +307,18 @@ class _Status(_Painted):
             light.setColorAt(0.5, qcolor(INK))
             light.setColorAt(1.0, qcolor(INK_3))
             painter.setPen(QPen(QBrush(light), 1))
-        painter.drawText(QRectF(x, 0, self.width() - x, self.height()), flags, self._word)
+        time_w = 0
         if self._time:
-            x += metrics.horizontalAdvance(self._word + "  ")
+            cell = metrics.horizontalAdvance("0")
+            time_w = metrics.horizontalAdvance("  ") + sum(
+                cell if ch.isdigit() else metrics.horizontalAdvance(ch) for ch in self._time)
+        word_room = max(20, int(self.width() - x - time_w - 4))
+        shown_word = metrics.elidedText(self._word, Qt.TextElideMode.ElideRight, word_room)
+        painter.drawText(QRectF(x, 0, word_room, self.height()), flags, shown_word)
+        if self._time:
+            x += metrics.horizontalAdvance(shown_word + "  ")
             painter.setPen(qcolor(INK_3))
 
-            cell = metrics.horizontalAdvance("0")
             centred = int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
             for char in self._time:
                 wide = cell if char.isdigit() else metrics.horizontalAdvance(char)
@@ -326,7 +341,8 @@ class _Ring(_Painted):
 
     def showEvent(self, event):  # noqa: N802
         self._since = time.monotonic()
-        self._frames.start()
+        if not prefers_reduced_motion():
+            self._frames.start()
         super().showEvent(event)
 
     def hideEvent(self, event):  # noqa: N802
@@ -365,7 +381,8 @@ class _Voice(_Painted):
         self._frames.timeout.connect(self.update)
 
     def showEvent(self, event):  # noqa: N802
-        self._frames.start()
+        if not prefers_reduced_motion():
+            self._frames.start()
         super().showEvent(event)
 
     def hideEvent(self, event):  # noqa: N802
@@ -440,6 +457,7 @@ class _Notice(QDialog):
             PRIMARY_BTN_QSS + scale_qss_font_px(f"QPushButton {{ font-size: {FONT_BASE}px; }}"))
         self.confirm_button.setFixedHeight(scale_px_length(BTN_PRIMARY_WIDE_PX))
         self.confirm_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        keyboard_ring(self.confirm_button)
         self.confirm_button.clicked.connect(self.accept)
         column.addWidget(self.confirm_button)
         column.addSpacing(SPACE_TIGHT)
@@ -447,9 +465,13 @@ class _Notice(QDialog):
         self.cancel_button.setObjectName("dictationNoticeCancel")
         self.cancel_button.setFlat(True)
         self.cancel_button.setStyleSheet(scale_qss_font_px(
-            f"QPushButton {{ background: transparent; border: none; color: {INK_2}; font-size: {FONT_BODY}px;"
-            f" padding: 8px 12px; }} QPushButton:hover {{ color: {INK}; }}"))
+            f"QPushButton {{ background: transparent; border: none; border-radius: {RADIUS_CONTROL}px;"
+            f" color: {INK_2}; font-size: {FONT_BODY}px; padding: 8px 12px; }}"
+            f"QPushButton:hover {{ color: {INK}; background: {HOVER}; }}"
+            f"QPushButton:pressed {{ color: {INK}; background: {HOVER_ON}; }}"
+            f'QPushButton[ring="true"]:focus {{ border: 2px solid {ACCENT_INK}; padding: 6px 10px; outline: none; }}'))
         self.cancel_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        keyboard_ring(self.cancel_button)
         self.cancel_button.clicked.connect(self.reject)
         column.addWidget(self.cancel_button)
 
@@ -477,8 +499,8 @@ class _Notice(QDialog):
                                    f"font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: "
                                    f"{INK};", centred=False))
         link = (f'<a href="{html.escape(DICTATION_PRIVACY_URL, quote=True)}" style="color: {accent_ink()};'
-                f' text-decoration: none;">{html.escape(tr("Privacy Policy"))}</a>')
-        facts = self._line(html.escape(tr("Recorded only when you press the microphone, transcribed in the EU,"
+                f' text-decoration: underline;">{html.escape(tr("Privacy Policy"))}</a>')
+        facts = self._line(html.escape(tr("Recorded only when you press the microphone,"
                                           " never stored by TerraLab and never used to train AI.")) + " " + link,
                            text_width, f"font-size: {FONT_BODY}px; color: {INK_2};", centred=False, rich=True)
         facts.setObjectName("dictationNoticePrivacyText")
@@ -528,6 +550,18 @@ class ComposerDictation(QObject):
         self.button.clicked.connect(self._on_button)
         self.button.hide()
         row.insertWidget(row.indexOf(send_btn), self.button, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.cancel_button = IconButton(composer, "lu.x", _GLYPH)
+        self.cancel_button.setFixedSize(BTN_PX, BTN_PX)
+        self.cancel_button.setToolTip(self.tr("Cancel (Esc)"))
+        self.cancel_button.setAccessibleName(self.tr("Cancel dictation"))
+        self.cancel_button.clicked.connect(self.cancel)
+        self.cancel_button.hide()
+        row.insertWidget(row.indexOf(self.button), self.cancel_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        QWidget.setTabOrder(self.cancel_button, self.button)
+        self._send_after = False
+
+        self._live_at: int | None = None
+        self._live_len = 0
         self._ring = _Ring(self.button)
         self._eager = False
         self._ring_wait = QTimer(self)
@@ -547,8 +581,12 @@ class ComposerDictation(QObject):
         self._clock.timeout.connect(self._show_time)
         self._paint_button()
         composer.installEventFilter(self)
+        input_widget.installEventFilter(self)
 
     def eventFilter(self, watched, event):  # noqa: N802
+        if (watched is self._input and self._live_at is not None and event.type() == QEvent.Type.KeyPress
+                and self._on_bar_key(event.key())):
+            return True
 
 
         if (watched is self._composer and event.type() == QEvent.Type.Hide and not event.spontaneous()
@@ -564,6 +602,7 @@ class ComposerDictation(QObject):
         dictation.level.connect(self.bar.add_level)
         dictation.level.connect(self.status.add_level)
         dictation.text_ready.connect(self._on_text)
+        dictation.partial.connect(self._on_partial)
         dictation.failed.connect(self._on_failed)
         dictation.cut_at_limit.connect(self._on_cut)
         dictation.availability_changed.connect(self.sync)
@@ -600,8 +639,10 @@ class ComposerDictation(QObject):
         else:
             self._dictation.confirm()
 
-    def confirm(self) -> None:
+    def confirm(self, send: bool = False) -> None:
+
         if self._dictation is not None:
+            self._send_after = send and self.state == core.RECORDING
             self._dictation.confirm()
 
     def cancel(self) -> None:
@@ -620,7 +661,9 @@ class ComposerDictation(QObject):
     def _on_button(self) -> None:
         if self.state == core.IDLE:
             self._start()
-        else:
+        elif self.state == core.RECORDING:
+            self.confirm()
+        elif self.state != core.TRANSCRIBING:
             self.cancel()
 
     def _on_bar_key(self, key: int) -> bool:
@@ -628,35 +671,48 @@ class ComposerDictation(QObject):
             self.cancel()
             return True
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            self.confirm()
+            self.confirm(send=True)
             return True
         return False
 
     def _start(self) -> None:
+        from ..core.qt_compat import qt_deleted
+
         if self._dictation is None or self._composer.dictation_blocked():
             return
         if not self._composer.require_privacy_notice(self._start):
             return
-        if not self._notice_accepted():
+        if not self._notice_accepted() or qt_deleted(self) or self._dictation is None:
             return
         self._dictation.start()
 
     def _notice_accepted(self) -> bool:
 
+        from ..core.qt_compat import qt_deleted
+
         store = profile_settings()
         if str(store.value(_NOTICE_KEY, "")) == "1":
             return True
         dialog = _Notice(self._composer.window(), self.tr)
-        if exec_dialog(dialog) != QDialog.DialogCode.Accepted:
-            return False
+        try:
+            if exec_dialog(dialog) != QDialog.DialogCode.Accepted or qt_deleted(self):
+                return False
+        finally:
+            if not qt_deleted(dialog):
+                dialog.deleteLater()
         store.setValue(_NOTICE_KEY, "1")
         return True
 
 
 
     def _on_state(self, state: str) -> None:
+        from ..core.qt_compat import qt_deleted
+
         if state == core.IDLE:
             self._clock.stop()
+
+
+            QTimer.singleShot(0, lambda: None if qt_deleted(self) else self._end_live())
             if not self.bar.isHidden():
                 self.bar.hide()
                 self._input.show()
@@ -668,7 +724,8 @@ class ComposerDictation(QObject):
 
             self._eager = str(profile_settings().value(_MIC_OK_KEY, "")) == "1"
             if self._eager:
-                self._open_clip()
+                if not self._dictation.live:
+                    self._open_clip()
                 self.status.show_listening(self.tr("Listening"), clock(0))
             else:
                 self._ring_wait.start()
@@ -681,17 +738,21 @@ class ComposerDictation(QObject):
                 self.bar.hide()
                 self._input.show()
         elif state == core.RECORDING:
-            if self.bar.isHidden():
+            if self._dictation.streaming:
+                self._begin_live()
+            elif self.bar.isHidden():
                 self._open_clip()
             profile_settings().setValue(_MIC_OK_KEY, "1")
             self._show_time()
             self._clock.start()
         elif state == core.TRANSCRIBING:
             self._clock.stop()
-            self._show_bar()
-            self.bar.freeze()
+            if self._live_at is None:
+                self._show_bar()
+                self.bar.freeze()
             self.status.show_word(self.tr("Transcribing..."))
         self.status.setVisible(self.active)
+        self.cancel_button.setVisible(self.active)
         if state != core.STARTING:
             self._ring_wait.stop()
         self._ring.setVisible(state == core.ASKING)
@@ -723,18 +784,68 @@ class ComposerDictation(QObject):
         self.status.show_listening(
             self.tr("Listening"), f"{clock(elapsed)} / {clock(longest)}" if longest - elapsed <= 20 else clock(elapsed))
 
-    def _on_text(self, text: str) -> None:
-        cursor = self._input.textCursor()
-        before = self._input.toPlainText()[:cursor.selectionStart()]
-        lead = " " if before and not before[-1].isspace() else ""
-        self._input.append_text(lead + text)
+    def _begin_live(self) -> None:
+
+        if self._live_at is not None:
+            return
+        if not self.bar.isHidden():
+            self.bar.hide()
+            self._input.show()
+        self._live_at = self._input.textCursor().selectionStart()
+        self._live_len = 0
+        self._input.setReadOnly(True)
         self._input.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def _write_live(self, text: str) -> None:
+        if self._live_at is None:
+            return
+        before = self._input.toPlainText()[:self._live_at]
+        if text and before and not before[-1].isspace():
+            text = " " + text
+        cursor = self._input.textCursor()
+        cursor.setPosition(self._live_at)
+        cursor.setPosition(min(self._live_at + self._live_len, len(self._input.toPlainText())),
+                           cursor.MoveMode.KeepAnchor)
+        cursor.insertText(text)
+        self._live_len = len(text)
+        self._input.setTextCursor(cursor)
+        self._input.ensureCursorVisible()
+
+    def _end_live(self) -> None:
+
+        if self._live_at is None:
+            return
+        if self._live_len:
+            self._write_live("")
+        self._live_at = None
+        self._input.setReadOnly(False)
+        self._input.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def _on_partial(self, text: str) -> None:
+        self._write_live(text)
+
+    def _on_text(self, text: str) -> None:
+        if self._live_at is not None:
+            self._write_live(text)
+            self._live_at = None
+            self._input.setReadOnly(False)
+        else:
+            cursor = self._input.textCursor()
+            before = self._input.toPlainText()[:cursor.selectionStart()]
+            lead = " " if before and not before[-1].isspace() else ""
+            self._input.append_text(lead + text)
+        self._input.setFocus(Qt.FocusReason.OtherFocusReason)
+        if self._send_after:
+            self._send_after = False
+
+            self._composer.send_dictated()
 
     def _on_cut(self) -> None:
         minutes = max(1, (self._dictation.max_seconds if self._dictation else 180) // 60)
         self._composer.show_hint(self.tr("Stopped at {n} minutes, the longest one recording can be.").format(n=minutes))
 
     def _on_failed(self, code: str) -> None:
+        self._send_after = False
         if code == "mic_denied":
             profile_settings().remove(_MIC_OK_KEY)
         text, link = self._words(code)
@@ -783,9 +894,13 @@ class ComposerDictation(QObject):
         if self.state == core.IDLE:
             name, said = "lu.mic", self.tr("Dictate")
             tip = self.tr("Dictate ({shortcut})").format(shortcut=shortcut_text())
+        elif self.state in (core.RECORDING, core.TRANSCRIBING):
+            name, tip, said = "lu.mic", self.tr("Stop, keep the words"), self.tr("Stop dictation")
         else:
             name, tip, said = "lu.x", self.tr("Cancel (Esc)"), self.tr("Cancel dictation")
-        if self.active or self.state == core.IDLE:
+        if self.state in (core.RECORDING, core.TRANSCRIBING):
+            self.button.set_icon(name, _GLYPH, QColor(accent_ink()))
+        elif self.active or self.state == core.IDLE:
             self.button.set_icon(name, _GLYPH, qcolor(INK_2 if self.state == core.IDLE else INK))
         elif self._ring.isHidden():
 

@@ -19,6 +19,7 @@ from qgis.core import (
     QgsExpression,
     QgsExpressionContext,
     QgsExpressionContextUtils,
+    QgsFeature,
     QgsFeatureRequest,
     QgsField,
     QgsGeometry,
@@ -27,7 +28,6 @@ from qgis.core import (
     QgsRasterDataProvider,
     QgsRectangle,
     QgsVectorLayer,
-    QgsVectorLayerFeatureSource,
 )
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP, QThread, QTimer
@@ -335,11 +335,13 @@ def _describe_result(definition, query: str, args: dict, has_tables: bool) -> No
 def _read_rows(vlayer, fields: list, wanted: int) -> tuple:
 
     rows: list = []
+    layer_fields = vlayer.fields()
+    slots = [(name, layer_fields.indexOf(name)) for name in fields]
     features = vlayer.getFeatures(feature_request(geometry=False, limit=wanted + 1))
     for feature in features:
         if len(rows) == wanted:
             return rows, True
-        rows.append({name: py_value(feature[name]) for name in fields})
+        rows.append({name: py_value(feature[idx] if idx >= 0 else feature[name]) for name, idx in slots})
     return rows, False
 
 
@@ -703,26 +705,41 @@ def _calc_step(held) -> bool:
 
 
     most = max(1, int(limits.current("SYNC_FEATURE_LOOP_MAX")))
-    deadline = time.perf_counter() + background.SLOW_MAIN_THREAD_S * 0.8
+    perf = time.perf_counter
+    deadline = perf() + background.SLOW_MAIN_THREAD_S * 0.8
+    set_feature = ctx.setFeature
+    evaluate = expr.evaluate
+    has_eval_error = expr.hasEvalError
+    change_attr = layer.changeAttributeValue
+    created = state["created"]
+    qgis_null = vector_write._QGIS_NULL
+    read_old = vector_write.old_value
+    abort_on_error = state["on_error"] == "abort"
+    refused = state["refused"]
+    updated = 0
     for done, feat in enumerate(state["features"], 1):
-        ctx.setFeature(feat)
-        value = expr.evaluate(ctx)
-        if expr.hasEvalError():
+        set_feature(feat)
+        value = evaluate(ctx)
+        if has_eval_error():
             state["eval_errors"] += 1
             if not state["first_error"]:
                 state["first_error"] = expr.evalErrorString()
-            if state["on_error"] == "abort":
+            if abort_on_error:
+                state["updated"] += updated
                 state["failed"] = feat.id()
                 state["features"].close()
                 return True
             continue
 
-        if layer.changeAttributeValue(feat.id(), idx, value, vector_write.old_value(feat, idx)):
-            state["updated"] += 1
+        old = qgis_null if created else read_old(feat, idx)
+        if change_attr(feat.id(), idx, value, old):
+            updated += 1
         else:
-            state["refused"].append(feat.id())
-        if done >= most or time.perf_counter() >= deadline:
+            refused.append(feat.id())
+        if done >= most or ((done & 63) == 0 and perf() >= deadline):
+            state["updated"] += updated
             return False
+    state["updated"] += updated
     state["features"].close()
     return True
 
@@ -865,10 +882,20 @@ def _invalid_layer_error(layer) -> dict | None:
         hint="layer_invalid", layer=layer.name())
 
 
+_DIRECT_KEY_TYPES = (str, int, bool)
+
+
 def _count_key(value):
 
 
-    return None if py_value(value) is None else (type(value).__name__, str(value))
+    if value is None:
+        return None
+    kind = type(value)
+    if kind in _DIRECT_KEY_TYPES:
+        return (kind, value)
+    if kind is float:
+        return (float, str(value))
+    return None if py_value(value) is None else (kind.__name__, str(value))
 
 
 def _unique_values_plan(args: dict) -> dict:
@@ -886,9 +913,13 @@ def _unique_values_plan(args: dict) -> dict:
     limit, error = _unique_limit(args)
     if error:
         return error
-    request = QgsFeatureRequest().setFlags(QgsFeatureRequest.Flag.NoGeometry)
+    request = QgsFeatureRequest().setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
     request.setSubsetOfAttributes([idx])
-    return {"source": QgsVectorLayerFeatureSource(layer), "request": request, "index": idx, "limit": limit,
+    from .layer_lookup import safe_feature_source
+    source, src_err = safe_feature_source(layer)
+    if src_err:
+        return src_err
+    return {"source": source, "request": request, "index": idx, "limit": limit,
             "scan_cap": limits.current("MAX_FEATURES_MATERIALISED"), "layer_id": layer.id(),
             "name": layer.name(), "field": field}
 
@@ -907,21 +938,50 @@ def _unique_values_off_thread(args: dict) -> dict:
     halted, over, failure = threading.Event(), threading.Event(), []
 
     def reader(source, request):
+        idx = plan["index"]
+        scan_cap = plan["scan_cap"]
+        limit = plan["limit"]
+        is_halted = halted.is_set
+        seen_get = seen.get
+        key_for = _count_key
+        scanned = 0
         try:
             with background.on_any_failure(failure.append):
                 features = source.getFeatures(request)
                 try:
-                    for feature in features:
-                        if halted.is_set():
-                            return
-                        value = feature[plan["index"]]
-                        entry = seen.setdefault(_count_key(value), [value, 0])
-                        entry[1] += 1
-                        state["scanned"] += 1
-                        if state["scanned"] >= plan["scan_cap"] or (not with_counts and len(seen) > plan["limit"]):
-                            return
+                    nxt = getattr(features, "nextFeature", None)
+                    if nxt is not None:
+                        buf = QgsFeature()
+                        while nxt(buf):
+                            if (scanned & 255) == 0 and is_halted():
+                                return
+                            value = buf[idx]
+                            key = key_for(value)
+                            entry = seen_get(key)
+                            if entry is None:
+                                seen[key] = [value, 1]
+                            else:
+                                entry[1] += 1
+                            scanned += 1
+                            if scanned >= scan_cap or (not with_counts and len(seen) > limit):
+                                return
+                    else:
+                        for feature in features:
+                            if (scanned & 255) == 0 and is_halted():
+                                return
+                            value = feature[idx]
+                            key = key_for(value)
+                            entry = seen_get(key)
+                            if entry is None:
+                                seen[key] = [value, 1]
+                            else:
+                                entry[1] += 1
+                            scanned += 1
+                            if scanned >= scan_cap or (not with_counts and len(seen) > limit):
+                                return
                     state["complete"] = True
                 finally:
+                    state["scanned"] = scanned
                     features.close()
         finally:
             over.set()
@@ -966,15 +1026,37 @@ def _value_frequencies(layer, index: int, scan_cap: int) -> tuple[dict, int]:
 
         request.setFlags(request.flags() | flag)
     counts: dict = {}
+    counts_get = counts.get
+    key_for = _count_key
     scanned = 0
     features = layer.getFeatures(request)
     try:
-        for feature in features:
-            value = feature[index]
-            counts.setdefault(_count_key(value), [value, 0])[1] += 1
-            scanned += 1
-            if scanned >= scan_cap:
-                break
+        nxt = getattr(features, "nextFeature", None)
+        if nxt is not None:
+            buf = QgsFeature()
+            while nxt(buf):
+                value = buf[index]
+                key = key_for(value)
+                entry = counts_get(key)
+                if entry is None:
+                    counts[key] = [value, 1]
+                else:
+                    entry[1] += 1
+                scanned += 1
+                if scanned >= scan_cap:
+                    break
+        else:
+            for feature in features:
+                value = feature[index]
+                key = key_for(value)
+                entry = counts_get(key)
+                if entry is None:
+                    counts[key] = [value, 1]
+                else:
+                    entry[1] += 1
+                scanned += 1
+                if scanned >= scan_cap:
+                    break
     finally:
         with contextlib.suppress(Exception):
             features.close()
@@ -1085,7 +1167,7 @@ def _matching(features, search: dict, stopped=lambda: False) -> list:
         missed = shape.distance(target) > reach if reach > 0 else not shape.intersects(target)
         if missed:
             continue
-        row = {name: py_value(feature[name]) for name in names}
+        row = {name: py_value(val) for name, val in zip(names, feature.attributes())}
         row["_fid"] = feature.id()
         found.append(row)
         if len(found) >= search["most"]:
@@ -1183,10 +1265,20 @@ def _identify_here(args: dict, ask_services: bool):
             if isinstance(search, str):
                 results.append({"layer_id": layer.id(), "name": layer.name(), "error": search})
             else:
-                asks.append(_ServiceAsk({**search, "layer_id": layer.id(), "name": layer.name(),
-                                         "source": QgsVectorLayerFeatureSource(layer)}))
+                from .layer_lookup import safe_feature_source
+                src, src_err = safe_feature_source(layer)
+                if src_err:
+                    results.append({"layer_id": layer.id(), "name": layer.name(),
+                                    "error": src_err.get("_error", "layer source unreadable")})
+                else:
+                    asks.append(_ServiceAsk({**search, "layer_id": layer.id(), "name": layer.name(),
+                                             "source": src}))
             continue
         if is_vector(layer):
+            if source_gone(layer):
+                skipped.append({"layer_id": layer.id(), "name": layer.name(),
+                                "kind": "layer data source is missing or unreachable"})
+                continue
             searched += 1
             found = _features_at(layer, project, point_crs, x, y, tolerance, limit)
             if isinstance(found, str):

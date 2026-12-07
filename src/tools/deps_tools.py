@@ -195,6 +195,67 @@ def _pip_failure_message(rc: int, log_tail: str) -> tuple[str, dict]:
     return f"pip exited with code {rc}.", {}
 
 
+_NETWORK_FAILURE = ("proxyerror", "sslerror", "certificate_verify_failed", "newconnectionerror",
+                    "connecttimeout", "connection to pypi.org", "tunnel connection failed",
+                    "could not fetch url", "max retries exceeded")
+
+
+def _network_failure(pip_log: str) -> tuple[str, dict] | None:
+
+
+    if not any(word in pip_log.lower() for word in _NETWORK_FAILURE):
+        return None
+    return ("pip could not reach pypi.org or files.pythonhosted.org (proxy, firewall or TLS "
+            "inspection)."), coded_fact(hint="pip_network")
+
+
+def _proxy_args(proxy: dict | None) -> tuple[list, list]:
+
+    from urllib.parse import quote
+
+    if not proxy or not proxy.get("host"):
+        return [], []
+    auth, secrets = "", []
+    if proxy.get("user"):
+        user, password = quote(str(proxy["user"]), safe=""), quote(str(proxy.get("password") or ""), safe="")
+        auth = f"{user}:{password}@" if password else f"{user}@"
+        secrets = [s for s in (str(proxy.get("password") or ""), password) if s]
+    return ["--proxy", f"http://{auth}{proxy['host']}:{int(proxy.get('port') or 8080)}"], secrets
+
+
+def _pip_network(target: str) -> tuple[list, str, list, object]:
+
+
+
+
+
+
+
+
+
+    from ..core import ws_proxy
+
+    args, secrets, ca_file, ask = [], [], "", None
+    if not any(os.environ.get(name) for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy")):
+        proxy, ask = ws_proxy.deferred_proxy("pypi.org")
+        args, secrets = _proxy_args(proxy)
+    ca_pem, _insecure = ws_proxy.resolve_tls("pypi.org")
+    if ca_pem:
+        try:
+            from pip._vendor import certifi
+
+            with open(certifi.where(), "rb") as fh:
+                bundle = fh.read()
+            ca_file = os.path.join(target, f".pip-ca-{uuid.uuid4().hex[:8]}.pem")
+            with open(ca_file, "wb") as fh:
+                fh.write(bundle.rstrip(b"\n") + b"\n" + ca_pem)
+            args += ["--cert", ca_file]
+        except (ImportError, OSError) as e:
+            log(f"pip keeps its own CA list: {type(e).__name__}")
+            ca_file = ""
+    return args, ca_file, secrets, ask
+
+
 def deps_dir() -> str:
 
 
@@ -495,11 +556,12 @@ def _check(args: dict) -> dict:
 class _InstallWorker(QThread):
 
 
-    def __init__(self, task: dict, package: str, import_name: str):
+    def __init__(self, task: dict, package: str, import_name: str, network: tuple = ([], "", [], None)):
         super().__init__()
         self._task = task
         self._package = package
         self._import_name = import_name
+        self._network_args, self._ca_file, self._secrets, self._ask_proxy = network
 
     def _record(self, msg: str):
         t = self._task
@@ -519,6 +581,10 @@ class _InstallWorker(QThread):
                 self._record("failed: pip unavailable")
                 return
 
+            if self._ask_proxy is not None:
+                proxy_args, proxy_secrets = _proxy_args(self._ask_proxy())
+                self._network_args = [*proxy_args, *self._network_args]
+                self._secrets = [*self._secrets, *proxy_secrets]
             self._record("pip running")
 
 
@@ -540,7 +606,7 @@ class _InstallWorker(QThread):
                     t["kept_loaded"] = in_use
                 rc = _pip_main([
                     "install", "--target", target, *([] if in_use else ["--upgrade"]),
-                    "--disable-pip-version-check",
+                    "--disable-pip-version-check", *self._network_args,
                     "--no-input", "-q", "--log", log_path, self._package,
                 ])
             except SystemExit as e:
@@ -554,12 +620,19 @@ class _InstallWorker(QThread):
 
 
                 with open(log_path, encoding="utf-8", errors="replace") as fh:
-                    t["output_tail"] = fh.read()[-2000:]
+                    whole = fh.read()
+                t["network_failure"] = _network_failure(whole)
+                tail = whole[-2000:]
+                for secret in self._secrets:
+                    tail = tail.replace(secret, "****")
+                t["output_tail"] = tail
             except OSError:
                 t["output_tail"] = ""
             finally:
-                with contextlib.suppress(OSError):
-                    os.remove(log_path)
+                for path in (log_path, self._ca_file):
+                    if path:
+                        with contextlib.suppress(OSError):
+                            os.remove(path)
 
             self._record("verifying")
             _refresh_user_site()
@@ -572,7 +645,8 @@ class _InstallWorker(QThread):
                 t["status"] = "error"
                 if not t.get("error"):
                     if rc != 0:
-                        t["error"], fact = _pip_failure_message(rc, t.get("output_tail") or "")
+                        t["error"], fact = (t.pop("network_failure", None)
+                                            or _pip_failure_message(rc, t.get("output_tail") or ""))
                         t.update(fact)
                     elif t.get("kept_loaded"):
                         t["error"] = (f"pip finished but '{self._import_name}' still does not import: packages "
@@ -650,7 +724,9 @@ def _install(args: dict) -> dict:
         "t0": time.monotonic(), "started_at": time.time(), "finished_at": None,
     }
     _INSTALL_TASKS[task_id] = task
-    worker = _InstallWorker(task, package, import_name)
+    target = deps_dir()
+    os.makedirs(target, exist_ok=True)
+    worker = _InstallWorker(task, package, import_name, _pip_network(target))
     _WORKERS.append(worker)
     worker.finished.connect(lambda w=worker: _WORKERS.remove(w) if w in _WORKERS else None)
     worker.start()

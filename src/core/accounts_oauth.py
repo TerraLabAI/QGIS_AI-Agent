@@ -174,7 +174,7 @@ def send(method: str, url: str, form: dict | None = None, headers: dict | None =
     def finished() -> None:
         try:
             status = reply.attribute(_STATUS)
-            if status is None and reply.error() != QNetworkReply.NetworkError.NoError:
+            if status is None and reply.error() != _enum(QNetworkReply, "NetworkError", "NoError"):
                 result = (None, {})
             else:
                 result = _parsed(status, bytes(reply.readAll()))
@@ -238,6 +238,13 @@ class DeviceSignIn(QgsTask):
         return not self.isCanceled()
 
     def run(self) -> bool:  # noqa: C901
+        try:
+            return self._run_flow()
+        except Exception:  # noqa: BLE001
+            self.reason = self.reason or "error"
+            return False
+
+    def _run_flow(self) -> bool:  # noqa: C901
         verifier, challenge = pkce_pair()
         status, start = http(self.client.device_url, {"client_id": self.client.client_id, "scope": self.client.scope,
                                                       "code_challenge": challenge, "code_challenge_method": "S256"})

@@ -316,9 +316,11 @@ class StallProfiler:
         try:
             from qgis.PyQt.QtCore import Qt, QTimer
 
+            from .qt_compat import enum_member
+
             timer = QTimer()
 
-            precise = getattr(Qt, "PreciseTimer", None) or getattr(getattr(Qt, "TimerType", None), "PreciseTimer", None)
+            precise = enum_member(Qt, "TimerType", "PreciseTimer", None)
             if precise is not None:
                 timer.setTimerType(precise)
             timer.setInterval(max(1, int(self.sample_s * 1000)))
@@ -663,8 +665,10 @@ class RunFreezes:
         try:
             from qgis.PyQt.QtCore import Qt, QTimer
 
+            from .qt_compat import enum_member
+
             timer = QTimer()
-            precise = getattr(Qt, "PreciseTimer", None) or getattr(getattr(Qt, "TimerType", None), "PreciseTimer", None)
+            precise = enum_member(Qt, "TimerType", "PreciseTimer", None)
             if precise is not None:
                 timer.setTimerType(precise)
             timer.setInterval(self.tick_ms)

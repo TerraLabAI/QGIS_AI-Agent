@@ -202,18 +202,12 @@ def _number(token: bytes):
     return None
 
 
-def _dictionary(body: bytes) -> bytes:
-
-    cut = body.find(b"stream")
-    return body if cut < 0 else body[:cut]
-
-
-def _inflate(dictionary: bytes, raw: bytes) -> bytes:
+def _inflate(dictionary: bytes, raw: bytes | memoryview) -> bytes:
 
     if not raw:
         return b""
     if b"/Filter" not in dictionary:
-        return raw[:_MAX_STREAM_BYTES]
+        return bytes(raw[:_MAX_STREAM_BYTES])
     if b"/FlateDecode" not in dictionary:
         return b""
     try:
@@ -252,7 +246,9 @@ class _Document:
 
 
     def __init__(self, data: bytes) -> None:
-        self.objects: dict[int, tuple[bytes, bytes]] = {}
+        self._data = data
+        self._view = memoryview(data)
+        self.objects: dict[int, tuple[bytes, tuple[int, int]]] = {}
         self._values: dict[int, object] = {}
         self._scan(data)
         self._expand_object_streams()
@@ -262,35 +258,44 @@ class _Document:
 
 
         position = 0
+        data_len = len(data)
         while len(self.objects) < _MAX_OBJECTS:
             match = _OBJ.search(data, position)
             if match is None:
                 return
             number = int(match.group(1))
-            end = data.find(b"endobj", match.end())
-            position = end + len(b"endobj") if end >= 0 else match.end()
-            body = data[match.end():end if end >= 0 else len(data)]
-            stream = b""
-            cut = body.find(b"stream")
+            obj_start = match.end()
+            end = data.find(b"endobj", obj_start)
+            obj_end = end if end >= 0 else data_len
+            position = end + 6 if end >= 0 else obj_start
+            cut = data.find(b"stream", obj_start, obj_end)
             if cut >= 0:
-                start = cut + len(b"stream")
-                if body[start:start + 2] == b"\r\n":
+                dict_bytes = data[obj_start:cut]
+                start = cut + 6
+                if start + 1 < obj_end and data[start] == 0x0D and data[start + 1] == 0x0A:
                     start += 2
-                elif body[start:start + 1] in (b"\n", b"\r"):
+                elif start < obj_end and data[start] in (0x0A, 0x0D):
                     start += 1
-                stop = body.find(b"endstream", start)
-                stream = body[start:stop if stop >= 0 else len(body)]
-            self.objects[number] = (_dictionary(body), stream)
+                stop = data.find(b"endstream", start, obj_end)
+                span = (start, stop if stop >= 0 else obj_end)
+            else:
+                dict_bytes = data[obj_start:obj_end]
+                span = (0, 0)
+            self.objects[number] = (dict_bytes, span)
+
+    def stream_view(self, number: int) -> memoryview:
+        start, stop = self.objects.get(number, (b"", (0, 0)))[1]
+        return self._view[start:stop]
 
     def _expand_object_streams(self) -> None:
 
-        for number, (dictionary, raw) in list(self.objects.items()):
+        for number, (dictionary, span) in list(self.objects.items()):
             if b"/ObjStm" not in dictionary:
                 continue
             entries = self.entries(number)
             if entries.get(b"Type") != b"ObjStm":
                 continue
-            data = _inflate(dictionary, raw)
+            data = _inflate(dictionary, self._view[span[0]:span[1]])
             first = self.direct(entries.get(b"First"))
             count = self.direct(entries.get(b"N"))
             if not data or not isinstance(first, int) or not isinstance(count, int):
@@ -309,10 +314,10 @@ class _Document:
                     continue
                 if packed in self.objects or len(self.objects) >= _MAX_OBJECTS:
                     continue
-                self.objects[packed] = (data[start:stop], b"")
+                self.objects[packed] = (data[start:stop], (0, 0))
 
     def dictionary(self, number: int) -> bytes:
-        return self.objects.get(number, (b"", b""))[0]
+        return self.objects.get(number, (b"", (0, 0)))[0]
 
     def value(self, number: int):
 
@@ -345,8 +350,9 @@ class _Document:
         parts = []
         for reference in references:
             if isinstance(reference, _Ref):
-                dictionary, raw = self.objects.get(int(reference), (b"", b""))
-                parts.append(_inflate(dictionary, raw))
+                num = int(reference)
+                dictionary, span = self.objects.get(num, (b"", (0, 0)))
+                parts.append(_inflate(dictionary, self._view[span[0]:span[1]]))
         return b"\n".join(parts)
 
 
@@ -426,9 +432,9 @@ def _drawn(document: _Document, resources: dict, stream: bytes, depth: int,
                            "encoding": codec.decode("latin-1")})
         elif kind == b"Form" and depth < _MAX_FORM_DEPTH and number not in seen:
             seen.add(number)
-            dictionary, raw = document.objects.get(number, (b"", b""))
+            dictionary = document.dictionary(number)
             strokes += _drawn(document, document.resolve(entries, b"Resources"),
-                              _inflate(dictionary, raw), depth + 1, images, fonts, seen)
+                              _inflate(dictionary, document.stream_view(number)), depth + 1, images, fonts, seen)
     return strokes
 
 

@@ -46,8 +46,14 @@ def _view_window(name: str):
         return None
     from qgis.PyQt.QtWidgets import QDockWidget
 
-    for dock in iface.mainWindow().findChildren(QDockWidget):
-        if dock.windowTitle() == name and dock.isVisible():
+    from ..core.qt_compat import qt_deleted
+
+    main = iface.mainWindow()
+    if main is None or qt_deleted(main):
+        return None
+    for dock in main.findChildren(QDockWidget):
+
+        if QDockWidget.windowTitle(dock) == name and QDockWidget.isVisible(dock):
             return dock
     return None
 
@@ -62,7 +68,12 @@ def _reopen_action(name: str):
         return None
     from qgis.PyQt.QtWidgets import QMenu
 
-    for menu in iface.mainWindow().findChildren(QMenu):
+    from ..core.qt_compat import qt_deleted
+
+    main = iface.mainWindow()
+    if main is None or qt_deleted(main):
+        return None
+    for menu in main.findChildren(QMenu):
         if menu.objectName() != "m3DMapViewsMenu":
             continue
 
@@ -110,9 +121,15 @@ def bring_back(entry: dict) -> bool:
             iface.showAttributeTable(project.mapLayer(text_of(entry.get("id"))))
             return True
         if kind == "theme":
+            from ..core.qt_compat import qt_deleted
             root = project.layerTreeRoot()
-            project.mapThemeCollection().applyTheme(name, root, iface.layerTreeView().layerTreeModel())
-            iface.mapCanvas().refresh()
+            tree_view = iface.layerTreeView()
+            if tree_view is None or qt_deleted(tree_view):
+                return False
+            project.mapThemeCollection().applyTheme(name, root, tree_view.layerTreeModel())
+            canvas = iface.mapCanvas()
+            if canvas is not None and not qt_deleted(canvas):
+                canvas.refresh()
             return True
         if kind == "view3d":
             holder = _view_window(name)

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import posixpath
@@ -14,7 +15,7 @@ import urllib.request
 
 from qgis.core import QgsProject, QgsRasterLayer, QgsVectorLayer
 
-from ..core import catalog, geodata_rules, limits, net, security_urls
+from ..core import catalog, datum_choice, geodata_rules, limits, net, security_urls
 from ..core.background import on_main_thread, run_on_main_thread, take
 from ..core.context import quickmapservices_started
 from ..core.follow import view_kept
@@ -27,6 +28,49 @@ from ..core.policy import create_managed_temp_dir
 from ..core.provider_uri import encode_uri_url
 from ..core.tool_registry import ServedValueMissing, coded_fact, tool_error
 from .data_common import _canvas_viewbox_4326, _http_get, _viewbox_bounds, built_here, worker_options
+
+
+@contextlib.contextmanager
+def _keep_existing_crs():
+
+
+
+
+
+
+
+    from ..core.qt_compat import qgis_iface
+
+    project = QgsProject.instance()
+    crs_before = project.crs()
+    was_empty = not project.mapLayers()
+    keep = (not was_empty) or (crs_before.isValid() and crs_before.authid().upper() != "EPSG:4326")
+    if not keep or not crs_before.isValid():
+        yield
+        return
+    bridge = None
+    was_auto = False
+    if was_empty:
+        try:
+            iface = qgis_iface()
+            bridge = iface.layerTreeCanvasBridge() if iface is not None else None
+            if bridge is not None:
+                was_auto = bridge.autoSetupOnFirstLayer()
+                bridge.setAutoSetupOnFirstLayer(False)
+        except Exception:  # noqa: BLE001
+            bridge = None
+    with datum_choice.suppressed():
+        try:
+            yield
+        finally:
+            if bridge is not None:
+                with contextlib.suppress(Exception):
+                    bridge.setCanvasLayers()
+                with contextlib.suppress(Exception):
+                    bridge.setAutoSetupOnFirstLayer(was_auto)
+            if project.crs() != crs_before:
+                project.setCrs(crs_before)
+
 
 
 
@@ -458,7 +502,7 @@ def _add_xyz_layer(args: dict) -> dict:
             try:
 
 
-                with view_kept():
+                with view_kept(), _keep_existing_crs():
                     add_layer_to_map(ds)
             except Exception as exc:
                 return tool_error(f"QMS failed to add '{getattr(ds, 'alias', source)}': {exc}", "QMS_ADD_FAILED")
@@ -718,6 +762,8 @@ def _oapif_local_copy(collection: str, name: str, box: list | None = None) -> di
     ceiling = int(limits.current("MAX_FEATURES_MATERIALISED"))
     cancel = net.current_cancel_check()
     path = os.path.join(create_managed_temp_dir("extract"), f"{file_stem(name, 'extract')}.gpkg")
+    opened = None
+    written = None
     try:
 
 
@@ -727,16 +773,24 @@ def _oapif_local_copy(collection: str, name: str, box: list | None = None) -> di
         written = None if opened is None else gdal.VectorTranslate(
             path, opened, format="GPKG", options=["-limit", str(ceiling + 1), *spat],
             callback=lambda _done, _message, _data: 0 if (cancel is not None and cancel()) else 1)
-        opened = None
     except Exception as exc:  # noqa: BLE001
         log_warning(f"OGC API - Features copy of {collection} failed: {exc}")
         written = None
+    finally:
+        from .data_common import close_dataset
+        close_dataset(opened)
+        opened = None
     if written is None or (cancel is not None and cancel()):
+        close_dataset(written)
         written = None
         remove_quietly(path)
         return {"cancelled": True} if cancel is not None and cancel() else None
-    copied = written.GetLayer(0).GetFeatureCount() if written.GetLayerCount() else 0
-    written = None
+    try:
+        first_layer = written.GetLayer(0) if written.GetLayerCount() else None
+        copied = first_layer.GetFeatureCount() if first_layer is not None else 0
+    finally:
+        close_dataset(written)
+        written = None
     if copied > ceiling:
         remove_quietly(path)
         return None
@@ -779,7 +833,11 @@ def _add_oapif_layer(args: dict) -> dict:
             QgsProject.instance().addMapLayer(layer)
             return {"layer_name": layer.name(), "layer_id": layer.id(),
                     "feature_count": local["feature_count"], "url": collection,
-                    "provider": "OGC API - Features, local copy", **({"bbox": box} if box else {})}
+                    "provider": "OGC API - Features, local copy",
+                    "all_pages_loaded": True, "coverage": "complete",
+                    "_note": ("Complete layer loaded for this area (all service pages merged); "
+                              "do not fetch additional pages."),
+                    **({"bbox": box} if box else {})}
 
         out = run_on_main_thread(_create_local, timeout=60)
         if not out.get("_invalid"):
@@ -901,7 +959,7 @@ def _add_vector_tile_layer(args: dict) -> dict:
 
 
             out.update(coded_fact(hint="vector_tiles_no_style"))
-        with view_kept():
+        with view_kept(), _keep_existing_crs():
             QgsProject.instance().addMapLayer(layer)
         out.update(_stacked(layer))
         return out
@@ -981,7 +1039,7 @@ def _build_raw_xyz(url: str, name: str, zmax, zmin, source_label: str, attributi
         return {"layer_name": kept.name(), "layer_id": kept.id(), "source": source_label,
                 "already_present": True,
                 "message": f"'{kept.name()}' already reads these tiles, so it was reused."}
-    with view_kept():
+    with view_kept(), _keep_existing_crs():
         QgsProject.instance().addMapLayer(layer)
     out = {"layer_name": layer.name(), "layer_id": layer.id(), "source": source_label}
     if attribution:

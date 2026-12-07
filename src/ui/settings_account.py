@@ -78,6 +78,12 @@ class _PlanRuns(NamedTuple):
 
     ends_on: str | None = None
 
+    images_used: int | None = None
+    images_limit: int | None = None
+
+    detection_used_km2: float | None = None
+    detection_limit_km2: float | None = None
+
 
 def _resolve_plan_runs(usage: dict, sub: dict) -> _PlanRuns:
 
@@ -99,9 +105,17 @@ def _resolve_plan_runs(usage: dict, sub: dict) -> _PlanRuns:
              or sub.get("current_period_end"))
     trial_end = usage.get("plan_trial_ends_on")
     ends_on = usage.get("keep_ends_on")
+    images = usage.get("images") if isinstance(usage.get("images"), dict) else {}
+    detection = usage.get("detection") if isinstance(usage.get("detection"), dict) else {}
     return _PlanRuns(is_subscriber, used, limit, str(reset) if reset else None,
                      str(trial_end) if trial_end and is_subscriber else None,
-                     str(ends_on) if ends_on and is_subscriber else None)
+                     str(ends_on) if ends_on and is_subscriber else None,
+                     as_int(images.get("used")), as_int(images.get("limit")),
+                     _km2(detection.get("used_km2")), _km2(detection.get("limit_km2")))
+
+
+def _km2(value) -> float | None:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
 
 
 _SETTINGS_UPSELL_SEEN = [False]
@@ -349,10 +363,17 @@ class AccountPageMixin:
         link.setStyleSheet(scale_qss_font_px(_STUDENT_QSS))
         link.setCursor(Qt.CursorShape.PointingHandCursor)
         link.setAutoDefault(False)
-        link.clicked.connect(lambda: open_external_url(offer["url"], parent=self))
+        link.clicked.connect(lambda _checked=False: self._open_yearly(offer["url"]))
         line.addWidget(link, 0, Qt.AlignmentFlag.AlignLeft)
         line.addStretch(1)
         return row
+
+    def _open_yearly(self, url: str) -> None:
+        from ..core import telemetry
+        from ..core import telemetry_events as ev
+
+        telemetry.track(ev.SUBSCRIBE_LINK_CLICKED, {"where": "settings_yearly", "source": "yearly_offer"})
+        open_external_url(url, parent=self)
 
     def _button(self, text: str, qss: str) -> QPushButton:
         btn = QPushButton(text, self._account_box)

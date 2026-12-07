@@ -123,10 +123,8 @@ def store_avatar_bytes(url: str, data: bytes) -> None:
         retry_file_op(os.replace, part, path)
     except OSError:
         if part:
-            try:
-                os.remove(part)
-            except OSError:
-                pass
+            from ..core.host_platform import remove_quietly
+            remove_quietly(part)
 
 
 class AccountAvatarLoader(QObject):
@@ -169,6 +167,9 @@ class AccountAvatarLoader(QObject):
 
 
         reply.finished.connect(reply.deleteLater)
+        if reply.isFinished():
+            from qgis.PyQt.QtCore import QTimer
+            QTimer.singleShot(0, self._on_reply_finished)
 
     def abort(self) -> None:
 

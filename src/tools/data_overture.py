@@ -156,6 +156,8 @@ def _present_tiles(theme: str, tiles: list) -> list:
                                           max_bytes=_MAX_DOWNLOAD_SIZE, cache_ttl=_MANIFEST_TTL_S).body)["themes"]
             _published[base] = {name: {(int(t[0]), int(t[1])) for t in row["tiles"]}
                                 for name, row in themes.items() if isinstance(row, dict) and row.get("tiles")}
+        except net.FetchCancelled:
+            raise
         except Exception:  # noqa: BLE001
             return tiles
     present = _published[base].get(theme)
@@ -236,6 +238,12 @@ def _compares(got, op: str, operand: str) -> bool:
     return op == "!=" and str(got).lower() != operand.lower()
 
 
+def _properties_of(feature) -> dict:
+
+    properties = feature.get("properties") if isinstance(feature, dict) else None
+    return properties if isinstance(properties, dict) else {}
+
+
 def _overture_matches(feature: dict, wanted: dict | list) -> bool:
 
 
@@ -249,7 +257,7 @@ def _overture_matches(feature: dict, wanted: dict | list) -> bool:
 
     if isinstance(wanted, list):
         return any(_overture_matches(feature, one) for one in wanted)
-    properties = feature.get("properties") or {}
+    properties = _properties_of(feature)
     for field, value in wanted.items():
         got = properties.get(field)
         values = list(value) if isinstance(value, (list, tuple, set)) else [value]
@@ -278,7 +286,7 @@ def _overture_filter_miss(served: list, wanted: dict) -> dict:
 
     fields: dict[str, int] = {}
     for feature in served[:2000]:
-        for key, value in (feature.get("properties") or {}).items():
+        for key, value in _properties_of(feature).items():
             if value not in (None, ""):
                 fields[key] = fields.get(key, 0) + 1
     out: dict = {}
@@ -291,7 +299,7 @@ def _overture_filter_miss(served: list, wanted: dict) -> dict:
     for field in wanted:
         counts: dict[str, int] = {}
         for feature in served[:2000]:
-            value = (feature.get("properties") or {}).get(str(field))
+            value = _properties_of(feature).get(str(field))
             if value not in (None, ""):
                 text = str(value)
                 counts[text] = counts.get(text, 0) + 1
@@ -333,27 +341,36 @@ def _tile_sample(url: str, box=None) -> list:
         return []
     from osgeo import gdal, ogr
 
+    from .data_common import close_dataset
+
     net.check_url(url)
     _tune_gdal_for_range_reads()
-
-    gdal.UseExceptions()
+    cancel = net.current_cancel_check()
     sample: list = []
+    source = None
     try:
         gdal.ErrorReset()
         source = ogr.Open(f"/vsicurl/{url}")
         if source is None:
             return []
         layer = source.GetLayer(0)
+        if layer is None:
+            return []
         if box is not None:
             layer.SetSpatialFilterRect(*box)
         definition = layer.GetLayerDefn()
         names = [definition.GetFieldDefn(i).GetName() for i in range(definition.GetFieldCount())]
-        for feature in layer:
+        for idx, feature in enumerate(layer):
+            if idx % 64 == 0 and cancel is not None and cancel():
+                break
             sample.append({"properties": {name: feature.GetField(name) for name in names}})
             if len(sample) >= _FILTER_SAMPLE:
                 break
     except RuntimeError:
         pass
+    finally:
+        close_dataset(source)
+        source = None
     return sample
 
 
@@ -428,7 +445,7 @@ def _overture_call(theme: str, box, timeout: int = 0, subtype: str = "", limit: 
 
         detail = ""
         try:
-            detail = json.loads(error.read().decode("utf-8", "replace")).get("error", "")
+            detail = json.loads(error.read(65536).decode("utf-8", "replace")).get("error", "")
         except (ValueError, OSError, AttributeError):
             pass
 
@@ -505,6 +522,8 @@ def _overture_divisions_presence(box) -> dict:
         answer = net.fetch(request, timeout=tuning.limit("net", "hosted_timeout_s", _OVERTURE_TIMEOUT),
                            max_bytes=_MAX_DOWNLOAD_SIZE, cache_ttl=600.0)
         payload = json.loads(answer.body)
+    except net.FetchCancelled:
+        raise
     except Exception:  # noqa: BLE001
         return {}
     by_subtype = payload.get("by_subtype") if isinstance(payload, dict) else None

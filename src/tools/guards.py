@@ -129,6 +129,7 @@ _MAX_ARGUMENT_DEPTH = 16
 _MAX_ARGUMENT_NODES = 100_000
 _MAX_ARGUMENT_STRING = 1_000_000
 _MAX_ARGUMENT_KEY = 256
+_LONE_SURROGATE = _re.compile("[\ud800-\udfff]")
 
 
 def _argument_child_path(path: str, key: str) -> str:
@@ -176,6 +177,11 @@ def _check_argument_tree(value) -> dict | None:
                 f"{path} contains a NUL character that QGIS and filesystem APIs cannot handle.",
                 "Without the NUL character it would work.",
             )
+        if isinstance(item, str) and _LONE_SURROGATE.search(item):
+            return _refusal(
+                f"{path} contains a lone surrogate character that cannot be encoded as text.",
+                "Without the surrogate character it would work.",
+            )
         if isinstance(item, dict):
             if seen + len(pending) + len(item) > _MAX_ARGUMENT_NODES:
                 return _refusal(
@@ -204,7 +210,8 @@ def _check_argument_tree(value) -> dict | None:
     return None
 
 
-def _check_extent_order(args: dict) -> dict | None:
+def _check_extent_order(args: dict, reads_180: bool = False) -> dict | None:
+
 
     candidates = []
     if all(key in args for key in ("xmin", "ymin", "xmax", "ymax")):
@@ -220,6 +227,9 @@ def _check_extent_order(args: dict) -> dict | None:
         xmax = as_float(value.get("xmax", value.get("east")))
         ymax = as_float(value.get("ymax", value.get("north")))
         if None in (xmin, ymin, xmax, ymax):
+            continue
+        if (reads_180 and label == "bbox" and ymax > ymin and -180.0 <= xmax < xmin <= 180.0
+                and limits.crosses_180(xmin, xmax)):
             continue
 
 
@@ -758,7 +768,8 @@ def write_targets(name: str, args: dict) -> list[str]:
     if declared is not None and declared.processing is not None:
         algorithm = str(args.get("algorithm_id") or args.get("algorithm") or args.get("model") or "")
         outputs = processing_output_params(algorithm)
-        for params in declared.processing(args)[1]:
+        parameter_sets = declared.processing(args)[1]
+        for params in parameter_sets if isinstance(parameter_sets, (list, tuple)) else ():
             if not isinstance(params, dict):
                 continue
             for key, value in params.items():
@@ -1453,7 +1464,7 @@ def check_call(name: str, args: dict, own_files: frozenset = frozenset()) -> dic
 
     for checker in (
         lambda: _check_argument_tree(args),
-        lambda: _check_extent_order(args),
+        lambda: _check_extent_order(args, declared is not None and declared.reads_180),
         lambda: _check_expression_functions(name, args),
         lambda: _check_urls(args),
         lambda: declared.argument_check(args) if declared is not None and declared.argument_check else None,

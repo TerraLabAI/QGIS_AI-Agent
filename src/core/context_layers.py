@@ -18,6 +18,7 @@ from qgis.core import (
     QgsCoordinateTransform,
     QgsProject,
     QgsRasterLayer,
+    QgsRectangle,
     QgsVectorLayer,
     QgsVectorLayerFeatureSource,
     QgsWkbTypes,
@@ -152,7 +153,7 @@ _FAST_COUNT_DRIVERS = frozenset({"GPKG", "ESRI Shapefile", "FlatGeobuf", "GeoJSO
 _SCAN_COUNT_BYTES = 50_000_000
 
 
-def count_is_cheap(layer) -> bool:
+def count_is_cheap(layer, data_provider=None) -> bool:
 
     if not isinstance(layer, QgsVectorLayer):
         return False
@@ -168,14 +169,15 @@ def count_is_cheap(layer) -> bool:
         return False
     try:
 
-        if not layer.subsetString() and layer.dataProvider().storageType() in _FAST_COUNT_DRIVERS:
+        prov = layer.dataProvider() if data_provider is None else data_provider
+        if not layer.subsetString() and prov.storageType() in _FAST_COUNT_DRIVERS:
             return True
         return os.path.getsize((layer.source() or "").split("|", 1)[0]) < _SCAN_COUNT_BYTES
     except Exception:  # noqa: BLE001
         return False
 
 
-def feature_count(layer, kind: str) -> int | None:
+def feature_count(layer, kind: str, provider=None) -> int | None:
 
 
 
@@ -185,7 +187,7 @@ def feature_count(layer, kind: str) -> int | None:
 
 
 
-    if not isinstance(layer, QgsVectorLayer) or kind not in ("memory", "file") or not count_is_cheap(layer):
+    if not isinstance(layer, QgsVectorLayer) or kind not in ("memory", "file") or not count_is_cheap(layer, provider):
         return None
     try:
         n = layer.featureCount()
@@ -207,7 +209,7 @@ def duplicate_names(layers) -> set[str]:
     return {name for name, count in seen.items() if count > 1}
 
 
-def layer_record(layer, node=None, ambiguous: set[str] | None = None) -> dict:
+def layer_record(layer, node=None, ambiguous: set[str] | None = None, provider=None) -> dict:
 
 
 
@@ -229,7 +231,7 @@ def layer_record(layer, node=None, ambiguous: set[str] | None = None) -> dict:
         "geometry": geometry_name(layer),
         "crs": crs_ref(crs),
         "visible": bool(node.isVisible()) if node is not None else True,
-        "feature_count": feature_count(layer, kind),
+        "feature_count": feature_count(layer, kind, provider),
         "source_kind": kind,
     }
 
@@ -263,13 +265,26 @@ def selected_count(layer) -> int:
     return 0
 
 
-def box_to_4326(rect, crs, project=None):
+_boxes_4326: dict = {}
+_BOXES_4326_MAX = 512
+_WGS84 = None
+
+
+def transform_ops_key(project=None) -> tuple:
+
+    ops = (project or QgsProject.instance()).transformContext().coordinateOperations()
+    return tuple(sorted(ops.items())) if ops else ()
+
+
+def box_to_4326(rect, crs, project=None, ops_key: tuple | None = None):
 
 
 
 
 
 
+    global _WGS84
+    key = None
     try:
         from qgis.core import QgsCoordinateReferenceSystem
 
@@ -277,22 +292,32 @@ def box_to_4326(rect, crs, project=None):
             return None
         box = rect
         if crs.authid() != "EPSG:4326":
-            transform = QgsCoordinateTransform(crs, QgsCoordinateReferenceSystem("EPSG:4326"),
-                                               project or QgsProject.instance())
+            project = project or QgsProject.instance()
+
+            key = (rect.xMinimum(), rect.yMinimum(), rect.xMaximum(), rect.yMaximum(), _crs_wkt(crs),
+                   transform_ops_key(project) if ops_key is None else ops_key)
+            if key in _boxes_4326:
+                hit = _boxes_4326[key]
+                return None if hit is None else QgsRectangle(hit)
+            if _WGS84 is None:
+                _WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
+            transform = QgsCoordinateTransform(crs, _WGS84, project)
             box = transform.transformBoundingBox(rect)
     except Exception:  # noqa: BLE001
         return None
     values = (box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum())
-    if box.isNull() or not all(math.isfinite(v) for v in values):
-        return None
-    if box.yMinimum() < -90.5 or box.yMaximum() > 90.5:
-        return None
+    if box.isNull() or not all(math.isfinite(v) for v in values) or box.yMinimum() < -90.5 or box.yMaximum() > 90.5:
+        box = None
+    if key is not None:
+        if len(_boxes_4326) >= _BOXES_4326_MAX:
+            _boxes_4326.clear()
+        _boxes_4326[key] = None if box is None else QgsRectangle(box)
     return box
 
 
-def view_bbox_4326(extent, crs, project=None) -> list | None:
+def view_bbox_4326(extent, crs, project=None, ops_key: tuple | None = None) -> list | None:
 
-    box = box_to_4326(extent, crs, project)
+    box = box_to_4326(extent, crs, project, ops_key)
     if box is None:
         return None
     west, east = box.xMinimum(), box.xMaximum()
@@ -329,7 +354,7 @@ def view_area_km2(extent, crs, project) -> float | None:
         return None
 
 
-def extent_is_cheap(layer) -> bool:
+def extent_is_cheap(layer, provider=None) -> bool:
 
 
 
@@ -340,12 +365,31 @@ def extent_is_cheap(layer) -> bool:
 
     if not isinstance(layer, QgsVectorLayer):
         return True
-    if source_gone(layer):
+    if source_gone(layer, provider):
         return False
     return source_kind(layer) in ("memory", "file")
 
 
-def layer_extent_rect(layer, canvas_crs, project) -> dict | None:
+_extent_rects: dict = {}
+_EXTENT_RECTS_MAX = 512
+_crs_wkts: dict = {}
+
+
+def _crs_wkt(crs) -> str:
+    authid = crs.authid()
+    if authid:
+        hit = _crs_wkts.get(authid)
+        if hit is not None and hit[0] == crs:
+            return hit[1]
+    wkt = crs.toWkt()
+    if authid:
+        if len(_crs_wkts) >= 64:
+            _crs_wkts.clear()
+        _crs_wkts[authid] = (type(crs)(crs), wkt)
+    return wkt
+
+
+def layer_extent_rect(layer, canvas_crs, project, provider=None, ops_key: tuple | None = None) -> dict | None:
 
 
 
@@ -356,19 +400,32 @@ def layer_extent_rect(layer, canvas_crs, project) -> dict | None:
 
     if layer is None or canvas_crs is None or not canvas_crs.isValid():
         return None
-    if not extent_is_cheap(layer):
+    if not extent_is_cheap(layer, provider):
         return None
     try:
         extent = layer.extent()
         if extent is None or extent.isNull() or extent.isEmpty():
             return None
         layer_crs = layer.crs()
+        key = None
         if layer_crs.isValid() and layer_crs != canvas_crs:
+
+            key = (extent.xMinimum(), extent.yMinimum(), extent.xMaximum(), extent.yMaximum(),
+                   _crs_wkt(layer_crs), _crs_wkt(canvas_crs),
+                   transform_ops_key(project) if ops_key is None else ops_key)
+            hit = _extent_rects.get(layer.id())
+            if hit is not None and hit[0] == key:
+                return dict(hit[1])
             transform = QgsCoordinateTransform(layer_crs, canvas_crs, project)
             extent = transform.transformBoundingBox(extent)
-        return {"xmin": extent.xMinimum(), "ymin": extent.yMinimum(),
+        rect = {"xmin": extent.xMinimum(), "ymin": extent.yMinimum(),
                 "xmax": extent.xMaximum(), "ymax": extent.yMaximum(),
                 "crs": canvas_crs.authid() or ""}
+        if key is not None:
+            if len(_extent_rects) >= _EXTENT_RECTS_MAX:
+                _extent_rects.clear()
+            _extent_rects[layer.id()] = (key, dict(rect))
+        return rect
     except Exception:
         return None
 
@@ -443,6 +500,11 @@ def sample_attributes(layer) -> dict | None:
 
 def _sample_off_thread(layer, request, chosen) -> dict | None:
 
+    from .layer_order import source_gone
+    from .qt_compat import qt_deleted
+
+    if layer is None or qt_deleted(layer) or not layer.isValid() or source_gone(layer):
+        return None
     lid = layer.id()
     key = (str(layer.subsetString() or ""), tuple(field.name() for _index, field in chosen))
     done = threading.Event()
@@ -474,7 +536,21 @@ def _sample_off_thread(layer, request, chosen) -> dict | None:
     return kept[1] if kept is not None and kept[0] == key else None
 
 
-def extent_size(layer, project) -> dict | None:
+
+_extent_sizes: dict = {}
+_EXTENT_SIZES_MAX = 512
+
+
+def _copy_extent_size(data: dict) -> dict:
+    cloned = dict(data)
+    if "box" in cloned:
+        cloned["box"] = list(cloned["box"])
+    if "box_4326" in cloned:
+        cloned["box_4326"] = list(cloned["box_4326"])
+    return cloned
+
+
+def extent_size(layer, project=None, ops_key: tuple | None = None) -> dict | None:
 
 
 
@@ -499,6 +575,12 @@ def extent_size(layer, project) -> dict | None:
         if extent is None or extent.isNull():
             return None
         layer_crs = layer.crs()
+        ops = transform_ops_key(project) if ops_key is None else ops_key
+        size_key = (extent.xMinimum(), extent.yMinimum(), extent.xMaximum(), extent.yMaximum(),
+                    _crs_wkt(layer_crs), ops)
+        hit = _extent_sizes.get(layer.id())
+        if hit is not None and hit[0] == size_key:
+            return _copy_extent_size(hit[1])
         width, height = extent.width(), extent.height()
 
 
@@ -508,7 +590,7 @@ def extent_size(layer, project) -> dict | None:
         box = _box_digits(extent)
         if box:
             out["box"] = box
-        degrees_box = view_bbox_4326(extent, layer_crs, project) if layer_crs.isValid() else None
+        degrees_box = view_bbox_4326(extent, layer_crs, project, ops) if layer_crs.isValid() else None
         if degrees_box:
             out["box_4326"] = degrees_box
         centre = extent.center()
@@ -523,6 +605,9 @@ def extent_size(layer, project) -> dict | None:
     degrees = degree_values(layer_crs, extent)
     if degrees:
         out["degree_values"] = degrees
+    if len(_extent_sizes) >= _EXTENT_SIZES_MAX:
+        _extent_sizes.clear()
+    _extent_sizes[layer.id()] = (size_key, _copy_extent_size(out))
     return out
 
 
@@ -772,7 +857,7 @@ def style_summary(layer) -> str | None:
     return ", ".join(parts) if parts else None
 
 
-def rich_card(layer, project, is_active: bool) -> dict:
+def rich_card(layer, project, is_active: bool, ops_key: tuple | None = None) -> dict:
 
     card: dict = {}
     if isinstance(layer, QgsVectorLayer):
@@ -783,7 +868,7 @@ def rich_card(layer, project, is_active: bool) -> dict:
                 card["fields_more"] = more
         if is_editing(layer):
             card["editing"] = True
-        size = extent_size(layer, project)
+        size = extent_size(layer, project, ops_key)
         if size:
             card["extent_size"] = size
         if is_active:
@@ -793,7 +878,7 @@ def rich_card(layer, project, is_active: bool) -> dict:
     elif isinstance(layer, QgsRasterLayer):
         card.update(raster_card(layer))
 
-        size = None if source_kind(layer) in ("wms", "xyz") else extent_size(layer, project)
+        size = None if source_kind(layer) in ("wms", "xyz") else extent_size(layer, project, ops_key)
         if size:
             card["extent_size"] = size
     style = style_summary(layer)

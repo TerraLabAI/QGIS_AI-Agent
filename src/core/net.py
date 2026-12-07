@@ -17,12 +17,14 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import hashlib
 import http.client
 import io
 import os
 import random
 import re
+import socket
 import ssl
 import threading
 import time
@@ -53,8 +55,10 @@ from .net_failure import (
     _inflate,
     _is_drop,
     _name_host,
+    _stalled,
     _transient,
     describe_failure,
+    host_unreachable,
 )
 from .net_hosts import (
     _GATES,
@@ -164,6 +168,7 @@ __all__ = [
     "GATES_KEEP",
     "_GuardedConnection",
     "HEAD_START_S",
+    "host_unreachable",
     "link_factor",
     "link_is_down",
     "link_kbps",
@@ -357,6 +362,7 @@ def read_bounded(response, max_bytes: int, deadline: float | None = None, cancel
 
         with contextlib.suppress(AttributeError, TypeError):
             exc.received = b"".join(parts)
+            exc.mid_body = True
         raise
     return b"".join(parts)
 
@@ -685,22 +691,111 @@ def _refusal_readable(exc: urllib.error.HTTPError) -> urllib.error.HTTPError:
     return urllib.error.HTTPError(exc.url, exc.code, exc.msg, plain, io.BytesIO(text))
 
 
+_CONTENT_RANGE = re.compile(r"\s*bytes\s+(\d+)-(\d+)/(\d+)\s*$", re.IGNORECASE)
+
+
+class _Kept:
+
+
+
+
+
+
+
+    __slots__ = ("size", "body", "validator", "etag", "total", "best")
+
+    def __init__(self):
+        self.size = 0
+        self.body = b""
+        self.validator = ""
+        self.etag = ""
+        self.total = None
+        self.best = 0
+
+    def reset(self) -> None:
+        self.size = 0
+        self.body = b""
+        self.validator = self.etag = ""
+        self.total = None
+
+    def version(self, headers, total: int | None) -> None:
+
+        self.reset()
+        etag = str(headers.get("etag") or "").strip()
+        modified = str(headers.get("last-modified") or "").strip()
+        self.etag = etag if etag and not etag.startswith("W/") else ""
+        self.validator = self.etag or modified
+        self.total = total
+
+    def reached(self, size: int, body: bytes | None = None) -> None:
+        self.best = max(self.best, size)
+        if self.validator:
+            self.size = size
+            if body is not None:
+                self.body = body
+
+    def asking(self, request):
+
+        again = copy.copy(request)
+        again.headers = dict(request.headers)
+        again.unredirected_hdrs = dict(request.unredirected_hdrs)
+        again.add_header("Range", f"bytes={self.size}-")
+        again.add_header("If-range", self.validator)
+        again.add_header("Accept-encoding", "identity")
+        return again
+
+    def accepts(self, response, headers) -> bool:
+
+        if getattr(response, "status", 200) != 206:
+            return False
+        if str(headers.get("content-encoding") or "identity").strip().lower() != "identity":
+            return False
+        match = _CONTENT_RANGE.match(str(headers.get("content-range") or ""))
+        if match is None or int(match.group(1)) != self.size:
+            return False
+        total = int(match.group(3))
+        if self.total is not None and total != self.total:
+            return False
+        if int(match.group(2)) + 1 != total:
+            return False
+        if self.etag:
+            return str(headers.get("etag") or "").strip() == self.etag
+        return str(headers.get("last-modified") or "").strip() == self.validator
+
+
+class _Misaligned(Exception):
+    pass
+
+
 def _send_once(request, timeout: float, max_bytes: int, deadline: float | None, cancel,
-               budget: float | None = None, connect_timeout: float | None = None) -> Response:
+               budget: float | None = None, connect_timeout: float | None = None,
+               kept: _Kept | None = None) -> Response:
 
 
 
     extra = {"connect_timeout": connect_timeout} if connect_timeout else {}
     plain = False
+    prefix = b""
     started = time.perf_counter()
 
     report_stage("wait:" + (urllib.parse.urlsplit(request.full_url).hostname or ""))
+    resuming = kept is not None and kept.size > 0
     try:
-        with open_url(request, timeout=timeout, **extra) as response:
+        with open_url(kept.asking(request) if resuming else request, timeout=timeout, **extra) as response:
 
 
             plain = str(response.headers.get("Content-Encoding") or "identity").strip().lower() == "identity"
             promised = _declared_length(response.headers)
+            if resuming:
+                if kept.accepts(response, {k.lower(): v for k, v in response.headers.items()}):
+                    prefix = kept.body
+                    max_bytes -= len(prefix)
+                else:
+                    kept.reset()
+                    if getattr(response, "status", 200) == 206:
+                        raise _Misaligned()
+            if kept is not None and not prefix and request.get_method() == "GET" and plain:
+                kept.version({k.lower(): v for k, v in response.headers.items()}, promised)
             if (promised is not None and promised > max_bytes
                     and request.get_method() != "HEAD"):
 
@@ -728,6 +823,8 @@ def _send_once(request, timeout: float, max_bytes: int, deadline: float | None, 
             reading_from = time.perf_counter()
             body = read_bounded(response, max_bytes, deadline, cancel, budget,
                                 progress=current_progress_sink(), expected=promised, host=host)
+            if prefix:
+                kept.reached(len(prefix) + len(body))
 
 
 
@@ -745,9 +842,16 @@ def _send_once(request, timeout: float, max_bytes: int, deadline: float | None, 
                 cut = FetchTruncated(
                     f"The download stopped after {len(body)} of the {promised} bytes the server "
                     "said it was sending. The connection dropped.")
-                cut.received = body if plain else b""
+                cut.received = prefix + body if plain else b""
+                if kept is not None and plain:
+                    kept.reached(len(cut.received), cut.received)
                 raise cut
-            inflated = _inflate(body, headers.get("content-encoding", ""), max_bytes)
+            if prefix:
+                body = prefix + body
+                headers.pop("content-range", None)
+                headers["content-length"] = str(len(body))
+                wire_bytes = len(body)
+            inflated = body if prefix else _inflate(body, headers.get("content-encoding", ""), max_bytes)
             if inflated is not body:
 
 
@@ -774,9 +878,11 @@ def _send_once(request, timeout: float, max_bytes: int, deadline: float | None, 
     except (http.client.HTTPException, OSError) as exc:
 
 
-        if _is_drop(exc):
+        if _is_drop(exc) or _stalled(exc):
             dropped = _dropped(request.full_url, exc)
-            dropped.received = getattr(exc, "received", b"") if plain else b""
+            dropped.received = prefix + getattr(exc, "received", b"") if plain else b""
+            if kept is not None and plain:
+                kept.reached(len(dropped.received), dropped.received)
             raise dropped from exc
         raise
 
@@ -844,9 +950,12 @@ def _send_politely(request, url: str, method: str, timeout: float, max_bytes: in
     retries = refusals["retry_max"] if idempotent else 0
     transport_max = int(tuning.limit("net", "retry_max", TRANSPORT_RETRY_MAX))
     transport_base = float(tuning.number("net", "retry_base_s", TRANSPORT_RETRY_BASE_S))
-    attempt = dropped = 0
+    attempt = dropped = stalled = 0
     backoff = 0.0
     regional = None
+
+
+    kept = _Kept() if method == "GET" and not request.has_header("Range") else None
     while True:
 
 
@@ -863,13 +972,23 @@ def _send_politely(request, url: str, method: str, timeout: float, max_bytes: in
                 gate.refund()
                 raise
             try:
-                out = (send or _send_once)(request, timeout, max_bytes, deadline, cancel, budget, connect_timeout)
+                reached = kept.best if kept else 0
+                out = (send or _send_once)(request, timeout, max_bytes, deadline, cancel, budget, connect_timeout,
+                                           *((kept,) if kept else ()))
+            except _Misaligned:
+                continue
             except urllib.error.HTTPError as exc:
                 regional = s3_regional_url(url, exc)
                 if regional:
                     with contextlib.suppress(Exception):
                         exc.close()
                     break
+                if exc.code == 416 and kept is not None and kept.size > 0:
+
+                    with contextlib.suppress(Exception):
+                        exc.close()
+                    kept.reset()
+                    continue
                 if exc.code not in RETRY_CODES:
                     raise
                 delay = _refusal_delay(exc, attempt)
@@ -886,13 +1005,17 @@ def _send_politely(request, url: str, method: str, timeout: float, max_bytes: in
                 _pause(delay, cancel, deadline)
                 continue
             except urllib.error.URLError as exc:
-                if not (idempotent and dropped < transport_max and _transient(exc)):
+                if not (idempotent and dropped < 3 * transport_max and _transient(exc)):
+                    raise
+                progressed = kept is not None and kept.best > reached
+                if not progressed and stalled >= transport_max:
                     raise
 # nosec B311
-                delay = transport_base * (2 ** dropped) + random.uniform(0.0, RETRY_JITTER_S)  # nosec B311
+                delay = transport_base * (2 ** stalled) + random.uniform(0.0, RETRY_JITTER_S)  # nosec B311
                 if deadline is not None and time.monotonic() + delay >= deadline:
                     raise
                 dropped += 1
+                stalled += 0 if progressed else 1
                 log_warning(f"{host}: {exc.reason}; asking again in {delay:.1f}s ({dropped}/{transport_max})")
                 backoff = delay
                 continue
@@ -950,8 +1073,8 @@ def fetch_to_file(request, path: str, *, timeout: float, max_bytes: int, total_t
             f"The last {OFFLINE_STRIKES} requests {where} did not reach a server, so this one was "
             f"not sent. The agent retries in {held:.0f}s.")
 
-    def send(req, timeout_s, cap, until, stop, budget=None, connect_s=None):
-        return _send_to_file(req, path, timeout_s, cap, until, stop, budget, connect_s)
+    def send(req, timeout_s, cap, until, stop, budget=None, connect_s=None, kept=None):
+        return _send_to_file(req, path, timeout_s, cap, until, stop, budget, connect_s, kept)
 
     try:
         if polite:
@@ -961,6 +1084,7 @@ def fetch_to_file(request, path: str, *, timeout: float, max_bytes: int, total_t
             out = send(request, timeout, max_bytes, deadline, cancel, total_timeout, connect_timeout)
     except urllib.error.HTTPError:
         _note_reachable(host)
+        _drop_part(path)
         raise
     except Exception as exc:  # noqa: BLE001
         if _never_reached_a_server(exc):
@@ -968,20 +1092,35 @@ def fetch_to_file(request, path: str, *, timeout: float, max_bytes: int, total_t
 
 
         _name_host(exc, host)
+        _drop_part(path)
+        raise
+    except BaseException:
+        _drop_part(path)
         raise
     _note_reachable(host)
     return out
 
 
+def _drop_part(path: str) -> None:
+
+    with contextlib.suppress(OSError):
+        os.remove(f"{path}.part")
+
+
 def _send_to_file(request, path: str, timeout: float, max_bytes: int, deadline: float | None, cancel,
-                  budget: float | None = None, connect_timeout: float | None = None) -> Streamed:
+                  budget: float | None = None, connect_timeout: float | None = None,
+                  kept: _Kept | None = None) -> Streamed:
+
 
     part = f"{path}.part"
     try:
-        return _stream_once(request, path, part, timeout, max_bytes, deadline, cancel, budget, connect_timeout)
+        return _stream_once(request, path, part, timeout, max_bytes, deadline, cancel, budget, connect_timeout, kept)
     except BaseException:
-
-
+        if kept is not None and kept.size > 0:
+            on_disk = os.path.getsize(part) if os.path.exists(part) else 0
+            if on_disk == kept.size:
+                raise
+            kept.reset()
         with contextlib.suppress(OSError):
             os.remove(part)
         raise
@@ -994,15 +1133,28 @@ def _tell_progress(progress, done: int, expected: int | None) -> None:
 
 
 def _stream_once(request, path: str, part: str, timeout: float, max_bytes: int, deadline: float | None, cancel,
-                 budget: float | None, connect_timeout: float | None) -> Streamed:
+                 budget: float | None, connect_timeout: float | None, kept: _Kept | None = None) -> Streamed:
     extra = {"connect_timeout": connect_timeout} if connect_timeout else {}
     started = time.perf_counter()
+    resuming = kept is not None and kept.size > 0
     try:
-        with open_url(request, timeout=timeout, **extra) as response:
+        with open_url(kept.asking(request) if resuming else request, timeout=timeout, **extra) as response:
             promised = _declared_length(response.headers)
             headers = {k.lower(): v for k, v in response.headers.items()}
+            start = 0
+            if resuming:
+                if kept.accepts(response, headers):
+                    start = kept.size
+                else:
+                    kept.reset()
+                    if getattr(response, "status", 200) == 206:
+                        raise _Misaligned()
+            plain = not headers.get("content-encoding") or headers["content-encoding"].strip().lower() == "identity"
+            if kept is not None and not start and plain and request.get_method() == "GET":
+                kept.version(headers, promised)
             free = free_disk_bytes(os.path.dirname(os.path.abspath(path)))
             cap = max_bytes if free is None else min(max_bytes, free - STREAM_KEEP_FREE_BYTES)
+            cap -= start
             if cap <= 0:
                 raise FetchTooLarge(
                     f"The disk has {max(free or 0, 0) / (1024 ** 3):.1f} GB free and "
@@ -1026,7 +1178,7 @@ def _stream_once(request, path: str, part: str, timeout: float, max_bytes: int, 
             reading_from = time.perf_counter()
 
             progress = current_progress_sink()
-            with open(part, "wb") as handle:
+            with open(part, "ab" if start else "wb") as handle:
                 while True:
                     if is_cancelled(cancel):
                         raise FetchCancelled("The run was stopped.")
@@ -1035,11 +1187,17 @@ def _stream_once(request, path: str, part: str, timeout: float, max_bytes: int, 
                         raise _late(f"The download took longer than the {allowed}s allowed: "
                                     f"{_arrived(wire, time.perf_counter() - reading_from)}.",
                                     wire, time.perf_counter() - reading_from)
-                    block = reader(CHUNK)
+                    try:
+                        block = reader(CHUNK)
+                    except (socket.timeout, TimeoutError) as stall:
+                        stall.mid_body = True
+                        raise
                     if not block:
                         break
                     wire += len(block)
                     inflater.write(block, handle)
+                    if kept is not None and plain:
+                        kept.reached(start + inflater.written)
                     _tell_progress(progress, wire, promised)
                     slow = _pace_refusal(wire, promised, time.perf_counter() - reading_from, deadline, budget,
                                          host)
@@ -1053,7 +1211,9 @@ def _stream_once(request, path: str, part: str, timeout: float, max_bytes: int, 
                     "said it was sending. The connection dropped.")
             if inflater.inflated:
                 headers.pop("content-encoding", None)
-            headers["content-length"] = str(inflater.written)
+            headers["content-length"] = str(start + inflater.written)
+            if start:
+                headers.pop("content-range", None)
             try:
 
 
@@ -1063,7 +1223,7 @@ def _stream_once(request, path: str, part: str, timeout: float, max_bytes: int, 
                     exc.errno, f"The download finished but could not replace {path}: another program holds "
                     f"that file open ({exc.strerror or exc}); another name avoids it.") from exc
             report_timing(request, response, started, wire)
-            return Streamed(path, inflater.written, wire, headers, response.geturl())
+            return Streamed(path, start + inflater.written, start + wire, headers, response.geturl())
     except urllib.error.HTTPError as exc:
         exc = _refusal_readable(exc)
         if exc.code == 407:
@@ -1076,7 +1236,7 @@ def _stream_once(request, path: str, part: str, timeout: float, max_bytes: int, 
     except urllib.error.URLError as exc:
         raise _explain_url_error(exc) from exc
     except (http.client.HTTPException, OSError) as exc:
-        if _is_drop(exc):
+        if _is_drop(exc) or _stalled(exc):
             raise _dropped(request.full_url, exc) from exc
         raise
 

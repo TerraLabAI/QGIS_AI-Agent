@@ -94,14 +94,19 @@ class _Pair(QWidget):
 
     def paintEvent(self, _event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        cx, cy = self.width() / 2, self.height() / 2
-        if not self._qgis.isNull():
-            p.drawPixmap(QRectF(cx + 44 - 22, cy - 22, 44, 44), self._qgis, QRectF(self._qgis.rect()))
-        p.setPen(QPen(qcolor(INK_3), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawLine(QPointF(cx - 6, cy), QPointF(cx + 6, cy))
-        p.drawLine(QPointF(cx, cy - 6), QPointF(cx, cy + 6))
+        if not p.isActive():
+            return
+        try:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            cx, cy = self.width() / 2, self.height() / 2
+            if not self._qgis.isNull():
+                p.drawPixmap(QRectF(cx + 44 - 22, cy - 22, 44, 44), self._qgis, QRectF(self._qgis.rect()))
+            p.setPen(QPen(qcolor(INK_3), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawLine(QPointF(cx - 6, cy), QPointF(cx + 6, cy))
+            p.drawLine(QPointF(cx, cy - 6), QPointF(cx, cy + 6))
+        finally:
+            p.end()
 
 
 class ActivationCard(QWidget):

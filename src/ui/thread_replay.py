@@ -19,6 +19,7 @@ from .cards_question import QuestionCard
 from .cards_run import ErrorCard, PermissionCard, RunSummaryCard, _first_sentence, run_ending
 from .cards_tool import ToolCard
 from .chat_panel_shared import _is_nothing_changed
+from .plain_fallback import built_or_plain
 
 
 def replay_steps(panel, messages) -> list:
@@ -93,14 +94,19 @@ def _replay_simple(panel, m: dict, role: str, run_id: str, resendable=None) -> N
         short, more = (run_ending(str(m.get("code") or ""), str(m["reason"]), "") if m.get("reason")
                        else _first_sentence(str(m.get("message") or "")))
         run = panel._runs.get(run_id)
-        card = ErrorCard(run_id, str(m.get("code") or ""), short,
-                         retryable, str(m.get("details") or ""), more=more,
-                         glyph=run is None or getattr(run, "trace", None) is None)
-        card.retry_requested.connect(panel.retry_requested.emit)
-        if retryable and run_id:
-            card.undo_retry_requested.connect(panel.undo_retry_requested.emit)
-            panel._error_cards[run_id] = card
-        panel._add(card, animate=False)
+
+        def build():
+            card = ErrorCard(run_id, str(m.get("code") or ""), short,
+                             retryable, str(m.get("details") or ""), more=more,
+                             glyph=run is None or getattr(run, "trace", None) is None)
+            card.retry_requested.connect(panel.retry_requested.emit)
+            if retryable and run_id:
+                card.undo_retry_requested.connect(panel.undo_retry_requested.emit)
+                panel._error_cards[run_id] = card
+            return card
+
+        panel._add(built_or_plain(build, "\n".join(part for part in (short, more) if part), "ErrorCard", run_id),
+                   animate=False)
     elif role == "summary":
         _replay_summary(panel, str(m.get("status") or "done"), str(m.get("summary") or ""),
                         m.get("usage"), m.get("verification"), has_text=True)
@@ -255,8 +261,9 @@ def _replay_summary(panel, status: str, summary: str, usage, verification, has_t
     if has_text:
         summary = ""
     if summary or lines or (status not in ("done", "cancelled") and not has_block):
-        panel._add(RunSummaryCard(status, summary, usage, {"lines": lines} if lines else None,
-                                  headed=has_block), animate=False)
+        panel._add(built_or_plain(
+            lambda: RunSummaryCard(status, summary, usage, {"lines": lines} if lines else None, headed=has_block),
+            "\n".join([summary or status, *lines]), "RunSummaryCard"), animate=False)
 
 
 def _replay_tool(panel, run_id: str, call: dict) -> None:

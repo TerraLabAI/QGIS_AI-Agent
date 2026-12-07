@@ -52,6 +52,7 @@ from .parts import (
     SectionHead,
     label,
     search_pill,
+    section_title,
 )
 from .pictures import watch_scroll
 
@@ -77,15 +78,17 @@ class Carousel(QWidget):
         col = QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(C.px(C.SPACE_2))
-        head = SectionHead(title, self)
-        head.clicked.connect(see_all)
+        if len(cases) > _SHELF_TILES:
+            head = SectionHead(title, self, tr("See all ({n})").format(n=len(cases)))
+            head.clicked.connect(see_all)
+        else:
+            head = section_title(self, title)
         col.addWidget(head)
         holder = QWidget(self)
         grid = QGridLayout(holder)
         grid.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
         grid.setHorizontalSpacing(C.px(C.TILE_GAP))
-
-        grid.setVerticalSpacing(0)
+        grid.setVerticalSpacing(C.px(12))
         grid.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         for index, case in enumerate(cases[:_SHELF_TILES]):
             tile = ExampleTile(case, holder)
@@ -122,8 +125,11 @@ class FeaturedShelf(QWidget):
         col = QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(C.px(C.SPACE_2))
-        head = SectionHead(title, self)
-        head.clicked.connect(see_all)
+        if len(cases) > 1 + _FEATURED_LIST:
+            head = SectionHead(title, self, tr("See all ({n})").format(n=len(cases)))
+            head.clicked.connect(see_all)
+        else:
+            head = section_title(self, title)
         col.addWidget(head)
         body = QWidget(self)
         self._row = QBoxLayout(QBoxLayout.Direction.LeftToRight, body)
@@ -173,6 +179,7 @@ class ExamplesHome(QWidget):
         self._looks = dict(looks or {})
         self._groups = list(groups)
         self._group = ""
+        self._filter: tuple | None = None
         self._carousels: list = []
         self._grid_tiles: list = []
         self._columns = COLUMNS
@@ -227,9 +234,24 @@ class ExamplesHome(QWidget):
     def group(self) -> str:
         return self._group
 
+    def active_filter(self) -> tuple | None:
+        return self._filter
+
     def set_group(self, key: str) -> None:
 
         self._group = str(key or "")
+        self._filter = None
+        if self.query():
+            self._search.blockSignals(True)
+            self._search.clear()
+            self._search.blockSignals(False)
+            self._debounce.stop()
+        self.repaint_tiles()
+
+    def set_filter(self, title: str, cases: list, root: str = "") -> None:
+
+        self._group = ""
+        self._filter = (str(title or ""), list(cases or ()), str(root or ""))
         if self.query():
             self._search.blockSignals(True)
             self._search.clear()
@@ -258,13 +280,19 @@ class ExamplesHome(QWidget):
 
     def repaint_tiles(self) -> None:
         self._clear()
-        self._crumbs.setVisible(bool(self._group) and not self.query())
-
-
-        self._header.set_hero(not self._group or bool(self.query()))
-        if self._group:
-            self._crumbs.set_trail([tr("Examples"), self._label_of(self._group)])
         query = self.query()
+        if query and self._filter is not None:
+            self._filter = None
+        sub = bool(self._group or self._filter) and not query
+        self._crumbs.setVisible(sub)
+
+
+        self._header.set_hero(not sub)
+        if self._group and not query:
+            self._crumbs.set_trail([tr("Examples"), self._label_of(self._group)])
+        elif self._filter is not None and not query:
+            f_title, _f_cases, f_root = self._filter
+            self._crumbs.set_trail([f_root or tr("Examples"), f_title])
         self.query_changed.emit(query)
         if query:
             hits = match_cases(self._cases, query)
@@ -274,6 +302,11 @@ class ExamplesHome(QWidget):
                 self._grid(title, hits)
             else:
                 self._content_col.addWidget(self._no_hit(query))
+        elif self._filter is not None:
+            f_title, f_cases, _f_root = self._filter
+            count = tr("1 example") if len(f_cases) == 1 else tr("%n examples", "", len(f_cases))
+            self._header.set_text(f_title, count)
+            self._grid("", f_cases)
         elif self._group:
             cases = [c for c in self._cases if c.group == self._group and c.listed]
             count = tr("1 example") if len(cases) == 1 else tr("%n examples", "", len(cases))
@@ -328,7 +361,7 @@ class ExamplesHome(QWidget):
         grid = QGridLayout(host)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(C.px(C.TILE_GAP))
-        grid.setVerticalSpacing(0)
+        grid.setVerticalSpacing(C.px(12))
         grid.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         for index, case in enumerate(cases):
             tile = ExampleTile(case, host)

@@ -66,7 +66,7 @@ from ..core.numbers import as_float
 from ..core.plan import effort_name, efforts_allowed, efforts_stated, efforts_trial_locked, efforts_trial_note
 from ..core.served_state import get_effort_text, get_pro_offer, offer_text
 from .cards_click import PressSurface
-from .font_scale import scale_qss_font_px
+from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
 from .permission_chip import select_qss
 from .quota_card import get_pro_label, pro_price_per_month, trial_cta
@@ -79,6 +79,7 @@ from .shared import (
     show_popped,
 )
 from .style import (
+    ACCENT_INK,
     BTN_SMALL_PX,
     DARK,
     EASE_MOVE,
@@ -104,8 +105,10 @@ from .style import (
     SPACE_TIGHT,
     SURFACE,
     WEIGHT_MEDIUM,
+    keyboard_ring,
     qcolor,
     repolish,
+    track_keyboard_focus,
 )
 from .widgets import ElidedLabel, paint_keyboard_ring
 
@@ -163,6 +166,7 @@ _POPOVER_QSS = scale_qss_font_px(
     f" border-radius: {RADIUS_CONTROL}px; padding: 0 8px; font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; }}"
     f"QPushButton#effortCta:hover {{ background: {OFFER_FILL_HOVER}; }}"
     f"QPushButton#effortCta:pressed {{ background: {OFFER_FILL_PRESSED}; }}"
+    f'QPushButton#effortCta[ring="true"]:focus {{ border: 2px solid {ACCENT_INK}; padding: 0 6px; outline: none; }}'
 
 
     f"QLabel#effortHead {{ font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM};"
@@ -338,6 +342,7 @@ class EffortSlider(QWidget):
         self.setFixedHeight(_SLIDER_PX)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        track_keyboard_focus(self)
         self.setMouseTracking(True)
         self._value = _index(DEFAULT_EFFORT)
         self._pos = float(self._value)
@@ -572,6 +577,10 @@ class EffortSlider(QWidget):
         self._ambient.stop()
         self._charge_anim.stop()
         self._ring_anim.stop()
+        for name in ("_anim", "_scale_anim", "_heat_anim"):
+            anim = getattr(self, name, None)
+            if anim is not None:
+                anim.stop()
         self._charge = -1.0
         self._ring = -1.0
 
@@ -795,6 +804,7 @@ class EffortSlider(QWidget):
             rr = r + 2 + reach * self._ring
             painter.drawEllipse(centre, rr, rr)
         painter.end()
+        paint_keyboard_ring(self)
 
 
 class _StopNames(QWidget):
@@ -815,7 +825,7 @@ class _StopNames(QWidget):
         self._names = list(names)
         self.trial: tuple = ()
         font = QFont(self.font())
-        font.setPixelSize(max(9, FONT_MICRO))
+        font.setPixelSize(scale_px_length(max(9, FONT_MICRO)))
         self.setFont(font)
         self.setFixedHeight(QFontMetrics(font).height() + 2)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -920,7 +930,7 @@ class EffortPopover(QFrame):
         head.setSpacing(SPACE_CARD)
         self._head = QLabel(QCoreApplication.translate("EffortChip", "Effort"), self)
         self._head.setObjectName("effortHead")
-        self._head.setFixedHeight(_CTA_PX)
+        self._head.setFixedHeight(scale_px_length(_CTA_PX))
         head.addWidget(self._head, 0, Qt.AlignmentFlag.AlignVCenter)
         head.addStretch(1)
 
@@ -928,9 +938,10 @@ class EffortPopover(QFrame):
 
         self._cta = QPushButton(get_pro_label(), self)
         self._cta.setObjectName("effortCta")
-        self._cta.setFixedHeight(_CTA_PX)
+        self._cta.setFixedHeight(scale_px_length(_CTA_PX))
         self._cta.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._cta.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._cta.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        keyboard_ring(self._cta)
         self._cta.clicked.connect(self._on_upgrade)
         self._cta.hide()
         head.addWidget(self._cta, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -969,10 +980,20 @@ class EffortPopover(QFrame):
         self._run_note.setFixedWidth(_TEXT_WIDTH)
         self._run_note.hide()
         col.addWidget(self._run_note)
+        self._text_width = _TEXT_WIDTH
         self._live: tuple = ()
         self._paid = False
         self._trial: tuple = ()
         self._show(DEFAULT_EFFORT)
+
+    def set_card_width(self, width: int) -> None:
+
+        width = max(240, int(width))
+        text_w = max(180, width - 2 * _CARD_MARGIN - 2)
+        self._text_width = text_w
+        self.setFixedWidth(width)
+        for child in (self._note, self._price, self.slider, self._stops, self._run_note):
+            child.setFixedWidth(text_w)
 
     def set_current(self, effort: str) -> None:
         self.slider.set_value(effort)
@@ -1024,7 +1045,7 @@ class EffortPopover(QFrame):
         flags = int(Qt.TextFlag.TextWordWrap)
         tallest = 0
         for _name, note in self._texts.values():
-            tallest = max(tallest, metrics.boundingRect(0, 0, _TEXT_WIDTH, 0, flags, note).height())
+            tallest = max(tallest, metrics.boundingRect(0, 0, self._text_width, 0, flags, note).height())
         if tallest:
             self._note.setFixedHeight(tallest)
         self._price.ensurePolished()
@@ -1035,7 +1056,7 @@ class EffortPopover(QFrame):
         name, note = self._texts.get(normalize_effort(effort), ("", ""))
         keyed = self.slider.keyed
         self.slider.keyed = False
-        if keyed:
+        if keyed or prefers_reduced_motion():
             self._dip.stop()
             self._pending = None
             self._fade.setOpacity(1.0)
@@ -1139,7 +1160,7 @@ class EffortChip(QToolButton):
         self.setStyleSheet(_CHIP_QSS)
         self.setProperty("active", False)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        keyboard_ring(self)
 
 
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
@@ -1312,7 +1333,10 @@ class EffortChip(QToolButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         height = self.rect().height()
-        lit = self.underMouse() or bool(self.property("active"))
+        enabled = self.isEnabled()
+        lit = enabled and (self.underMouse() or bool(self.property("active")))
+        if not enabled:
+            painter.setOpacity(0.45)
         x = 6.0
         self._draw_gauge(painter, x, height, lit)
         x += _GAUGE_PX + _CHIP_GAP
@@ -1359,7 +1383,7 @@ class EffortChip(QToolButton):
         super().changeEvent(event)
 
 
-        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.FontChange):
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.FontChange, QEvent.Type.EnabledChange):
             self.updateGeometry()
             self.update()
 
@@ -1378,7 +1402,10 @@ class EffortChip(QToolButton):
 
     def _open(self) -> None:
         popover = self.popover()
-        popover.setFixedWidth(_POPOVER_WIDTH)
+        host = self.parentWidget() or self
+        panel = host.window() if host is not None else None
+        room = (panel.width() - 8) if panel is not None and panel.width() > 0 else _POPOVER_WIDTH
+        popover.set_card_width(min(_POPOVER_WIDTH, room))
 
 
 
@@ -1387,7 +1414,7 @@ class EffortChip(QToolButton):
         popover.adjustSize()
         self.setProperty("active", True)
         repolish(self)
-        show_popped(popover, place_by_box(popover, self.parentWidget() or self, right=True))
+        show_popped(popover, place_by_box(popover, host, right=True))
 
     def eventFilter(self, watched, event):  # noqa: N802
         if watched is self._popover and event.type() == QEvent.Type.Hide:

@@ -58,6 +58,8 @@ def _wmts_body(url: str) -> bytes:
     try:
         answer = net.fetch(_wmts_capabilities_url(url), timeout=20, max_bytes=_WMTS_CAPS_MAX_BYTES,
                            total_timeout=25, cache_ttl=_WMTS_CAPS_TTL_S)
+    except net.FetchCancelled:
+        raise
     except Exception as exc:  # noqa: BLE001
         log_warning(f"WMTS capabilities probe failed for {url}: {exc}")
         return b""
@@ -439,6 +441,8 @@ def _wcs_describe(base: str, coverage: str) -> tuple[dict, str, Exception | None
                 raise
             except (urllib.error.URLError, OSError) as exc:
                 failure = exc
+                if net.host_unreachable(exc, include_timeout=False):
+                    return described, coverage, failure
                 if isinstance(exc, urllib.error.HTTPError):
                     break
         if answer is None:
@@ -919,8 +923,12 @@ def _wfs_capabilities(url: str) -> tuple[bytes, str]:
         try:
             answer = net.fetch(probe, timeout=20, max_bytes=_WFS_CAPS_MAX_BYTES,
                                total_timeout=25, cache_ttl=_WFS_CAPS_TTL_S)
+        except net.FetchCancelled:
+            raise
         except Exception as exc:  # noqa: BLE001
             log_warning(f"WFS capabilities probe failed for {probe}: {exc}")
+            if net.host_unreachable(exc):
+                break
             continue
         body = answer.body or b""
         if _WFS_TYPE_BLOCK_RE.search(body):
@@ -938,6 +946,8 @@ def _refusal_status(url: str, service: str) -> int:
     try:
         net.fetch(request, timeout=15,
                   max_bytes=4096, total_timeout=20)
+    except net.FetchCancelled:
+        raise
     except urllib.error.HTTPError as exc:
         return exc.code if accounts.is_refusal(exc.code) else 0
     except Exception:  # noqa: BLE001
@@ -1083,6 +1093,8 @@ def _wfs_hits(url: str, typename: str) -> int | None:
     try:
         answer = net.fetch(probe, timeout=20, max_bytes=_WFS_HITS_MAX_BYTES,
                            total_timeout=25, cache_ttl=_WFS_HITS_TTL_S)
+    except net.FetchCancelled:
+        raise
     except Exception as exc:  # noqa: BLE001
         log_warning(f"WFS hits probe failed for {typename}: {exc}")
         return None
@@ -1090,6 +1102,23 @@ def _wfs_hits(url: str, typename: str) -> int | None:
     if not found:
         return None
     return as_int(found.group(1))
+
+
+_WFS_COUNT_DEFAULT_RE = re.compile(rb'name\s*=\s*"CountDefault"[^>]*>.{0,400}?DefaultValue>\s*(\d+)', re.DOTALL)
+_WFS_PAGING_RE = re.compile(rb'name\s*=\s*"ImplementsResultPaging"[^>]*>.{0,400}?DefaultValue>\s*(\w+)', re.DOTALL)
+
+
+def _wfs_paging(url: str) -> tuple[int, bool]:
+
+
+
+    body, version = _wfs_capabilities(url)
+    if not version.startswith("2.0"):
+        return 0, False
+    paging = _WFS_PAGING_RE.search(body)
+    count = _WFS_COUNT_DEFAULT_RE.search(body)
+    return (as_int(count.group(1), 0) if count else 0,
+            bool(paging) and paging.group(1).upper() == b"TRUE")
 
 
 def _wfs_restrict_to_view(hits: int, max_features: int | None = None) -> bool:
@@ -1315,7 +1344,9 @@ def _add_wfs_layer(args: dict) -> dict:
         return extract(url, typename, name, source.uri(False),
                        count_at=max_features if hits is None and not lifted else None,
                        view=(view_filter, min(_wfs_warn_features(), max_features)) if where and view_filter else None,
-                       budget_s=_wfs_whole_budget_s() if whole_read and not view_filter else None)
+                       budget_s=_wfs_whole_budget_s() if whole_read and not view_filter else None,
+                       total=whole if not source.param("filter") else None,
+                       paging_of=lambda: _wfs_paging(url))
 
     out = _copy()
     if out.get("_over_budget"):
@@ -1372,6 +1403,8 @@ def _add_wfs_layer(args: dict) -> dict:
     ended_by = out.pop("_ended_by", "")
     broken = out.pop("_service_error", "")
     counted, in_view = out.pop("_where_count", None), out.pop("_in_view", False)
+    complete, repeated = out.pop("_complete", False), out.pop("_repeated", False)
+    page_error, pages = out.pop("_page_error", ""), out.pop("_pages", 0)
     if where and view_filter:
 
 
@@ -1389,6 +1422,9 @@ def _add_wfs_layer(args: dict) -> dict:
 
 
         hits = out["features_available"] = matched
+    if complete and hits is None and not view_filter:
+
+        hits = count
     if ended_by:
         out["coverage"] = "partial"
         why = ("the clock ran out" if ended_by == "clock"
@@ -1413,6 +1449,23 @@ def _add_wfs_layer(args: dict) -> dict:
         warning = (f"The whole type was read first and {over_budget['_written']:,} of its {whole:,} features "
                    f"had arrived after {_wfs_whole_budget_s():.0f} s, so the map view's box was read instead. "
                    + warning).strip()
+    if out.get("truncated"):
+        out["coverage"] = "partial"
+    if "coverage" not in out and ((repeated or page_error) and pages):
+
+
+
+        out["coverage"] = "partial"
+        warning = ((f"{count:,} features were read; the service then sent the same features again when asked "
+                    "for the next page, so it may hold more." if repeated else
+                    f"{count:,} features were read before the service failed on a later page: {page_error}")
+                   + (f" {warning}" if warning else ""))
+        advice = advice or ("wfs_partial_rest_lifted" if lifted else "wfs_partial_rest")
+    elif "coverage" not in out and complete:
+
+
+        out["coverage"] = "complete"
+        out["all_pages_loaded"] = True
     if where and count == 0 and not warning:
         place = " inside the box" if area else (" under the map view" if view_filter else "")
         warning = f"The service returned no feature of {typename} matching the where{place}; the layer is empty."

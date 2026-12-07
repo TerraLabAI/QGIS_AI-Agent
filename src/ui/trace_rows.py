@@ -47,9 +47,9 @@ from .style import (
 GLYPH_PX = 13
 GLYPH_SLOT_PX = 16
 ROW_MIN_PX = 28
-_ROW_PAD_X = 6
+_ROW_PAD_X = SPACE_CARD
 _ROW_PAD_Y = 2
-_ROW_GAP = SPACE_CARD + 2
+_ROW_GAP = SPACE_CARD
 
 _LABEL_QSS = scale_qss_font_px(
     f"QLabel {{ font-size: {FONT_BODY}px; color: {INK}; background: transparent; border: none; }}"

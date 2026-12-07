@@ -269,8 +269,8 @@ DEFAULT = {
         "offer.wall.hello": {"react": ["nod", 0.7]},
         "offer.return": {"mood": "curious"},
         "offer.return.hello": {"react": ["nod", 0.7]},
+        "offer.sent": {"burst": ["happy", 1600], "react": ["bounce", 0.9]},
         "offer.welcome": {"mood": "happy"},
-        "offer.copied": {"burst": ["happy", 1600], "react": ["bounce", 0.9]},
         "offer.closed": {"react": ["wave", 0.9]},
 
 
@@ -278,7 +278,6 @@ DEFAULT = {
         "plan.open": {"react": ["nod", 0.7]},
         "plan.started": {"burst": ["happy", 2400], "react": ["jump", 0.9]},
         "history.hover": {"hover": "curious"},
-        "feedback.hover": {"hover": "listen"},
         "chip.hover": {"hover": "curious"},
         "mode.changed": {"react": ["nod", 0.7]},
         "effort.changed": {"react": ["stretch", 1.0]},

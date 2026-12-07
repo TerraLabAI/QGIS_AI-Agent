@@ -34,7 +34,7 @@ from ..core import (
     vsi,
 )
 from ..core.background import MainThreadBusy, delete_here, run_on_main_thread, take
-from ..core.crs_ref import crs_ref
+from ..core.crs_ref import crs_ref, ensure_osr_proj_paths, osr_wgs84
 from ..core.host_platform import IS_WINDOWS, remove_tree
 from ..core.output_paths import file_stem, safe_file_name
 from ..core.policy import create_managed_temp_dir
@@ -124,6 +124,8 @@ def _remote_size(url: str) -> int:
             return 0
         length = answer.headers.get("content-length")
         return int(length) if str(length).isdigit() else 0
+    except net.FetchCancelled:
+        raise
     except Exception:  # noqa: BLE001
         return 0
 
@@ -209,9 +211,7 @@ def _open_in_box(source: str, sublayer: str | None, bbox, given=None) -> tuple:
         declared = declared.Clone()
     layer_srs = declared or given
     if layer_srs is not None:
-        wgs84 = osr.SpatialReference()
-        wgs84.ImportFromEPSG(4326)
-        wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        wgs84 = osr_wgs84(osr)
         layer_srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
         if not layer_srs.IsSame(wgs84):
             try:
@@ -278,10 +278,10 @@ def _copy_box(layer, layer_srs, path: str, clock, count: int | None) -> dict:
 
     copied = 0
     target = out = out_defn = row = geometry = None
+    set_fid = set_from_map = set_from = get_geometry = create_feature = None
     try:
-        wgs84 = osr.SpatialReference()
-        wgs84.ImportFromEPSG(4326)
-        wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        ensure_osr_proj_paths(osr)
+        wgs84 = osr_wgs84(osr)
         transform = (None if layer_srs is None or layer_srs.IsSame(wgs84)
                      else osr.CoordinateTransformation(layer_srs, wgs84))
         target = ogr.GetDriverByName("GPKG").CreateDataSource(path)
@@ -302,28 +302,44 @@ def _copy_box(layer, layer_srs, path: str, clock, count: int | None) -> dict:
             except RuntimeError:
                 continue
         out_defn = out.GetLayerDefn()
+        field_map = [out_defn.GetFieldIndex(source_defn.GetFieldDefn(i).GetName())
+                     for i in range(source_defn.GetFieldCount())]
         out.StartTransaction()
         layer.ResetReading()
 
 
 
         gdal.ErrorReset()
+        next_feature = layer.GetNextFeature
+        create_feature = out.CreateFeature
+        row = ogr.Feature(out_defn)
+        set_fid = row.SetFID
+        set_from_map = getattr(row, "SetFromWithMap", None)
+        set_from = row.SetFrom
+        get_geometry = row.GetGeometryRef
+        is_cancelled = net.is_cancelled
+        clock_over = clock.over
         while True:
-            if net.is_cancelled():
-                return {"cancelled": True, "copied": copied}
-            if clock.over(copied / count if count else None):
-                return {"late": True, "copied": copied}
-            feature = layer.GetNextFeature()
+            if (copied & 63) == 0:
+                if is_cancelled():
+                    return {"cancelled": True, "copied": copied}
+                if clock_over(copied / count if count else None):
+                    return {"late": True, "copied": copied}
+            feature = next_feature()
             if feature is None:
                 if gdal.GetLastErrorType() >= gdal.CE_Failure:
                     return {"failed": gdal.GetLastErrorMsg() or "the read of the box stopped", "copied": copied}
                 break
-            row = ogr.Feature(out_defn)
-            row.SetFrom(feature, 1)
-            geometry = row.GetGeometryRef()
-            if transform is not None and geometry is not None:
-                geometry.Transform(transform)
-            if out.CreateFeature(row) != 0:
+            set_fid(-1)
+            if set_from_map is not None:
+                set_from_map(feature, 1, field_map)
+            else:
+                set_from(feature, 1)
+            if transform is not None:
+                geometry = get_geometry()
+                if geometry is not None:
+                    geometry.Transform(transform)
+            if create_feature(row) != 0:
                 return {"failed": gdal.GetLastErrorMsg() or "a feature could not be written", "copied": copied}
             copied += 1
             if copied % _COPY_COMMIT_EVERY == 0:
@@ -336,6 +352,7 @@ def _copy_box(layer, layer_srs, path: str, clock, count: int | None) -> dict:
     finally:
 
 
+        set_fid = set_from_map = set_from = get_geometry = create_feature = None
         geometry = row = out_defn = out = None
         if target is not None:
             close_dataset(target)
@@ -412,6 +429,8 @@ def _extract_remote_vector(source: str, url: str, name: str, sublayer: str | Non
         try:
             net.fetch(urllib.request.Request(url, headers={"Range": "bytes=0-0"}), timeout=15,
                       max_bytes=_RANGE_PROBE_BYTES, total_timeout=20)
+        except net.FetchCancelled:
+            raise
         except Exception as refusal:  # noqa: BLE001
             refused = http_refusal(url, refusal)
             if refused:
@@ -945,7 +964,10 @@ def _download_to_disk(args: dict, url: str, layer_name, shared: bool) -> dict:
         return _discard_download(tmp_dir, refused)
     filename, ext = _download_name(url, streamed.headers, head)
     filepath = os.path.join(tmp_dir, filename)
-    os.replace(streamed.path, filepath)
+    if not security.fits_path(filepath, len("-journal")):
+        filepath = os.path.join(tmp_dir, f"download{ext}")
+    from ..core.host_platform import retry_file_op
+    retry_file_op(os.replace, streamed.path, filepath)
     out = _load_download(args, url, layer_name, tmp_dir, filepath, ext, limits.current("MAX_STREAM_BYTES"))
     if isinstance(out, dict) and not out.get("_error"):
         out["download_bytes"] = streamed.size
@@ -1403,39 +1425,34 @@ def _inspect_local_file(path: str) -> dict:
         })
         if info.get("wkt_types"):
             out["wkt_geometry_types"] = info["wkt_types"]
-        out["import_method"] = "add_vector_layer"
-        out["import_arguments"] = {"path": path, "name": name}
+        out["local_kind"] = "csv"
+        out["name"] = name
         if info["lat"] and info["lon"] or info["wkt"]:
-            out["message"] = ("Loads as points through the delimited text provider; the delimiter, "
-                              "decimal comma and coordinate columns are handled for you.")
+            out["message"] = "CSV with coordinates."
+            out["load_note"] = coded_fact(hint="inspect_csv_points")
             if info.get("projected"):
                 out["projected_coordinates"] = True
-                out["message"] += " The coordinates are projected (past the longitude/latitude range)."
                 out["projected_note"] = coded_fact(hint="csv_projected_crs")
                 found = _csv_crs_candidates(info.get("box"))
-                out["message"] += found.pop("crs_sentence", "")
+                found.pop("crs_sentence", None)
                 out.update(found)
         else:
             out["message"] = "No coordinate column."
             out["table_note"] = coded_fact(hint="csv_no_coordinates")
         return out
-
-
     identify = ext not in _LOCAL_RASTER and ext not in _ANSWERED_BELOW
     if ext in _LOCAL_VECTOR or (identify and _gdal_reads_vector(path)):
         return _local_vector_facts(path, name, out)
     if ext in _LOCAL_RASTER or (identify and _gdal_reads_raster(path)):
-        out.update({"import_method": "add_data", "import_arguments": {"source": path, "name": name, "kind": "raster"},
-                    "message": "Direct raster import is available."})
+        out.update({"local_kind": "raster", "name": name, "message": "Raster file."})
         out.update(_raster_header(path))
         return out
     from .layer_io_tools import point_cloud_provider
     provider = point_cloud_provider(path)
     if provider:
-        out.update({"import_method": "add_data",
-                    "import_arguments": {"source": path, "name": name, "kind": "pointcloud"},
+        out.update({"local_kind": "pointcloud", "name": name,
                     "provider": provider,
-                    "message": "A point cloud.", "load_note": coded_fact(hint="point_cloud_file")})
+                    "message": "Point cloud file.", "load_note": coded_fact(hint="point_cloud_file")})
         header = las_header(path) if ext in (".las", ".laz") else {}
         wkt, epsg = header.pop("crs_wkt", ""), header.pop("crs_epsg", 0)
         if wkt or epsg:
@@ -1447,20 +1464,16 @@ def _inspect_local_file(path: str) -> dict:
         return out
     georeferenced = _geopdf(path) if ext == ".pdf" else None
     if georeferenced:
-
-
         out.update(georeferenced)
-        out.update({"import_method": "add_data", "import_arguments": {"source": path, "name": name, "kind": "raster"},
-                    "message": "A georeferenced PDF.", "load_note": coded_fact(hint="georeferenced_pdf_file")})
+        out.update({"local_kind": "geopdf", "name": name,
+                    "message": "Georeferenced PDF.", "load_note": coded_fact(hint="georeferenced_pdf_file")})
         return out
     if ext in {".txt", ".md", ".pdf", ".docx"}:
-        out.update({"message": "A document, not a dataset.", "load_note": coded_fact(hint="document_file")})
+        out.update({"message": "Document file.", "load_note": coded_fact(hint="document_file")})
         return out
     if ext in {".qgs", ".qgz"}:
-
-
-        out.update({"import_method": "load_project", "import_arguments": {"path": path},
-                    "message": "A QGIS project, not a dataset.", "load_note": coded_fact(hint="qgis_project_file")})
+        out.update({"local_kind": "qgis_project",
+                    "message": "QGIS project file.", "load_note": coded_fact(hint="qgis_project_file")})
         return out
     if ext in (".dxf", ".dwg"):
 
@@ -1485,8 +1498,7 @@ def _local_vector_facts(path: str, name: str, out: dict) -> dict:
 
     from .layer_io_tools import _sublayer_names, describe_sublayers
 
-    out.update({"import_method": "add_data", "import_arguments": {"source": path, "name": name},
-                "message": "Direct vector import is available."})
+    out.update({"local_kind": "vector", "name": name, "message": "Vector file."})
     if os.path.splitext(path)[1].lower() in _PARSED_WHOLE and out["size_bytes"] > _PARSED_WHOLE_BYTES:
 
         out["layers_note"] = "not read before loading: the format has no header and the file is large"
@@ -1507,9 +1519,7 @@ def _local_vector_facts(path: str, name: str, out: dict) -> dict:
         header = _raster_header(path)
         if header and not rows:
             out.update(header)
-            out.update({"import_method": "add_data",
-                        "import_arguments": {"source": path, "name": name, "kind": "raster"},
-                        "message": "Direct raster import is available."})
+            out.update({"local_kind": "raster", "name": name, "message": "Raster file."})
         elif header:
             out["raster"] = header
     return out
@@ -1655,21 +1665,25 @@ def _gdal_reads_vector(path: str) -> bool:
 
 def _geopdf(path: str) -> dict | None:
 
+    dataset = None
     try:
         from osgeo import gdal
+
         dataset = gdal.OpenEx(path, gdal.OF_RASTER | gdal.OF_READONLY)
+        if dataset is None:
+            return None
+        wkt = dataset.GetProjection() or dataset.GetGCPProjection()
+        if not wkt or (dataset.GetGeoTransform(can_return_null=True) is None and not dataset.GetGCPCount()):
+            return None
+        try:
+            return _header_of(dataset)
+        except Exception:  # noqa: BLE001
+            return {"crs": crs_ref(QgsCoordinateReferenceSystem.fromWkt(wkt)), "width": dataset.RasterXSize,
+                    "height": dataset.RasterYSize, "band_count": dataset.RasterCount}
     except Exception:  # noqa: BLE001
         return None
-    if dataset is None:
-        return None
-    wkt = dataset.GetProjection() or dataset.GetGCPProjection()
-    if not wkt or (dataset.GetGeoTransform(can_return_null=True) is None and not dataset.GetGCPCount()):
-        return None
-    try:
-        return _header_of(dataset)
-    except Exception:  # noqa: BLE001
-        return {"crs": crs_ref(QgsCoordinateReferenceSystem.fromWkt(wkt)), "width": dataset.RasterXSize,
-                "height": dataset.RasterYSize, "band_count": dataset.RasterCount}
+    finally:
+        dataset = None
 
 
 
@@ -1736,7 +1750,7 @@ def las_header(path: str) -> dict:
                 records.append((vlr[2:18].rstrip(b"\0"), record, stream.read(length)))
             start, evlr_count = (struct.unpack_from("<QI", head, 235)
                                  if (major, minor) >= (1, 4) and len(head) >= 255 else (0, 0))
-            if start and evlr_count:
+            if start and evlr_count and start < 2**63:
                 stream.seek(start)
                 for _ in range(min(evlr_count, _LAS_VLRS)):
                     evlr = stream.read(60)
@@ -1886,13 +1900,20 @@ def _inspect_by_head(url: str, ext: str) -> dict | None:
 
 
 
+
+
+
     req = urllib.request.Request(url, method="HEAD")
     try:
 
 
         answer = net.fetch(req, timeout=_PORTAL_TIMEOUT, max_bytes=1024,
                            total_timeout=_PORTAL_TIMEOUT)
-    except (urllib.error.URLError, OSError):
+    except net.FetchCancelled:
+        raise
+    except (urllib.error.URLError, OSError) as exc:
+        if net.host_unreachable(exc):
+            return _inspect_failure(url, exc)
         return None
     final_url = answer.url or url
     path = urllib.parse.urlparse(final_url).path.lower()
@@ -1903,7 +1924,7 @@ def _inspect_by_head(url: str, ext: str) -> dict | None:
         final_url, os.path.basename(path) or "dataset", "vector_file", final_ext.lstrip("."))
     length = next((str(v) for k, v in (answer.headers or {}).items()
                    if str(k).lower() == "content-length"), "").strip()
-    if length.isdigit():
+    if length.isdecimal():
         result["size_bytes"] = int(length)
     return result
 
@@ -1932,7 +1953,9 @@ def _reach(url: str) -> dict:
     return {"ranges": True} if any(str(key).lower() == "content-range" for key in (answer.headers or {})) else {}
 
 
-def _landing(url: str) -> tuple[str, dict]:
+def _landing(url: str) -> tuple[str, dict, BaseException | None]:
+
+
 
 
 
@@ -1941,9 +1964,13 @@ def _landing(url: str) -> tuple[str, dict]:
     req = urllib.request.Request(url, method="HEAD")
     try:
         answer = net.fetch(req, timeout=_PORTAL_TIMEOUT, max_bytes=1024, total_timeout=_PORTAL_TIMEOUT)
-    except (urllib.error.URLError, OSError):
-        return "", {}
-    return answer.url or "", {str(k).lower(): str(v) for k, v in (answer.headers or {}).items()}
+    except net.FetchCancelled:
+        raise
+    except (urllib.error.URLError, OSError) as exc:
+        if net.host_unreachable(exc):
+            return "", {}, exc
+        return "", {}, None
+    return answer.url or "", {str(k).lower(): str(v) for k, v in (answer.headers or {}).items()}, None
 
 
 
@@ -1959,7 +1986,7 @@ def _too_large_to_read(url: str, headers: dict) -> dict | None:
 
     length = str(headers.get("content-length") or "").strip()
     content_type = (headers.get("content-type") or "").split(";", 1)[0].strip().lower()
-    if not length.isdigit() or int(length) <= _CLASSIFY_BODY_BYTES or any(
+    if not length.isdecimal() or int(length) <= _CLASSIFY_BODY_BYTES or any(
             kind in content_type for kind in ("json", "xml", "html")):
         return None
     path = urllib.parse.urlparse(url).path
@@ -2267,7 +2294,8 @@ def _link_inspect_answer(link: dict) -> dict | None:
         except ValueError:
             return {"source_family": "unknown", "resolved_from": link["resolved_from"],
                     "message": "The link carries data inside it, and it is not valid JSON."}
-        count = len(payload.get("features") or []) if isinstance(payload, dict) else 0
+        features = payload.get("features") if isinstance(payload, dict) else None
+        count = len(features) if isinstance(features, list) else 0
         return {"source_family": "inline_geojson", "resolved_from": link["resolved_from"],
                 **({"feature_count": count} if count else {}), "geojson": link["inline"][:2000],
                 "import_method": "add_vector_from_url", "import_arguments": {"url": link["resolved_from"]},
@@ -2344,8 +2372,10 @@ def _inspect_remote_url(url: str, landed: bool = False) -> dict:
 
 
 
+    head_attempted = False
     head_ext = os.path.splitext(urllib.parse.urlparse(url).path.lower())[1]
     if head_ext in _direct_import_exts() and head_ext != ".json":
+        head_attempted = True
         probed = _inspect_by_head(url, head_ext)
         if probed is not None:
             return probed
@@ -2356,7 +2386,10 @@ def _inspect_remote_url(url: str, landed: bool = False) -> dict:
 
     named = _format_named_by_url(url)
     if named:
-        return _inspect_by_head(url, named) or _build_direct_import_result(
+        probed = _inspect_by_head(url, named)
+        if probed is not None:
+            return probed
+        return _build_direct_import_result(
             url, os.path.basename(urllib.parse.urlparse(url).path.rstrip("/")) or "dataset",
             "vector_file", named.lstrip("."))
 
@@ -2377,8 +2410,10 @@ def _inspect_remote_url(url: str, landed: bool = False) -> dict:
 
 
 
-    if not landed:
-        landing, head = _landing(url)
+    if not landed and not head_attempted:
+        landing, head, head_err = _landing(url)
+        if head_err is not None:
+            return _inspect_failure(url, head_err)
         large = _too_large_to_read(landing or url, head)
         if large is not None:
             return large

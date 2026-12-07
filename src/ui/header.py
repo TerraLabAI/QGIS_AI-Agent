@@ -50,7 +50,6 @@
 
 
 
-
 from __future__ import annotations
 
 from qgis.PyQt.QtCore import QEvent, QSize, Qt, QVariantAnimation, pyqtSignal
@@ -114,10 +113,16 @@ class _Wordmark(PressSurface):
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):  # noqa: N802
-        self._down = event.button() == Qt.MouseButton.LeftButton
+        if event.button() != Qt.MouseButton.LeftButton:
+            event.ignore()
+            return
+        self._down = True
         event.accept()
 
     def mouseReleaseEvent(self, event):  # noqa: N802
+        if event.button() != Qt.MouseButton.LeftButton:
+            event.ignore()
+            return
         down, self._down = self._down, False
         event.accept()
         if down and self.rect().contains(event.pos()):
@@ -131,7 +136,6 @@ class Header(QWidget):
     new_thread_requested = pyqtSignal()
     thread_delete_requested = pyqtSignal(str)
     settings_clicked = pyqtSignal()
-    feedback_clicked = pyqtSignal()
 
 
 
@@ -149,7 +153,7 @@ class Header(QWidget):
         self.setObjectName("hdr")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(_HEADER_QSS)
-        self.setFixedHeight(HEADER_HEIGHT)
+        self.setFixedHeight(scale_px_length(HEADER_HEIGHT))
         self._threads: list = []
         self._pill_floor = 0
         self._current_project = ""
@@ -260,13 +264,6 @@ class Header(QWidget):
         self._history_btn.clicked.connect(self._open_history)
         row.addWidget(self._history_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
-
-        self._feedback_btn = IconButton(self, "lu.bug", 18, self.tr("Send feedback"))
-        self._feedback_btn.setObjectName("agentFeedback")
-        self._feedback_btn.setFixedSize(ICON_BTN_PX, ICON_BTN_PX)
-        self._feedback_btn.clicked.connect(self.feedback_clicked.emit)
-        row.addWidget(self._feedback_btn, 0, Qt.AlignmentFlag.AlignVCenter)
-
         self._settings_btn = IconButton(self, "gear", 18, self.tr("Settings"))
 
         self._settings_btn.setAccessibleName(self.tr("AI Agent settings"))
@@ -294,17 +291,18 @@ class Header(QWidget):
 
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(super().sizeHint().width(), HEADER_HEIGHT)
+        return QSize(super().sizeHint().width(), scale_px_length(HEADER_HEIGHT))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
 
 
+        height = scale_px_length(HEADER_HEIGHT)
         if self._pill_floor:
-            return QSize(self._pill_floor, HEADER_HEIGHT)
+            return QSize(self._pill_floor, height)
         width = super().minimumSizeHint().width()
         if not self._pro_pill.isHidden():
             width -= self._pro_pill.minimumSizeHint().width() + self.layout().spacing()
-        return QSize(width, HEADER_HEIGHT)
+        return QSize(width, height)
 
     def _mark_width(self) -> int:
         return logo_size(self._mark_px).width() + _MARK_GAP
@@ -314,7 +312,7 @@ class Header(QWidget):
         return self._logo
 
     def set_mark_px(self, px: int) -> None:
-        self._mark_px = max(12, min(int(px), HEADER_HEIGHT - 6))
+        self._mark_px = max(12, min(int(px), scale_px_length(HEADER_HEIGHT) - 6))
         self._logo.setFixedSize(self._mark_width() if self._mark_shown else 0, self._mark_px)
         self._fit_pro_pill()
 
@@ -347,6 +345,14 @@ class Header(QWidget):
 
     def _mark_glided(self) -> None:
         self._mark_glide = None
+
+    def stop_animations(self) -> None:
+        glide, self._mark_glide = self._mark_glide, None
+        if glide is not None:
+            try:
+                glide.stop()
+            except RuntimeError:
+                pass
 
     def mousePressEvent(self, event):  # noqa: N802
 
@@ -416,8 +422,9 @@ class Header(QWidget):
             label.ensurePolished()
         title_w = self._title.sizeHint().width()
         mark = self._logo.width()
-        name = mark + _MARK_GAP + title_w
-        full = mark + _MARK_GAP + max(title_w, self._byline.sizeHint().width())
+
+        name = mark + title_w
+        full = mark + max(title_w, self._byline.sizeHint().width())
         labels = [self._pill_label]
         if self._pill_label == trial_cta():
             labels.append(trial_short())
@@ -533,11 +540,6 @@ class Header(QWidget):
     def checkpoint_sheet(self) -> CheckpointSheet:
 
         return self._sheet
-
-    def set_feedback_available(self, available: bool) -> None:
-
-        self._feedback_btn.setVisible(bool(available))
-        self._fit_pro_pill()
 
     def set_history_available(self, available: bool) -> None:
 

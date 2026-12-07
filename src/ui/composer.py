@@ -65,7 +65,7 @@ from ..core import telemetry_events as ev
 from ..core.layer_mime import ChipRow, layer_chip, layer_ids_from_mime, live_layer_chips, mime_has_layers
 from ..core.privacy_notice import has_accepted_privacy_notice
 from ..core.prompt_quality import NOT_A_TASK, TOO_SHORT, check_prompt
-from ..core.qt_compat import one_shot
+from ..core.qt_compat import one_shot, qt_deleted
 from ..core.settings import account_tag
 from .attach_card import TILE_GLYPH, AttachCard
 from .attach_menu import AttachPopover
@@ -83,10 +83,11 @@ from .composer_input import EMPTY_CHAT_LINES, MIN_LINES, ComposerInput
 from .composer_suggest import ComposerSuggest
 from .dictation_bar import ComposerDictation
 from .effort_chip import EffortChip, effort_texts
+from .file_links import is_remote_or_device
 from .file_preview import FilePreview
 from .folder_card import FolderChip
-from .font_scale import scale_qss_font_px
-from .geo_paste import capabilities_url, count_layers, place, read_paste, splice
+from .font_scale import scale_px_length, scale_qss_font_px
+from .geo_paste import capabilities_url, count_layers, paste_card, place, read_paste, splice
 from .icons import icon_for, paper_of, pixmap_for
 from .layer_card import LayerCard
 from .layer_icons import layer_name, resolve_layer
@@ -135,10 +136,12 @@ _OFFLINE_GRACE_MS = 15000
 _HINT_QSS = scale_qss_font_px(f"font-size: {FONT_HINT}px; color: {INK_2}; background: transparent; border: none;")
 _STALE_NAME_QSS = scale_qss_font_px(f"font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; color: {RED};"
                                     " background: transparent; border: none;")
-_STALE_BUTTON_QSS = scale_qss_font_px(_BTN_GHOST.replace(f"font-size: {FONT_BODY}px", f"font-size: {FONT_HINT}px"))
+_STALE_BUTTON_QSS = _BTN_GHOST + scale_qss_font_px(
+    f"QPushButton {{ font-size: {FONT_HINT}px; padding: 2px 8px; }}"
+)
 _STALE_GLYPH = 13
 _STALE_NAME_PX = 150
-_STALE_BUTTON_PX = 22
+_STALE_BUTTON_PX = HIT_PX
 
 _STALE_ROWS = 3
 
@@ -184,9 +187,11 @@ _CAPABILITIES_BYTES = 12 * 1024 * 1024
 
 
 def _heavier_than(path: str, cap: int) -> bool:
+    if not path or is_remote_or_device(path):
+        return False
     try:
         return os.path.getsize(path) > cap
-    except OSError:
+    except (OSError, ValueError):
         return False
 
 
@@ -213,7 +218,15 @@ class _AttachButton(IconButton):
         self.paint_glyph(False)
 
     def paint_glyph(self, hovered: bool) -> None:
-        self.set_icon("plus", _ATTACH_GLYPH, qcolor(INK if hovered else INK_3))
+        colour = qcolor(INK if (hovered and self.isEnabled()) else INK_3)
+        if not self.isEnabled():
+            colour.setAlphaF(0.4)
+        self.set_icon("plus", _ATTACH_GLYPH, colour)
+
+    def changeEvent(self, event):  # noqa: N802
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.EnabledChange:
+            self.paint_glyph(self.underMouse())
 
     def enterEvent(self, event):  # noqa: N802
         super().enterEvent(event)
@@ -329,7 +342,6 @@ class Composer(QFrame):
         self._draft_busy = False
         self._draft_timer = one_shot(self, self._save_draft, _DRAFT_SAVE_MS)
         self.destroyed.connect(lambda *_: drafts.flush())
-        QTimer.singleShot(0, self._restore_first_draft)
 
         col = QVBoxLayout(self)
         col.setContentsMargins(_ROW_PAD_X + 2, SPACE_OUTER, _ROW_PAD_X, _ROW_PAD_X)
@@ -412,7 +424,8 @@ class Composer(QFrame):
 
         QWidget.setTabOrder(self._input, self._attach_btn)
         QWidget.setTabOrder(self._attach_btn, self._permission_chip)
-        QWidget.setTabOrder(self._permission_chip, self._effort_chip)
+        QWidget.setTabOrder(self._permission_chip, self._folder_chip)
+        QWidget.setTabOrder(self._folder_chip, self._effort_chip)
         self._send_btn.setProperty("running", False)
         self._send_btn.setProperty("queue", False)
 
@@ -430,7 +443,8 @@ class Composer(QFrame):
         self._hint.setStyleSheet(_HINT_QSS)
         self._hint.setWordWrap(True)
         self._hint.setContentsMargins(SPACE_TIGHT, 0, 0, 0)
-        self._hint.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
+        self._hint.setTextInteractionFlags(
+            Qt.TextInteractionFlag.LinksAccessibleByMouse | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
         self._hint.setOpenExternalLinks(False)
         self._hint.linkActivated.connect(self._on_hint_link)
         self._hint.hide()
@@ -448,6 +462,8 @@ class Composer(QFrame):
         self._paint_send()
         self._sync_send_enabled()
         self._sync_controls()
+
+        QTimer.singleShot(0, self._restore_first_draft)
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)
@@ -481,7 +497,7 @@ class Composer(QFrame):
 
 
 
-        margins = self.contentsMargins()
+        margins = self.layout().contentsMargins() if self.layout() is not None else self.contentsMargins()
         room = self.width() - margins.left() - margins.right()
         if room <= 0:
             return
@@ -546,7 +562,7 @@ class Composer(QFrame):
         if name is not None:
             use = QPushButton(self.tr("Use"), row)
             use.setStyleSheet(_STALE_BUTTON_QSS)
-            use.setFixedHeight(_STALE_BUTTON_PX)
+            use.setFixedHeight(scale_px_length(_STALE_BUTTON_PX))
             use.setCursor(Qt.CursorShape.PointingHandCursor)
             use.setToolTip(self.tr("Write {new} in the message instead").format(new=name))
             keyboard_ring(use)
@@ -947,7 +963,8 @@ class Composer(QFrame):
 
 
 
-            dialog.deleteLater()
+            if not qt_deleted(dialog):
+                dialog.deleteLater()
 
     def open_data_sources(self, opened_from: str = "composer") -> None:
 
@@ -958,7 +975,8 @@ class Composer(QFrame):
         try:
             exec_dialog(dialog)
         finally:
-            dialog.deleteLater()
+            if not qt_deleted(dialog):
+                dialog.deleteLater()
 
     def add_prompt(self, text: str, chip=None, marks=()) -> None:
 
@@ -1099,8 +1117,15 @@ class Composer(QFrame):
             path = str(path)
             if not path or len(path) > 4096:
                 continue
+            if is_remote_or_device(path):
+                unreadable.append(path.replace("\\", "/").split("/")[-1])
+                continue
             kind = classify(path)
-            if os.path.isdir(path):
+            try:
+                is_dir = os.path.isdir(path)
+            except (OSError, ValueError):
+                is_dir = False
+            if is_dir:
                 unsupported.append(path.replace("\\", "/").split("/")[-1])
                 continue
             if len(accepted) >= room:
@@ -1161,7 +1186,7 @@ class Composer(QFrame):
 
     def _take_paste(self, text: str, cursor: QTextCursor) -> bool:
 
-        info = read_paste(text)
+        info = paste_card(text)
         if info is None or self._input.isReadOnly():
             return False
         if cursor.hasSelection():
@@ -1214,17 +1239,28 @@ class Composer(QFrame):
         timer = one_shot(reply, reply.abort, _CAPABILITIES_MS)
         timer.start()
 
+        done = False
+
         def progress(received, _total):
-            if received > _CAPABILITIES_BYTES:
+            if received > _CAPABILITIES_BYTES and not qt_deleted(reply):
                 reply.abort()
 
         def finished():
-            timer.stop()
+            nonlocal done
+            if done:
+                return
+            done = True
+            if not qt_deleted(timer):
+                timer.stop()
+            if qt_deleted(reply):
+                return
             ok = reply.error() == QNetworkReply.NetworkError.NoError
             body = bytes(reply.readAll()) if ok else b""
             reply.deleteLater()
+            if qt_deleted(self):
+                return
             count = count_layers(paste["info"]["service"], body) if body else 0
-            if not count or paste not in self._pastes:
+            if not count or paste not in self._pastes or qt_deleted(paste["card"]):
                 return
             words = (self.tr("1 layer") if count == 1
                      else self.tr("{n} layers").format(n=QLocale().toString(count)))
@@ -1234,6 +1270,8 @@ class Composer(QFrame):
 
         reply.downloadProgress.connect(progress)
         reply.finished.connect(finished)
+        if reply.isFinished():
+            QTimer.singleShot(0, finished)
 
     def _undo_paste(self) -> bool:
         paste, revision = self._fresh_paste or (None, -1)
@@ -1289,7 +1327,10 @@ class Composer(QFrame):
         if found is None or found[0].isNull() or found[0].isEmpty():
             return None
         geometry, authid = found
-        canvas_crs = iface.mapCanvas().mapSettings().destinationCrs()
+        canvas = iface.mapCanvas() if iface is not None else None
+        if canvas is None:
+            return None
+        canvas_crs = canvas.mapSettings().destinationCrs()
         if not authid:
 
 
@@ -1311,7 +1352,9 @@ class Composer(QFrame):
         from qgis.utils import iface
 
         geometry, crs = found
-        canvas = iface.mapCanvas()
+        canvas = iface.mapCanvas() if iface is not None else None
+        if canvas is None:
+            return
         box = geometry.boundingBox()
         if box.width() == 0 and box.height() == 0:
             if canvas.extent().isEmpty():
@@ -1465,6 +1508,8 @@ class Composer(QFrame):
         paths, _filter = QFileDialog.getOpenFileNames(
             self, self.tr("Add files from your computer"), "", any_filter(), **extra
         )
+        if qt_deleted(self):
+            return
         self._attach_picked(paths)
 
     def _attach_picked(self, paths) -> None:
@@ -1474,7 +1519,6 @@ class Composer(QFrame):
             self.focus_input()
 
     def set_running(self, running: bool) -> None:
-        ended = self._running and not running
         self._running = bool(running)
         self._send_btn.setProperty("running", self._running)
         repolish(self._send_btn)
@@ -1484,8 +1528,6 @@ class Composer(QFrame):
         if self._running:
             self._suggest_ui.forget_prediction()
             self._suggest_ui.forget_rows()
-        elif ended:
-            self._suggest_ui.prepare()
         self._apply_placeholder()
 
     def is_running(self) -> bool:
@@ -1693,9 +1735,9 @@ class Composer(QFrame):
 
             paper = paper_of(self._send_btn)
             self._set_disc_state(False, False, False)
-            self._send_btn.setIcon(icon_for(self._send_btn, "lu.check", _DISC_GLYPH, QColor(ON_ACCENT), paper))
-            self._send_btn.setToolTip(self.tr("Done: write what I said (Enter)"))
-            self._send_btn.setAccessibleName(self.tr("Finish dictation"))
+            self._send_btn.setIcon(icon_for(self._send_btn, "arrow_up", _DISC_GLYPH, QColor(ON_ACCENT), paper))
+            self._send_btn.setToolTip(self.tr("Stop and send what I said (Enter)"))
+            self._send_btn.setAccessibleName(self.tr("Stop dictation and send"))
             return
 
 
@@ -1771,6 +1813,10 @@ class Composer(QFrame):
 
     def _on_submit(self) -> None:
         self._submit(check_quality=True)
+
+    def send_dictated(self) -> None:
+
+        self._on_submit()
 
     def _submit(self, *, check_quality: bool) -> None:
         if self._running:
@@ -1930,7 +1976,7 @@ class Composer(QFrame):
 
     def _on_send_or_stop(self) -> None:
         if self._dictation_ui.active:
-            self._dictation_ui.confirm()
+            self._dictation_ui.confirm(send=True)
         elif self._running and not self.queues():
 
 
@@ -2011,7 +2057,19 @@ class Composer(QFrame):
                 self.files_dropped.emit(list(accepted))
             return bool(accepted)
         if mime is not None and mime.hasImage():
-            return self.add_image(QImage(mime.imageData()), "dropped.png")
+            data = mime.imageData()
+            if data is None:
+                return False
+            if isinstance(data, QImage):
+                image = data
+            elif hasattr(data, "toImage"):
+                image = data.toImage()
+            else:
+                try:
+                    image = QImage(data)
+                except (TypeError, ValueError):
+                    return False
+            return False if image.isNull() else self.add_image(image, "dropped.png")
         if mime is not None and mime.hasText() and mime.text().strip() and not self._input.isReadOnly():
 
 

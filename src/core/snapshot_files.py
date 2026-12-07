@@ -18,12 +18,13 @@ import shutil
 import sqlite3
 import tempfile
 import time
+import unicodedata
 import urllib.parse
 
 from qgis.core import QgsProject
 
 from . import tuning
-from .host_platform import THIS_PROCESS, file_holders, remove_quietly, remove_tree, resolved, retry_file_op
+from .host_platform import IS_WINDOWS, THIS_PROCESS, file_holders, remove_quietly, remove_tree, resolved, retry_file_op
 from .logger import log, log_warning
 from .security import MAX_PATH, fits_path, long_paths_ok
 from .snapshot_paths import (
@@ -76,6 +77,45 @@ def sqlite_read_only_uri(path: str) -> str:
 
 
 _GROUP_SIDECARS = {".shp": _SHAPEFILE_SIDECARS, ".tab": (".dat", ".map", ".id", ".ind"), ".mif": (".mid",)}
+
+
+def _name_key(name: str) -> str:
+    return os.path.normcase(name)
+
+
+class _Listing(dict):
+
+
+
+
+
+    def __init__(self, entries, folder: str):
+        super().__init__(entries)
+        self._folder = folder
+        self._folded = {unicodedata.normalize("NFC", name).casefold() for name in self}
+
+    def get(self, key, default=None):
+        if key in self:
+            return self[key]
+        if (IS_WINDOWS and "~" in key) or unicodedata.normalize("NFC", key).casefold() in self._folded:
+            return os.path.isfile(os.path.join(self._folder, key))
+        return default
+
+
+def _entry_is_file(entry) -> bool:
+    try:
+        return entry.is_file()
+    except OSError:
+        return False
+
+
+def _listing(folder: str) -> _Listing | None:
+
+    try:
+        with os.scandir(folder) as entries:
+            return _Listing({_name_key(entry.name): _entry_is_file(entry) for entry in entries}, folder)
+    except OSError:
+        return None
 
 
 def _sidecars(path: str, listing: dict | None = None) -> list[str]:
@@ -204,6 +244,119 @@ def _backup_size(path: str) -> int:
     return size
 
 
+_SQLITE_MAGIC = b"SQLite format 3\x00"
+_SQLITE_SIDECARS = ("-wal", "-shm", "-journal")
+_SQLITE_COPY_CHUNK = 1 << 20
+
+
+def _read_sqlite_header(path: str) -> bytes:
+    with open(path, "rb") as handle:
+        return handle.read(100)
+
+
+def _current_cancel():
+    try:
+        from . import net
+        return net.current_cancel_check()
+    except (ImportError, AttributeError):
+        return None
+
+
+def _has_active_sqlite_sidecar(path: str) -> bool:
+
+
+
+
+
+
+
+    if os.path.exists(path + "-journal"):
+        return True
+    wal = path + "-wal"
+    try:
+        return os.stat(wal).st_size > 0
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def _fast_sqlite_copy(source_db, source: str, destination: str) -> bool:
+
+
+
+
+
+
+
+
+    if os.path.exists(destination) or any(os.path.exists(destination + suffix) for suffix in _SQLITE_SIDECARS):
+        return False
+    budget_s = tuning.ceiling("snapshot_max_sqlite_backup_seconds", MAX_SQLITE_BACKUP_SECONDS, 20.0)
+    deadline = time.monotonic() + budget_s
+    cancelled = _current_cancel()
+    locked = False
+    try:
+        source_db.execute("BEGIN DEFERRED")
+        locked = True
+
+
+        source_db.execute("PRAGMA schema_version").fetchone()
+        if _has_active_sqlite_sidecar(source):
+            return False
+        before_stat = os.stat(source)
+        if before_stat.st_size < 100:
+            return False
+        before_hdr = _read_sqlite_header(source)
+
+        if (len(before_hdr) != 100 or before_hdr[:16] != _SQLITE_MAGIC
+                or before_hdr[18] not in (1, 2) or before_hdr[19] not in (1, 2)):
+            return False
+
+        with open(source, "rb") as reader, open(destination, "wb") as writer:
+            while True:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"SQLite backup exceeded {budget_s:.0f} seconds")
+                try:
+                    stopped = callable(cancelled) and bool(cancelled())
+                except Exception:  # noqa: BLE001
+                    stopped = False
+                if stopped:
+                    raise InterruptedError("SQLite backup was stopped")
+                chunk = reader.read(_SQLITE_COPY_CHUNK)
+                if not chunk:
+                    break
+                writer.write(chunk)
+        if _has_active_sqlite_sidecar(source):
+            remove_quietly(destination)
+            return False
+        after_stat = os.stat(source)
+        if (after_stat.st_size != before_stat.st_size or after_stat.st_mtime_ns != before_stat.st_mtime_ns
+                or os.path.getsize(destination) != before_stat.st_size):
+            remove_quietly(destination)
+            return False
+        if _read_sqlite_header(source) != before_hdr or _read_sqlite_header(destination) != before_hdr:
+            remove_quietly(destination)
+            return False
+        try:
+            os.utime(destination, ns=(before_stat.st_atime_ns, before_stat.st_mtime_ns))
+        except OSError:
+            pass
+        return True
+    except (TimeoutError, InterruptedError):
+        remove_quietly(destination)
+        raise
+    except (OSError, sqlite3.Error):
+        remove_quietly(destination)
+        return False
+    finally:
+        if locked:
+            try:
+                source_db.rollback()
+            except sqlite3.Error:
+                pass
+
+
 def _sqlite_copy(source: str, destination: str) -> None:
 
     for suffix in ("", "-wal", "-shm", "-journal"):
@@ -218,8 +371,17 @@ def _sqlite_copy(source: str, destination: str) -> None:
             pass
     source_db = sqlite3.connect(sqlite_read_only_uri(source), timeout=5.0, uri=True)
     try:
+        if _fast_sqlite_copy(source_db, source, destination):
+            return
         destination_db = sqlite3.connect(destination, timeout=5.0)
         try:
+
+
+            for pragma in ("PRAGMA synchronous=OFF", "PRAGMA journal_mode=OFF", "PRAGMA cache_size=-32768"):
+                try:
+                    destination_db.execute(pragma)
+                except sqlite3.Error:
+                    pass
             _sqlite_backup(source_db, destination_db)
         finally:
             destination_db.close()
@@ -235,15 +397,11 @@ def _sqlite_backup(source_db, destination_db) -> None:
 
     budget_s = tuning.ceiling("snapshot_max_sqlite_backup_seconds", MAX_SQLITE_BACKUP_SECONDS, 20.0)
     deadline = time.monotonic() + budget_s
+    cancelled = _current_cancel()
 
     def progress(_status, _remaining, _total):
         if time.monotonic() >= deadline:
             raise TimeoutError(f"SQLite backup exceeded {budget_s:.0f} seconds")
-        try:
-            from . import net
-            cancelled = net.current_cancel_check()
-        except (ImportError, AttributeError):
-            cancelled = None
         try:
             stopped = callable(cancelled) and bool(cancelled())
         except Exception:  # noqa: BLE001
@@ -252,32 +410,88 @@ def _sqlite_backup(source_db, destination_db) -> None:
             raise InterruptedError("SQLite backup was stopped")
 
 
-    source_db.backup(destination_db, pages=256, progress=progress, sleep=0.05)
+    source_db.backup(destination_db, pages=1024, progress=progress, sleep=0.05)
+
+
+def _fast_restore_sqlite(backup: str, target: str) -> bool:
+
+
+
+
+
+
+
+    if not IS_WINDOWS:
+        return False
+    if os.path.islink(target) or (os.path.exists(target) and not os.access(target, os.W_OK)):
+        return False
+    if any(os.path.exists(target + suffix) for suffix in _SQLITE_SIDECARS):
+        return False
+    folder = os.path.dirname(os.path.abspath(target))
+    if not fits_path(os.path.join(folder, ".qgis-restore-00000000")):
+        return False
+    budget_s = tuning.ceiling("snapshot_max_sqlite_backup_seconds", MAX_SQLITE_BACKUP_SECONDS, 20.0)
+    deadline = time.monotonic() + budget_s
+    cancelled = _current_cancel()
+    temporary = None
+    try:
+        fd, temporary = tempfile.mkstemp(prefix=".qgis-restore-", dir=folder)
+        os.close(fd)
+        with open(backup, "rb") as reader, open(temporary, "wb") as writer:
+            while True:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"SQLite restore exceeded {budget_s:.0f} seconds")
+                try:
+                    stopped = callable(cancelled) and bool(cancelled())
+                except Exception:  # noqa: BLE001
+                    stopped = False
+                if stopped:
+                    raise InterruptedError("SQLite restore was stopped")
+                chunk = reader.read(_SQLITE_COPY_CHUNK)
+                if not chunk:
+                    break
+                writer.write(chunk)
+        if any(os.path.exists(target + suffix) for suffix in _SQLITE_SIDECARS):
+            remove_quietly(temporary)
+            return False
+        retry_file_op(os.replace, temporary, target)
+        temporary = None
+        return True
+    except (TimeoutError, InterruptedError):
+        if temporary:
+            remove_quietly(temporary)
+        raise
+    except OSError:
+        if temporary:
+            remove_quietly(temporary)
+        return False
 
 
 def _restore_sqlite(backup: str, target: str) -> None:
 
+    target_is_sqlite = True
+    if os.path.isfile(target):
+        try:
+            target_db = sqlite3.connect(sqlite_read_only_uri(target), timeout=5.0, uri=True)
+            try:
+                target_db.execute("PRAGMA schema_version").fetchone()
+            finally:
+                target_db.close()
+        except sqlite3.DatabaseError as exc:
+            code = getattr(exc, "sqlite_errorcode", None)
+            corrupt = ((isinstance(code, int) and code & 0xFF in (11, 26))
+                       or str(exc).lower() in (
+                           "database disk image is malformed", "file is not a database"))
+            if not corrupt:
+                raise
+            target_is_sqlite = False
+    if not target_is_sqlite:
+        _replace_corrupt_sqlite(backup, target)
+        return
+    if _fast_restore_sqlite(backup, target):
+        return
     source_db = sqlite3.connect(sqlite_read_only_uri(backup), timeout=5.0, uri=True)
     try:
-        target_is_sqlite = True
-        if os.path.isfile(target):
-            try:
-                target_db = sqlite3.connect(sqlite_read_only_uri(target), timeout=5.0, uri=True)
-                try:
-                    target_db.execute("PRAGMA schema_version").fetchone()
-                finally:
-                    target_db.close()
-            except sqlite3.DatabaseError as exc:
-                code = getattr(exc, "sqlite_errorcode", None)
-                corrupt = ((isinstance(code, int) and code & 0xFF in (11, 26))
-                           or str(exc).lower() in (
-                               "database disk image is malformed", "file is not a database"))
-                if not corrupt:
-                    raise
-                target_is_sqlite = False
-        if not target_is_sqlite:
-            _replace_corrupt_sqlite(backup, target)
-            return
         destination_db = sqlite3.connect(target, timeout=5.0)
         try:
             _sqlite_backup(source_db, destination_db)

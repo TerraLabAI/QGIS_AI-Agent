@@ -9,10 +9,11 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
 
-from qgis.PyQt.QtCore import QEvent, QObject, QPoint, QRectF, Qt, QTimer, QVariantAnimation
-from qgis.PyQt.QtGui import QColor, QPainter, QPen
+from qgis.PyQt.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt, QTimer, QVariantAnimation
+from qgis.PyQt.QtGui import QColor, QPainter, QPen, QPolygonF
 from qgis.PyQt.QtWidgets import (
     QAbstractButton,
     QFrame,
@@ -24,7 +25,7 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core.qt_compat import qt_deleted
 from . import tokens
-from .font_scale import scale_px_length
+from .font_scale import scale_px_length, scale_qss_font_px
 from .mascot import LIVE
 from .memory_mascot import Companion
 from .settings_pages import (  # noqa: F401
@@ -34,11 +35,15 @@ from .settings_pages import (  # noqa: F401
     RADIUS_CARD_PX,
     RADIUS_CONTROL_PX,
 )
+from .shared import keep_on_screen, screen_area_at
 from .style import (
     CARD_PADDING,
     DARK_UI,
     EASE_ENTER,
+    EU_FLAG_BLUE,
+    EU_FLAG_GOLD,
     FONT_BODY,
+    HIT_PX,
     MOTION_MOVE_MS,
     OFFER_FILL,
     OFFER_FILL_HOVER,
@@ -46,6 +51,8 @@ from .style import (
     ON_OFFER,
     SPACE_CARD,
     WEIGHT_MEDIUM,
+    is_keyboard_focused,
+    keyboard_ring,
     lay_shadow,
     paint_shadow,
 )
@@ -55,12 +62,13 @@ T = tokens.DARK if DARK_UI else tokens.LIGHT
 
 
 UPGRADE_FILL = OFFER_FILL
-UPGRADE_QSS = (
+UPGRADE_QSS = scale_qss_font_px(
     f"QPushButton {{ background: {OFFER_FILL}; color: {ON_OFFER}; border: 1px solid transparent;"
-    f" border-radius: {RADIUS_CONTROL_PX}px; padding: 8px 16px; font-size: {FONT_BODY}px; font-weight: "
+    f" border-radius: {RADIUS_CONTROL_PX}px; padding: 6px 16px; font-size: {FONT_BODY}px; font-weight: "
     f"{WEIGHT_MEDIUM}; }}"
     f"QPushButton:hover {{ background: {OFFER_FILL_HOVER}; }}"
     f"QPushButton:pressed {{ background: {OFFER_FILL_PRESSED}; }}"
+    f'QPushButton[ring="true"]:focus {{ border: 2px solid {FOCUS_RING_ON_FILL}; padding: 5px 15px; outline: none; }}'
 )
 
 CARD_LINE = EDGE
@@ -99,10 +107,10 @@ def days_until(iso: str):
 class UsageBar(QWidget):
 
 
-    def __init__(self, parent, left: int, limit: int):
+    def __init__(self, parent, left: int, limit: int, thickness: int = 4):
         super().__init__(parent)
         self._part = max(0.0, min(1.0, left / float(max(1, limit))))
-        self.setFixedHeight(scale_px_length(4))
+        self.setFixedHeight(scale_px_length(thickness))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setAccessibleName(f"{round(self._part * 100)}%")
 
@@ -117,6 +125,34 @@ class UsageBar(QWidget):
             if self._part > 0:
                 painter.setBrush(QColor(T["accent"]))
                 painter.drawRoundedRect(QRectF(0, 0, max(h, w * self._part), h), h / 2, h / 2)
+        finally:
+            painter.end()
+
+
+class EuFlag(QWidget):
+
+
+    def __init__(self, parent, width: int = 20, height: int = 14):
+        super().__init__(parent)
+        self.setFixedSize(scale_px_length(width), scale_px_length(height))
+        self.setAccessibleName(self.tr("European Union flag"))
+
+    def paintEvent(self, _event):  # noqa: N802
+        painter = QPainter(self)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setPen(Qt.PenStyle.NoPen)
+            w, h = float(self.width()), float(self.height())
+            painter.setBrush(QColor(EU_FLAG_BLUE))
+            painter.drawRoundedRect(QRectF(0, 0, w, h), h * 0.2, h * 0.2)
+            painter.setBrush(QColor(EU_FLAG_GOLD))
+            ring, star = h / 3, max(0.9, h * 0.075)
+            for i in range(12):
+                x = w / 2 + ring * math.sin(math.pi * i / 6)
+                y = h / 2 - ring * math.cos(math.pi * i / 6)
+                painter.drawPolygon(QPolygonF([
+                    QPointF(x + r * math.sin(math.pi * k / 5), y - r * math.cos(math.pi * k / 5))
+                    for k, r in ((k, star if k % 2 == 0 else star * 0.45) for k in range(10))]))
         finally:
             painter.end()
 
@@ -147,7 +183,8 @@ class InfoPopover(QFrame):
         col.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
         words = QLabel(text, card)
         words.setWordWrap(True)
-        words.setStyleSheet(f"font-size: {FONT_BODY}px; color: {T['text_primary']}; background: transparent;")
+        words.setStyleSheet(scale_qss_font_px(
+            f"font-size: {FONT_BODY}px; color: {T['text_primary']}; background: transparent;"))
         words.setMaximumWidth(scale_px_length(260))
         words.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         col.addWidget(words)
@@ -161,7 +198,15 @@ class InfoPopover(QFrame):
     def show_under(self) -> None:
         a = self._anchor
         spot = a.mapToGlobal(QPoint(a.width() // 2, a.height()))
-        self.move(spot.x() - 24, spot.y() - 2)
+        x, y = spot.x() - 24, spot.y() - 2
+        area = screen_area_at(spot, a)
+        if area is not None:
+            if y + self.height() > area.bottom():
+                above = a.mapToGlobal(QPoint(0, 0)).y() - self.height() + 2
+                if above >= area.top():
+                    y = above
+            x, y = keep_on_screen(x, y, self.width(), self.height(), area)
+        self.move(x, y)
         self.show()
 
     def keyPressEvent(self, event):  # noqa: N802
@@ -188,10 +233,11 @@ class InfoButton(QAbstractButton):
     def __init__(self, parent: QWidget, text: str, topic: str = ""):
         super().__init__(parent)
         self._text = text
-        self.setFixedSize(scale_px_length(16), scale_px_length(16))
+        self.setFixedSize(scale_px_length(HIT_PX), scale_px_length(HIT_PX))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.setAccessibleName(f"{topic} (i)" if topic else "(i)")
+        keyboard_ring(self)
+        self.setAccessibleName(
+            self.tr("More information: {topic}").format(topic=topic) if topic else self.tr("More information"))
         self.set_text(text)
         self.clicked.connect(lambda _checked=False: self.open())
 
@@ -224,24 +270,27 @@ class InfoButton(QAbstractButton):
         painter = QPainter(self)
         try:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-            s = float(min(self.width(), self.height()))
-            lit = self.underMouse() or self.isDown() or self.hasFocus()
+            s = float(min(scale_px_length(16), self.width(), self.height()))
+            ox = (self.width() - s) / 2.0
+            oy = (self.height() - s) / 2.0
+            kbd = is_keyboard_focused(self)
+            lit = self.underMouse() or self.isDown() or kbd
             ink = QColor(T["text_primary"] if lit else T["text_tertiary"])
-            if self.hasFocus():
+            if kbd:
                 painter.setPen(QPen(QColor(FOCUS_RING), 2))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawEllipse(QRectF(1, 1, s - 2, s - 2))
+                painter.drawEllipse(QRectF(ox - 1, oy - 1, s + 2, s + 2))
             pen = QPen(ink, max(1.0, s / 14))
             painter.setPen(pen)
             painter.setBrush(QColor(T["surface_field"]) if self.isDown() else Qt.BrushStyle.NoBrush)
             inset = s * 0.14
-            painter.drawEllipse(QRectF(inset, inset, s - 2 * inset, s - 2 * inset))
+            painter.drawEllipse(QRectF(ox + inset, oy + inset, s - 2 * inset, s - 2 * inset))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(ink)
             dot = s * 0.11
-            painter.drawEllipse(QRectF(s / 2 - dot / 2, s * 0.29, dot, dot))
+            painter.drawEllipse(QRectF(ox + s / 2 - dot / 2, oy + s * 0.29, dot, dot))
             stem = s * 0.10
-            painter.drawRoundedRect(QRectF(s / 2 - stem / 2, s * 0.45, stem, s * 0.27), stem / 2, stem / 2)
+            painter.drawRoundedRect(QRectF(ox + s / 2 - stem / 2, oy + s * 0.45, stem, s * 0.27), stem / 2, stem / 2)
         finally:
             painter.end()
 

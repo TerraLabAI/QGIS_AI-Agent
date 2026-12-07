@@ -53,17 +53,18 @@ from .external_links import open_external_url
 from .font_scale import apply_font_scale_to_tree, scale_px_length
 from .icons import icon_for
 from .learn_page import LearnPage
-from .library.dialog import SOURCES_KEY, ExamplesDialog
+from .library.dialog import HOME_KEY, SOURCES_KEY, ExamplesDialog
 from .settings_account import AccountPageMixin
 from .settings_pages import HAIRLINE, MUTED, SAVED_HINT_QSS, Page
 from .settings_personalisation import PersonalisationPageMixin
 from .settings_shell import ShellMixin
-from .shared import exec_dialog, size_within_screen
+from .shared import exec_dialog, size_to_screen
 from .style import CARD_PADDING, SPACE_CARD, with_platform_font
 
 
 
 _DIALOG_W, _DIALOG_H = 900, 640
+_DIALOG_CAP_W, _DIALOG_CAP_H = 1200, 960
 _DIALOG_MIN_W, _DIALOG_MIN_H = 660, 460
 _SAVE_DEBOUNCE_MS = 600
 _SAVED_HINT_MS = 1600
@@ -84,6 +85,7 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
     help_requested = pyqtSignal(str)
     prompt_chosen = pyqtSignal(str, object)
     example_chosen = pyqtSignal(str)
+    export_chat_requested = pyqtSignal()
 
     def __init__(self, parent=None, account_info: dict | None = None,
                  settings_values: dict | None = None):
@@ -107,6 +109,7 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
 
         self._values["send_shortcut"] = str(
             values.get("send_shortcut") or self._store.send_shortcut)
+        self._chat_open = bool(values.get("chat_open"))
         self._telemetry_enabled = bool(info.get("telemetry_enabled", True))
         self._improve_enabled = bool(info.get("improve_enabled", True))
         self._avatar_label: QLabel | None = None
@@ -116,8 +119,11 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
         self.setObjectName("AIAgentSettingsDialog")
         self.setWindowTitle(self.tr("AI Agent settings"))
         self.setModal(True)
-        size_within_screen(self, scale_px_length(_DIALOG_W), scale_px_length(_DIALOG_H),
-                           scale_px_length(_DIALOG_MIN_W), scale_px_length(_DIALOG_MIN_H))
+        size_to_screen(
+            self, "settings",
+            base=(scale_px_length(_DIALOG_W), scale_px_length(_DIALOG_H)), share=(0.6, 0.8),
+            cap=(scale_px_length(_DIALOG_CAP_W), scale_px_length(_DIALOG_CAP_H)),
+            minimum=(scale_px_length(_DIALOG_MIN_W), scale_px_length(_DIALOG_MIN_H)))
 
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -134,6 +140,7 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
 
         self._saved_hint = QLabel(self.tr("Saved"), right)
         self._saved_hint.setStyleSheet(SAVED_HINT_QSS)
+        self._saved_hint.ensurePolished()
         self._saved_hint.adjustSize()
         self._saved_hint.hide()
         self._saved_timer = one_shot(self, self._saved_hint.hide)
@@ -141,11 +148,25 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
         self._build_shell(info)
         apply_font_scale_to_tree(self)
 
+    def _fit_nav_width(self, label: str) -> None:
+
+        self._nav.ensurePolished()
+        font = QFont(self._nav.font())
+        font.setPixelSize(scale_px_length(13))
+        text_margin = self._nav.style().pixelMetric(
+            QStyle.PixelMetric.PM_FocusFrameHMargin, None, self._nav) + 1
+        needed = (6 + 8 + 16 + 3 * text_margin + QFontMetrics(font).horizontalAdvance(label)
+                  + 8 + 6 + 1)
+        side = self._nav.parentWidget()
+        if side is not None and needed > side.width():
+            side.setFixedWidth(needed)
+
     def _add_page(self, glyph: str, label: str, page: QWidget) -> None:
         item = QListWidgetItem(icon_for(self, glyph, 16, QColor(MUTED)), label)
         item.setSizeHint(QSize(0, scale_px_length(32)))
         item.setData(Qt.ItemDataRole.UserRole, self._pages.addWidget(page))
         self._nav.addItem(item)
+        self._fit_nav_width(label)
 
     def _add_separator(self) -> None:
 
@@ -173,33 +194,21 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
         item = QListWidgetItem(icon_for(self, glyph, 16, QColor(MUTED)), label)
         item.setSizeHint(QSize(0, scale_px_length(32)))
         item.setData(Qt.ItemDataRole.UserRole, f"action:{kind}")
-        item.setToolTip(self.tr("Opens a window"))
-        item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, self.tr("Opens a window"))
+        opens = (self.tr("Opens in your browser") if kind == "contact"
+                 else self.tr("Browse public data sources the agent can load directly"))
+        item.setToolTip(opens)
+        item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, opens)
         self._nav.addItem(item)
-
-        self._nav.ensurePolished()
-        font = QFont(self._nav.font())
-        font.setPixelSize(scale_px_length(13))
-
-
-
-
-        text_margin = self._nav.style().pixelMetric(
-            QStyle.PixelMetric.PM_FocusFrameHMargin, None, self._nav) + 1
-        needed = (6 + 8 + 16 + 3 * text_margin + QFontMetrics(font).horizontalAdvance(label)
-                  + 8 + 6 + 1)
-        side = self._nav.parentWidget()
-        if side is not None and needed > side.width():
-            side.setFixedWidth(needed)
+        self._fit_nav_width(label)
 
     def _on_nav_changed(self, row: int) -> None:
         item = self._nav.item(row) if row >= 0 else None
         data = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
         if isinstance(data, str) and data.startswith("action:"):
-            QTimer.singleShot(0, self._restore_page_row)
+            QTimer.singleShot(0, lambda: None if qt_deleted(self) else self._restore_page_row())
             kind = data[len("action:"):]
             if kind == "sources":
-                QTimer.singleShot(0, self._open_sources)
+                QTimer.singleShot(0, lambda: None if qt_deleted(self) else self._open_sources())
             else:
                 self._on_help(kind)
             return
@@ -269,11 +278,26 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
         return page
 
     def _open_sources(self) -> None:
+        self._open_library(SOURCES_KEY)
+
+    def _open_example_case(self, case) -> None:
+
+        self._open_library(HOME_KEY, case)
+
+    def _open_filtered_examples(self, title: str, cases: list) -> None:
+
+        self._open_library(HOME_KEY, filtered=(title, cases))
+
+    def _open_library(self, place: str, case=None, filtered: tuple | None = None) -> None:
 
 
 
 
-        library = ExamplesDialog(self, opened_from="settings", place=SOURCES_KEY)
+        library = ExamplesDialog(self, opened_from="settings", place=place)
+        if filtered is not None:
+            library.open_filtered_examples(filtered[0], filtered[1])
+        elif case is not None:
+            library.open_case(case)
         library.example_chosen.connect(self.example_chosen.emit)
         library.prompt_chosen.connect(self._on_library_prompt)
         try:
@@ -301,7 +325,10 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
 
     def _on_help(self, kind: str) -> None:
 
+        if kind == "contact":
+            from .team_questions import open_contact_page
 
+            open_contact_page(self)
         self.help_requested.emit(kind)
 
     def apply_plan(self) -> None:

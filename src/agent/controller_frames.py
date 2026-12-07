@@ -434,8 +434,13 @@ class _ControllerFrames:
         self._call_runs[tool_call_id] = run_id
         self._call_names[tool_call_id] = (str(call.get("name") or ""), str(call.get("danger") or "read"))
         task_rows = self.__dict__.setdefault("_task_rows", {})
-        checked = (call.get("args") or {}).get("task_id") if isinstance(call.get("args"), dict) else None
-        if call.get("poll") is True or (call.get("name") == "get_task_status" and checked in task_rows):
+        call_args = call.get("args") if isinstance(call.get("args"), dict) else {}
+        checked = call_args.get("task_id")
+
+        image_check = ((call.get("name"), call_args.get("action")) in (("generate_image", "generation_status"),
+                                                                       ("segment_objects", "segmentation_status"))
+                       and (checked in task_rows if checked else bool(task_rows)))
+        if call.get("poll") is True or image_check or (call.get("name") == "get_task_status" and checked in task_rows):
 
 
 
@@ -543,7 +548,14 @@ class _ControllerFrames:
         task_id = str(result["task_id"])
         row_id, started = task_rows[task_id]
         if result.get("status") == "running":
-            if result.get("received_bytes"):
+            if isinstance(result.get("found"), int) and isinstance(result.get("progress"), int):
+
+                stage = f"found:{result['found']}:{int(result.get('remaining_s') or 0)}:{result.get('label') or ''}"
+                self._panel_later("set_call_progress", row_id, result["progress"], 100, stage)
+            elif result.get("stage") and isinstance(result.get("progress"), int):
+
+                self._panel_later("set_call_progress", row_id, result["progress"], 100, str(result["stage"]))
+            elif result.get("received_bytes"):
                 self._panel_later("set_call_progress", row_id, result["received_bytes"], result.get("total_bytes"))
             elif result.get("source"):
                 self._panel_later("set_call_progress", row_id, 0, None, "wait:" + str(result["source"]))
@@ -630,7 +642,9 @@ class _ControllerFrames:
         multiple = bool(args.get("multiple"))
         details = [str(d) for d in args.get("details") or []] if isinstance(args.get("details"), list) else []
         header = str(args.get("header") or "")
-        extra = ((multiple, details, header) if header
+        pictures = [str(p) for p in args.get("pictures") or []] if isinstance(args.get("pictures"), list) else []
+        extra = ((multiple, details, header, pictures) if any(pictures)
+                 else (multiple, details, header) if header
                  else (multiple, details) if any(details) else ((multiple,) if multiple else ()))
         self._panel_call("ask_question", tool_call_id, run_id, question, options, allow_free_text,
                          int(recommended), str(why or ""), *extra)
@@ -689,7 +703,8 @@ class _ControllerFrames:
         edited = bool(isinstance(edits, dict) and edits)
         telemetry.track(ev.AGENT_PERMISSION_DECIDED, {
             "run_id": self._call_runs.get(tool_call_id, ""), "tool": name, "danger": danger,
-            "decision": decision, "edited": edited, "waited_ms": self._card_waited(tool_call_id)[2]})
+            "decision": decision, "edited": edited, "waited_ms": self._card_waited(tool_call_id)[2],
+            "via": "unseen" if edits is False else "card"})
         self._runs.user_answered(tool_call_id)
         self._approval_pending(tool_call_id, False)
         if decision == Decision.DENY:
@@ -871,10 +886,8 @@ class _ControllerFrames:
             try:
                 from ..tools.persist_tools import save_run_layers
 
-                history, thread_id = self._executor.history, self._thread_id or ""
                 sent = save_run_layers(layer_ids, busy=self._runs.busy,
-                                       then=lambda: self._record_after_point(run_id),
-                                       before_save=lambda path: history.before_own_save(thread_id, run_id, path))
+                                       then=lambda: self._record_after_point(run_id))
             except Exception as exc:  # noqa: BLE001
                 report_exception(exc, "save_run_layers", module=__name__)
         if not sent:
@@ -985,6 +998,7 @@ class _ControllerFrames:
             "resends": open_run.get("resends"), "stop_code": stop_code or None,
             "undo_copy": getattr(snapshot, "copy_kind", "none"),
             "undo_copy_ms": getattr(snapshot, "capture_ms", None),
+            "undo_copy_reason": getattr(snapshot, "copy_reason", "") or None,
             "project_layers": len(snapshot.layer_ids) if snapshot and snapshot.captured else None,
             "project_clean": (bool(snapshot.original_file) and not snapshot.was_dirty
                               if snapshot and snapshot.captured else None),

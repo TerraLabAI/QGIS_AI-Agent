@@ -67,7 +67,7 @@ from ..core.provider_uri import encode_uri_url
 from ..core.settings import Settings
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
 from ..core.vsi import thread_options
-from . import volume_guard
+from . import pmtiles_directory, volume_guard
 from ._layers import error_summary
 from .crs_at_load import normalise_crs
 from .data_common import built_here, raster_variables, worker_options
@@ -109,6 +109,11 @@ _PMTILES_BUILD_TIMEOUT = 20
 
 
 _PMTILES_MAX_AREA_KM2 = 400.0
+
+
+
+
+_PMTILES_MAX_EXTRACT_BYTES = 16 * 1024 * 1024
 
 
 
@@ -881,6 +886,8 @@ def _probe_raster_url(url: str) -> tuple[int, str, str, str]:
         if code >= 500:
             return code, f"the host failed to serve the file (HTTP {code}).", "", "cog_unopened"
         return code, f"the host answered HTTP {code}.", "", "cog_unopened"
+    except net.FetchCancelled:
+        raise
     except net.FetchTooLarge:
         return 200, ("the address answers (HTTP 200) but ignores range requests, so the file cannot "
                      "be streamed."), "", "cog_no_ranges"
@@ -901,7 +908,7 @@ def _probe_raster_url(url: str) -> tuple[int, str, str, str]:
         return 206, ("a plain range request reached the file (HTTP 206, a TIFF), so the server serves "
                      "ranges; GDAL's own read of it failed."), served, "cog_unopened"
     return 200, ("the file is a TIFF (HTTP 200) but GDAL could not stream it; it may not be "
-                 "Cloud-Optimized, or the server ignores range requests."), served, "cog_unopened"
+                 "Cloud-Optimized, or the server ignores range requests."), served, "cog_no_ranges"
 
 
 def _read_whole(url: str, name: str | None, note: str | None, extra: dict | None) -> dict:
@@ -965,6 +972,13 @@ def _add_cog(final_url: str, name: str | None, note: str | None = None, extra: d
     if bbox:
         window = _read_window(final_url, bbox, name)
         if window.get("_error"):
+            err_lower = str(window.get("_error") or "").lower()
+            if "range downloading not supported" in err_lower:
+                whole = _read_whole(final_url, name, note, extra)
+                if not whole.get("_error"):
+                    whole["warning"] = ("The bbox was not applied: this server does not support range "
+                                        "requests, so it was downloaded and added whole.")
+                return whole
             if not moved and window.get("_unopened"):
                 _status, _cause, served, hint = _probe_raster_url(final_url)
                 if served and served != final_url:
@@ -1016,6 +1030,8 @@ def _add_cog(final_url: str, name: str | None, note: str | None = None, extra: d
     result = run_on_main_thread(_create, timeout=60)
     if result.get("_error"):
         if result.get("_error") == "Could not open the raster.":
+            if "range downloading not supported" in str(result.get("gdal_error") or "").lower():
+                return _read_whole(final_url, name, note, extra)
             status, cause, served, hint = _probe_raster_url(final_url)
             if served and served != final_url and not moved:
 
@@ -1196,15 +1212,39 @@ def _read_window(url: str, bbox: list, name: str | None, source: str = "") -> di
     if not wkt or transform[2] or transform[4]:
         return tool_error("This raster has no CRS or a rotated grid, so a bbox cannot be placed on it.",
                           "INVALID_ARGS", hint="cog_bbox_unplaceable", url=url)
+    from ..core.crs_ref import ensure_osr_proj_paths, osr_wgs84
+
+    ensure_osr_proj_paths(osr)
     target = osr.SpatialReference()
-    target.ImportFromWkt(wkt)
-    target.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
-    horizontal = _horizontal_part(osr, target)
-    wgs84 = osr.SpatialReference()
-    wgs84.ImportFromEPSG(4326)
-    wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
-    west, south, east, north = bbox
-    xmin, ymin, xmax, ymax = _bounds(osr.CoordinateTransformation(wgs84, target), west, south, east, north)
+    horizontal = None
+    try:
+        target.ImportFromWkt(wkt)
+        target.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        horizontal = _horizontal_part(osr, target)
+        wgs84 = osr_wgs84(osr)
+        west, south, east, north = bbox
+        xmin, ymin, xmax, ymax = _bounds(osr.CoordinateTransformation(wgs84, target), west, south, east, north)
+    except RuntimeError as exc:
+
+        try:
+            from qgis.core import (
+                QgsCoordinateReferenceSystem,
+                QgsCoordinateTransform,
+                QgsCoordinateTransformContext,
+                QgsRectangle,
+            )
+
+            qgs_target = QgsCoordinateReferenceSystem.fromWkt(wkt)
+            if not qgs_target.isValid():
+                raise RuntimeError(str(exc)) from exc
+            qgs_wgs84 = QgsCoordinateReferenceSystem("EPSG:4326")
+            xform = QgsCoordinateTransform(qgs_wgs84, qgs_target, QgsCoordinateTransformContext())
+            rect = xform.transformBoundingBox(QgsRectangle(*bbox))
+            xmin, ymin, xmax, ymax = rect.xMinimum(), rect.yMinimum(), rect.xMaximum(), rect.yMaximum()
+            wgs84 = None
+        except Exception:  # noqa: BLE001
+            return tool_error(f"Could not transform the bbox into this raster's CRS: {exc}",
+                              "EXECUTION_FAILED", hint="cog_crs_transform_failed", url=url)
     width, height = dataset.RasterXSize, dataset.RasterYSize
     col = lambda x: (x - transform[0]) / transform[1]  # noqa: E731
     row = lambda y: (y - transform[3]) / transform[5]  # noqa: E731
@@ -1213,11 +1253,33 @@ def _read_window(url: str, bbox: list, name: str | None, source: str = "") -> di
     x0, y0 = max(0, int(left)), max(0, int(top))
     x1, y1 = min(width, int(-(-right // 1))), min(height, int(-(-bottom // 1)))
     if x1 <= x0 or y1 <= y0:
-        corners = _bounds(osr.CoordinateTransformation(target, wgs84),
-            transform[0], transform[3] + height * transform[5], transform[0] + width * transform[1],
-            transform[3])
+        try:
+            if wgs84 is not None:
+                corners = _bounds(osr.CoordinateTransformation(target, wgs84),
+                    transform[0], transform[3] + height * transform[5], transform[0] + width * transform[1],
+                    transform[3])
+            else:
+                from qgis.core import (
+                    QgsCoordinateReferenceSystem,
+                    QgsCoordinateTransform,
+                    QgsCoordinateTransformContext,
+                    QgsRectangle,
+                )
+
+                xform = QgsCoordinateTransform(
+                    QgsCoordinateReferenceSystem.fromWkt(wkt),
+                    QgsCoordinateReferenceSystem("EPSG:4326"),
+                    QgsCoordinateTransformContext(),
+                )
+                rbox = xform.transformBoundingBox(QgsRectangle(
+                    transform[0], transform[3] + height * transform[5],
+                    transform[0] + width * transform[1], transform[3]))
+                corners = (rbox.xMinimum(), rbox.yMinimum(), rbox.xMaximum(), rbox.yMaximum())
+            covers = str([round(v, 5) for v in corners])
+        except Exception:  # noqa: BLE001
+            covers = ""
         return tool_error("The bbox does not overlap this raster.", "INVALID_ARGS", hint="cog_bbox_no_overlap",
-                          covers=str([round(v, 5) for v in corners]), url=url)
+                          **({"covers": covers} if covers else {}), url=url)
     cols, rows = x1 - x0, y1 - y0
     band_bytes = sum(gdal.GetDataTypeSize(dataset.GetRasterBand(i + 1).DataType) // 8
                      for i in range(dataset.RasterCount))
@@ -1262,11 +1324,8 @@ def _read_window(url: str, bbox: list, name: str | None, source: str = "") -> di
 
 
 
-
-
-
-
-_WINDOW_SWATH_BYTES = 1024 * 1024
+_WINDOW_STRIP_BYTES = 8 * 1024 * 1024
+_WINDOW_SWATH_BYTES = 16 * 1024 * 1024
 _WINDOW_SWATH_MAX_BYTES = 64 * 1024 * 1024
 
 
@@ -1315,6 +1374,131 @@ def _horizontal_part(osr, srs):
     return None
 
 
+def _gtiff_creation_options(gdal) -> list[str]:
+    options = ["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"]
+    try:
+        if int(gdal.VersionInfo("VERSION_NUM")) >= 3070100:
+            options.append("NUM_THREADS=ALL_CPUS")
+    except (AttributeError, TypeError, ValueError):
+        pass
+    return options
+
+
+def _can_direct_read_window(gdal, dataset) -> bool:
+
+
+
+
+
+    count = dataset.RasterCount
+    if count < 1:
+        return False
+    first_type = dataset.GetRasterBand(1).DataType
+    allowed_mask = gdal.GMF_ALL_VALID | gdal.GMF_NODATA
+    for index in range(1, count + 1):
+        band = dataset.GetRasterBand(index)
+        if band.DataType != first_type:
+            return False
+        if (band.GetMaskFlags() & ~allowed_mask) != 0:
+            return False
+    return True
+
+
+def _copy_window_direct(gdal, dataset, path: str, x0: int, y0: int, cols: int, rows: int,
+                        srs_wkt: str | None, clock: read_clock.ReadClock | None,
+                        late: dict | None) -> str | None:
+
+
+
+
+
+
+
+    driver = gdal.GetDriverByName("GTiff")
+    if driver is None:
+        return "GTiff driver unavailable"
+    count = dataset.RasterCount
+    first_band = dataset.GetRasterBand(1)
+    dtype = first_band.DataType
+    pixel_bytes = max(1, (gdal.GetDataTypeSize(dtype) // 8) * count)
+    block_h = max(1, int(first_band.GetBlockSize()[1] or 256))
+    row_bytes = max(1, cols * pixel_bytes)
+    tile_rows_per_strip = max(1, _WINDOW_STRIP_BYTES // max(1, row_bytes * block_h))
+    strip_h = tile_rows_per_strip * block_h
+
+    gt = dataset.GetGeoTransform()
+    out_gt = (gt[0] + x0 * gt[1], gt[1], 0.0, gt[3] + y0 * gt[5], 0.0, gt[5])
+    dst = None
+    try:
+        dst = driver.Create(path, cols, rows, count, dtype, _gtiff_creation_options(gdal))
+        if dst is None:
+            return gdal.GetLastErrorMsg() or "GDAL could not create the output GeoTIFF"
+        dst.SetGeoTransform(out_gt)
+        proj = srs_wkt or dataset.GetProjection()
+        if proj:
+            dst.SetProjection(proj)
+        meta = dataset.GetMetadata()
+        if meta:
+            dst.SetMetadata(meta)
+        for index in range(1, count + 1):
+            src_b = dataset.GetRasterBand(index)
+            dst_b = dst.GetRasterBand(index)
+            nodata = src_b.GetNoDataValue()
+            if nodata is not None:
+                dst_b.SetNoDataValue(nodata)
+            scale = src_b.GetScale()
+            if scale is not None:
+                dst_b.SetScale(scale)
+            offset = src_b.GetOffset()
+            if offset is not None:
+                dst_b.SetOffset(offset)
+            desc = src_b.GetDescription()
+            if desc:
+                dst_b.SetDescription(desc)
+            unit = src_b.GetUnitType()
+            if unit:
+                dst_b.SetUnitType(unit)
+            ci = src_b.GetColorInterpretation()
+            if ci is not None:
+                dst_b.SetColorInterpretation(ci)
+            ct = src_b.GetColorTable()
+            if ct is not None:
+                dst_b.SetColorTable(ct)
+            cats = src_b.GetCategoryNames()
+            if cats:
+                dst_b.SetCategoryNames(cats)
+            bmeta = src_b.GetMetadata()
+            if bmeta:
+                dst_b.SetMetadata(bmeta)
+
+        dy = 0
+        gdal.ErrorReset()
+        while dy < rows:
+            if _pmtiles_cancelled():
+                return ""
+            if clock is not None and dy > 0 and clock.over(dy / float(rows)):
+                if late is not None:
+                    late["share"] = float(dy) / float(rows)
+                return "window read exceeded call clock"
+
+            src_y = y0 + dy
+            aligned_end = ((src_y // block_h) + tile_rows_per_strip) * block_h
+            ch = min(rows - dy, max(block_h, aligned_end - src_y) if dy == 0 else strip_h)
+            buf = dataset.ReadRaster(x0, src_y, cols, ch)
+            if buf is None or gdal.GetLastErrorType() >= gdal.CE_Failure:
+                return "" if _pmtiles_cancelled() else (gdal.GetLastErrorMsg() or "GDAL could not read the window")
+            if dst.WriteRaster(0, dy, cols, ch, buf) != 0:
+                return gdal.GetLastErrorMsg() or "GDAL could not write the window"
+            dy += ch
+        dst.FlushCache()
+        dst = None
+        return None
+    except RuntimeError as exc:
+        return "" if _pmtiles_cancelled() else str(exc)
+    finally:
+        dst = None
+
+
 def _copy_window(gdal, dataset, path: str, x0: int, y0: int, cols: int, rows: int,
                  srs_wkt: str | None = None, clock: read_clock.ReadClock | None = None,
                  late: dict | None = None) -> str | None:
@@ -1324,27 +1508,33 @@ def _copy_window(gdal, dataset, path: str, x0: int, y0: int, cols: int, rows: in
 
 
 
+    if _can_direct_read_window(gdal, dataset):
+        return _copy_window_direct(gdal, dataset, path, x0, y0, cols, rows, srs_wkt, clock, late)
 
-
+    pixel_bytes = sum(gdal.GetDataTypeSize(dataset.GetRasterBand(i + 1).DataType) // 8
+                      for i in range(dataset.RasterCount))
+    window_bytes = cols * rows * max(1, pixel_bytes)
 
     def keep_going(complete, _message, _data):
         if _pmtiles_cancelled():
             return 0
-        if clock is not None and clock.over(complete):
+
+
+
+        pace = complete if window_bytes > _WINDOW_STRIP_BYTES else None
+        if clock is not None and clock.over(pace):
             if late is not None:
                 late["share"] = float(complete or 0.0)
             return 0
         return 1
 
 
-    pixel_bytes = sum(gdal.GetDataTypeSize(dataset.GetRasterBand(i + 1).DataType) // 8
-                      for i in range(dataset.RasterCount))
     tile_rows = min(rows, dataset.GetRasterBand(1).GetBlockSize()[1])
     swath = cols * tile_rows * max(1, pixel_bytes)
     try:
         with thread_options(gdal, GDAL_SWATH_SIZE=str(min(_WINDOW_SWATH_MAX_BYTES, max(_WINDOW_SWATH_BYTES, swath)))):
             written = gdal.Translate(path, dataset, srcWin=[x0, y0, cols, rows], callback=keep_going,
-                                     creationOptions=["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"],
+                                     creationOptions=_gtiff_creation_options(gdal),
                                      **({"outputSRS": srs_wkt} if srs_wkt else {}))
     except RuntimeError as exc:
         written, failure = None, str(exc)
@@ -1399,7 +1589,10 @@ def _is_raster_asset(asset: object) -> bool:
 
     if not isinstance(asset, dict) or not asset.get("href"):
         return False
-    media = (asset.get("type") or "").lower()
+    media = asset.get("type")
+    if not isinstance(media, str):
+        return False
+    media = media.lower()
     return any(hint in media for hint in _RASTER_MEDIA_HINTS)
 
 
@@ -1475,6 +1668,8 @@ def _pick_asset_href(assets: dict, asset_key: str | None) -> tuple[str | None, s
 
 
 
+
+    assets = {k: a for k, a in assets.items() if isinstance(a, dict)} if isinstance(assets, dict) else None
     if not assets:
         return None, None, None, "The STAC item has no assets."
 
@@ -1540,7 +1735,9 @@ def _add_stac_layer(args: dict) -> dict:
     except (urllib.error.URLError, OSError, ValueError) as e:
         return {**tool_error(f"Failed to fetch STAC item: {e}"), "item_url": item_url}
 
-    assets = item.get("assets", {}) or {}
+    if not isinstance(item, dict):
+        return {**tool_error("The STAC item has no assets.", "INVALID_ARGS"), "item_url": item_url}
+    assets = item.get("assets")
     href, chosen_key, choice_note, err = _pick_asset_href(assets, args.get("asset"))
     if err:
         return {**tool_error(err, "INVALID_ARGS"), "item_url": item_url}
@@ -1581,7 +1778,8 @@ def _collection_facts(item: dict, item_url: str) -> dict:
 
 
 
-    link = next((entry.get("href") for entry in item.get("links") or []
+    item_links = item.get("links")
+    link = next((entry.get("href") for entry in (item_links if isinstance(item_links, list) else ())
                  if isinstance(entry, dict) and entry.get("rel") == "collection" and entry.get("href")), "")
     if not link:
         return {}
@@ -1595,12 +1793,15 @@ def _collection_facts(item: dict, item_url: str) -> dict:
     licence = str(collection.get("license") or "").strip()
     if licence and licence.lower() not in ("proprietary", "various", "other"):
         facts["licence"] = licence[:300]
-    names = [str(provider.get("name") or "").strip() for provider in collection.get("providers") or []
-             if isinstance(provider, dict) and set(provider.get("roles") or ()) & {"producer", "licensor"}]
+    providers = collection.get("providers")
+    names = [str(provider.get("name") or "").strip() for provider in (providers if isinstance(providers, list) else ())
+             if isinstance(provider, dict) and isinstance(provider.get("roles"), list)
+             and any(role in ("producer", "licensor") for role in provider["roles"] if isinstance(role, str))]
     names = [name for name in dict.fromkeys(names) if name]
     if names:
         facts["attribution"] = ", ".join(names)[:500]
-    page = next((entry.get("href") for entry in collection.get("links") or []
+    links = collection.get("links")
+    page = next((entry.get("href") for entry in (links if isinstance(links, list) else ())
                  if isinstance(entry, dict) and entry.get("rel") in ("license", "about")
                  and str(entry.get("href") or "").startswith(("https://", "http://"))), "")
     if page:
@@ -1612,6 +1813,7 @@ def _collection_facts(item: dict, item_url: str) -> dict:
 
 
 def _probe_pmtiles(url: str) -> dict:
+
 
 
 
@@ -1662,7 +1864,7 @@ def _probe_pmtiles(url: str) -> dict:
 
 
     if len(head) > _PMTILES_MAX_ZOOM_OFFSET:
-        return {"max_zoom": head[_PMTILES_MAX_ZOOM_OFFSET]}
+        return {"max_zoom": head[_PMTILES_MAX_ZOOM_OFFSET], "head": head}
     return {}
 
 
@@ -1712,7 +1914,7 @@ def _parse_bbox(raw) -> list | None:
         return None
     try:
         west, south, east, north = (float(v) for v in values)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if west > east:
 
@@ -1800,7 +2002,7 @@ def _pmtiles_truncated(gdal, url: str, detail: str) -> dict | None:
     return tool_error(
         f"The archive at {url} is shorter than its own index: a tile of this box starts at byte "
         f"{int(found[2]):,}, and the host serves {stat.size:,} bytes. The host's copy is cut short, "
-        "so this box fails on every retry, at any zoom; boxes whose tiles lie in the part it serves still load.",
+        "so this box fails on every retry, at any zoom.",
         "EXECUTION_FAILED", hint="pmtiles_archive_truncated", url=url, served_bytes=stat.size)
 
 
@@ -1895,6 +2097,10 @@ def _pmtiles_read_blocks(gdal, dataset, url: str, bbox: list, chosen: str, zoom:
             "tiles_rescued": rescued, "tiles_unread": unread_tiles}
 
 
+def _extract_zoom(max_zoom: int | None) -> int:
+    return _PMTILES_EXTRACT_ZOOM if max_zoom is None else max(0, min(_PMTILES_EXTRACT_ZOOM, int(max_zoom)))
+
+
 def _extract_pmtiles(url: str, bbox: list, sublayer: str | None, name: str | None,
                      max_zoom: int | None = None, deadline: float | None = None) -> dict:
 
@@ -1923,7 +2129,7 @@ def _extract_pmtiles(url: str, bbox: list, sublayer: str | None, name: str | Non
 
 
 
-    zoom = _PMTILES_EXTRACT_ZOOM if max_zoom is None else max(0, min(_PMTILES_EXTRACT_ZOOM, int(max_zoom)))
+    zoom = _extract_zoom(max_zoom)
     with vsi.scoped_read(gdal):
         try:
             dataset = gdal.OpenEx(f"/vsicurl/{url}", gdal.OF_VECTOR,
@@ -2207,17 +2413,26 @@ def _rescue_oversized_tiles(gdal, url: str, bbox: list, layer: str, zoom: int, p
     return {"tiles_rescued": rescued, "tiles_unread": unread}
 
 
-def _add_pmtiles_extract(url: str, name: str | None, args: dict, max_zoom: int | None = None) -> dict:
+def _add_pmtiles_extract(url: str, name: str | None, args: dict, max_zoom: int | None = None,
+                         head: bytes = b"") -> dict:
 
     bbox, origin = _bbox_4326(args)
     if bbox is None:
         return tool_error(f"A PMTiles archive is loaded by extracting an area, and {origin}.", "INVALID_ARGS",
                           hint="pmtiles_needs_area", url=url)
     area = _bbox_area_km2(bbox)
+    zoom = _extract_zoom(max_zoom)
+    held = pmtiles_directory.bytes_under(url, head, bbox, zoom) if area > _PMTILES_MAX_AREA_KM2 else None
+    over = held > _PMTILES_MAX_EXTRACT_BYTES if held is not None else area > _PMTILES_MAX_AREA_KM2
 
 
-    lifted = volume_guard.lifted(args) and area > _PMTILES_MAX_AREA_KM2
-    if area > _PMTILES_MAX_AREA_KM2 and not lifted:
+    lifted = volume_guard.lifted(args) and over
+    if over and not lifted and held is not None:
+        return tool_error(f"The tiles under this box hold {held / 1e6:,.1f} MB, over the "
+                          f"{_PMTILES_MAX_EXTRACT_BYTES / 1e6:,.0f} MB one extract reads.", "INVALID_ARGS",
+                          hint="pmtiles_extract_bytes_cap", cap_mb=round(_PMTILES_MAX_EXTRACT_BYTES / 1e6),
+                          box_mb=round(held / 1e6, 1), bbox=bbox, box_km2=round(area, 1), url=url)
+    if over and not lifted:
         return tool_error(f"The area asked for is {area:,.0f} km2, over the {_PMTILES_MAX_AREA_KM2:,.0f} km2 "
                           "one extract may cover.", "INVALID_ARGS", hint="pmtiles_extract_area_cap",
                           cap_km2=_PMTILES_MAX_AREA_KM2, bbox=bbox, box_km2=round(area, 1), url=url)
@@ -2400,6 +2615,6 @@ def _add_pmtiles_layer(args: dict) -> dict:
         return _pmtiles_stopped(url)
 
     result = (_add_pmtiles_as_tiles(url, name, args) if mode == "tiles"
-              else _add_pmtiles_extract(url, name, args, header.get("max_zoom")))
+              else _add_pmtiles_extract(url, name, args, header.get("max_zoom"), header.get("head") or b""))
     dataset_docs.attach(result, url)
     return result

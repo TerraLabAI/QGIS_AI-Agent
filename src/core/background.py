@@ -289,7 +289,12 @@ def start_kept_thread(target: Callable[..., Any], *args, name: str = "ai-agent-w
         else:
             state.idle -= 1
     if spawn:
-        threading.Thread(target=_kept_loop, args=(state,), name="ai-agent-kept", daemon=True).start()
+        try:
+            threading.Thread(target=_kept_loop, args=(state,), name="ai-agent-kept", daemon=True).start()
+        except RuntimeError:
+            with state.lock:
+                state.started -= 1
+            raise
     state.jobs.put(job)
 
 
@@ -319,7 +324,12 @@ class KeptThreadPool(concurrent.futures.Executor):
             else:
                 self._waiting.append(item)
         if start:
-            start_kept_thread(self._drain, item, name=self._name)
+            try:
+                start_kept_thread(self._drain, item, name=self._name)
+            except BaseException:
+                with self._lock:
+                    self._running -= 1
+                raise
         return future
 
     def _drain(self, item) -> None:
@@ -343,7 +353,11 @@ class KeptThreadPool(concurrent.futures.Executor):
             self._closed = True
             if cancel_futures:
                 while self._waiting:
-                    self._waiting.popleft()[0].cancel()
+                    future = self._waiting.popleft()[0]
+
+
+                    future.cancel()
+                    future.set_running_or_notify_cancel()
             futures = list(self._futures)
         if wait:
             concurrent.futures.wait(futures)
@@ -686,6 +700,10 @@ def run_on_main_thread(fn, *args, timeout=10):
                 result_queue.put(("ok", fn(*args)))
         except Exception as exc:  # noqa: BLE001
             result_queue.put(("err", _without_locals(exc)))
+        except BaseException as exc:  # noqa: BLE001
+            result_queue.put(("err", RuntimeError(f"{type(exc).__name__}: {exc}")))
+            if isinstance(exc, (SystemExit, KeyboardInterrupt)):
+                raise
         finally:
             _WAITS.pop()
             if not _WAITS and _AFTER_HANDED:

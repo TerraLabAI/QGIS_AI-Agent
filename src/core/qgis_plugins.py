@@ -34,6 +34,99 @@ from .host_platform import resolved
 
 
 
+QGIS_PROVIDERS = frozenset({"native", "qgis", "gdal", "grass", "grass7", "grass8", "pdal", "3d"})
+
+
+
+OWN_WORK = frozenset({"script", "model", "project"})
+
+
+OUR_PROVIDERS = frozenset({"terraedit", "terralab"})
+OUR_STATUS = frozenset({"terraedit:editstatus", "terralab:segmentationstatus"})
+_OURS_PAID = ("{shown} was not run: AI Edit and AI Segmentation run through their own tools, which show "
+              "what the run costs before it starts. This holds at every approval level.")
+_NOT_CHECKED = ("{shown} was not run: of {name}, AI Agent runs only the algorithms checked for it "
+                "(Settings > Tools). This holds at every approval level.")
+_CHECKED_IN_MODEL = ("{shown} was not run inside a model: AI Agent checks its values before each run, "
+                     "which a model's step does not show. Run it on its own instead.")
+_NOT_LISTED = ("{shown} was not run: AI Agent uses QGIS's own algorithms and those of the plugins on its list "
+               "(Settings > Tools), and the '{provider}' Processing provider is not one of them. This holds at "
+               "every approval level.")
+
+
+def listed_providers() -> dict:
+
+
+
+
+
+
+
+
+    from .served_state import get_qgis_plugins
+
+    listed: dict = {}
+    for row in get_qgis_plugins():
+        algorithms = row.get("algorithms")
+        ids = frozenset(str(a).strip().casefold() for a in algorithms) if isinstance(algorithms, list) else None
+        checked = frozenset(str(a).strip().casefold() for a in row.get("checked") or ())
+        for provider in row.get("providers") or ():
+            if str(provider).strip():
+                listed[str(provider).strip().casefold()] = (str(row.get("name") or provider), ids, checked)
+    return listed
+
+
+def algorithm_refusal(algorithm, _depth: int = 0, resolve: bool = True) -> str:
+
+
+
+
+
+    shown = str(algorithm or "") if isinstance(algorithm, str) else ""
+    if isinstance(algorithm, str) and resolve:
+        try:
+            from qgis.core import QgsApplication
+
+            algorithm = QgsApplication.processingRegistry().algorithmById(shown.strip()) or shown
+        except ImportError:
+            algorithm = shown
+        except Exception as exc:  # noqa: BLE001
+            from .logger import log_warning
+
+            log_warning(f"Processing registry not read for {shown}: {exc}")
+            algorithm = shown
+    if not isinstance(algorithm, str):
+        shown = shown or str(algorithm.id() or "")
+        if hasattr(algorithm, "childAlgorithms"):
+            if _depth > 4:
+                return f"{shown} was not run: its models nest too deep to read."
+            for child in algorithm.childAlgorithms().values():
+                refusal = algorithm_refusal(child.algorithm() or child.algorithmId(), _depth + 1)
+                if refusal:
+                    return f"{shown} was not run: one of its steps is refused. {refusal}"
+            return ""
+        provider = algorithm.provider()
+        provider_id = str(provider.id() if provider is not None else shown.partition(":")[0])
+    else:
+        provider_id = shown.partition(":")[0] if ":" in shown else ""
+    folded = provider_id.strip().casefold()
+    full = (folded + ":" + shown.strip().partition(":")[2].casefold()) if folded else ""
+    if not folded or folded in QGIS_PROVIDERS or folded in OWN_WORK:
+        return ""
+    if folded in OUR_PROVIDERS:
+        return "" if full in OUR_STATUS else _OURS_PAID.format(shown=shown.strip())
+    listed = listed_providers().get(folded)
+    if listed is None:
+        return _NOT_LISTED.format(shown=shown.strip(), provider=provider_id.strip())
+    name, ids, checked = listed
+    if ids is not None and full not in ids:
+        return _NOT_CHECKED.format(shown=shown.strip(), name=name)
+    if _depth and full in checked:
+        return _CHECKED_IN_MODEL.format(shown=shown.strip())
+    return ""
+
+
+
 _META_KEYS = ("name", "version", "author", "description", "about", "homepage",
               "repository", "tracker", "category", "icon", "experimental", "deprecated")
 
@@ -239,6 +332,43 @@ def installed_plugins() -> dict[str, dict[str, Any]]:
         }
     return out
 
+
+
+def drivable_plugins() -> list[dict[str, Any]]:
+
+
+
+
+
+
+
+    from . import siblings
+    from .host_platform import is_own_folder
+    from .served_state import get_hidden_plugins, known_plugins_by_folder
+
+    known = known_plugins_by_folder()
+    skip = set(get_hidden_plugins() or ()) | {f for s in siblings.ALL for f in s.folders}
+    core_dir = ""
+    try:
+        from qgis.core import QgsApplication
+
+        pkg = QgsApplication.pkgDataPath()
+        if pkg:
+            core_dir = os.path.join(pkg, "python", "plugins")
+    except Exception:  # noqa: BLE001
+        core_dir = ""
+    rows = []
+    for folder, row in (installed_plugins() or {}).items():
+        if folder in skip or is_own_folder(folder) or not row.get("loaded"):
+            continue
+        if core_dir and os.path.isdir(os.path.join(core_dir, str(folder))):
+            continue
+        merged = dict(known.get(folder) or {})
+        merged.update(row)
+        if not str(merged.get("icon") or "").strip():
+            merged["icon"] = plugin_logo(folder)
+        rows.append(merged)
+    return rows
 
 
 

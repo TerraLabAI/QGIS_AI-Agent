@@ -116,6 +116,9 @@ def _reference_azimuth(args: dict, calc_crs):
     transform = QgsCoordinateTransform(reference.crs(), calc_crs, QgsProject.instance())
     geometry.transform(transform)
     vertices = list(geometry.vertices())
+    if len(vertices) < 2:
+        return None, tool_error(f"The line in '{reference.name()}' has fewer than two vertices.", "INVALID_ARGS",
+                                hint="parcel_cut_direction")
     first, last = vertices[0], vertices[-1]
     if math.hypot(last.x() - first.x(), last.y() - first.y()) == 0:
         return None, tool_error(f"The line in '{reference.name()}' starts and ends at one point.", "INVALID_ARGS",
@@ -127,6 +130,8 @@ def _default_azimuth(geometry: QgsGeometry) -> float:
 
     box = geometry.orientedMinimumBoundingBox()[0]
     points = list(box.vertices())[:3]
+    if len(points) < 3:
+        return 0.0
     (a, b, c) = points
     side1 = (b.x() - a.x(), b.y() - a.y())
     side2 = (c.x() - b.x(), c.y() - b.y())
@@ -144,6 +149,8 @@ class _Sweep:
         self.geometry = geometry
         offsets = [p.x() * self.normal[0] + p.y() * self.normal[1] for p in geometry.vertices()]
         spans = [p.x() * self.along[0] + p.y() * self.along[1] for p in geometry.vertices()]
+        if not offsets or not spans:
+            raise ValueError("Parcel geometry has no vertices")
         self.low, self.high = min(offsets), max(offsets)
         margin = (self.high - self.low) + (max(spans) - min(spans)) + 1.0
         self.span = (min(spans) - margin, max(spans) + margin)
@@ -235,8 +242,14 @@ def _split_parcel(args: dict) -> dict:
         azimuth, how = _default_azimuth(geometry), "the parcel's short side (lots are slices across its length)"
 
     azimuth %= 180.0
+    max_lots = tuning.ceiling("parcel_max_lots", MAX_LOTS, 10)
     if parts is not None:
         count = int(parts)
+        if count < 2:
+            return tool_error("parts must be at least 2.", "INVALID_ARGS", hint="parcel_parts_or_lot_area")
+        if count > max_lots:
+            return tool_error(f"That makes {count} lots; the limit is {max_lots}.", "INVALID_ARGS",
+                              hint="parcel_too_many_lots")
         targets = [total * k / count for k in range(1, count)]
         wanted = total / count
     else:
@@ -245,7 +258,6 @@ def _split_parcel(args: dict) -> dict:
         if count < 2:
             return tool_error(f"The parcel is {total * square_metres:,.0f} m2, not more than one lot of "
                               f"{float(lot_area):,.0f} m2.", "INVALID_ARGS", hint="parcel_lot_larger_than_parcel")
-        max_lots = tuning.ceiling("parcel_max_lots", MAX_LOTS, 10)
         if count > max_lots:
             return tool_error(f"That makes {count} lots; the limit is {max_lots}.", "INVALID_ARGS",
                               hint="parcel_too_many_lots")

@@ -1070,6 +1070,8 @@ def _larger_map_under(item):
 
 
     ratio = _placement("inset_area_ratio", 0.0)
+    if ratio <= 0.0:
+        return None
     for other in layout.items():
         if other is item or not isinstance(other, QgsLayoutItemMap) or _draws_overview(other):
             continue
@@ -1540,6 +1542,8 @@ def _create_print_layout(args: dict) -> dict:
         if not _set_page(layout, page_size, orientation):
             return tool_error(f"Failed to set page size '{page_size}'. One of: {_PAGE_SIZES}", "INVALID_ARGS")
         manager.addLayout(layout)
+        from . import layout_child
+        layout_child.warm_spare()
 
     result = _layout_summary(layout)
     if ratio is not None:
@@ -1628,6 +1632,8 @@ def _layout_from_template(name: str, args: dict) -> dict:
             _zoom_to(map_item, rect)
             zoomed = map_item.uuid()
     QgsProject.instance().layoutManager().addLayout(layout)
+    from . import layout_child
+    layout_child.warm_spare()
     result = _layout_summary(layout)
     result["template"] = path
     result["items_loaded"] = len([item for item in items or () if isinstance(item, QgsLayoutItem)
@@ -2321,13 +2327,6 @@ def _add_layout_legend(args: dict) -> dict:
             legend.setTitle(args["title"])
         if map_item:
             legend.setLinkedMap(map_item)
-
-
-
-            try:
-                legend.setLegendFilterByMapEnabled(True)
-            except (AttributeError, RuntimeError):
-                pass
         legend_sync(legend, True)
 
 
@@ -2348,6 +2347,13 @@ def _add_layout_legend(args: dict) -> dict:
         layout.addLayoutItem(legend)
     style, _ = _apply_box_style(legend, args)
     removed = _legend_pick_layers(legend, args.get("layers"), args.get("hide_layers"))
+
+
+    if not editing and map_item and not args.get("layers"):
+        try:
+            legend.setLegendFilterByMapEnabled(True)
+        except (AttributeError, RuntimeError):
+            pass
     defaults = {} if editing else default_curation(legend, args)
     curation = curate_legend(legend, args)
     columns = args.get("columns")
@@ -2882,10 +2888,9 @@ def furniture_check(layout):
         if rules.get("overlaps"):
             overlays = [item for item in items if not _is_surface(item)
                         and type(item).__name__ != "QgsLayoutItemGroup"]
-            for first_index, first in enumerate(overlays):
-                first_rect = first.sceneBoundingRect()
-                for second in overlays[first_index + 1:]:
-                    second_rect = second.sceneBoundingRect()
+            overlay_rects = [item.sceneBoundingRect() for item in overlays]
+            for first_index, (first, first_rect) in enumerate(zip(overlays, overlay_rects)):
+                for second, second_rect in zip(overlays[first_index + 1:], overlay_rects[first_index + 1:]):
                     if not _overlap(first_rect, second_rect):
                         continue
 

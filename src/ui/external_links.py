@@ -52,8 +52,8 @@ def _wording(kind: str, copied: bool) -> tuple[str, str]:
     if kind == EMAIL:
         return (
             tr("QGIS could not open your email app."),
-            tr("Support address copied: paste it into your email app.") if copied else
-            tr("Copy the support address below into your email app."))
+            tr("Email address copied: paste it into your email app.") if copied else
+            tr("Copy the email address below into your email app."))
     return (
         tr("QGIS could not open a browser."),
         tr("Address copied: paste it into a browser to continue.") if copied else

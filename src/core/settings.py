@@ -319,6 +319,83 @@ PANEL_RETURN_DAYS = 7
 _RETIRED_CLEARED = [False]
 
 
+class _StrSetting:
+
+
+    def __init__(self, key: str, default: str = "", *, strip_max: int = 0) -> None:
+        self._key = key
+        self._default = default
+        self._strip_max = strip_max
+
+    def __get__(self, obj: Settings | None, _owner: type | None = None):
+        if obj is None:
+            return self
+        return obj._get(self._key, self._default)
+
+    def __set__(self, obj: Settings, value: str) -> None:
+        text = str(value or "")
+        if self._strip_max > 0:
+            text = text.strip()[: self._strip_max]
+        obj._set(self._key, text)
+
+
+class _BoolSetting:
+
+
+    def __init__(self, key: str, default: bool = False) -> None:
+        self._key = key
+        self._default = "1" if default else "0"
+
+    def __get__(self, obj: Settings | None, _owner: type | None = None):
+        if obj is None:
+            return self
+        return obj._get(self._key, self._default) == "1"
+
+    def __set__(self, obj: Settings, value: bool) -> None:
+        obj._set(self._key, "1" if value else "0")
+
+
+class _ChoiceSetting:
+
+
+    def __init__(self, key: str) -> None:
+        self._key = key
+
+    def __get__(self, obj: Settings | None, _owner: type | None = None):
+        if obj is None:
+            return self
+        return obj._choice(self._key)
+
+    def __set__(self, obj: Settings, value: str) -> None:
+        obj._set_choice(self._key, value)
+
+
+class _CachedRowsSetting:
+
+
+    def __init__(self, key: str, required_field: str = "id") -> None:
+        self._key = key
+        self._required = required_field
+
+    def __get__(self, obj: Settings | None, _owner: type | None = None):
+        if obj is None:
+            return self
+        raw = obj._cache_get(self._key)
+        if not raw:
+            return []
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return []
+        req = self._required
+        return [r for r in data if isinstance(r, dict) and r.get(req)] if isinstance(data, list) else []
+
+    def __set__(self, obj: Settings, rows) -> None:
+        req = self._required
+        clean = [r for r in (rows or []) if isinstance(r, dict) and r.get(req)]
+        obj._cache_set(self._key, json.dumps(clean, ensure_ascii=False) if clean else "")
+
+
 class Settings:
     def __init__(self, settings=None):
 
@@ -406,43 +483,10 @@ class Settings:
                 pass
         self._s.setValue(key, value)
 
-    @property
-    def last_run_version(self) -> str:
-
-        return self._get("last_run_version", "")
-
-    @last_run_version.setter
-    def last_run_version(self, value: str) -> None:
-        self._set("last_run_version", str(value or ""))
-
-    @property
-    def update_pressed(self) -> str:
-
-        return self._get("update_pressed", "")
-
-    @update_pressed.setter
-    def update_pressed(self, value: str) -> None:
-        self._set("update_pressed", str(value or ""))
-
-    @property
-    def signed_out_mark(self) -> str:
-
-        return self._get("signed_out_mark", "")
-
-    @signed_out_mark.setter
-    def signed_out_mark(self, value: str) -> None:
-        self._set("signed_out_mark", str(value or ""))
-
-    @property
-    def last_paid(self) -> bool:
-
-
-
-        return self._get("last_paid", "0") == "1"
-
-    @last_paid.setter
-    def last_paid(self, value: bool) -> None:
-        self._set("last_paid", "1" if value else "0")
+    last_run_version = _StrSetting("last_run_version")
+    update_pressed = _StrSetting("update_pressed")
+    signed_out_mark = _StrSetting("signed_out_mark")
+    last_paid = _BoolSetting("last_paid", False)
 
     def feedback_asks_shown(self, now: float) -> list[list]:
 
@@ -481,19 +525,10 @@ class Settings:
         self._set(f"plan_seen/{tag}", plan)
 
 
-    @property
-    def dock_visible(self) -> bool:
-
-
-        return self._get("dock_visible", "1") == "1"
-
-    @dock_visible.setter
-    def dock_visible(self, value: bool) -> None:
-        self._set("dock_visible", "1" if value else "0")
+    dock_visible = _BoolSetting("dock_visible", True)
 
     @property
     def panel_return_until(self) -> float:
-
 
         try:
             return float(self._get("panel_return_until", "0") or 0)
@@ -504,14 +539,7 @@ class Settings:
     def panel_return_until(self, value: float) -> None:
         self._set("panel_return_until", str(int(value)))
 
-    @property
-    def onboarded(self) -> bool:
-
-        return self._get("onboarded", "0") == "1"
-
-    @onboarded.setter
-    def onboarded(self, value: bool) -> None:
-        self._set("onboarded", "1" if value else "0")
+    onboarded = _BoolSetting("onboarded", False)
 
 
     @property
@@ -550,111 +578,11 @@ class Settings:
 
 
 
-    @property
-    def known_connectors(self) -> list:
-
-
-
-
-
-
-
-        raw = self._cache_get("known_connectors")
-        if not raw:
-            return []
-        try:
-            data = json.loads(raw)
-        except ValueError:
-            return []
-        return [r for r in data if isinstance(r, dict) and r.get("id")] if isinstance(data, list) else []
-
-    @known_connectors.setter
-    def known_connectors(self, rows) -> None:
-        clean = [r for r in (rows or []) if isinstance(r, dict) and r.get("id")]
-        self._cache_set("known_connectors", json.dumps(clean, ensure_ascii=False) if clean else "")
-
-    @property
-    def known_qgis_plugins(self) -> list:
-
-
-
-
-
-
-        raw = self._cache_get("known_qgis_plugins")
-        if not raw:
-            return []
-        try:
-            data = json.loads(raw)
-        except ValueError:
-            return []
-        return [r for r in data if isinstance(r, dict) and r.get("folder")] if isinstance(data, list) else []
-
-    @known_qgis_plugins.setter
-    def known_qgis_plugins(self, rows) -> None:
-        clean = [r for r in (rows or []) if isinstance(r, dict) and r.get("folder")]
-        self._cache_set("known_qgis_plugins", json.dumps(clean, ensure_ascii=False) if clean else "")
-
-    @property
-    def known_basemaps(self) -> list:
-
-
-
-
-
-        raw = self._cache_get("known_basemaps")
-        if not raw:
-            return []
-        try:
-            data = json.loads(raw)
-        except ValueError:
-            return []
-        return [r for r in data if isinstance(r, dict) and r.get("id")] if isinstance(data, list) else []
-
-    @known_basemaps.setter
-    def known_basemaps(self, rows) -> None:
-        clean = [r for r in (rows or []) if isinstance(r, dict) and r.get("id")]
-        self._cache_set("known_basemaps", json.dumps(clean, ensure_ascii=False) if clean else "")
-
-    @property
-    def known_use_cases(self) -> list:
-
-
-
-
-
-
-
-        raw = self._cache_get("known_use_cases")
-        if not raw:
-            return []
-        try:
-            data = json.loads(raw)
-        except ValueError:
-            return []
-        return [r for r in data if isinstance(r, dict) and r.get("id")] if isinstance(data, list) else []
-
-    @known_use_cases.setter
-    def known_use_cases(self, rows) -> None:
-        clean = [r for r in (rows or []) if isinstance(r, dict) and r.get("id")]
-        self._cache_set("known_use_cases", json.dumps(clean, ensure_ascii=False) if clean else "")
-
-    @property
-    def known_use_case_groups(self) -> list:
-
-        raw = self._cache_get("known_use_case_groups")
-        if not raw:
-            return []
-        try:
-            data = json.loads(raw)
-        except ValueError:
-            return []
-        return [r for r in data if isinstance(r, dict) and r.get("id")] if isinstance(data, list) else []
-
-    @known_use_case_groups.setter
-    def known_use_case_groups(self, rows) -> None:
-        clean = [r for r in (rows or []) if isinstance(r, dict) and r.get("id")]
-        self._cache_set("known_use_case_groups", json.dumps(clean, ensure_ascii=False) if clean else "")
+    known_connectors = _CachedRowsSetting("known_connectors", "id")
+    known_qgis_plugins = _CachedRowsSetting("known_qgis_plugins", "folder")
+    known_basemaps = _CachedRowsSetting("known_basemaps", "id")
+    known_use_cases = _CachedRowsSetting("known_use_cases", "id")
+    known_use_case_groups = _CachedRowsSetting("known_use_case_groups", "id")
 
     @property
     def hidden_plugins(self) -> list:
@@ -680,6 +608,7 @@ class Settings:
         "reply_style": ("balanced", "concise", "detailed"),
         "layer_naming": ("human", "snake_case"),
         "send_shortcut": ("enter", "modifier"),
+        "notify_mode": ("sound", "off", "icon"),
     }
 
     def _choice(self, name: str) -> str:
@@ -691,24 +620,17 @@ class Settings:
         allowed = self.CHOICES[name]
         self._set(name, value if value in allowed else allowed[0])
 
-
-    @property
-    def mode(self) -> str:
-        return self._choice("mode")
-
-    @mode.setter
-    def mode(self, value: str) -> None:
-        self._set_choice("mode", value)
+    mode = _ChoiceSetting("mode")
+    approval = _ChoiceSetting("approval")
+    reply_style = _ChoiceSetting("reply_style")
+    layer_naming = _ChoiceSetting("layer_naming")
+    send_shortcut = _ChoiceSetting("send_shortcut")
+    notify_mode = _ChoiceSetting("notify_mode")
 
     EFFORTS = ("low", "medium", "high")
 
     @property
     def effort(self) -> str:
-
-
-
-
-
 
         return self._session_effort or effort_default()
 
@@ -723,18 +645,6 @@ class Settings:
         self._session_effort = ""
         return True
 
-    @property
-    def approval(self) -> str:
-
-
-
-
-        return self._choice("approval")
-
-    @approval.setter
-    def approval(self, value: str) -> None:
-        self._set_choice("approval", value)
-
     def forget_autopilot(self) -> bool:
 
         if self.approval != "auto":
@@ -742,16 +652,9 @@ class Settings:
         self.approval = "ask"
         return True
 
-
-
     _stored_locale_dropped = False
 
     def _drop_stored_locale(self) -> None:
-
-
-
-
-
 
         if Settings._stored_locale_dropped:
             return
@@ -770,7 +673,6 @@ class Settings:
         self._drop_stored_locale()
         return current_locale()
 
-
     @property
     def ui_language(self) -> str:
 
@@ -781,130 +683,15 @@ class Settings:
     def ui_language(self, value: str) -> None:
         self._set("ui_language", value or "")
 
-    @property
-    def reply_style(self) -> str:
-        return self._choice("reply_style")
-
-    @reply_style.setter
-    def reply_style(self, value: str) -> None:
-        self._set_choice("reply_style", value)
-
-    @property
-    def notify_mode(self) -> str:
-
-
-        value = self._get("notify_mode", "sound")
-        return value if value in ("off", "icon", "sound") else "sound"
-
-    @notify_mode.setter
-    def notify_mode(self, value: str) -> None:
-        self._set("notify_mode", value if value in ("off", "icon", "sound") else "sound")
-
-    @property
-    def notify_sound_waiting(self) -> str:
-
-        return self._get("notify_sound_waiting", "chime")
-
-    @notify_sound_waiting.setter
-    def notify_sound_waiting(self, value: str) -> None:
-        self._set("notify_sound_waiting", value)
-
-    @property
-    def notify_sound_finished(self) -> str:
-
-        return self._get("notify_sound_finished", "chime")
-
-    @notify_sound_finished.setter
-    def notify_sound_finished(self, value: str) -> None:
-        self._set("notify_sound_finished", value)
-
-    @property
-    def mascot_table(self) -> str:
-
-
-        return self._get("mascot_table", "")
-
-    @mascot_table.setter
-    def mascot_table(self, value: str) -> None:
-        self._set("mascot_table", value)
-
-    @property
-    def layer_naming(self) -> str:
-        return self._choice("layer_naming")
-
-    @layer_naming.setter
-    def layer_naming(self, value: str) -> None:
-        self._set_choice("layer_naming", value)
-
-    @property
-    def send_shortcut(self) -> str:
-
-
-
-
-
-
-        return self._choice("send_shortcut")
-
-    @send_shortcut.setter
-    def send_shortcut(self, value: str) -> None:
-        self._set_choice("send_shortcut", value)
-
-
-    @property
-    def profile_name(self) -> str:
-
-        return self._get("profile_name", "")
-
-    @profile_name.setter
-    def profile_name(self, value: str) -> None:
-        self._set("profile_name", (value or "").strip()[:PROFILE_LINE_MAX_CHARS])
-
-    @property
-    def profile_role(self) -> str:
-
-        return self._get("profile_role", "")
-
-    @profile_role.setter
-    def profile_role(self, value: str) -> None:
-        self._set("profile_role", (value or "").strip()[:PROFILE_LINE_MAX_CHARS])
-
-    @property
-    def profile_prefilled(self) -> str:
-
-
-        return self._get("profile_prefilled", "")
-
-    @profile_prefilled.setter
-    def profile_prefilled(self, value: str) -> None:
-        self._set("profile_prefilled", value or "")
-
-    @property
-    def profile_about(self) -> str:
-        return self._get("profile_about", "")
-
-    @profile_about.setter
-    def profile_about(self, value: str) -> None:
-        self._set("profile_about", value or "")
-
-    @property
-    def profile_instructions(self) -> str:
-        return self._get("profile_instructions", "")
-
-    @profile_instructions.setter
-    def profile_instructions(self, value: str) -> None:
-        self._set("profile_instructions", value or "")
-
-    @property
-    def suggestions_enabled(self) -> bool:
-
-        return self._get("suggestions_enabled", "1") == "1"
-
-    @suggestions_enabled.setter
-    def suggestions_enabled(self, value: bool) -> None:
-        self._set("suggestions_enabled", "1" if value else "0")
-
-
+    notify_sound_waiting = _StrSetting("notify_sound_waiting", "chime")
+    notify_sound_finished = _StrSetting("notify_sound_finished", "chime")
+    mascot_table = _StrSetting("mascot_table")
+    profile_name = _StrSetting("profile_name", strip_max=PROFILE_LINE_MAX_CHARS)
+    profile_role = _StrSetting("profile_role", strip_max=PROFILE_LINE_MAX_CHARS)
+    profile_prefilled = _StrSetting("profile_prefilled")
+    profile_about = _StrSetting("profile_about")
+    profile_instructions = _StrSetting("profile_instructions")
+    suggestions_enabled = _BoolSetting("suggestions_enabled", True)
 
     PREFERENCES = ("ui_language", "reply_style", "suggestions_enabled", "notify_mode",
                    "notify_sound_waiting", "notify_sound_finished")
@@ -913,13 +700,7 @@ class Settings:
         for name in self.PREFERENCES:
             self._s.remove(self._key(name))
 
-    @property
-    def memory_enabled(self) -> bool:
-        return self._get("memory_enabled", "1") == "1"
-
-    @memory_enabled.setter
-    def memory_enabled(self, value: bool) -> None:
-        self._set("memory_enabled", "1" if value else "0")
+    memory_enabled = _BoolSetting("memory_enabled", True)
 
     @property
     def memory_notes(self) -> list:
@@ -951,14 +732,7 @@ class Settings:
     def memory_forgotten(self, texts: list) -> None:
         self._set("memory_forgotten", json.dumps(list(texts or []), ensure_ascii=False))
 
-    @property
-    def personal_owner(self) -> str:
-
-        return self._get("personal_owner", "")
-
-    @personal_owner.setter
-    def personal_owner(self, tag: str) -> None:
-        self._set("personal_owner", tag or "")
+    personal_owner = _StrSetting("personal_owner")
 
     @property
     def personal_by_account(self) -> dict:
@@ -973,27 +747,8 @@ class Settings:
     def personal_by_account(self, values: dict) -> None:
         self._set("personal_by_account", json.dumps(values or {}, ensure_ascii=False))
 
-
-    @property
-    def known_manifest_hash(self) -> str:
-
-
-        return self._get("known_manifest_hash", "")
-
-    @known_manifest_hash.setter
-    def known_manifest_hash(self, value: str) -> None:
-        self._set("known_manifest_hash", value or "")
-
-    @property
-    def saved_session(self) -> str:
-
-
-
-        return self._get("saved_session", "")
-
-    @saved_session.setter
-    def saved_session(self, value: str) -> None:
-        self._set("saved_session", value or "")
+    known_manifest_hash = _StrSetting("known_manifest_hash")
+    saved_session = _StrSetting("saved_session")
 
     @property
     def last_good_addresses(self) -> dict:
@@ -1270,7 +1025,8 @@ def _project_deleted(key: str) -> bool:
 
 
     home = os.path.normcase(os.path.abspath(os.path.expanduser("~"))).replace("\\", "/").rstrip("/") + "/"
-    if not key.startswith(home):
+
+    if home.startswith("//") or not key.startswith(home):
         return False
     try:
         return os.path.isdir(os.path.dirname(key)) and not os.path.exists(key)

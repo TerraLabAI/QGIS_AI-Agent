@@ -30,6 +30,11 @@ _SUFFIX = re.compile(r"\.[a-z0-9]{1,8}")
 _UNIT = re.compile(r"[a-z0-9]{1,12}")
 _HINT_CODE = re.compile(r"[a-z][a-z0-9_]{0,60}")
 _EXCEPTION = re.compile(r"[A-Za-z]{1,40}")
+_HEX_COLOR = re.compile(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?")
+_TOOL_NAME = re.compile(r"[a-z][a-z0-9_]{0,60}")
+_GLYPH_NAME = re.compile(r"[a-z][a-z0-9-]{0,40}")
+_TONE_NAME = frozenset({"geometry", "raster", "table", "selection", "map", "delete"})
+_RATIO_TEXT = re.compile(r"\d{1,2}:\d{1,2}")
 
 
 def _number(low: float, high: float, whole: bool = False):
@@ -149,6 +154,57 @@ def _hint_codes(value: Any, spot: str):
     return _map(_EXCEPTION, lambda v, s: v if isinstance(v, str) and _HINT_CODE.fullmatch(v) else None)(value, spot)
 
 
+def _color(value: Any, spot: str):
+    if isinstance(value, str) and _HEX_COLOR.fullmatch(value):
+        return value
+    log_warning(f"Server policy {spot} is not a hex colour, ignored")
+    return None
+
+
+def _grid_shapes(value: Any, spot: str):
+    if not isinstance(value, list):
+        log_warning(f"Server policy {spot} is not a list, ignored")
+        return None
+    out = [
+        [row[0], row[1], row[2]] for row in value[:40]
+        if isinstance(row, list) and len(row) == 3
+        and isinstance(row[0], str) and _RATIO_TEXT.fullmatch(row[0])
+        and isinstance(row[1], int) and not isinstance(row[1], bool) and 64 <= row[1] <= 8192
+        and isinstance(row[2], int) and not isinstance(row[2], bool) and 64 <= row[2] <= 8192
+    ]
+    return out or None
+
+
+def _class_rows(int_key: bool):
+    def check(value: Any, spot: str):
+        if not isinstance(value, list):
+            log_warning(f"Server policy {spot} is not a list, ignored")
+            return None
+        out = []
+        for row in value[:40]:
+            if not (isinstance(row, list) and len(row) == 3):
+                continue
+            k, label, col = row
+            ok_key = (
+                (isinstance(k, int) and not isinstance(k, bool))
+                if int_key
+                else (isinstance(k, str) and 1 <= len(k) <= 40)
+            )
+            if ok_key and isinstance(label, str) and 1 <= len(label) <= _MAX_TEXT and label.isprintable() \
+                    and isinstance(col, str) and _HEX_COLOR.fullmatch(col):
+                out.append([k, label, col])
+        return out or None
+    return check
+
+
+def _glyph_pair(value: Any, spot: str):
+    if isinstance(value, list) and len(value) == 2 and isinstance(value[0], str) and _GLYPH_NAME.fullmatch(value[0]) \
+            and isinstance(value[1], str) and value[1] in _TONE_NAME:
+        return [value[0], value[1]]
+    log_warning(f"Server policy {spot} is not a [glyph, tone] pair, ignored")
+    return None
+
+
 _ALGS = _strings(_ALG_ID, fold=True)
 _PARAMETERS = _strings(_PARAMETER)
 
@@ -202,6 +258,98 @@ _SECTIONS: dict[str, dict] = {
         "calculators": _map(_ALG_ID, _parameter_text),
     },
     "exception_hints": {"signatures": _signatures, "types": _hint_codes},
+    "geoai": {
+        "tile_px": _number(256, 4096, whole=True),
+        "overlap": _number(0.0, 0.5),
+        "oversample": _number(1.0, 16.0),
+        "max_detail": _number(1, 500, whole=True),
+        "max_crops": _number(1, 100_000, whole=True),
+        "crops_per_km2": _number(1, 10_000, whole=True),
+        "crops_floor": _number(1, 500, whole=True),
+        "grid_shapes": _grid_shapes,
+        "sent_budget": _number(256.0, 8192.0),
+        "align_px": _number(1, 64, whole=True),
+        "max_side": _number(512, 8192, whole=True),
+        "context_margin": _number(0.0, 1.0),
+        "min_frame_m": _number(10.0, 10_000.0),
+        "merge": _fields({
+            "merge_ios": _number(0.0, 1.0),
+            "dedup_ios": _number(0.0, 1.0),
+            "dup_ios_floor": _number(0.0, 1.0),
+            "dup_centroid_frac": _number(0.0, 1.0),
+            "ios_threshold": _number(0.0, 1.0),
+            "jitter_erode_px": _number(0.0, 10.0),
+            "score_floor_frac": _number(0.0, 1.0),
+            "part_inside": _number(0.0, 1.0),
+            "part_max_frac": _number(0.0, 1.0),
+            "part_sibling_ios": _number(0.0, 1.0),
+            "part_cover_frac": _number(0.0, 1.0),
+            "part_min_children": _number(2, 20, whole=True),
+            "partition_prompts": _strings(_LOWER_WORD, fold=True),
+        }),
+        "source_check": _fields({
+            "check_px": _number(64, 2048, whole=True),
+            "blur_px": _number(1, 31, whole=True),
+            "diff_min": _number(1.0, 255.0),
+            "unchanged_max": _number(0.0, 0.5),
+            "offset_min_m": _number(0.1, 100.0),
+            "part_offset_min_m": _number(0.1, 100.0),
+        }),
+        "markup_notes_header": _text,
+    },
+    "cartography": {
+        "gi_classes": _class_rows(int_key=True),
+        "lisa_classes": _class_rows(int_key=False),
+        "spatial_stats_style": _fields({
+            "no_neighbour_color": _color,
+            "outline_color": _color,
+            "outline_width": _number(0.05, 5.0),
+            "polygon_stroke_color": _color,
+            "polygon_stroke_width": _number(0.05, 5.0),
+        }),
+        "default_ramps": _strings(_WORD),
+        "raster_default_ramp": _text,
+        "terrain_irregular_color": _color,
+        "terrain_diverging": _strings(_HEX_COLOR),
+        "chart_palette": _map(re.compile(r"[a-z_]{1,20}"), _color),
+        "hydrology_styles": _fields({
+            "path_color": _color,
+            "path_width": _number(0.05, 5.0),
+            "watershed_outline_color": _color,
+            "watershed_outline_width": _number(0.05, 5.0),
+            "ramp": _text,
+        }),
+        "default_3d_color": _color,
+        "style_defaults": _map(re.compile(r"[a-z_]{1,30}"), _color),
+    },
+    "hydrology": {
+        "water_level": _number(-500.0, 500.0),
+        "min_water_m2": _number(1_000.0, 1e9),
+        "min_water_cells": _number(1, 100_000, whole=True),
+        "threshold_share": _number(10, 100_000, whole=True),
+        "min_threshold_cells": _number(1, 100_000, whole=True),
+        "min_threshold_m2": _number(100.0, 1e8),
+        "max_order": _number(1, 30, whole=True),
+        "chain_margin_share": _number(0.01, 0.5),
+        "chain_min_margin_m": _number(100.0, 50_000.0),
+        "chain_max_margin_km": _number(1.0, 200.0),
+        "other_exits": _number(0, 20, whole=True),
+        "exit_candidates": _number(16, 4096, whole=True),
+        "utm_max_lat": _number(60.0, 89.0),
+    },
+    "query_fragments": {
+        "share_pct": _number(0.01, 25.0),
+        "min_features": _number(2, 1000, whole=True),
+        "min_row_share": _number(0.01, 0.99),
+        "min_spread": _number(2.0, 100_000.0),
+    },
+    "ui_tools": {
+        "tool_glyphs": _map(_TOOL_NAME, _glyph_pair),
+        "search_tools": _strings(_TOOL_NAME),
+    },
+    "routing": {
+        "prefer_backend": lambda raw, _where: raw if isinstance(raw, bool) else None,
+    },
 }
 
 

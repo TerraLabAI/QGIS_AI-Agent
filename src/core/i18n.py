@@ -23,10 +23,12 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import struct
 import tempfile
+import time
 import xml.etree.ElementTree as ET  # nosec B405
 
 try:
@@ -43,6 +45,9 @@ from qgis.PyQt.QtCore import QCoreApplication, QLocale, QTranslator
 
 _translations: dict[str, dict[str, str]] = {}
 _context_order: list = []
+
+
+_overrides: dict[str, dict[str, str]] = {}
 
 _loaded = False
 
@@ -193,6 +198,13 @@ def current_locale() -> str:
     return _user_locale
 
 
+def contact_language() -> str:
+
+
+    name = current_locale().replace("-", "_")
+    return name[:5] if name.startswith("zh_") else (name[:2].lower() or "en")
+
+
 def words_locale() -> QLocale:
 
 
@@ -236,6 +248,7 @@ def reset_locale_cache() -> None:
     _user_locale = None
     _loaded = False
     _translations.clear()
+    _overrides.clear()
 
 
 def _load_translations() -> None:
@@ -255,6 +268,7 @@ def _load_translations() -> None:
 
     try:
         _load_translations_body()
+        _overrides.update(_kept_served_text())
     finally:
         _loaded = True
 
@@ -348,6 +362,9 @@ def lookup(context: str, source_text: str) -> str | None:
 
     if not _loaded:
         _load_translations()
+    reworded = _overrides.get(context, {}).get(source_text)
+    if reworded:
+        return reworded
     bucket = _translations.get(context)
     if bucket:
         found = bucket.get(source_text)
@@ -381,7 +398,116 @@ def _elf_hash(data: bytes) -> int:
     return h or 1
 
 
-def build_qm(translations: dict[str, dict[str, str]]) -> bytes:
+
+
+
+
+
+
+
+
+
+
+
+
+
+_SERVED_TEXT_KEY = "TerraLab/AIAgent/served_text"
+SERVED_TEXT_KEPT_DAYS = 30
+MAX_SERVED_ROWS = 300
+MAX_SERVED_CHARS = 600
+
+
+
+_FILLED = re.compile(r"\{[^{}]*\}|%\d+|%n|%\([a-z_]+\)[sd]|%[sd]|<[^<>]*>|&(?=\w)")
+
+
+def served_text_row(key, text) -> tuple[str, str, str] | None:
+
+    if not isinstance(key, str) or not isinstance(text, str) or "|" not in key:
+        return None
+    context, _bar, source = key.partition("|")
+    text = text.strip()
+    if not source or not text or len(text) > MAX_SERVED_CHARS or len(text) > 4 * len(source) + 40:
+        return None
+    if "%n" in source or any(ord(ch) < 32 and ch != "\n" for ch in text):
+        return None
+    try:
+        source.encode("utf-8")
+        text.encode("utf-16-be")
+    except UnicodeError:
+        return None
+    if sorted(_FILLED.findall(source)) != sorted(_FILLED.findall(text)):
+        return None
+    if re.search(r"[{}]", _FILLED.sub("", text)):
+        return None
+    return context, source, text
+
+
+def keep_served_text(copy) -> None:
+
+
+    rows = {key: text for key, text in copy.items() if served_text_row(key, text)} \
+        if isinstance(copy, dict) else {}
+    try:
+        store = QgsSettings()
+        if rows:
+            store.setValue(_SERVED_TEXT_KEY, json.dumps(
+                {"at": int(time.time()), "lang": current_locale(),
+                 "rows": dict(list(rows.items())[:MAX_SERVED_ROWS])}))
+        elif store.contains(_SERVED_TEXT_KEY):
+            store.remove(_SERVED_TEXT_KEY)
+    except Exception as exc:  # noqa: BLE001
+        _log_warning(f"Served wording not kept: {exc}")
+
+
+def _kept_served_text() -> dict[str, dict[str, str]]:
+
+
+    try:
+        kept = json.loads(str(QgsSettings().value(_SERVED_TEXT_KEY, "", type=str) or "null"))
+        if not isinstance(kept, dict) or not isinstance(kept.get("rows"), dict):
+            return {}
+        at = kept.get("at")
+        if not isinstance(at, (int, float)) or not 0 <= time.time() - at <= SERVED_TEXT_KEPT_DAYS * 86400:
+            return {}
+        if kept.get("lang") != current_locale():
+            return {}
+        rows = [row for row in (served_text_row(key, text)
+                                for key, text in list(kept["rows"].items())[:MAX_SERVED_ROWS]) if row]
+        if not rows:
+            return {}
+        said = _plugin_strings()
+        out: dict[str, dict[str, str]] = {}
+        for context, source, text in rows:
+            for name in ([context] if context else sorted(said)):
+                if source in said.get(name, ()):
+                    out.setdefault(name, {})[source] = text
+        return out
+    except Exception as exc:  # noqa: BLE001
+        _log_warning(f"Served wording not read: {exc}")
+        return {}
+
+
+def _plugin_strings() -> dict[str, set]:
+
+
+    plugin_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    said: dict[str, set] = {}
+    for variant in dict.fromkeys(["en", *locale_variants(current_locale())]):
+        path = os.path.join(plugin_dir, "i18n", f"ai_agent_{variant}.ts")
+        if not os.path.exists(path):
+            continue
+        for context in _safe_parse(path).getroot().findall("context"):
+            name = context.findtext("name") or ""
+            sources = said.setdefault(name, set())
+            sources.update(message.findtext("source") or "" for message in context.findall("message"))
+    return said
+
+
+def build_qm(translations: dict[str, dict[str, str]], overrides: dict[str, dict[str, str]] | None = None) -> bytes:
+
+
+
 
 
 
@@ -411,13 +537,19 @@ def build_qm(translations: dict[str, dict[str, str]]) -> bytes:
         messages.append(_TAG_END)
         index.append((_elf_hash(source), offset))
 
+    overrides = overrides or {}
     fallback: dict[str, str] = {}
+    for context_name in sorted(name for name in overrides if name):
+        for source_text, text in overrides[context_name].items():
+            add(context_name.encode("utf-8"), source_text.encode("utf-8"), text)
     for context_name in sorted(translations):
         context = context_name.encode("utf-8")
+        reworded = overrides.get(context_name, {})
         for source_text, text in translations[context_name].items():
             if not source_text or not text:
                 continue
-            add(context, source_text.encode("utf-8"), text)
+            if source_text not in reworded:
+                add(context, source_text.encode("utf-8"), text)
             fallback.setdefault(source_text, text)
     for source_text, text in fallback.items():
         add(None, source_text.encode("utf-8"), text)
@@ -491,10 +623,10 @@ def install() -> None:
     if app is None:
         return
     _load_translations()
-    if not _translations:
+    if not _translations and not _overrides:
         return
     try:
-        translator = _load_qm(build_qm(_translations))
+        translator = _load_qm(build_qm(_translations, _overrides))
     except Exception as exc:  # noqa: BLE001
         _log_warning(f"Translations not installed: {exc}")
         return

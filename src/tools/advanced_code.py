@@ -246,7 +246,8 @@ def _run_in_qgis(args: dict, made: list) -> dict:
 
 
     code_guard_runtime.harden_gdal_config()
-    wire = code_tripwire.armed(context.granted, context.own_files, context.server_ok, context.keep_project_file)
+    wire = code_tripwire.armed(context.granted, context.own_files, context.server_ok, context.keep_project_file,
+                                context.keep_file)
     arm = None
     error = None
     edits = code_namespace.EditWatch(project)
@@ -331,6 +332,8 @@ def _run_in_qgis(args: dict, made: list) -> dict:
             out.setdefault("hint", coded.hint)
             for fact, value in coded.facts.items():
                 out.setdefault(fact, value)
+        if "hint" not in out:
+            out.update(isolated_code.raised_hint(type(error).__name__))
 
 
         frames = code_runtime.snippet_traceback(tb, code)
@@ -514,9 +517,7 @@ def _preflight(code: str) -> dict | None:
 
                 return tool_error(
                     f"openpyxl on line {node.lineno} would run inside QGIS, where it "
-                    "crashes QGIS. Nothing was run. A snippet that "
-                    "only reads or writes the workbook runs in its own process; add_data then loads the "
-                    "sheet, and export_layer to a .xlsx path writes a layer as one.",
+                    "crashes QGIS. Nothing was run.",
                     "INVALID_ARGS", hint="openpyxl_in_qgis", executed=False, line=node.lineno)
         lists = _list_names(tree)
         for node in ast.walk(tree):

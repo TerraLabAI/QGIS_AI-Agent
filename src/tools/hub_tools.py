@@ -121,7 +121,6 @@ _FILE_MAX_BYTES = 200 * 1024 * 1024
 _FILE_TOTAL_S = 300
 
 _TEXT_MAX_BYTES = 20 * 1024 * 1024
-_MAX_WORDS = 4
 _DESCRIPTION_CHARS = 280
 _HUB_TAG = "QGIS Hub"
 
@@ -166,7 +165,7 @@ def register_hub_tools(registry: ToolRegistry):
 def page_url(type_key: str, name: str) -> str:
 
     section = TYPES.get(type_key, ("styles", IMPORT))[0]
-    return f"{HUB}/{section}/?q={urllib.parse.quote(name)}"
+    return f"{HUB}/{section}/?q={urllib.parse.quote(name, errors='replace')}"
 
 
 def _type_key(value) -> str:
@@ -182,10 +181,24 @@ def _fetch_list(params: dict) -> tuple[list, int]:
     if not isinstance(doc, dict):
         return [], 0
     rows = doc.get("results")
-    return (rows if isinstance(rows, list) else []), int(doc.get("total") or 0)
+    rows = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+    try:
+        total = int(doc.get("total") or 0)
+    except (TypeError, ValueError, OverflowError):
+        total = 0
+    return rows, total
+
+
+def _count(value) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError, OverflowError):
+        return 0
 
 
 def _row(item: dict) -> dict:
+    if not isinstance(item, dict):
+        item = {}
     kind = _type_key(item.get("resource_type"))
     use = TYPES.get(kind, ("", VIEW))[1]
     name = str(item.get("name") or "").strip()
@@ -201,7 +214,7 @@ def _row(item: dict) -> dict:
         "name": name,
         "type": str(item.get("resource_type") or ""),
         "author": " ".join(str(item.get("creator") or "").split()),
-        "downloads": int(item.get("download_count") or 0),
+        "downloads": _count(item.get("download_count")),
         "uploaded": str(item.get("upload_date") or "")[:10],
         "file_type": extension.lstrip("."),
         "description": description,
@@ -217,6 +230,7 @@ def _row(item: dict) -> dict:
 
 
 def _search_qgis_hub(args: dict) -> dict:
+
     query = " ".join(str(args.get("query") or "").split())[:120]
     asked_type = args.get("resource_type")
     kind = _type_key(asked_type)
@@ -230,40 +244,22 @@ def _search_qgis_hub(args: dict) -> dict:
         limit = max(1, min(20, int(args.get("limit") or 8)))
     except (TypeError, ValueError):
         limit = 8
-    params = {"limit": 200}
+    params: dict = {"limit": limit}
     if kind:
         params["resource_type"] = kind
     if style_type:
         params["resource_subtypes"] = style_type
+    if query:
+        params["keyword"] = query
     try:
-        scored: dict[str, tuple[float, dict]] = {}
-        words = [w for w in re.split(r"\W+", query) if len(w) > 1][:_MAX_WORDS]
-        rows, total = _fetch_list({**params, "keyword": query} if query else params)
-        every_word = True
-        for item in rows:
-            scored[str(item.get("uuid"))] = (1.0, item)
-
-
-
-
-        if not rows and len(words) > 1:
-            every_word = False
-            for word in words:
-                found, _ = _fetch_list({**params, "keyword": word})
-                weight = 1.0 / max(1, len(found))
-                for item in found:
-                    key = str(item.get("uuid"))
-                    score, _item = scored.get(key, (0.0, item))
-                    scored[key] = (score + weight, item)
-            total = len(scored)
+        rows, total = _fetch_list(params)
     except net.FetchCancelled:
         return tool_error("The run was stopped.", "CANCELLED")
     except (urllib.error.URLError, OSError, ValueError) as exc:
         return tool_error(f"The QGIS Hub did not answer: {net.describe_failure(exc) or exc}",
                           "NETWORK_ERROR")
-    ranked = sorted(scored.values(), key=lambda pair: (-pair[0], -int(pair[1].get("download_count") or 0)))
-    results = [_row(item) for _hits, item in ranked[:limit]]
-    out = {
+    results = [_row(item) for item in rows[:limit]]
+    out: dict = {
         "source": "QGIS Hub (hub.qgis.org)",
         "query": query,
         "resource_type": kind or "any",
@@ -272,25 +268,8 @@ def _search_qgis_hub(args: dict) -> dict:
     }
     if style_type:
         out["style_type"] = style_type
-    if query and results and not every_word:
-        out["matched"] = ("No resource matched every word, so these match some of them, the rarest words "
-                          "first.")
     if not results:
         out["note"] = coded_fact(hint="hub_nothing_found")
-    uses = {row["use"] for row in results}
-    how = {}
-    if IMPORT in uses:
-        how[IMPORT] = coded_fact(hint="hub_how_import")
-    if DOWNLOAD in uses:
-        how[DOWNLOAD] = coded_fact(hint="hub_how_download")
-    if USER_INSTALLS in uses:
-        how[USER_INSTALLS] = ("Executable code (a Processing model or script): the user installs it, not the "
-                              "agent. They download it from its page (author and licence there) and add it from the "
-                              "Processing Toolbox (the Models or Scripts button, 'Add Model/Script to Toolbox').")
-    if VIEW in uses:
-        how[VIEW] = "A picture of a map: nothing to import."
-    if how:
-        out["how_to_use"] = how
     return out
 
 
@@ -398,6 +377,8 @@ def _lookup(uuid: str) -> dict:
 
 
 def _user_installs(meta: dict, kind: str, code: list) -> dict:
+    if not isinstance(meta, dict):
+        meta = {}
     label = str(meta.get("name") or "this item")
     button = "Models" if kind == "model" else "Scripts"
     out = {
@@ -662,7 +643,7 @@ def layer_definition_code(data: bytes) -> list:
         return [_UNREADABLE]
     try:
         root = ET.fromstring(data)  # nosec B314
-    except ET.ParseError:
+    except (ET.ParseError, LookupError):
         return [_UNREADABLE]
     found = []
     for element in root.iter():
@@ -1027,7 +1008,9 @@ def _write_members(archive: zipfile.ZipFile, keep: list, label: str, uuid: str) 
                 cleaned = _clean_geopackage(part)
                 removed += [{**row, "file": name} for row in cleaned["styles_removed"]]
                 projects += [{**row, "file": name} for row in cleaned["projects"]]
-            os.replace(part, path)
+            from ..core.host_platform import retry_file_op
+
+            retry_file_op(os.replace, part, path)
             saved.append(path)
     except _TooLarge:
         remove_tree(folder)

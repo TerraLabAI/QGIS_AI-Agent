@@ -24,21 +24,10 @@ from .font_scale import scale_px_length
 from .mascot import BOX_H, BOX_W, GAZE, LIVE, STILL, Mascot
 
 SAVED, UNDONE = "memory.saved", "memory.undone"
-ADDED, EDITED, DELETED, CLEARED = "memory.added", "memory.edited", "memory.deleted", "memory.cleared"
-EMPTY, REST, ON, OFF, ADD_HOVER = "memory.empty", "memory.rest", "memory.on", "memory.off", "memory.add.hover"
 
 MOVES = {
     SAVED: {"burst": ("proud", 1500), "react": ("nod", 0.9)},
     UNDONE: {"burst": ("calm", 1400), "react": ("duck", 0.9)},
-    ADDED: {"burst": ("happy", 1400), "react": ("bounce", 0.9)},
-    EDITED: {"react": ("nod", 0.7)},
-    DELETED: {"burst": ("calm", 1200), "react": ("duck", 0.9)},
-    CLEARED: {"burst": ("dizzy", 1600), "react": ("shake", 0.9)},
-    EMPTY: {"mood": "curious"},
-    REST: {"mood": "idle"},
-    ON: {"mood": "idle", "burst": ("wake", 1300), "react": ("stretch", 1.0)},
-    OFF: {"mood": "sleep"},
-    ADD_HOVER: {"hover": "hope"},
 }
 _BESIDE_GAP = 8
 _GLANCE_MS = 1800

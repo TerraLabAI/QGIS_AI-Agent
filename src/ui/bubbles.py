@@ -18,7 +18,6 @@ from qgis.PyQt.QtCore import (
     QAbstractAnimation,
     QCoreApplication,
     QEasingCurve,
-    QPoint,
     QPropertyAnimation,
     QSize,
     Qt,
@@ -44,15 +43,17 @@ from .attachments import attachment_caption, attachment_kind, card_art, is_pictu
 from .blocks import BlockPlaceholder, BlockView
 from .file_links import linkify_paths
 from .file_preview import can_open, open_file_preview
+from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import icon_for
 from .image_preview import ClickableThumb, open_image_preview
 from .layer_card import LayerCard
 from .layer_icons import follows_layers
 from .layer_links import LAYER_URL, follow_layer_links
-from .loader import GAP_PX, LINE_PX, DotsLoader, ShimmerLabel, format_elapsed, mono_label, quiet_label
+from .loader import GAP_PX, DotsLoader, ShimmerLabel, format_elapsed, quiet_label
 from .markdown_view import MarkdownView, TableView, split_tables
+from .popover_rows import _POPOVER_QSS
 from .selection_line import sent_selection_row
-from .shared import AGENT_ACTION
+from .shared import AGENT_ACTION, paint_styled_ground, place_by_box, round_popup_corners, show_popped
 from .source_marks import SourcesButton
 from .style import (
     _BTN_PRIMARY,
@@ -60,6 +61,7 @@ from .style import (
     ACCENT_INK,
     BTN_SMALL_PX,
     FONT_BODY,
+    GLYPH_SMALL,
     GREEN,
     HIT_PX,
     HOVER,
@@ -74,15 +76,17 @@ from .style import (
     RADIUS_CHIP,
     RADIUS_CONTROL,
     RED,
+    SPACE_CARD,
     SPACE_OUTER,
     SPACE_STAGE,
     SPACE_TIGHT,
     SURFACE,
+    WEIGHT_MEDIUM,
     keyboard_ring,
     medium_font_weight,
     qcolor,
 )
-from .widgets import FlowLayout, IconButton
+from .widgets import ChatLabel, FlowLayout, IconButton
 
 _USER_BUBBLE_SHARE = 0.85
 
@@ -385,20 +389,195 @@ _REASONS = (
 )
 _THANKS_MS = 1800
 
-_CARD = (
+_CARD = scale_qss_font_px(
     f"QFrame#ratingCard {{ background: {SURFACE}; border: 1px solid {LINE};"
     f" border-radius: {RADIUS_CARD}px; }}"
     f"QLabel#ratingQuestion {{ color: {INK}; font-size: {FONT_BODY}px; font-weight: 600; }}"
     f"QLabel#ratingThanks {{ color: {INK_2}; font-size: {FONT_BODY}px; }}"
     f"QPushButton#ratingReason {{ background: transparent; color: {INK_2}; border: 1px solid {LINE};"
-    f" border-radius: {RADIUS_CHIP}px; padding: 3px 8px; font-size: {FONT_BODY}px; }}"
+    f" border-radius: {RADIUS_CHIP}px; padding: 4px 8px; min-height: {HIT_PX - 8}px;"
+    f" font-size: {FONT_BODY}px; }}"
     f"QPushButton#ratingReason:hover {{ background: {HOVER}; color: {INK}; }}"
     f"QPushButton#ratingReason:checked {{ background: {HOVER_ON}; color: {INK};"
     f" border-color: {LINE_STRONG}; }}"
+    f'QPushButton#ratingReason[ring="true"]:focus {{ border: 2px solid {ACCENT_INK};'
+    " padding: 3px 7px; outline: none; }"
 )
 
 _CARD_FLAT = (_CARD.replace(f"border: 1px solid {LINE};", "border: none;", 1)
               .replace(f"background: {SURFACE};", "background: transparent;", 1))
+
+
+
+_BTN_MEMORY = _BTN_QUIET.replace(f"font-weight: {WEIGHT_MEDIUM};", "font-weight: normal;", 1)
+_MEMORY_SHEET_QSS = (
+    f"QFrame#memorySheet {{ background: {SURFACE};"
+    f" border: 1px solid {LINE_STRONG}; border-radius: {RADIUS_CARD}px; }}"
+    f"QLabel#memoryText {{ font-size: {FONT_BODY}px; color: {INK}; background: transparent; }}"
+    f'QLabel#memoryText[undone="true"] {{ color: {INK_3}; }}'
+    f"QFrame#memoryRule {{ background: {LINE}; border: none; min-height: 1px; max-height: 1px; }}"
+)
+_MEMORY_SHEET_WIDTH = 340
+_MEMORY_SHEET_MIN = 220
+
+
+class _MemorySheet(QFrame):
+
+
+    def __init__(self, owner: MemoryButton):
+        super().__init__(owner, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        round_popup_corners(self)
+        self.setObjectName("memorySheet")
+        self.setStyleSheet(_POPOVER_QSS + scale_qss_font_px(_MEMORY_SHEET_QSS))
+        self._owner = owner
+        self._col = QVBoxLayout(self)
+        self._col.setContentsMargins(SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
+        self._col.setSpacing(0)
+
+    def rebuild(self) -> None:
+        while self._col.count():
+            item = self._col.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
+        for entry in self._owner.entries():
+            row = QWidget(self)
+            line = QHBoxLayout(row)
+            line.setContentsMargins(SPACE_CARD, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
+            line.setSpacing(SPACE_CARD)
+            text = ChatLabel(entry["undone"] if entry["done"] else entry["text"], row, wrap=True)
+            text.setObjectName("memoryText")
+            text.setProperty("undone", "true" if entry["done"] else "false")
+            line.addWidget(text, 1)
+            if entry["key"] and not entry["done"]:
+                undo = QPushButton(self.tr("Undo"), row)
+                undo.setObjectName("memoryUndo")
+                undo.setProperty(AGENT_ACTION, "memory_undo")
+                undo.setStyleSheet(_BTN_QUIET)
+                undo.setCursor(Qt.CursorShape.PointingHandCursor)
+                keyboard_ring(undo)
+                undo.clicked.connect(lambda _checked=False, key=entry["key"]: self._owner.undo(key))
+                line.addWidget(undo, 0, Qt.AlignmentFlag.AlignTop)
+            self._col.addWidget(row)
+        rule = QFrame(self)
+        rule.setObjectName("memoryRule")
+        self._col.addWidget(rule)
+        manage = QPushButton(self.tr("Manage memory"), self)
+        manage.setObjectName("memoryManage")
+        manage.setProperty(AGENT_ACTION, "memory_manage")
+        manage.setStyleSheet(_BTN_QUIET + "QPushButton { text-align: left; }")
+        manage.setIcon(icon_for(manage, "lu.cog", GLYPH_SMALL, QColor(INK_2)))
+        manage.setIconSize(QSize(GLYPH_SMALL, GLYPH_SMALL))
+        manage.setCursor(Qt.CursorShape.PointingHandCursor)
+        keyboard_ring(manage)
+        manage.clicked.connect(self._on_manage)
+        self._col.addWidget(manage)
+
+        for index in range(self._col.count()):
+            self._col.itemAt(index).widget().show()
+
+    def _on_manage(self) -> None:
+        self.hide()
+        self._owner.manage_requested.emit()
+
+    def refit(self, room: int) -> None:
+
+        self.rebuild()
+        self.setFixedWidth(max(_MEMORY_SHEET_MIN, min(_MEMORY_SHEET_WIDTH, room)))
+        self.ensurePolished()
+        self._col.activate()
+
+        self.setFixedHeight(self._col.totalHeightForWidth(self.width()) if self._col.hasHeightForWidth()
+                            else self._col.totalSizeHint().height())
+
+    def open_under(self, box: QWidget, room: int) -> None:
+        self.refit(room)
+        show_popped(self, place_by_box(self, box))
+        self.setFocus(Qt.FocusReason.PopupFocusReason)
+
+    def paintEvent(self, event):  # noqa: N802
+        paint_styled_ground(self)
+        super().paintEvent(event)
+
+    def keyPressEvent(self, event):  # noqa: N802
+        if event.key() == Qt.Key.Key_Escape:
+            self.hide()
+            return
+        super().keyPressEvent(event)
+
+
+class MemoryButton(QPushButton):
+
+
+
+
+
+
+
+
+    undo_requested = pyqtSignal(str)
+    manage_requested = pyqtSignal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("answerMemory")
+        self.setProperty(AGENT_ACTION, "memory")
+        self.setStyleSheet(_BTN_MEMORY)
+        keyboard_ring(self)
+        self.setIcon(icon_for(self, "lu.bookmark", GLYPH_SMALL, QColor(INK_2)))
+        self.setIconSize(QSize(GLYPH_SMALL, GLYPH_SMALL))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._entries: list[dict] = []
+        self._sheet: _MemorySheet | None = None
+        self._words = ""
+        self._narrow = False
+        self.clicked.connect(self._open)
+
+    def entries(self) -> list:
+        return list(self._entries)
+
+    def add(self, text: str, key: str, undone: str) -> None:
+        self._entries.append({"text": text, "key": str(key or ""), "undone": undone, "done": False})
+        self._sync()
+
+    def undo(self, key: str) -> None:
+        entry = next((e for e in self._entries if e["key"] == key and not e["done"]), None)
+        if entry is None:
+            return
+        entry["done"] = True
+        self._sync()
+        self.undo_requested.emit(key)
+        if self._sheet is not None and self._sheet.isVisible():
+            self._sheet.refit(self._room())
+
+    def words(self) -> str:
+
+        return self._words
+
+    def show_words(self, shown: bool) -> None:
+
+        self._narrow = not shown
+        self.setText(self._words if shown else "")
+        self.setToolTip("" if shown else self._words)
+
+    def _sync(self) -> None:
+        left = any(not e["done"] for e in self._entries)
+        self._words = self.tr("Memory updated") if left or not self._entries else self._entries[-1]["undone"]
+        self.show_words(not self._narrow)
+
+    def _room(self) -> int:
+        holder = self.parentWidget()
+        while holder is not None and not isinstance(holder, AgentBubble):
+            holder = holder.parentWidget()
+        return (holder or self).width()
+
+    def _open(self) -> None:
+        if self._sheet is None:
+            self._sheet = _MemorySheet(self)
+        self._sheet.open_under(self, self._room())
 
 
 class RatingCard(QFrame):
@@ -424,7 +603,7 @@ class RatingCard(QFrame):
         self.setStyleSheet(_CARD)
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         col = QVBoxLayout(self)
-        col.setContentsMargins(SPACE_STAGE, SPACE_OUTER + 2, SPACE_OUTER, SPACE_STAGE)
+        col.setContentsMargins(SPACE_STAGE, SPACE_STAGE, SPACE_STAGE, SPACE_STAGE)
         col.setSpacing(SPACE_OUTER)
         self._body = QWidget(self)
         body = QVBoxLayout(self._body)
@@ -447,13 +626,14 @@ class RatingCard(QFrame):
 
         self._reasons: dict[str, QPushButton] = {}
         self._chips = QWidget(self._body)
-        flow = FlowLayout(self._chips, 6, 6)
+        flow = FlowLayout(self._chips, SPACE_CARD, SPACE_CARD)
         for code, label in _REASONS:
             chip = QPushButton(QCoreApplication.translate("RatingCard", label), self._chips)
             chip.setObjectName("ratingReason")
             chip.setCheckable(True)
             chip.setCursor(Qt.CursorShape.PointingHandCursor)
             chip.setProperty(AGENT_ACTION, "rating_reason_" + code)
+            keyboard_ring(chip)
             chip.toggled.connect(lambda on, c=code: self._on_reason(c, on))
             flow.addWidget(chip)
             self._reasons[code] = chip
@@ -466,7 +646,7 @@ class RatingCard(QFrame):
         self._send = QPushButton(self.tr("Send"), self._body)
         self._send.setStyleSheet(_BTN_PRIMARY)
         keyboard_ring(self._send)
-        self._send.setFixedHeight(BTN_SMALL_PX)
+        self._send.setFixedHeight(scale_px_length(BTN_SMALL_PX))
         self._send.setCursor(Qt.CursorShape.PointingHandCursor)
         self._send.setProperty(AGENT_ACTION, "rating_send")
         self._send.clicked.connect(self._on_send)
@@ -480,6 +660,7 @@ class RatingCard(QFrame):
         col.addWidget(self._thanks)
         self._busy = False
         self._fade = None
+        self._fade_timer = None
         self._sync()
 
     def resizeEvent(self, event):  # noqa: N802
@@ -534,7 +715,8 @@ class RatingCard(QFrame):
             self.setStyleSheet(_CARD_FLAT)
             self.layout().setContentsMargins(0, SPACE_TIGHT, 0, 0)
             self._thanks.show()
-            one_shot(self, self._fade_out, _THANKS_MS).start()
+            self._fade_timer = one_shot(self, self._fade_out, _THANKS_MS)
+            self._fade_timer.start()
         except RuntimeError:
             pass
 
@@ -550,6 +732,24 @@ class RatingCard(QFrame):
             fade.finished.connect(self.finished.emit)
             self._fade = fade
             fade.start()
+        except RuntimeError:
+            pass
+
+    def cleanup(self) -> None:
+        timer, self._fade_timer = self._fade_timer, None
+        if timer is not None:
+            try:
+                timer.stop()
+            except RuntimeError:
+                pass
+        fade, self._fade = self._fade, None
+        if fade is not None:
+            try:
+                fade.stop()
+            except RuntimeError:
+                pass
+        try:
+            self.setGraphicsEffect(None)
         except RuntimeError:
             pass
 
@@ -605,6 +805,8 @@ class AgentBubble(QWidget):
         actions = QHBoxLayout(self._actions)
         actions.setContentsMargins(0, SPACE_OUTER, 0, 0)
         actions.setSpacing(4)
+
+        self._memory: MemoryButton | None = None
         self._sources = SourcesButton(self._actions)
         self._sources.hide()
         actions.addWidget(self._sources, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -646,9 +848,9 @@ class AgentBubble(QWidget):
         actions.addWidget(self._restore, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self._ask = QLabel(self.tr("Did this do what you wanted?"), self._actions)
-        self._ask.setStyleSheet(
+        self._ask.setStyleSheet(scale_qss_font_px(
             f"background: {HOVER}; color: {INK}; font-size: {FONT_BODY}px;"
-            f" border-radius: {RADIUS_CONTROL}px; padding: 4px {SPACE_OUTER}px;")
+            f" border-radius: {RADIUS_CONTROL}px; padding: 4px {SPACE_OUTER}px;"))
         self._ask.hide()
         self._asking = False
         actions.addWidget(self._ask, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -901,6 +1103,14 @@ class AgentBubble(QWidget):
         self._restore_mode = mode
         self._sync_actions()
 
+    def memory(self) -> MemoryButton:
+
+        if self._memory is None:
+            self._memory = MemoryButton(self._actions)
+            self._actions.layout().insertWidget(0, self._memory, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._sync_actions()
+        return self._memory
+
     def set_report_offer(self, shown: bool) -> None:
         if bool(shown) == self._report_offered:
             return
@@ -936,13 +1146,15 @@ class AgentBubble(QWidget):
         rateable = self._finished and bool(self._text.strip()) and bool(self.run_id)
         for thumb in self._thumbs.values():
             thumb.setVisible(rateable)
-        shown = has_sources or bool(self._restore_mode) or self._report_offered or rateable
+        shown = (has_sources or bool(self._restore_mode) or self._report_offered or rateable
+                 or self._memory is not None)
         self._fit_actions()
         if shown != (not self._actions.isHidden()):
             self._actions.setVisible(shown)
             self._on_text_height(0)
 
     def _fit_actions(self) -> None:
+
 
 
 
@@ -964,7 +1176,10 @@ class AgentBubble(QWidget):
             parts = [w.sizeHint().width() for w in widgets]
             return sum(parts) + spacing * max(0, len(parts) - 1)
 
-        kept = ([w for w, on in wanted if on] + ([self._ask] if self._asking else [])
+        memory = [self._memory] if self._memory is not None else []
+        if memory:
+            self._memory.show_words(True)
+        kept = (memory + [w for w, on in wanted if on] + ([self._ask] if self._asking else [])
                 + [t for t in self._thumbs.values() if not t.isHidden()])
         for widget, on in wanted[:2]:
             if on and width(kept) > room:
@@ -972,6 +1187,8 @@ class AgentBubble(QWidget):
         if self._restore in kept and width(kept) > room:
             self._restore.setText("")
             self._restore.setToolTip("\n".join(t for t in (restore_text, self._restore_tip) if t))
+        if memory and width(kept) > room:
+            self._memory.show_words(False)
         if self._ask in kept and width(kept) > room:
             kept.remove(self._ask)
         for widget, _on in wanted:
@@ -1042,6 +1259,7 @@ class AgentBubble(QWidget):
         if card is None:
             return
         try:
+            card.cleanup()
             card.hide()
             self._col.removeWidget(card)
             card.deleteLater()
@@ -1108,6 +1326,8 @@ class AgentBubble(QWidget):
 
         self._timer.stop()
         self._stop_fade()
+        if self._words is not None:
+            self._words.cleanup()
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)
@@ -1159,30 +1379,25 @@ class StatusLine(QLabel):
     def __init__(self, text: str = "", parent=None, reduced_motion=None):
         super().__init__(parent)
         self._reduced_motion = reduced_motion
-        col = QVBoxLayout(self)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(0)
-        line = QWidget(self)
-        line.setFixedHeight(LINE_PX)
-        row = QHBoxLayout(line)
-        row.setContentsMargins(2, 0, 2, 0)
+        row = QHBoxLayout(self)
+
+        row.setContentsMargins(SPACE_CARD, SPACE_TIGHT, SPACE_CARD, SPACE_TIGHT)
         row.setSpacing(GAP_PX)
-        self._dots = DotsLoader(line)
+        self.setMinimumHeight(BTN_SMALL_PX)
+        self._dots = DotsLoader(self)
         row.addWidget(self._dots, 0, Qt.AlignmentFlag.AlignVCenter)
-        self._label = ShimmerLabel("", line)
+        self._label = ShimmerLabel("", self)
         self._label.setObjectName("statusText")
         row.addWidget(self._label, 0, Qt.AlignmentFlag.AlignVCenter)
-        self._time = mono_label(line)
-        self._time.hide()
+        self._time = quiet_label(self)
         row.addWidget(self._time, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._quiet = quiet_label(self)
+        row.addWidget(self._quiet, 0, Qt.AlignmentFlag.AlignVCenter)
         row.addStretch(1)
         self._clock_from = None
         self._clock = QTimer(self)
         self._clock.setInterval(250)
         self._clock.timeout.connect(self._tick_clock)
-        col.addWidget(line)
-        self._quiet = quiet_label(self)
-        col.addWidget(self._quiet)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.set_text(text)
         self.start()
@@ -1191,9 +1406,10 @@ class StatusLine(QLabel):
 
         if text == self._quiet.text() and self._quiet.isVisibleTo(self) == bool(text):
             return
-        self._quiet.setIndent(self._label.mapTo(self, QPoint(0, 0)).x())
         self._quiet.setText(text)
-        self._quiet.setVisible(bool(text))
+        self._quiet.setVisible(bool(text) and self._clock_from is None)
+        base = self._label.text()
+        self.setAccessibleName(f"{base} · {text}" if text else base)
         self.updateGeometry()
 
     def set_clock(self, started: float | None) -> None:

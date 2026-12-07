@@ -47,14 +47,6 @@ def interactive_state(api):
     return reader() if callable(reader) else None
 
 
-def edit_prompt(args, state):
-
-    value = args.get("prompt") if "prompt" in args else (state or {}).get("prompt")
-    if not isinstance(value, str) or not value.strip():
-        raise HandoffRefused("No prompt was supplied and the AI Edit panel holds none.", "ai_edit_prompt_missing")
-    return value.strip()
-
-
 def segmentation_arguments(plugin, args):
 
 

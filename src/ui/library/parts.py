@@ -34,7 +34,7 @@ from qgis.PyQt.QtWidgets import (
 
 from ..icons import pixmap_for
 from ..shared import tr
-from ..widgets import placeholder_ink
+from ..widgets import ElidedLabel, FlowLayout, placeholder_ink
 from . import common as C
 from .pressable import Pressable, labels_through, mouse_through
 
@@ -48,6 +48,7 @@ def search_pill(parent: QWidget, name: str, placeholder: str) -> QLineEdit:
     field = QLineEdit(parent)
     field.setObjectName(name)
     field.setPlaceholderText(placeholder)
+    field.setAccessibleName(placeholder)
     placeholder_ink(field, C.T.text_2)
     field.setClearButtonEnabled(True)
     glyph = QLabel(field)
@@ -239,22 +240,27 @@ class Breadcrumb(QWidget):
                 chevron.setStyleSheet("background: transparent;")
                 self._row.addWidget(chevron, 0, Qt.AlignmentFlag.AlignVCenter)
             if index == len(names) - 1:
-                self._row.addWidget(label(self, name, C.BODY_PX, C.T.text), 0,
-                                    Qt.AlignmentFlag.AlignVCenter)
+                tail = ElidedLabel(name, self)
+                tail.setStyleSheet(C.text_qss(C.BODY_PX, C.T.text))
+                tail.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+                self._row.addWidget(tail, 1, Qt.AlignmentFlag.AlignVCenter)
                 continue
             link = QPushButton(self._elided(name), self)
             if link.text() != name:
                 link.setToolTip(name)
             link.setCursor(Qt.CursorShape.PointingHandCursor)
             link.setAutoDefault(False)
+            link.setMinimumHeight(C.px(24))
             link.setStyleSheet(C.qss(
-                f"QPushButton {{ background: transparent; border: none; padding: 2px 4px;"
+                f"QPushButton {{ background: transparent; border: none; padding: 2px 6px;"
                 f" margin-left: -4px; font-size: {C.BODY_PX}px; color: {C.T.text_2};"
                 f" border-radius: 6px; }}"
-                f"QPushButton:hover {{ color: {C.T.text}; background: {C.T.hover}; }}"))
+                f"QPushButton:hover {{ color: {C.T.text}; background: {C.T.hover}; }}"
+                f"QPushButton:focus {{ border: 2px solid {C.T.text}; padding: 0px 4px; outline: none; }}"))
             link.clicked.connect(lambda _c=False, i=index: self.crumb.emit(i))
             self._row.addWidget(link, 0, Qt.AlignmentFlag.AlignVCenter)
-        self._row.addStretch(1)
+        if not names:
+            self._row.addStretch(1)
 
     def _elided(self, name: str) -> str:
 
@@ -382,15 +388,13 @@ class EmptyState(QWidget):
         hint.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         col.addWidget(hint)
         col.addSpacing(C.px(8))
-        row = QHBoxLayout()
-        row.setSpacing(C.px(8))
-        row.addStretch(1)
+        actions_host = QWidget(self)
+        row = FlowLayout(actions_host, C.px(8), C.px(8), centred=True)
         self.buttons: list = []
         for index, (text, callback) in enumerate(actions):
             last = index == len(actions) - 1
-            button = (primary_button if last else secondary_button)(self, text)
+            button = (primary_button if last else secondary_button)(actions_host, text)
             button.clicked.connect(lambda _c=False, f=callback: f())
             row.addWidget(button)
             self.buttons.append(button)
-        row.addStretch(1)
-        col.addLayout(row)
+        col.addWidget(actions_host)

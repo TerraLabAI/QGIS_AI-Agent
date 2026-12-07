@@ -9,39 +9,27 @@
 
 from __future__ import annotations
 
-import contextlib
-
 from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QCoreApplication, QObject, Qt
-from qgis.PyQt.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
+from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
-from ..api.account import GenericRequestTask, get_device_platform
-from ..api.terralab_client import PRODUCT_ID, TerraLabClient
+from ..api.account import GenericRequestTask, stored_auth_header
+from ..api.terralab_client import TerraLabClient
 from ..core import telemetry
-from ..core.settings import Settings
 from .confirm_dialog import ask_confirm
-from .font_scale import scale_px_length
+from .font_scale import scale_px_length, scale_qss_font_px
+from .select_menu import SelectBox
 from .settings_pages import GHOST_BTN_QSS, ROW_NOTE_QSS, SettingRow, combo_qss
-from .style import SPACE_CARD
+from .style import FONT_HINT, RED, SPACE_CARD
+
+_ERROR_NOTE_QSS = scale_qss_font_px(f"font-size: {FONT_HINT}px; color: {RED}; background: transparent;")
 
 _CHOICES = (0, 30, 90, 180, 365, None)
 _UNSET = object()
 
 
 def _auth() -> dict:
-    try:
-        settings = Settings()
-        if not settings.has_activation_key:
-            return {}
-        headers = {"Authorization": f"Bearer {settings.activation_key}", "X-Product-ID": PRODUCT_ID}
-        with contextlib.suppress(Exception):
-            headers["X-Device-Hash"] = settings.device_hash
-            platform_label = get_device_platform()
-            if platform_label:
-                headers["X-Device-Platform"] = platform_label
-        return headers
-    except Exception:  # noqa: BLE001
-        return {}
+    return stored_auth_header()
 
 
 def _rank(days) -> float:
@@ -63,6 +51,7 @@ class RetentionRow(QObject):
         self._box.setContentsMargins(0, 0, 0, 0)
         self._box.setSpacing(SPACE_CARD)
         self.row = SettingRow(self.tr("History retention"), "", self._control, group)
+        self.row.setProperty("keepNote", True)
         self.divider = None
         self._set_visible(False)
 
@@ -140,7 +129,7 @@ class RetentionRow(QObject):
         if tier == "pro":
             if self._pending is not _UNSET:
                 days = self._pending
-            combo = QComboBox(self._control)
+            combo = SelectBox(self._control)
             combo.setStyleSheet(combo_qss(self._dialog))
             combo.setCursor(Qt.CursorShape.PointingHandCursor)
             combo.setMinimumWidth(scale_px_length(150))
@@ -162,14 +151,15 @@ class RetentionRow(QObject):
             combo.setEnabled(data.get("can_change") is not False and self._pending is _UNSET)
             combo.currentIndexChanged.connect(lambda i, c=combo: self._on_pick(c.itemData(i)))
             self._box.addWidget(combo)
-            self.row.set_note(error or (self.tr("Nothing is written. Chats stay on this computer.") if days == 0
-                                        else self._pro_note()))
+            self.row.set_note(error or (self.tr("Saving…") if self._pending is not _UNSET else (
+                self.tr("Nothing is written. Chats stay on this computer.") if days == 0 else self._pro_note())))
         elif tier == "zero":
             self._text(self.tr("Set by your contract"))
             self.row.set_note(self.tr("Zero data retention: nothing kept beyond your contract."))
         elif days is None:
             self._text(self.tr("Until you delete it"))
-            self.row.set_note(self.tr("Free plan. Pro lets you choose 30 days to 1 year."))
+            self.row.set_note(self.tr(
+                "Free plan: AI Agent chats are deleted after 90 days. Pro lets you choose 30 days to 1 year."))
         else:
             self._text(self._label(days))
             if data.get("can_change"):
@@ -180,7 +170,15 @@ class RetentionRow(QObject):
                 button.setEnabled(self._pending is _UNSET)
                 button.clicked.connect(lambda: self._save(None))
                 self._box.addWidget(button)
-            self.row.set_note(error or self.tr("Free plan. Pro lets you choose 30 days to 1 year."))
+            self.row.set_note(error or (self.tr("Saving…") if self._pending is not _UNSET else
+                self.tr("Free plan: AI Agent chats are deleted after 90 days. Pro lets you choose 30 days to 1 year.")))
+        from ..core.plan import org_zero_retention
+
+        if org_zero_retention() and not error:
+
+            self.row.set_note(self.tr("Your organisation keeps no AI Agent chat history at TerraLab."))
+        if self.row.note_label is not None:
+            self.row.note_label.setStyleSheet(_ERROR_NOTE_QSS if error else ROW_NOTE_QSS)
         self._set_visible(True)
 
     def _on_pick(self, days) -> None:
@@ -194,7 +192,7 @@ class RetentionRow(QObject):
                 self._dialog, title=self.tr("Shorten history retention?"),
                 note=self.tr("Older history, files included, is deleted for good within two days."),
                 confirm_text=self.tr("Continue"), glyph="trash",
-                object_name="retentionConfirm"):
+                object_name="retentionConfirm", danger=True):
             self._render()
             return
         self._save(days)

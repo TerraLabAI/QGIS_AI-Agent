@@ -30,7 +30,10 @@ from .data_common import built_here, worker_options
 
 
 def ref_of(source: str) -> Ref | None:
-    return accounts_cloud.parse(source)
+    try:
+        return accounts_cloud.parse(source)
+    except ValueError:
+        return None
 
 
 def public_address(ref: Ref) -> str:

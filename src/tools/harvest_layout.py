@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+import time
 
 from qgis.core import (
     QgsExpression,
@@ -19,12 +20,14 @@ from qgis.core import (
     QgsProject,
 )
 
-from ..core import limits
+from ..core import limits, net
+from ..core.background import on_main_thread, run_on_main_thread
 from ..core.output_paths import FORBIDDEN_CHARS, RESERVED_NAMES, safe_file_name
+from ..core.qt_compat import enum_member
 from ..core.security import expand_path, validate_path
 from ..core.serialization import CodedText
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
-from . import layout_ready
+from . import layout_child, layout_ready
 from ._compat import enum_value
 from .export_rules import _IMAGE_FORMATS, _dpi_for_ground, _ground_per_pixel, export_flags
 from .layer_lookup import require_vector
@@ -132,6 +135,8 @@ def register_harvest_layout_tools(registry: ToolRegistry):
             "required": ["layout_name", "output_path"],
         },
         handler=_export_atlas,
+        background=layout_child.separate_atlas,
+        replaces_on_main=True,
         prepare=_prepare_atlas,
     ))
 
@@ -528,20 +533,154 @@ def atlas_view(args: dict):
 
 
 def _prepare_atlas(args: dict):
-    return layout_ready.prepare_atlas(args, atlas_view(args))
+    return layout_ready.prepare_atlas(args, None if layout_child.separate_atlas(args) else atlas_view(args))
 
 
 def _export_atlas(args: dict) -> dict:
+    if not on_main_thread():
+        return _export_atlas_in_separate_qgis(args)
+    return _drive_atlas(_export_atlas_steps(args, separate=False))
+
+
+def _atlas_step(steps, sent):
+
+    try:
+        return "child", steps.send(sent)
+    except StopIteration as stop:
+        return "done", stop.value
+
+
+def _drive_atlas(steps) -> dict:
+    try:
+        steps.send(None)
+    except StopIteration as stop:
+        return stop.value
+    raise RuntimeError("a main-thread atlas export asked for a separate QGIS")
+
+
+def _export_atlas_in_separate_qgis(args: dict) -> dict:
+
+    steps = _export_atlas_steps(args, separate=True)
+    step = run_on_main_thread(_atlas_step, steps, None, timeout=120)
+    if step[0] == "done":
+        return step[1]
+    budget = float(limits.current("CALL_MAX_SECONDS_BACKGROUND")) * 0.8
+    report = layout_child.run(step[1], net.current_cancel_check(), budget)
+    return run_on_main_thread(_atlas_step, steps, report, timeout=120)[1]
+
+
+def _export_atlas_steps(args: dict, separate: bool):
 
 
     ready = layout_ready.take("atlas:" + str(args.get("layout_name") or ""))
     try:
-        return _export_atlas_with(args, ready)
+        return (yield from _export_atlas_with(args, ready, separate))
     finally:
         layout_ready.discard(ready)
 
 
-def _export_atlas_with(args: dict, ready) -> dict:
+def _atlas_in_separate_qgis(layout, fmt: str, dpi: int, one_pdf: bool, folder_base: str):
+
+    held = PixelSizeHold(layout, dpi)
+    started = time.monotonic()
+    try:
+        copy = layout_child.write_copy()
+    except Exception as exc:  # noqa: BLE001
+        held.restore()
+        return {"drawn": False, "reason": f"project copy not written: {exc}"}, None
+    held_units = held.report()
+    held.restore()
+    copy_s = round(time.monotonic() - started, 2)
+    staged = os.path.join(os.path.dirname(copy), "atlas.pdf" if one_pdf else "atlas_pages")
+    job = {
+        "project_path": copy,
+        "layout_name": layout.name(),
+        "format": fmt,
+        "output_path": staged,
+        "dpi": dpi,
+        "simplify_for_print": False,
+        "settings": layout_child.settings(),
+        "keep_layers": layout_child.keep_layers(layout),
+        "atlas": {"mode": "one_pdf" if one_pdf else "folder", "base_name": folder_base},
+    }
+    report = yield job
+    report = report if isinstance(report, dict) else {}
+    kept = ("init_s", "read_s", "export_s", "wall_s", "layers_left_out")
+    facts = {"copy_s": copy_s, **{key: report[key] for key in kept if report.get(key)}}
+    if report.get("stopped"):
+        return {"drawn": False, "stopped": True, **facts}, None
+    success = enum_member(QgsLayoutExporter, "ExportResult", "Success")
+    success = int(getattr(success, "value", success))
+    if report.get("ok") and report.get("result") == success:
+        return {"drawn": True, "staged": staged, "pixel_units": held_units, **facts}, True
+    reason = str(report.get("error") or report.get("error_text") or f"export result {report.get('result')}")
+    out = {"drawn": False, "reason": reason[:300], **facts}
+    if report.get("timed_out"):
+        out["timed_out"] = True
+    if report.get("crashed"):
+        out["crashed"] = True
+    return out, None
+
+
+def _place_atlas_child_output(job: dict, child_info: dict, one_pdf: bool, already_there: set, page_names: list):
+
+    staged = child_info["staged"]
+    pixel_units = child_info.get("pixel_units")
+    facts = {k: v for k, v in child_info.items() if k not in ("staged", "pixel_units")}
+    target, fmt, dpi = job["path"], job["fmt"], job["dpi"]
+    pages = job["atlas"].count()
+    if one_pdf:
+        if not os.path.exists(staged):
+            return None
+        try:
+            facts["placed"] = layout_child.put_in_place(staged, target)
+        except OSError as exc:
+            facts["drawn"] = False
+            facts["reason"] = f"the atlas PDF could not take the place of {target}: {exc}"
+            return None
+        written = {"exported": target, "format": fmt, "dpi": dpi, "pages": pages,
+                   "file_size": os.path.getsize(target), "separate_qgis": facts}
+        if job["scale"] is not None:
+            written["scale"] = int(job["scale"])
+        if pixel_units:
+            written["pixel_units"] = pixel_units
+        written.update(job["at_ceiling"])
+        return written
+    if not os.path.isdir(staged):
+        return None
+    produced = sorted(name for name in os.listdir(staged) if os.path.isfile(os.path.join(staged, name)))
+    if not produced:
+        return None
+    placed = []
+    try:
+        for name in produced:
+            placed.append(layout_child.put_in_place(os.path.join(staged, name), os.path.join(target, name)))
+    except OSError as exc:
+        facts["drawn"] = False
+        facts["reason"] = f"an atlas page could not be moved into {target}: {exc}"
+        return None
+    facts["placed"] = placed[0] if len(set(placed)) == 1 else "mixed"
+    new_files = sorted(name for name in set(os.listdir(target)) - already_there
+                       if os.path.isfile(os.path.join(target, name)))
+    kind = "pdf" if fmt == "pdf" else "image"
+    written = {"exported": target, "format": fmt, "dpi": dpi, "pages": pages,
+               "files": [{"path": os.path.join(target, name), "kind": kind} for name in new_files[:20]],
+               "file_count": len(new_files), "separate_qgis": facts}
+    if page_names:
+        written["page_names"] = page_names[:20]
+    if len(new_files) != pages:
+        written["file_count_note"] = (f"{pages} pages were rendered and {len(new_files)} file names are "
+                                      f"new in the folder; the rest replaced files that were already there.")
+    if job["scale"] is not None:
+        written["scale"] = int(job["scale"])
+    written.update(job["ground"])
+    written.update(job["at_ceiling"])
+    if pixel_units:
+        written["pixel_units"] = pixel_units
+    return written
+
+
+def _export_atlas_with(args: dict, ready, separate: bool = False):
     layout, error = _layout_or_error(args["layout_name"])
     if error:
         return error
@@ -589,6 +728,30 @@ def _export_atlas_with(args: dict, ready) -> dict:
             return planned
         dpi, ground = planned
 
+    one_pdf = fmt == "pdf" and args.get("single_file") is not False
+    page_names, already_there, base_name = [], set(), ""
+    if one_pdf:
+        parent = os.path.dirname(output_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+    else:
+        if os.path.exists(output_path) and not os.path.isdir(output_path):
+            _restore_atlas_scale(scale_changed)
+            what = "PDF" if fmt == "pdf" else "image"
+            return tool_error(f"Atlas {what} output_path is not a folder: {output_path}", "INVALID_ARGS",
+                              hint="atlas_output_not_folder")
+        try:
+            os.makedirs(output_path, exist_ok=True)
+        except OSError as exc:
+            _restore_atlas_scale(scale_changed)
+            return tool_error(f"Could not create atlas output folder {output_path}: {exc}", "EXECUTION_FAILED")
+        page_names, refusal = _atlas_page_names(atlas)
+        if refusal:
+            _restore_atlas_scale(scale_changed)
+            return refusal
+        already_there = set(os.listdir(output_path))
+        base_name = safe_file_name(layout.name(), "layout")
+
     if (ready is not None and (ready["stopped"] or ready["unfinished"])
             and ready["dpi"] == layout_ready.paint_dpi(fmt, dpi)):
 
@@ -603,10 +766,33 @@ def _export_atlas_with(args: dict, ready) -> dict:
                           "TIMEOUT", hint="atlas_export_not_drawn", slow_layers=late)
     job = {"layout": layout, "atlas": atlas, "path": output_path, "fmt": fmt, "dpi": dpi,
            "scale": wanted_scale, "at_ceiling": at_ceiling, "ground": ground, "ready": ready}
-    if fmt == "pdf" and args.get("single_file") is not False:
+    separate_info = None
+    if separate:
+        separate_info, ok = yield from _atlas_in_separate_qgis(layout, fmt, dpi, one_pdf, base_name)
+        if separate_info.get("stopped"):
+            _restore_atlas_scale(scale_changed)
+            return tool_error("The atlas export was stopped while its pages were being drawn; no file was written.",
+                              "CANCELLED")
+        if separate_info.get("timed_out") or separate_info.get("crashed"):
+            _restore_atlas_scale(scale_changed)
+            code = "TIMEOUT" if separate_info.get("timed_out") else "EXECUTION_FAILED"
+            why = separate_info.get("reason") or ("timed out" if separate_info.get("timed_out") else "crashed")
+            return tool_error(
+                f"Atlas export of '{layout.name()}' stopped in the isolated QGIS worker ({why}). "
+                "Lower the DPI or filter the atlas coverage layer to fewer pages before retrying.",
+                code, hint="atlas_export_child_failed",
+                separate_qgis={k: v for k, v in separate_info.items() if k not in ("staged", "pixel_units")})
+        if ok:
+            placed_outcome = _place_atlas_child_output(job, separate_info, one_pdf, already_there, page_names)
+            if placed_outcome is not None:
+                return placed_outcome
+    if one_pdf:
         outcome = _atlas_to_one_pdf(job)
     else:
         outcome = _atlas_to_folder(job)
+    if separate_info and isinstance(outcome, dict):
+        outcome["separate_qgis"] = {k: v for k, v in separate_info.items()
+                                    if k not in ("staged", "pixel_units")}
     if "_error" in outcome:
 
         _restore_atlas_scale(scale_changed)
@@ -739,6 +925,12 @@ def _atlas_page_names(atlas) -> tuple:
         count = int(atlas.count())
     except Exception:  # noqa: BLE001
         return [], None
+    max_pages = 500
+    if count > max_pages:
+        return [], tool_error(
+            f"This atlas has {count:,} pages, above the {max_pages}-page safety cap for one export. "
+            "Set a filter_expression on the atlas to export a smaller subset.",
+            "INVALID_ARGS", hint="atlas_too_many_pages", pages=count, max_pages=max_pages)
 
     names = []
     try:

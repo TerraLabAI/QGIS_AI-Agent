@@ -130,7 +130,7 @@ class _ExecutorGuards:
             if declared is not None and declared.processing is not None:
                 algorithm, parameter_sets = declared.processing(args)
                 keys = processing_output_params(algorithm)
-                for parameters in parameter_sets:
+                for parameters in parameter_sets if isinstance(parameter_sets, (list, tuple)) else ():
                     changes += output_paths.resolve_processing_outputs(parameters, keys)
             for change in changes:
                 log(f"PATH {name}.{change['arg']} -> {change['to']} ({change['how']})")

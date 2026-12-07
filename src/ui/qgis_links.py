@@ -163,6 +163,13 @@ def qgis_link(name: str, args, detail=""):
     if iface is None:
         return None
     if place == "project":
+        if str(name or "") == "set_project_crs":
+            def open_crs():
+                try:
+                    iface.showProjectPropertiesDialog("mProjOptsCRS")
+                except Exception:  # noqa: BLE001
+                    iface.actionProjectProperties().trigger()
+            return (_tr("Project Properties › CRS"), "gear", _tr("Open the project's CRS settings"), open_crs)
         return (_tr("Project Properties"), "gear", _tr("Open the project's properties"),
                 lambda: iface.actionProjectProperties().trigger())
     if place == "view3d":

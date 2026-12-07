@@ -48,10 +48,9 @@ DICTATION_PRIVACY_URL = build_utm_url("/privacy-policy", "dictation_privacy", "v
 
 TUTORIAL_URL = build_utm_url("/blog/ai-agent-complete-guide", "tutorial")
 TERRALAB_MORE_URL = build_utm_url("", "menu_more")
-SUPPORT_EMAIL = "yvann.barbot@terra-lab.ai"
 
 
-BOOK_A_CALL_URL = ""
+CONTACT_URL = build_utm_url("/contact", "contact")
 
 
 
@@ -90,6 +89,16 @@ def set_server_config(payload: dict | None) -> None:
         set_served_server_urls(payload.get("ws_urls"))
     except Exception as exc:  # noqa: BLE001
         _connector_warning(f"Alternate server addresses not applied: {exc}")
+
+
+
+    try:
+        from . import i18n, switches
+
+        switches.install(payload.get("features"))
+        i18n.keep_served_text(payload.get("copy"))
+    except Exception as exc:  # noqa: BLE001
+        _connector_warning(f"Served switches and wording not applied: {exc}")
 
 
 _connectors: list = []
@@ -365,10 +374,12 @@ _hidden_state = {"received": False}
 
 
 _PLUGIN_FIELDS = ("folder", "folders", "name", "author", "licence", "url", "category",
-                  "summary", "prompts", "glyph")
+                  "summary", "prompts", "glyph", "providers", "theme", "does", "setup", "proven",
+                  "algorithms", "checked")
 
 
 def set_qgis_plugins(rows) -> None:
+
 
 
 
@@ -593,25 +604,14 @@ def get_update_policy() -> str:
     return value if value in UPDATE_POLICIES else "require"
 
 
-def get_support_email() -> str:
+def get_contact_url() -> str:
+
     contact = _served_config.get("contact")
     if isinstance(contact, dict):
-        value = contact.get("email")
-        if isinstance(value, str) and "@" in value:
-            return value.strip()
-    value = _served_config.get("support_email")
-    return value.strip() if isinstance(value, str) and "@" in value else SUPPORT_EMAIL
-
-
-def get_contact_call_url() -> str:
-    contact = _served_config.get("contact")
-    if isinstance(contact, dict):
-
-        for key in ("book_call_url", "call_url"):
-            value = contact.get(key)
-            if isinstance(value, str) and value.startswith("https://"):
-                return value
-    return _served_url("contact_call_url", BOOK_A_CALL_URL)
+        value = contact.get("support_url")
+        if isinstance(value, str) and value.startswith("https://"):
+            return value
+    return _served_url("support_url", CONTACT_URL)
 
 
 def get_free_runs() -> int:

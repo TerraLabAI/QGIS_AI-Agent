@@ -151,6 +151,8 @@ class ImagePreview(QDialog):
         col.addWidget(self._picture, 0, Qt.AlignmentFlag.AlignHCenter)
         self._caption = QLabel(caption, self)
         self._caption.setStyleSheet(_CAPTION_QSS)
+        self._caption.setWordWrap(True)
+        self._caption.setMaximumWidth(640)
         self._caption.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         col.addWidget(self._caption, 0, Qt.AlignmentFlag.AlignHCenter)
         col.addStretch(1)
@@ -158,6 +160,7 @@ class ImagePreview(QDialog):
         self._close = IconButton(self, None, 16, self.tr("Close"), _BTN_LIGHTBOX_CLOSE)
         self._close.set_icon("close", 16, QColor(255, 255, 255))
         self._close.setFixedSize(_CLOSE_SIZE, _CLOSE_SIZE)
+        self._close.ring_radius = _CLOSE_SIZE / 2
         self._close.clicked.connect(self.close)
 
     def open_over_window(self) -> None:

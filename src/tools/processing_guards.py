@@ -429,6 +429,85 @@ def _sample_bytes(layer) -> int:
         return 8
 
 
+def plan_streamed_copies(algorithm_id: str, parameter_sets: list) -> list[tuple[str, str]]:
+
+
+    provider = str(algorithm_id or "").split(":", 1)[0].lower()
+    if provider not in tool_rules.names("guards", "external_providers"):
+        return []
+    cap = min(
+        tuning.ceiling("processing_streamed_copy_max_bytes", _STREAMED_COPY_MAX_BYTES, 1024 * 1024),
+        int(limits.current("MAX_DOWNLOAD_BYTES")),
+    )
+    project = QgsProject.instance()
+    planned, seen = [], set()
+    for parameters in parameter_sets:
+        if not isinstance(parameters, dict):
+            continue
+        for value in parameters.values():
+            items = list(value) if isinstance(value, (list, tuple)) else [value]
+            for item in items:
+                if isinstance(item, QgsRasterLayer):
+                    layer = item
+                elif isinstance(item, str) and item:
+                    layer = project.mapLayer(item) or resolve_layer(item)
+                else:
+                    layer = None
+                if not isinstance(layer, QgsRasterLayer) or not _is_streamed(layer):
+                    continue
+                source = str(layer.source() or "")
+                if not source or source in seen:
+                    continue
+                cached = _STREAMED_COPIES.get(source)
+                if cached and os.path.exists(cached):
+                    continue
+                raw = int(layer.width()) * int(layer.height()) * max(1, int(layer.bandCount())) * _sample_bytes(layer)
+                if raw > cap:
+                    continue
+                stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", layer.name())[:60] or "raster"
+                seen.add(source)
+                planned.append((source, stem))
+    return planned
+
+
+def make_streamed_copy(source: str, stem: str, cancel=None) -> str | None:
+
+    try:
+        from osgeo import gdal
+    except ImportError:
+        return None
+    path = os.path.join(create_managed_temp_dir("streamed_inputs"), f"{stem}.tif")
+
+    def _cb(_complete, _message, _data):
+        return 0 if (cancel is not None and cancel()) else 1
+
+    try:
+        with vsi.scoped_read(gdal):
+            dataset = gdal.Translate(
+                path, source, format="GTiff",
+                creationOptions=["COMPRESS=LZW", "TILED=YES", "BIGTIFF=IF_SAFER", "NUM_THREADS=ALL_CPUS"],
+                callback=_cb if cancel is not None else None,
+            )
+            copied = dataset is not None
+            del dataset
+    except Exception:  # noqa: BLE001
+        copied = False
+    if not copied or not os.path.exists(path) or (cancel is not None and cancel()):
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+        except OSError:
+            pass
+        return None
+    return path
+
+
+def remember_streamed_copy(source: str, path: str) -> None:
+
+    if source and path and os.path.exists(path):
+        _STREAMED_COPIES[source] = path
+
+
 def _local_copy(layer, algorithm_id: str, key: str) -> dict:
 
     source = str(layer.source() or "")
@@ -456,8 +535,10 @@ def _local_copy(layer, algorithm_id: str, key: str) -> dict:
     reason = ""
     try:
         with vsi.scoped_read(gdal):
-            dataset = gdal.Translate(path, source, format="GTiff",
-                                     creationOptions=["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"])
+            dataset = gdal.Translate(
+                path, source, format="GTiff",
+                creationOptions=["COMPRESS=LZW", "TILED=YES", "BIGTIFF=IF_SAFER", "NUM_THREADS=ALL_CPUS"],
+            )
             copied = dataset is not None
             del dataset
     except Exception as exc:  # noqa: BLE001
@@ -906,7 +987,7 @@ def _subset_count(layer, key: str, only_selected: bool, expression: str) -> tupl
     context = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
     request = QgsFeatureRequest(parsed, context)
     if not parsed.needsGeometry():
-        request.setFlags(QgsFeatureRequest.Flag.NoGeometry)
+        request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
     if only_selected:
         request.setFilterFids(layer.selectedFeatureIds())
 
@@ -1149,7 +1230,7 @@ def _linear_cutline(alg, parameters: dict) -> list[str]:
 
 
 
-    from qgis.core import QgsFeature, QgsGeometry, QgsVectorFileWriter, QgsWkbTypes
+    from qgis.core import QgsFeature, QgsFeatureRequest, QgsGeometry, QgsVectorFileWriter, QgsWkbTypes
 
     try:
         if alg is None or alg.id() != "gdal:cliprasterbymasklayer":
@@ -1166,10 +1247,17 @@ def _linear_cutline(alg, parameters: dict) -> list[str]:
             or layer.geometryType() != enum_member(QgsWkbTypes, "GeometryType", "PolygonGeometry") \
             or not 0 <= layer.featureCount() <= _CUTLINE_MAX_FEATURES:
         return []
-    features = list(layer.getFeatures())
-    if not QgsWkbTypes.isCurvedType(layer.wkbType()) and not any(
-            f.hasGeometry() and QgsWkbTypes.isCurvedType(f.geometry().wkbType()) for f in features):
+
+    raw_path = layer.source().split("|", 1)[0].lower()
+    if not QgsWkbTypes.isCurvedType(layer.wkbType()) and raw_path.endswith((".shp", ".geojson", ".json", ".fgb")):
         return []
+    geom_req = QgsFeatureRequest().setNoAttributes()
+    has_curved = QgsWkbTypes.isCurvedType(layer.wkbType()) or any(
+        f.hasGeometry() and QgsWkbTypes.isCurvedType(f.geometry().wkbType()) for f in layer.getFeatures(geom_req)
+    )
+    if not has_curved:
+        return []
+    features = list(layer.getFeatures(geom_req))
     straight = QgsVectorLayer("MultiPolygon", "cutline", "memory")
     straight.setCrs(layer.crs())
     written = []
@@ -1177,8 +1265,13 @@ def _linear_cutline(alg, parameters: dict) -> list[str]:
         if not feature.hasGeometry():
             continue
         geometry = feature.geometry()
+        if geometry is None or geometry.isNull() or geometry.isEmpty():
+            continue
         if QgsWkbTypes.isCurvedType(geometry.wkbType()):
-            geometry = QgsGeometry(geometry.constGet().segmentize())
+            abstract = geometry.constGet()
+            if abstract is None:
+                continue
+            geometry = QgsGeometry(abstract.segmentize())
         geometry.convertToMultiType()
         copy = QgsFeature()
         copy.setGeometry(geometry)

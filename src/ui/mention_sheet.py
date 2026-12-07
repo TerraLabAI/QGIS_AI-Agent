@@ -49,9 +49,9 @@ from ..core.host_platform import prefers_reduced_motion
 from ..core.numbers import as_float
 from .cards_click import RowButtons
 from .font_scale import scale_px_length, scale_qss_font_px, widget_pixel_ratio
-from .icons import icon_for
+from .icons import has_glyph, icon_for, pixmap_for
 from .layer_icons import layer_icon
-from .mention_search import FILES, SOURCE
+from .mention_search import FILES, SOURCE, TOOL
 from .shared import event_pos, keep_on_screen, screen_area_at
 from .style import (
     _COMPLETER_POPUP_QSS,
@@ -177,7 +177,7 @@ class _SheetDelegate(QStyledItemDelegate):
             painter.setBrush(hover_pill())
             painter.drawRoundedRect(QRectF(opt.rect), _ROW_RADIUS, _ROW_RADIUS)
         left = rect.left() + _ROW_PAD
-        mark = self._marks(data) if data.get("kind") == SOURCE else None
+        mark = self._marks(data) if data.get("kind") in (SOURCE, TOOL) else None
         if mark is not None:
             painter.drawPixmap(int(left), int(round(rect.center().y() - _MARK / 2.0)), mark)
         elif not opt.icon.isNull():
@@ -192,7 +192,12 @@ class _SheetDelegate(QStyledItemDelegate):
         detail = str(data.get("detail") or "")
         room = max(40.0, edge - left)
         detail_width = detail_metrics.horizontalAdvance(detail) if detail else 0
-        name_room = max(40.0, room - (detail_width + _DETAIL_GAP if detail else 0))
+        if detail:
+
+            detail_alloc = min(detail_width, max(0.0, room * 0.40 - _DETAIL_GAP))
+            name_room = max(room * 0.60, room - detail_alloc - _DETAIL_GAP)
+        else:
+            name_room = room
 
 
         elide = (Qt.TextElideMode.ElideMiddle if str(data.get("kind") or "") in ("layer", FILES)
@@ -229,7 +234,7 @@ class _SheetDelegate(QStyledItemDelegate):
 
     def sizeHint(self, option, index):  # noqa: N802
         hint = super().sizeHint(option, index)
-        hint.setHeight(_ROW_HEIGHT)
+        hint.setHeight(scale_px_length(_ROW_HEIGHT))
         return hint
 
 
@@ -330,11 +335,20 @@ class MentionSheet(QWidget):
 
     def _mark(self, data: dict):
 
-
+        ratio = widget_pixel_ratio(self)
+        if data.get("kind") == TOOL:
+            glyph = str(data.get("glyph") or "lu.sparkles")
+            tone = str(data.get("tone") or "neutral")
+            tkey = ("tool", glyph, tone, round(ratio, 3))
+            cached = self._mark_cache.get(tkey)
+            if cached is not None:
+                return cached[0]
+            pixmap = self._tool_mark(glyph, tone, ratio)
+            self._mark_cache[tkey] = (pixmap, frozenset())
+            return pixmap
         row = data.get("mark")
         if not isinstance(row, dict):
             row = {"id": data.get("value"), "glyph": data.get("glyph")}
-        ratio = widget_pixel_ratio(self)
         key = (str(row.get("id") or ""), round(ratio, 3))
         cached = self._mark_cache.get(key)
         if cached is not None:
@@ -352,6 +366,34 @@ class MentionSheet(QWidget):
                                         glyph=str(row.get("glyph") or ""), tinted=True)
         self._mark_cache[key] = (pixmap, frozenset(urls))
         return pixmap
+
+    def _tool_mark(self, glyph: str, tone: str, ratio: float):
+
+        from qgis.PyQt.QtGui import QColor, QPixmap
+
+        from . import tokens
+        from .style import DARK_UI
+
+        tags = tokens.TAGS_DARK if DARK_UI else tokens.TAGS_LIGHT
+        ground, ink = tags.get(tone) or tags["neutral"]
+        side = max(1, round(_MARK * ratio))
+        pm = QPixmap(side, side)
+        pm.setDevicePixelRatio(ratio)
+        pm.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pm)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(qcolor(ground))
+            painter.drawRoundedRect(QRectF(0, 0, _MARK, _MARK), _MARK_RADIUS, _MARK_RADIUS)
+            name = glyph if has_glyph(glyph) else "lu.sparkles"
+            gpm = pixmap_for(self, name, 12, QColor(ink))
+            if not gpm.isNull():
+                off = (_MARK - 12) / 2.0
+                painter.drawPixmap(QPoint(round(off), round(off)), gpm)
+        finally:
+            painter.end()
+        return pm
 
     def _on_mark_ready(self, url: str) -> None:
         stale = [key for key, (_pixmap, urls) in self._mark_cache.items() if url in urls]
@@ -403,7 +445,7 @@ class MentionSheet(QWidget):
                 row.setIcon(icon if not icon.isNull() else fallback)
             elif kind == FILES:
                 row.setIcon(icon_for(self._view, "paperclip", _GLYPH, qcolor(INK_3)))
-            elif glyph and kind != SOURCE:
+            elif glyph and kind not in (SOURCE, TOOL):
                 row.setIcon(icon_for(self._view, glyph, _GLYPH, qcolor(INK_3)))
 
             detail = str(item.get("detail") or "")[:240]

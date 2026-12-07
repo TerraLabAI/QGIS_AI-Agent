@@ -63,9 +63,13 @@ class BrowserWait(QWidget):
     def _button(self, text: str, qss: str, slot):
         from qgis.PyQt.QtCore import Qt
         from qgis.PyQt.QtWidgets import QPushButton
+
+        from .style import keyboard_ring
         button = QPushButton(text, self)
         button.setStyleSheet(qss)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setAutoDefault(False)
+        keyboard_ring(button)
         button.clicked.connect(slot)
         return button
 

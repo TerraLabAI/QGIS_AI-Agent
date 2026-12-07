@@ -591,8 +591,7 @@ def source_gone_error(layer, writing: bool = False) -> dict:
 
 
 
-    then = ("; QGIS reads that extent to write the project, so nothing of the project is written until "
-            "the layer is removed, or its file is back and its edit mode turned on and off once") if writing else ""
+    then = "; project write blocked" if writing else ""
     return tool_error(f"{layer.name()}: {SOURCE_GONE_NOTE}{then}.", "EXECUTION_FAILED", hint="layer_source_gone")
 
 

@@ -58,6 +58,7 @@ from qgis.PyQt.QtGui import (
 from qgis.PyQt.QtWidgets import QFrame, QMessageBox, QSizePolicy, QTextBrowser, QTextEdit
 
 from ..core.links import URL_STOP, open_data_chip, open_data_hosts, open_data_label
+from ..core.qt_compat import qt_deleted
 from .file_links import SOURCE_SCHEME
 from .font_scale import widget_pixel_ratio
 from .shared import exec_dialog, qt_enum_int, resolve_qt_enum, tr
@@ -215,6 +216,8 @@ _UNSPOKEN = re.compile("[\u200b\ufffc]")
 
 def _reads_right_to_left(text: str) -> bool:
 
+    if not _RTL_LETTER.search(text):
+        return False
     return len(_RTL_LETTER.findall(text)) > len(_LTR_LETTER.findall(text))
 
 
@@ -351,7 +354,7 @@ class MarkdownView(QTextBrowser):
         held, self._holding = self._holding, True
         try:
             _import_markdown(doc, text or "")
-            self._decorate()
+            self._decorate(rtl=bool(_RTL_LETTER.search(text or "")) and None)
         finally:
             self._holding = held
         self._sync_height()
@@ -467,14 +470,21 @@ class MarkdownView(QTextBrowser):
         text = text or ""
         doc = self.document()
         state = self._stream
+        if state is not None and text == state.text:
+            return
         if state is None or not text.startswith(state.text):
             state = _Stream()
+            rtl_hint = bool(_RTL_LETTER.search(text))
+        else:
+            rtl_hint = state.has_rtl or bool(_RTL_LETTER.search(text[len(state.text):]))
         state.text = text
+        state.has_rtl = rtl_hint
         state.cuts.feed(text)
         if state.cuts.pending_ref_def(text):
             state.cuts.stuck = True
         closed = state.cuts.last()
         incremental = not state.broken and not state.cuts.stuck and closed > 0
+        rtl_flag = None if rtl_hint else False
         if incremental:
 
 
@@ -482,9 +492,9 @@ class MarkdownView(QTextBrowser):
             try:
                 if state.stable <= 0:
                     _import_markdown(doc, text[:closed])
-                    self._decorate()
+                    self._decorate(rtl=rtl_flag)
                     state.close_at(closed, doc)
-                state.broken = not self._stream_into(state, closed)
+                state.broken = not self._stream_into(state, closed, rtl=rtl_flag)
             finally:
                 self._holding = False
         if not incremental or state.broken:
@@ -494,7 +504,7 @@ class MarkdownView(QTextBrowser):
         self._sync_height()
         self._restore_cursor(cursor_state)
 
-    def _stream_into(self, state, closed: int) -> bool:
+    def _stream_into(self, state, closed: int, rtl: bool | None = None) -> bool:
 
 
 
@@ -512,11 +522,11 @@ class MarkdownView(QTextBrowser):
         if closed > state.stable:
             if not self._append_after_context(state, state.stable, closed):
                 return False
-            self._decorate(state.stable_pos + 1)
+            self._decorate(state.stable_pos + 1, rtl=rtl)
             state.close_at(closed, self.document())
         if not self._append_after_context(state, closed, len(state.text)):
             return False
-        self._decorate(state.stable_pos + 1)
+        self._decorate(state.stable_pos + 1, rtl=rtl)
         return True
 
     def _append_after_context(self, state, begin: int, end: int) -> bool:
@@ -563,7 +573,13 @@ class MarkdownView(QTextBrowser):
             doc.deleteLater()
         return width
 
-    def _decorate(self, start: int = 0) -> None:
+    def _decorate(
+        self,
+        start: int = 0,
+        rtl: bool | None = None,
+        style_tables: bool = True,
+        target_doc: QTextDocument | None = None,
+    ) -> None:
 
 
 
@@ -582,14 +598,16 @@ class MarkdownView(QTextBrowser):
 
 
 
-        doc = self.document()
+        doc = target_doc if target_doc is not None else self.document()
 
 
 
-        rtl = _reads_right_to_left(doc.toPlainText())
+        if rtl is None:
+            rtl = _reads_right_to_left(doc.toPlainText())
         anchors, inline_code, code_spans, code_blocks = [], [], [], []
         prose, headings, quotes = [], [], []
         empties, rules, sources, gone = [], [], [], []
+        table_probe = QTextCursor(doc)
         block = doc.begin()
         if start > 0:
             block = doc.findBlock(start)
@@ -600,7 +618,7 @@ class MarkdownView(QTextBrowser):
                     block = block.previous()
         while block.isValid():
             block_format = block.blockFormat()
-            is_code_block = _is_code_block(block)
+            is_code_block = _is_code_block(block, table_probe)
             level = block_format.headingLevel() if hasattr(block_format, "headingLevel") else 0
             fresh = block.position() >= start
             if is_code_block:
@@ -614,7 +632,8 @@ class MarkdownView(QTextBrowser):
             else:
                 is_item = block.textList() is not None
 
-                is_last = not block.next().isValid() or _in_table(doc, block.position())
+                table_probe.setPosition(block.position())
+                is_last = not block.next().isValid() or table_probe.currentTable() is not None
                 prose.append((block.position(), is_item, is_last,
                               rtl and bool(_RTL_LETTER.search(block.text()))))
                 if level:
@@ -749,10 +768,11 @@ class MarkdownView(QTextBrowser):
             cursor.setPosition(position)
             cursor.mergeBlockFormat(block_format)
         cursor.endEditBlock()
-        self._decorate_tables(start)
-        self._insert_source_chips(sources)
+        if style_tables:
+            self._decorate_tables(start)
+        self._insert_source_chips(sources, target_doc=target_doc)
 
-    def _insert_source_chips(self, sources: list) -> None:
+    def _insert_source_chips(self, sources: list, target_doc: QTextDocument | None = None) -> None:
 
 
 
@@ -762,7 +782,8 @@ class MarkdownView(QTextBrowser):
 
         if not sources or self._mono:
             return
-        doc = self.document()
+        doc = target_doc if target_doc is not None else self.document()
+        resource_doc = self.document()
         ratio = widget_pixel_ratio(self)
         image_kind = resolve_qt_enum(QTextDocument, "ResourceType", "ImageResource")
         cursor = QTextCursor(doc)
@@ -794,6 +815,8 @@ class MarkdownView(QTextBrowser):
                 pixmap = family_pixmap(family, MARK_PX, ratio)
             else:
                 pixmap = source_mark_pixmap(host, MARK_PX, ratio)
+            if resource_doc is not doc:
+                resource_doc.addResource(image_kind, QUrl(name), pixmap)
             doc.addResource(image_kind, QUrl(name), pixmap)
             mark = QTextImageFormat()
             mark.setName(name)
@@ -934,19 +957,22 @@ class MarkdownView(QTextBrowser):
         margin = doc.documentMargin()
         code, quotes, rules = [], [], []
         code_run = quote_run = None
+        table_probe = QTextCursor(doc)
         block = doc.begin()
+        is_code = _is_code_block(block, table_probe) if block.isValid() else False
         while block.isValid():
             fmt = block.blockFormat()
-            is_code = _is_code_block(block)
+            nxt = block.next()
+            next_is_code = _is_code_block(nxt, table_probe) if nxt.isValid() else False
             is_quote = (not is_code and _BLOCK_QUOTE_LEVEL is not None
                         and fmt.hasProperty(_BLOCK_QUOTE_LEVEL))
             rect = layout.blockBoundingRect(block)
             if is_code:
                 top = rect.top() - (fmt.topMargin() if code_run is None else 0)
                 bottom = rect.bottom() + (fmt.bottomMargin() - _PARAGRAPH_GAP
-                                          if not _is_code_block(block.next()) else 0)
+                                          if not next_is_code else 0)
                 code_run = (top, bottom) if code_run is None else (code_run[0], bottom)
-                if not _is_code_block(block.next()):
+                if not next_is_code:
                     code.append(QRectF(margin + 0.5, code_run[0] + 0.5,
                                        max(1, width - 2 * margin - 1), code_run[1] - code_run[0]))
                     code_run = None
@@ -955,14 +981,15 @@ class MarkdownView(QTextBrowser):
                 rules.append(QRectF(margin, y, max(1, width - 2 * margin), 1))
             elif is_quote:
                 quote_run = (rect.top(), rect.bottom()) if quote_run is None else (quote_run[0], rect.bottom())
-                nxt = block.next()
                 if not (nxt.isValid() and _BLOCK_QUOTE_LEVEL is not None
                         and nxt.blockFormat().hasProperty(_BLOCK_QUOTE_LEVEL)):
                     quotes.append(QRectF(margin + 2, quote_run[0], _QUOTE_BAR_WIDTH,
                                          quote_run[1] - quote_run[0]))
                     quote_run = None
-            block = block.next()
-        self._panels = (code, quotes, rules, _row_lines(doc))
+            block = nxt
+            is_code = next_is_code
+        row_lines = _row_lines(doc) if doc.rootFrame().childFrames() else []
+        self._panels = (code, quotes, rules, row_lines)
         self._panels_key = key
         return self._panels
 
@@ -1035,6 +1062,8 @@ class MarkdownView(QTextBrowser):
         go = box.addButton(tr("Open"), QMessageBox.ButtonRole.AcceptRole)
         box.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
         exec_dialog(box)
+        if qt_deleted(box) or qt_deleted(self):
+            return False
         return box.clickedButton() is go
 
     def _on_anchor(self, url: QUrl) -> None:
@@ -1071,7 +1100,14 @@ class TableView(MarkdownView):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._source = None
+        self._header_md = ""
         self._columns: list = []
+        self._col_line: list[float] = []
+        self._col_word: list[float] = []
+        self._col_numeric: list[bool] = []
+        self._col_has_body: list[bool] = []
+        self._col_max_num: list[float] = []
+        self._table_whole: bool = False
         self._need = 0
         self._fits = 0
         self._wide = False
@@ -1086,36 +1122,192 @@ class TableView(MarkdownView):
             if final:
                 self._name_from_text()
             return
+        if not final and self._try_append_rows(text):
+            return
         self._source = text
+        lines = text.splitlines()
+        self._header_md = "\n".join(lines[:2]) if len(lines) >= 2 and _TABLE_RULE.match(lines[1]) else ""
         cursor_state = self._cursor_state()
         doc = self.document()
-
-
 
 
         scratch = QTextDocument()
         scratch.setDefaultFont(doc.defaultFont())
         _import_markdown(scratch, text)
+        rtl_hint = None if _RTL_LETTER.search(text) else False
         held, self._holding = self._holding, True
         try:
+            self._decorate(rtl=rtl_hint, style_tables=False, target_doc=scratch)
+            self._build_table_state(scratch)
             cursor = QTextCursor(doc)
             cursor.select(QTextCursor.SelectionType.Document)
             cursor.insertFragment(QTextDocumentFragment(scratch))
-
-
-            cursor.beginEditBlock()
-            try:
-                self._decorate()
-                self._measure()
-                self._fit(force=True)
-            finally:
-                cursor.endEditBlock()
         finally:
             self._holding = held
         self._sync_height()
         self._restore_cursor(cursor_state)
         if final:
             self._name_from_text()
+
+    def _try_append_rows(self, text: str) -> bool:
+
+        if (not self._source or not self._header_md or not self._source.endswith("\n")
+                or not text.startswith(self._source)):
+            return False
+        tail = text[len(self._source):]
+        if not tail.strip() or not tail.endswith("\n"):
+            return False
+        table = self._table()
+        if table is None or table.rows() < 1 or len(self._col_line) != table.columns():
+            return False
+        tail_lines = [line for line in tail.splitlines() if line.strip()]
+        if not tail_lines:
+            return False
+        doc = self.document()
+        scratch = QTextDocument()
+        scratch.setDefaultFont(doc.defaultFont())
+        _import_markdown(scratch, self._header_md + "\n" + tail)
+        scratch_tables = [frame for frame in _frames(scratch.rootFrame()) if hasattr(frame, "columns")]
+        if len(scratch_tables) != 1:
+            return False
+        stable = scratch_tables[0]
+        cols = table.columns()
+        added = stable.rows() - 1
+        if stable.columns() != cols or added != len(tail_lines) or added < 1:
+            return False
+        old_rows = table.rows()
+        old_cols = list(self._columns)
+        old_wide = self._wide
+        old_numeric = list(self._col_numeric)
+        old_whole = self._table_whole
+        cursor_state = self._cursor_state()
+        base = doc.defaultFont()
+        rtl_hint = None if _RTL_LETTER.search(tail) else False
+        held, self._holding = self._holding, True
+        try:
+            cursor = QTextCursor(doc)
+            cursor.beginEditBlock()
+            try:
+                table.appendRows(added)
+                for row_offset in range(added):
+                    for col in range(cols):
+                        dst_cursor = _cell_cursor(table.cellAt(old_rows + row_offset, col))
+                        src_cursor = _cell_cursor(stable.cellAt(1 + row_offset, col))
+                        dst_cursor.insertFragment(QTextDocumentFragment(src_cursor))
+                start_pos = table.cellAt(old_rows, 0).firstCursorPosition().position()
+                self._decorate(start=start_pos, rtl=rtl_hint, style_tables=False)
+                metrics_cache: dict = {}
+                for col in range(cols):
+                    for row in range(old_rows, old_rows + added):
+                        line, word, cell_text = _cell_widths(table.cellAt(row, col), base, metrics_cache)
+                        if line > self._col_line[col]:
+                            self._col_line[col] = line
+                        if word > self._col_word[col]:
+                            self._col_word[col] = word
+                        if cell_text:
+                            if not self._col_has_body[col]:
+                                self._col_has_body[col] = True
+                                self._col_numeric[col] = bool(_NUMERIC_CELL.match(cell_text))
+                            elif self._col_numeric[col] and not _NUMERIC_CELL.match(cell_text):
+                                self._col_numeric[col] = False
+                            if line > self._col_max_num[col]:
+                                self._col_max_num[col] = line
+                self._columns_from_stats()
+                wide = self._fits > self.viewport().width()
+                self._wide = wide
+                whole = self._effective_whole(wide)
+                self._table_whole = whole
+                _apply_table_constraints(table, self, wide)
+                changed_cols = [col for col in range(cols)
+                                if self._col_numeric[col] != old_numeric[col]
+                                or (whole != old_whole and self._col_numeric[col])]
+                if changed_cols:
+                    _style_table_range(table, 0, old_rows, self._col_numeric, whole, cols_filter=changed_cols)
+                _style_table_range(table, old_rows, old_rows + added, self._col_numeric, whole)
+                if wide and (not old_wide or self._columns != old_cols):
+                    self.horizontalScrollBar().setValue(self.horizontalScrollBar().value())
+            finally:
+                cursor.endEditBlock()
+        finally:
+            self._holding = held
+        self._source = text
+        self._sync_height()
+        self._restore_cursor(cursor_state)
+        self.viewport().update()
+        return True
+
+    def _effective_whole(self, wide: bool) -> bool:
+        if wide:
+            return True
+        numbers_px = sum(
+            self._col_max_num[col] + 2 * _TABLE_CELL_PAD + 2
+            for col, is_num in enumerate(self._col_numeric)
+            if is_num and self._col_has_body[col]
+        )
+        return numbers_px + _WORDS_MIN_PX * self._col_numeric.count(False) <= _NARROW_TEXT_PX
+
+    def _columns_from_stats(self) -> None:
+        cols = len(self._col_line)
+        pad = 2 * _TABLE_CELL_PAD + 2
+        margin = int(2 * self.document().documentMargin())
+        need = fits = margin
+        columns = []
+        for col in range(cols):
+            line = self._col_line[col]
+            word = self._col_word[col]
+            is_num = self._col_numeric[col] and self._col_has_body[col]
+            if is_num:
+                width = least = max(word, self._col_max_num[col])
+            else:
+                least = max(word, min(line, _WORDS_MIN_PX))
+                width = max(min(line, _TABLE_COLUMN_CAP), least)
+            col_px = int(math.ceil(width)) + pad
+            columns.append(col_px)
+            need += col_px
+            fits += int(math.ceil(least)) + pad
+        self._columns, self._need, self._fits = columns, need, fits
+
+    def _build_table_state(self, target_doc=None) -> None:
+        doc = target_doc if target_doc is not None else self.document()
+        table = next((frame for frame in _frames(doc.rootFrame()) if hasattr(frame, "columns")), None)
+        self._columns, self._need, self._fits = [], 0, 0
+        self._col_line, self._col_word, self._col_numeric, self._col_has_body, self._col_max_num = [], [], [], [], []
+        if table is None or table.rows() < 1:
+            self.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
+            return
+        rows, cols = table.rows(), table.columns()
+        _style_table_header(table)
+        base = doc.defaultFont()
+        metrics_cache: dict = {}
+        self._col_line = [0.0] * cols
+        self._col_word = [0.0] * cols
+        self._col_has_body = [False] * cols
+        self._col_numeric = [True] * cols
+        self._col_max_num = [0.0] * cols
+        sample_rows = min(rows, _TABLE_MEASURE_ROW_CAP)
+        for col in range(cols):
+            for row in range(sample_rows):
+                line, word, cell_text = _cell_widths(table.cellAt(row, col), base, metrics_cache)
+                if line > self._col_line[col]:
+                    self._col_line[col] = line
+                if word > self._col_word[col]:
+                    self._col_word[col] = word
+                if row >= 1 and cell_text:
+                    self._col_has_body[col] = True
+                    if self._col_numeric[col] and not _NUMERIC_CELL.match(cell_text):
+                        self._col_numeric[col] = False
+                    if line > self._col_max_num[col]:
+                        self._col_max_num[col] = line
+        for col in range(cols):
+            if not self._col_has_body[col]:
+                self._col_numeric[col] = False
+        self._columns_from_stats()
+        wide = self._fits > self.viewport().width()
+        self._wide = wide
+        whole = self._effective_whole(wide)
+        self._table_whole = whole
+        _apply_table_constraints(table, self, wide)
+        _style_table_range(table, 0, rows, self._col_numeric, whole)
 
     def _whole_numbers(self):
 
@@ -1133,8 +1325,10 @@ class TableView(MarkdownView):
         pad = 2 * _TABLE_CELL_PAD + 2
         margin = int(2 * self.document().documentMargin())
         need = fits = margin
+        metrics_cache: dict = {}
+        sample_rows = min(table.rows(), _TABLE_MEASURE_ROW_CAP)
         for col in range(table.columns()):
-            cells = [_cell_widths(table.cellAt(row, col), base) for row in range(table.rows())]
+            cells = [_cell_widths(table.cellAt(row, col), base, metrics_cache) for row in range(sample_rows)]
             line = max(cell[0] for cell in cells)
             word = max(cell[1] for cell in cells)
             body = [cell for cell in cells[1:] if cell[2]]
@@ -1159,25 +1353,11 @@ class TableView(MarkdownView):
             return
         restyle = wide != self._wide or not force
         self._wide = wide
-        fmt = QTextTableFormat(table.format())
         held, self._holding = self._holding, True
         try:
-            if wide:
-                fmt.setColumnWidthConstraints(
-                    [QTextLength(QTextLength.Type.FixedLength, width) for width in self._columns])
-                fmt.setWidth(QTextLength(QTextLength.Type.FixedLength,
-                                         self._need - 2 * self.document().documentMargin()))
-                self.setLineWrapMode(QTextEdit.LineWrapMode.FixedPixelWidth)
-                if self.lineWrapColumnOrWidth() != self._need:
-                    self.setLineWrapColumnOrWidth(self._need)
-            else:
-                fmt.setColumnWidthConstraints([])
-                fmt.setWidth(QTextLength(QTextLength.Type.PercentageLength, 100))
-                self.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
-                self.horizontalScrollBar().setValue(0)
             edit = QTextCursor(self.document())
             edit.beginEditBlock()
-            table.setFormat(fmt)
+            _apply_table_constraints(table, self, wide)
             if restyle:
                 _style_table(table, whole_numbers=True if wide else None)
             edit.endEditBlock()
@@ -1344,7 +1524,7 @@ def _set_family(fmt: QTextCharFormat, family: str) -> None:
     fmt.setFontFamilies([family])
 
 
-def _is_code_block(block) -> bool:
+def _is_code_block(block, table_probe: QTextCursor | None = None) -> bool:
 
 
     if not block.isValid():
@@ -1353,8 +1533,14 @@ def _is_code_block(block) -> bool:
     tagged = bool(fmt.nonBreakableLines() or (
         _BLOCK_CODE_LANGUAGE is not None and fmt.hasProperty(_BLOCK_CODE_LANGUAGE)))
 
-    if tagged and QTextCursor(block).currentTable() is not None:
-        return False
+    if tagged:
+        if table_probe is not None:
+            table_probe.setPosition(block.position())
+            in_table = table_probe.currentTable() is not None
+        else:
+            in_table = QTextCursor(block).currentTable() is not None
+        if in_table:
+            return False
     if tagged and not block.text():
         nxt = block.next()
         if not nxt.isValid():
@@ -1378,6 +1564,76 @@ def _is_filler(block) -> bool:
     return not block.text() and block.textList() is None and not _is_rule(block)
 
 
+def _apply_table_constraints(table, view: TableView, wide: bool) -> None:
+    fmt = QTextTableFormat(table.format())
+    fmt.setBorder(0)
+    fmt.setCellPadding(_TABLE_CELL_PAD)
+    fmt.setCellSpacing(0)
+    fmt.setTopMargin(2)
+    fmt.setBottomMargin(_PARAGRAPH_GAP)
+    if wide:
+        fmt.setColumnWidthConstraints(
+            [QTextLength(QTextLength.Type.FixedLength, width) for width in view._columns])
+        fmt.setWidth(QTextLength(QTextLength.Type.FixedLength,
+                                 view._need - 2 * view.document().documentMargin()))
+        view.setLineWrapMode(QTextEdit.LineWrapMode.FixedPixelWidth)
+        if view.lineWrapColumnOrWidth() != view._need:
+            view.setLineWrapColumnOrWidth(view._need)
+    else:
+        fmt.setColumnWidthConstraints([])
+        fmt.setWidth(QTextLength(QTextLength.Type.PercentageLength, 100))
+        view.setLineWrapMode(QTextEdit.LineWrapMode.WidgetWidth)
+        view.horizontalScrollBar().setValue(0)
+    table.setFormat(fmt)
+
+
+def _style_table_header(table) -> None:
+    cols = table.columns()
+    if table.rows() <= 0 or cols <= 0:
+        return
+    head_chars = QTextCharFormat()
+    _set_pixel_size(head_chars, FONT_HINT)
+    head_chars.setFontWeight(_weight(False))
+    head_chars.setForeground(QBrush(qcolor(INK_2)))
+    for col in range(cols):
+        cell = table.cellAt(0, col)
+        cell_format = cell.format()
+        cell_format.setBackground(QBrush(qcolor(INSET)))
+        cell.setFormat(cell_format)
+        _cell_cursor(cell).mergeCharFormat(head_chars)
+
+
+def _style_table_range(
+    table,
+    start_row: int,
+    end_row: int,
+    numeric: list[bool],
+    whole: bool,
+    cols_filter=None,
+) -> None:
+    right = resolve_qt_enum(Qt, "AlignmentFlag", "AlignRight")
+    left = resolve_qt_enum(Qt, "AlignmentFlag", "AlignLeft")
+    figures = QTextCharFormat()
+    tabular = _tabular_figures(figures)
+    cols = cols_filter if cols_filter is not None else range(table.columns())
+    for col in cols:
+        is_num = numeric[col]
+        body_fmt = QTextBlockFormat()
+        body_fmt.setAlignment(right if is_num else left)
+        body_fmt.setNonBreakableLines(bool(whole and is_num))
+        for row in range(start_row, end_row):
+            cell = table.cellAt(row, col)
+            cursor = _cell_cursor(cell)
+            if row == 0:
+                hf = QTextBlockFormat()
+                hf.setAlignment(right if is_num else left)
+                cursor.mergeBlockFormat(hf)
+                continue
+            if is_num and tabular:
+                cursor.mergeCharFormat(figures)
+            cursor.mergeBlockFormat(body_fmt)
+
+
 def _style_table(table, whole_numbers: bool | None = None) -> None:
 
 
@@ -1385,45 +1641,28 @@ def _style_table(table, whole_numbers: bool | None = None) -> None:
     rows, cols = table.rows(), table.columns()
     if rows <= 0 or cols <= 0:
         return
-    right = resolve_qt_enum(Qt, "AlignmentFlag", "AlignRight")
     numeric = []
+    max_num = []
+    metrics = QFontMetricsF(table.document().defaultFont())
     for col in range(cols):
         body = [_cell_text(table.cellAt(row, col)) for row in range(1, rows)]
-        body = [text for text in body if text]
-        numeric.append(bool(body) and all(_NUMERIC_CELL.match(text) for text in body))
-    head_chars = QTextCharFormat()
-    _set_pixel_size(head_chars, FONT_HINT)
-    head_chars.setFontWeight(_weight(False))
-    head_chars.setForeground(QBrush(qcolor(INK_2)))
-    figures = QTextCharFormat()
-    tabular = _tabular_figures(figures)
-
-
-
-    metrics = QFontMetricsF(table.document().defaultFont())
-    numbers_px = sum(max(metrics.horizontalAdvance(_cell_text(table.cellAt(row, col))) for row in range(1, rows))
-                     + 2 * _TABLE_CELL_PAD + 2 for col in range(cols) if numeric[col])
+        non_empty = [text for text in body if text]
+        is_num = bool(non_empty) and all(_NUMERIC_CELL.match(text) for text in non_empty)
+        numeric.append(is_num)
+        max_num.append(max((metrics.horizontalAdvance(t) for t in non_empty), default=0.0) if is_num else 0.0)
+    _style_table_header(table)
+    numbers_px = sum(max_num[col] + 2 * _TABLE_CELL_PAD + 2 for col in range(cols) if numeric[col])
     whole = numbers_px + _WORDS_MIN_PX * numeric.count(False) <= _NARROW_TEXT_PX
     if whole_numbers is not None:
         whole = whole_numbers
+    right = resolve_qt_enum(Qt, "AlignmentFlag", "AlignRight")
     for col in range(cols):
-        for row in range(rows):
-            cell = table.cellAt(row, col)
-            cursor = _cell_cursor(cell)
-            if row == 0:
-                cell_format = cell.format()
-                cell_format.setBackground(QBrush(qcolor(INSET)))
-                cell.setFormat(cell_format)
-                cursor.mergeCharFormat(head_chars)
-            elif numeric[col] and tabular:
-                cursor.mergeCharFormat(figures)
-            block_format = QTextBlockFormat()
-            if numeric[col]:
-                block_format.setAlignment(right)
-
-
-            block_format.setNonBreakableLines(bool(row and whole and numeric[col]))
-            cursor.mergeBlockFormat(block_format)
+        if numeric[col]:
+            header_cursor = _cell_cursor(table.cellAt(0, col))
+            hf = QTextBlockFormat()
+            hf.setAlignment(right)
+            header_cursor.mergeBlockFormat(hf)
+    _style_table_range(table, 1, rows, numeric, whole)
 
 
 def _cell_cursor(cell) -> QTextCursor:
@@ -1439,7 +1678,7 @@ def _cell_text(cell) -> str:
 _WORD = re.compile(r"[^\s-]+-?")
 
 
-def _cell_widths(cell, base: QFont) -> tuple:
+def _cell_widths(cell, base: QFont, metrics_cache: dict | None = None) -> tuple:
 
 
 
@@ -1460,7 +1699,16 @@ def _cell_widths(cell, base: QFont) -> tuple:
                     width += fmt.toImageFormat().width() * len(text)
                 else:
 
-                    metrics = QFontMetricsF(fmt.font().resolve(base))
+                    resolved = fmt.font().resolve(base)
+                    if metrics_cache is not None:
+                        key = (resolved.family(), resolved.pixelSize(), resolved.pointSizeF(),
+                               resolved.weight(), resolved.italic())
+                        metrics = metrics_cache.get(key)
+                        if metrics is None:
+                            metrics = QFontMetricsF(resolved)
+                            metrics_cache[key] = metrics
+                    else:
+                        metrics = QFontMetricsF(resolved)
                     width += metrics.horizontalAdvance(text)
                     word = max([word] + [metrics.horizontalAdvance(w) for w in _WORD.findall(text)])
             it += 1
@@ -1513,8 +1761,15 @@ def _frames(frame):
         yield from _frames(child)
 
 
+_MAX_MARKDOWN_CHARS = 256 * 1024
+_TABLE_MEASURE_ROW_CAP = 500
+
+
 def _import_markdown(doc, text: str) -> None:
 
+    if len(text) > _MAX_MARKDOWN_CHARS:
+        doc.setPlainText(text[:_MAX_MARKDOWN_CHARS] + "\n...")
+        return
     if _MARKDOWN_FEATURES is None:
         doc.setMarkdown(soft_breaks(text))
     else:
@@ -1581,6 +1836,7 @@ class _Stream:
 
     def __init__(self):
         self.text = ""
+        self.has_rtl = False
         self.cuts = _StreamCuts()
         self.stable = 0
         self.stable_pos = 0

@@ -18,15 +18,15 @@
 
 
 
+
 from __future__ import annotations
 
+import functools
 import html
-from urllib.parse import quote, urlencode
 
-from qgis.PyQt.QtCore import QCoreApplication, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QIcon
 from qgis.PyQt.QtWidgets import (
-    QApplication,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -36,37 +36,35 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from ..core.qt_compat import disconnect_quietly, one_shot
+from ..core.qt_compat import disconnect_quietly
 from ..core.quota_view import WARN_AT_RUNS_LEFT
 from ..core.served_state import (
+    get_contact_url,
     get_pro_offer,
     get_pro_price,
     get_pro_price_excludes_tax,
     get_pro_runs_per_month,
     get_promo_active,
     get_student_offer,
-    get_support_email,
     offer_text,
 )
-from .external_links import open_email, open_external_url
+from ..core.telemetry_errors import report_exception
+from .external_links import open_external_url
 from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
 from .style import (
+    _BTN_ICON,
     _BTN_OFFER_PILL,
     ACCENT_INK,
-    CARD_PADDING,
     FONT_BODY,
     FONT_HINT,
     FONT_PROSE,
-    HOVER,
-    HOVER_ON,
+    HIT_PX,
     INK,
     INK_2,
     INK_3,
-    INSET,
     LINE,
     OFFER_PILL_PX,
-    RADIUS_CONTROL,
     RADIUS_PANEL,
     SPACE_CARD,
     SPACE_OUTER,
@@ -75,6 +73,7 @@ from .style import (
     WEIGHT_MEDIUM,
     keyboard_ring,
 )
+from .team_questions import TeamQuestions, contact_form_url, open_contact_page
 from .tool_describe import group_number
 
 
@@ -87,31 +86,27 @@ _CARD_QSS = (
 _TITLE_QSS = f"font-size: {FONT_PROSE}px; font-weight: {WEIGHT_MEDIUM}; color: {INK};"
 _NOTE_QSS = f"font-size: {FONT_BODY}px; color: {INK_2};"
 _CAPTION_QSS = f"font-size: {FONT_HINT}px; color: {INK_3};"
-_EMAIL_QSS = (f"QWidget#quotaEmail {{ background: {INSET}; border: 1px solid {LINE};"
-              f" border-radius: {RADIUS_CONTROL}px; }}")
-_ADDRESS_QSS = f"font-size: {FONT_BODY}px; color: {INK}; background: transparent; border: none;"
-_COPY_PX = 24
-_BTN_COPY = scale_qss_font_px(
-    f"QPushButton {{ background: {SURFACE}; color: {INK}; border: 1px solid {LINE};"
-    f" border-radius: {RADIUS_CONTROL - 2}px; padding: 0 8px; font-size: {FONT_HINT}px;"
-    f" font-weight: {WEIGHT_MEDIUM}; }}"
-    f"QPushButton:hover {{ background: {HOVER}; }}"
-    f"QPushButton:pressed {{ background: {HOVER_ON}; }}"
-    f'QPushButton[ring="true"]:focus {{ border: 2px solid {ACCENT_INK}; padding: 0 8px; outline: none; }}'
-)
-_CARD_MARGINS = (14, 12, 12, 14)
+_CARD_MARGINS = (16, 12, 12, 16)
 _CLOSE_PX = 16
 
 _SEAT_W, _SEAT_H = 36, 46
 
 _BUTTON_PAD = 44
-_COPIED_MS = 2000
-_MAILTO_MAX = 1800
 _WARNING_QSS = f"font-size: {FONT_HINT}px; color: {INK}; font-weight: {WEIGHT_MEDIUM}; background: transparent;"
 
 
 def _link(href: str, text: str) -> str:
     return f'<a href="{href}" style="color: {INK_2}; text-decoration: none;">{html.escape(text)}</a>'
+
+
+def _note_html(text: str) -> str:
+
+    return html.escape(text).replace("\n", "<br>")
+
+
+def company_form_url() -> str:
+
+    return contact_form_url(get_contact_url(), "plugin_checkout", "company")
 
 
 _STUDENT_SEEN: set = set()
@@ -273,7 +268,32 @@ def trial_promise(days: int, _ends_on: str | None = None) -> str:
     return f"{trial_cta(days)}. {trial_reassurance()}"
 
 
+def _never_blank(plain: str):
+
+
+
+
+
+
+
+    def decorate(show):
+        @functools.wraps(show)
+        def shown(self, *args, **kwargs):
+            try:
+                show(self, *args, **kwargs)
+            except Exception as error:  # noqa: BLE001
+                report_exception(error, "card_fallback", __name__, slot=show.__name__)
+                if not plain:
+                    self.clear()
+                    return
+                self._title.setText(QCoreApplication.translate("QuotaCard", plain))
+                self.show()
+        return shown
+    return decorate
+
+
 class QuotaCard(QWidget):
+
 
 
 
@@ -297,7 +317,6 @@ class QuotaCard(QWidget):
         super().__init__(parent)
         self.state = ""
         self.moment = ""
-        self._trial = None
         self._labels = ("", "")
 
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
@@ -326,44 +345,38 @@ class QuotaCard(QWidget):
         self._title.setTextFormat(Qt.TextFormat.PlainText)
         self._title.setStyleSheet(scale_qss_font_px(_TITLE_QSS))
         head.addWidget(self._title, 1)
+        self._step = QLabel(self._card)
+        self._step.setStyleSheet(scale_qss_font_px(_CAPTION_QSS))
+        self._step.hide()
+        head.addWidget(self._step, 0, Qt.AlignmentFlag.AlignTop)
         self._close = QToolButton(self._card)
         self._close.setIcon(QIcon(pixmap_for(self._close, "close", _CLOSE_PX, QColor(INK_3))))
         self._close.setAutoRaise(True)
         self._close.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._close.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._close.setFixedSize(scale_px_length(HIT_PX), scale_px_length(HIT_PX))
         self._close.setAccessibleName(self.tr("Close"))
         self._close.setToolTip(self.tr("Close"))
-        self._close.setStyleSheet("QToolButton { background: transparent; border: none; }")
+        self._close.setStyleSheet(_BTN_ICON)
+        keyboard_ring(self._close)
         self._close.clicked.connect(self._on_close)
         head.addWidget(self._close, 0, Qt.AlignmentFlag.AlignTop)
         col.addLayout(head)
+
         self._note = QLabel(self._card)
-        self._note.setTextFormat(Qt.TextFormat.PlainText)
+        self._note.setTextFormat(Qt.TextFormat.RichText)
         self._note.setStyleSheet(scale_qss_font_px(_NOTE_QSS))
+        self._note.linkActivated.connect(self._on_link)
         col.addWidget(self._note)
 
-        self._email = QWidget(self._card)
-        self._email.setObjectName("quotaEmail")
-        self._email.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self._email.setStyleSheet(_EMAIL_QSS)
-        email = QHBoxLayout(self._email)
-        email.setContentsMargins(CARD_PADDING, SPACE_TIGHT, SPACE_TIGHT, SPACE_TIGHT)
-        email.setSpacing(SPACE_CARD)
-        self._address = QLabel(self._email)
-        self._address.setStyleSheet(scale_qss_font_px(_ADDRESS_QSS))
-        self._address.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._address.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        email.addWidget(self._address, 1)
-        self._copy = QPushButton(self._copy_label(), self._email)
-        self._copy.setStyleSheet(_BTN_COPY)
-        keyboard_ring(self._copy)
-        self._copy.setFixedHeight(scale_px_length(_COPY_PX))
-        self._copy.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._copy.setAutoDefault(False)
-        self._copy.clicked.connect(self._copy_email)
-        email.addWidget(self._copy, 0)
-        self._email.hide()
-        col.addSpacing(SPACE_TIGHT)
-        col.addWidget(self._email)
+        self._team_q = TeamQuestions("team_card", "", company_form_url, self._card)
+        self._team_q.changed.connect(self._team_changed)
+        self._team_q.answered.connect(lambda: self.contact_requested.emit(self._where()))
+        self._team_q.booked.connect(lambda: self.contact_requested.emit(self._where() + ":book"))
+        self._team_q.sent.connect(lambda: self.moment_changed.emit("sent"))
+        self._team_q.back_out.connect(lambda: self.plans_requested.emit("checkout_return"))
+        self._team_q.hide()
+        col.addWidget(self._team_q)
         self._button = QPushButton(self._card)
         self._button.setStyleSheet(_BTN_OFFER_PILL)
         keyboard_ring(self._button)
@@ -378,14 +391,21 @@ class QuotaCard(QWidget):
         self._links = QLabel(self._card)
         self._links.setStyleSheet(scale_qss_font_px(_CAPTION_QSS))
         self._links.setTextFormat(Qt.TextFormat.RichText)
-        self._links.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse
+        self._links.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
+                                            | Qt.TextInteractionFlag.LinksAccessibleByMouse
                                             | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
         self._links.linkActivated.connect(self._on_link)
         col.addWidget(self._links)
         for label in (self._title, self._note, self._caption, self._links):
             label.setWordWrap(True)
-        for label in (self._title, self._note, self._caption, self._address):
+        for label in (self._title, self._caption):
             label.setTextFormat(Qt.TextFormat.PlainText)
+
+        for label in (self._title, self._caption):
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._note.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
+                                           | Qt.TextInteractionFlag.LinksAccessibleByMouse
+                                           | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
         self.hide()
 
     def seat(self) -> QWidget:
@@ -401,7 +421,7 @@ class QuotaCard(QWidget):
 
     def focus_widget(self) -> QWidget:
 
-        return self._email if self._email.isVisible() else self._button
+        return self._team_q.focus_widget() if self._team_q.isVisible() else self._button
 
     def offers(self) -> bool:
 
@@ -409,6 +429,7 @@ class QuotaCard(QWidget):
 
 
 
+    @_never_blank("")
     def show_low(self, left: int, reset_text: str = "", trial: tuple | None = None) -> None:
 
 
@@ -426,9 +447,13 @@ class QuotaCard(QWidget):
         self._offer(trial, wall=False)
         self._moment("low")
 
+    @_never_blank(QT_TRANSLATE_NOOP("QuotaCard", "You used all your tasks this month"))
     def show_exhausted(self, is_subscriber: bool, limit: int, reset_text: str = "",
                        trial: tuple | None = None, account_cap: str | None = None,
                        start_now: bool = False) -> None:
+
+
+
 
 
 
@@ -457,18 +482,27 @@ class QuotaCard(QWidget):
             return
         self.state = "free_out"
         if account_cap is not None:
-            self._set(self.tr("Free AI Agent was already used by other accounts on this computer."),
-                      account_cap or self.tr("Upgrade to Pro to keep going. Shared computer or a mistake? Write to "
-                                             "{email}.").format(
-                          email=get_support_email()))
+            note = account_cap or (
+                offer_text("cap.note.trial", self.tr(
+                    "Other accounts on this computer already used the free plan. Try Pro free for a week."))
+                if trial else offer_text("cap.note.pro", self.tr(
+                    "Other accounts on this computer already used the free plan. Upgrade to Pro to keep going.")))
+            self._set(offer_text("cap.title", self.tr("No free tasks left on this computer")), note)
         else:
             self._set(offer_text("wall.title", self.tr("You used your last task")),
                       offer_text("wall.note.date", self.tr("Your tasks reset on {date}."), date=reset_text)
                       if reset_text
                       else offer_text("wall.note.reset", self.tr("Your tasks reset next month.")))
         self._offer(trial, wall=True)
+        if account_cap is not None:
+
+
+            self._caption.hide()
+            self._links.setText(_link("cap", self.tr("Shared computer or a mistake? Contact us")))
+            self._links.show()
         self._moment("wall")
 
+    @_never_blank(QT_TRANSLATE_NOOP("QuotaCard", "Your Pro payment failed"))
     def show_payment_failed(self, amount: str = "", declined: bool = False) -> None:
 
 
@@ -493,26 +527,22 @@ class QuotaCard(QWidget):
         self._links.hide()
         self._moment("payment")
 
+    @_never_blank("")
     def show_checkout_return(self, trial: tuple | None = None) -> None:
 
 
 
+
+        del trial
+        if self.state == "checkout_return":
+            self._moment("return")
+            return
         self.state = "checkout_return"
-        self._trial = trial
-        self._set(offer_text("return.title", self.tr("Need Pro for work?")),
-                  offer_text("return.note.trial", self.tr(
-                      "No card? Contact us to start your free trial."))
-                  if trial else offer_text("return.note", self.tr(
-                      "No card? Contact us to pay by invoice.")), close=True)
-        self._address.setText(get_support_email())
-        self._copy.setText(self._copy_label())
-        self._email.show()
-        self._button_says(offer_text("return.button", self.tr("Contact us")))
-        self._route_button(self._write)
-        self._links.setText(_link("plans", offer_text("return.back", self.tr("Back to Pro"))))
-        self._links.show()
+        self._team_q.first_back = offer_text("return.back", self.tr("Back to Pro"))
+        self._team_q.start()
         self._moment("return")
 
+    @_never_blank(QT_TRANSLATE_NOOP("QuotaCard", "Welcome to Pro"))
     def show_pro_welcome(self, limit: int, trial_until: str = "") -> None:
 
 
@@ -529,17 +559,38 @@ class QuotaCard(QWidget):
 
     def clear(self) -> None:
         self.state = self.moment = ""
+        self._team_q.stop()
         self.hide()
 
 
 
     def _set(self, title: str, note: str, close: bool = False) -> None:
         self._title.setText(title)
-        self._note.setText(note)
+        self._note.setText(_note_html(note))
         self._note.setVisible(bool(note))
         self._close.setVisible(close)
-        self._email.hide()
         self._caption.hide()
+        self._step.hide()
+
+        self._team_q.stop()
+        self._team_q.hide()
+
+
+
+    def _team_changed(self) -> None:
+
+        team = self._team_q
+        self._title.setText(team.title())
+        note = team.question()
+        self._note.setText(_note_html(note))
+        self._note.setVisible(bool(note))
+        self._close.setVisible(True)
+        step = team.step_label()
+        self._step.setText(step)
+        self._step.setVisible(bool(step))
+        for widget in (self._button, self._caption, self._links):
+            widget.hide()
+        team.show()
 
     def _moment(self, moment: str) -> None:
         self.show()
@@ -548,6 +599,7 @@ class QuotaCard(QWidget):
             self.moment_changed.emit(moment)
 
     def _offer(self, trial: tuple | None, wall: bool) -> None:
+
 
 
         where = self._where()
@@ -572,14 +624,11 @@ class QuotaCard(QWidget):
         self._caption.setVisible(wall and bool(text))
         self._route_button(lambda: self.plans_requested.emit(where))
         student = get_student_offer()
-        student = student and student["state"] == "offer"
+        student = not wall and student and student["state"] == "offer"
         if student:
             self._links.setText(_link("student", get_student_offer()["label"]))
-            note_student_offer_shown(self._student_surface())
+            note_student_offer_shown("low_card")
         self._links.setVisible(bool(student))
-
-    def _student_surface(self) -> str:
-        return "low_card" if self.state == "free_low" else "wall"
 
     def _button_says(self, label: str, short: str = "") -> None:
         self._labels = (label, short or label)
@@ -609,10 +658,10 @@ class QuotaCard(QWidget):
 
     def _on_link(self, href: str) -> None:
         if href == "student":
-            open_student_offer(self._student_surface(), self.window() or self)
+            open_student_offer("low_card", self.window() or self)
         elif href == "plans":
             self.plans_requested.emit("checkout_return")
-        elif href == "write":
+        elif href in ("write", "cap"):
             self._write()
 
     def _on_close(self) -> None:
@@ -621,43 +670,7 @@ class QuotaCard(QWidget):
     def _write(self) -> None:
 
         self.contact_requested.emit(self._where())
-        address = get_support_email()
-        if self.state == "paid_out":
-            kind, subject, body = "more", self.tr("More AI Agent tasks this month"), self.tr(
-                "Hello,\n\nI used all my AI Agent tasks this month. Could you raise my quota?\n\nThank you")
-        elif self._trial:
-            kind, subject, body = "trial", self.tr("AI Agent Pro for work, without a card"), self.tr(
-                "Hello,\n\nI'd like to use AI Agent Pro at work but I can't pay by card. "
-                "Could you set up the 7 free days for us?\n\nCompany:\nName:\n\nThank you")
-        else:
-            kind, subject, body = "invoice", self.tr("AI Agent Pro for work, by invoice"), self.tr(
-                "Hello,\n\nI'd like to use AI Agent Pro at work but I can't pay by card. "
-                "Could you send my company an invoice or a quote?\n\nCompany:\nName:\n\nThank you")
-        subject = offer_text(f"mail.{kind}.subject", subject)
-        shipped, body = body, offer_text(f"mail.{kind}.body", body)
-
-
-        query = urlencode({"subject": subject, "body": body.replace("\r\n", "\n").replace("\n", "\r\n")},
-                          quote_via=quote)
-        if len(query) > _MAILTO_MAX:
-            query = urlencode({"subject": subject, "body": shipped.replace("\n", "\r\n")}, quote_via=quote)
-        open_email(f"mailto:{address}?{query}", address, parent=self.window() or self)
-
-    def _copy_email(self) -> None:
-        try:
-            QApplication.clipboard().setText(get_support_email())
-        except (RuntimeError, AttributeError):
-            return
-        self.contact_requested.emit(self._where() + ":copy")
-        self._copy.setText(offer_text("return.copied", self.tr("Copied")))
-        self.moment_changed.emit("copied")
-
-        if getattr(self, "_copied_timer", None) is None:
-            self._copied_timer = one_shot(self, lambda: self._copy.setText(self._copy_label()))
-        self._copied_timer.start(_COPIED_MS)
-
-    def _copy_label(self) -> str:
-        return offer_text("return.copy", self.tr("Copy"))
+        open_contact_page(self, "question")
 
     def _route_button(self, slot) -> None:
         disconnect_quietly(self._button, "clicked")

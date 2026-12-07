@@ -45,11 +45,15 @@ def skewness(values: list):
     count = len(values)
     if count < 8:
         return None
-    mean = sum(values) / count
-    m2 = sum((v - mean) ** 2 for v in values) / count
-    if m2 <= 0:
+    import numpy as np
+
+    arr = np.asarray(values, dtype=np.float64)
+    diff = arr - float(arr.mean())
+    sq = diff * diff
+    m2 = float(sq.mean())
+    if m2 <= 0.0:
         return None
-    m3 = sum((v - mean) ** 3 for v in values) / count
+    m3 = float((sq * diff).mean())
     return m3 / m2 ** 1.5
 
 
@@ -104,9 +108,19 @@ def class_counts(values: list, ranges: list[tuple[float, float]]) -> list[int]:
 
     if not ranges:
         return []
-    counts = [0] * len(ranges)
+    n_ranges = len(ranges)
+    if not values:
+        return [0] * n_ranges
+    uppers = [high for _, high in ranges]
+    if len(values) >= 64 and all(uppers[i] <= uppers[i + 1] for i in range(n_ranges - 1)):
+        import numpy as np
+
+        idx = np.searchsorted(np.asarray(uppers, dtype=np.float64), np.asarray(values, dtype=np.float64), side="left")
+        np.minimum(idx, n_ranges - 1, out=idx)
+        return np.bincount(idx, minlength=n_ranges).tolist()
+    counts = [0] * n_ranges
     for value in values:
-        for i, (_, high) in enumerate(ranges):
+        for i, high in enumerate(uppers):
             if value <= high:
                 counts[i] += 1
                 break
@@ -240,6 +254,11 @@ def raster_codes(layer, band: int = 1, strict: bool = True) -> list:
     rules = _rules("raster_codes") if strict else {}
     if strict and (not rules.get("max_codes") or not rules.get("max_consecutive")):
         return []
+    if strict:
+        from ..core.invariants import _is_remote_or_vrt_raster
+
+        if _is_remote_or_vrt_raster(layer):
+            return []
     try:
         if not is_integer_band(layer, band):
             return [] if strict else _whole_float_codes(layer, band)
@@ -279,34 +298,36 @@ def _whole_float_codes(layer, band: int) -> list:
 
 
 
-    from array import array
-
+    import numpy as np
     from qgis.core import Qgis
 
     provider = layer.dataProvider()
     kind = provider.dataType(int(band))
-    code = {enum_member(Qgis, "DataType", "Float32", None): "f",
-            enum_member(Qgis, "DataType", "Float64", None): "d"}.get(kind)
-    if code is None:
+    dtype = {enum_member(Qgis, "DataType", "Float32", None): np.float32,
+             enum_member(Qgis, "DataType", "Float64", None): np.float64}.get(kind)
+    if dtype is None:
         return []
     width = max(1, min(500, layer.width()))
     height = max(1, min(500, layer.height()))
     block = provider.block(int(band), layer.extent(), width, height)
     if block is None or not block.isValid():
         return []
-    values = array(code)
-    values.frombytes(bytes(block.data()))
+    arr = np.frombuffer(block.data(), dtype=dtype)
     nodata = provider.sourceNoDataValue(int(band)) if provider.sourceHasNoDataValue(int(band)) else None
-    found = set()
-    for value in values:
-        if math.isnan(value) or value == nodata:
-            continue
-        if value != math.floor(value):
-            return []
-        found.add(int(value))
-        if len(found) > 256:
-            return []
-    return sorted(found)
+    valid = ~np.isnan(arr)
+    if nodata is not None:
+        valid &= arr != nodata
+    vals = arr[valid]
+    if vals.size == 0:
+        return []
+    if not np.all(np.isfinite(vals)):
+        return []
+    if np.any(vals != np.floor(vals)):
+        return []
+    unique = np.unique(vals)
+    if unique.size > 256:
+        return []
+    return [int(v) for v in unique]
 
 
 
@@ -343,33 +364,50 @@ def _oklab_srgb(lab: tuple):
                  for c in (min(1.0, max(0.0, v)) for v in rgb))
 
 
-def category_colors(count: int, areas: bool) -> list:
+_OKLAB_CANDIDATES: dict[bool, list[tuple[tuple[float, float, float], tuple[float, float, float]]]] = {}
+_OTHER_GREY_OKLAB: tuple[float, float, float] | None = None
 
 
-
-    from qgis.PyQt.QtGui import QColor
-
-    scheme = _rules("categories").get("area_colours" if areas else "mark_colours") or []
-    out = [QColor(hex_) for hex_ in scheme[:count]]
-    if count <= len(scheme):
-        return out
-    taken = [_srgb_oklab((c.redF(), c.greenF(), c.blueF())) for c in out]
-    grey = _srgb_oklab((_OTHER_GREY,) * 3)
+def _oklab_candidates(areas: bool) -> list[tuple[tuple[float, float, float], tuple[float, float, float]]]:
+    cached = _OKLAB_CANDIDATES.get(areas)
+    if cached is not None:
+        return cached
     candidates = []
     for lightness in ((0.88, 0.80, 0.72, 0.64) if areas else (0.74, 0.64, 0.54, 0.44)):
         for chroma in (0.06, 0.10, 0.14):
             for step in range(36):
                 hue = math.radians(step * 10)
                 lab = (lightness, chroma * math.cos(hue), chroma * math.sin(hue))
-                if _oklab_srgb(lab) is not None:
-                    candidates.append(lab)
+                srgb = _oklab_srgb(lab)
+                if srgb is not None:
+                    candidates.append((lab, srgb))
+    _OKLAB_CANDIDATES[areas] = candidates
+    return candidates
 
-    nearest = [min(math.dist(lab, t) for t in [*taken, grey]) for lab in candidates]
+
+def category_colors(count: int, areas: bool) -> list:
+
+
+
+    from qgis.PyQt.QtGui import QColor
+
+    global _OTHER_GREY_OKLAB
+    scheme = _rules("categories").get("area_colours" if areas else "mark_colours") or []
+    out = [QColor(hex_) for hex_ in scheme[:count]]
+    if count <= len(scheme):
+        return out
+    taken = [_srgb_oklab((c.redF(), c.greenF(), c.blueF())) for c in out]
+    if _OTHER_GREY_OKLAB is None:
+        _OTHER_GREY_OKLAB = _srgb_oklab((_OTHER_GREY,) * 3)
+    candidates = _oklab_candidates(areas)
+    anchors = [*taken, _OTHER_GREY_OKLAB]
+
+    nearest = [min(math.dist(lab, t) for t in anchors) for lab, _ in candidates]
     for _ in range(min(count - len(out), _GREEDY_MAX)):
         pick = max(range(len(candidates)), key=nearest.__getitem__)
-        best = candidates[pick]
-        out.append(QColor.fromRgbF(*_oklab_srgb(best)))
-        nearest = [min(d, math.dist(lab, best)) for lab, d in zip(candidates, nearest)]
+        best_lab, best_srgb = candidates[pick]
+        out.append(QColor.fromRgbF(*best_srgb))
+        nearest = [min(d, math.dist(lab, best_lab)) for (lab, _), d in zip(candidates, nearest)]
         nearest[pick] = -1.0
 
     return [out[i % len(out)] for i in range(count)]

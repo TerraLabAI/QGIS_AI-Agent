@@ -450,7 +450,13 @@ class _PopIn(QVariantAnimation):
         self.start()
 
     def _step(self, value) -> None:
-        popover, share = self.parent(), float(value)
+        from ..core.qt_compat import qt_deleted
+
+        popover = self.parent()
+        if popover is None or qt_deleted(popover):
+            self.stop()
+            return
+        share = float(value)
         popover.setWindowOpacity(share)
         if self._from:
             popover.move(self._at.x(), round(self._at.y() + (1.0 - share) * self._from))
@@ -520,18 +526,46 @@ def place_by_box(popover, box, right: bool = False) -> bool:
     return below
 
 
-def size_within_screen(dialog, width: int, height: int,
-                       min_width: int = 0, min_height: int = 0) -> None:
+def size_to_screen(dialog, name: str, base: tuple, share: tuple, cap: tuple,
+                   minimum: tuple) -> None:
 
-    available = available_screen_rect(dialog)
+
+
+
+    host = dialog.parentWidget()
+    available = available_screen_rect(host.window() if host is not None else dialog)
+    key = f"TerraLab/AIAgent/window/{name}"
+    try:
+        from qgis.core import QgsSettings
+
+        kept = str(QgsSettings().value(key, "") or "")
+        kept_w, kept_h = (int(part) for part in kept.split("x"))
+    except (ImportError, ValueError, TypeError):
+        kept_w = kept_h = 0
+    width, height = int(base[0]), int(base[1])
+    min_w, min_h = int(minimum[0]), int(minimum[1])
+    if available is not None:
+        width = max(width, min(int(cap[0]), round(available.width() * share[0])))
+        height = max(height, min(int(cap[1]), round(available.height() * share[1])))
+    if kept_w >= min_w and kept_h >= min_h:
+        width, height = kept_w, kept_h
     if available is not None:
         cap_w = max(1, available.width() - _SCREEN_EDGE_MARGIN_PX)
         cap_h = max(1, available.height() - _SCREEN_EDGE_MARGIN_PX)
         width, height = min(width, cap_w), min(height, cap_h)
-        min_width, min_height = min(min_width, cap_w), min(min_height, cap_h)
-    if min_width or min_height:
-        dialog.setMinimumSize(min_width, min_height)
+        min_w, min_h = min(min_w, cap_w), min(min_h, cap_h)
+    dialog.setMinimumSize(min_w, min_h)
     dialog.resize(width, height)
+
+    def remember(_result=0):
+        try:
+            from qgis.core import QgsSettings
+
+            QgsSettings().setValue(key, f"{dialog.width()}x{dialog.height()}")
+        except (ImportError, RuntimeError):
+            pass
+
+    dialog.finished.connect(remember)
 
 
 def watch_screen_changes(root) -> bool:
@@ -570,11 +604,17 @@ def watch_screen_changes(root) -> bool:
         return True
 
     def repaint(_screen=None):
+        from ..core.qt_compat import qt_deleted
+
+        if qt_deleted(root):
+            return
         try:
             targets = [root] + list(root.findChildren(QWidget))
         except RuntimeError:
             return
         for widget in targets:
+            if qt_deleted(widget):
+                continue
             try:
                 QApplication.sendEvent(widget, QEvent(QEvent.Type.PaletteChange))
             except (RuntimeError, TypeError):
@@ -584,6 +624,16 @@ def watch_screen_changes(root) -> bool:
         handle.screenChanged.connect(repaint)
     except (AttributeError, TypeError):
         return False
+
+    def _disconnect(_obj=None, h=handle, fn=repaint):
+        from ..core.qt_compat import disconnect_quietly
+
+        disconnect_quietly(h, "screenChanged", fn)
+
+    try:
+        root.destroyed.connect(_disconnect)
+    except (AttributeError, TypeError, RuntimeError):
+        pass
 
 
     root._screen_watch = repaint

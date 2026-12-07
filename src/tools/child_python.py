@@ -167,6 +167,123 @@ def _qgis_package_parent() -> list:
         return []
 
 
+def _module_paths() -> list:
+
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.K32EnumProcessModulesEx.argtypes = (wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD,
+                                                ctypes.POINTER(wintypes.DWORD), wintypes.DWORD)
+        k32.GetModuleFileNameW.argtypes = (ctypes.c_void_p, wintypes.LPWSTR, wintypes.DWORD)
+        handles = (ctypes.c_void_p * 4096)()
+        needed = wintypes.DWORD()
+        if not k32.K32EnumProcessModulesEx(k32.GetCurrentProcess(), handles, ctypes.sizeof(handles),
+                                           ctypes.byref(needed), 3):
+            return []
+        name = ctypes.create_unicode_buffer(1024)
+        paths = []
+        for handle in handles[:min(needed.value // ctypes.sizeof(ctypes.c_void_p), len(handles))]:
+            length = k32.GetModuleFileNameW(handle, name, 1024)
+            if length:
+                paths.append(name.value[:length])
+        return paths
+    except Exception:  # noqa: BLE001
+        return []
+
+
+_DLL_PATHS: dict = {}
+
+
+def _dll_search_path(path_value: str) -> str:
+
+
+
+
+
+
+
+
+
+
+
+
+
+    if path_value in _DLL_PATHS:
+        return _DLL_PATHS[path_value]
+    modules = _module_paths()
+    if not modules:
+        return path_value
+    system = os.path.normcase(os.path.abspath(os.environ.get("SYSTEMROOT") or r"C:\Windows"))
+
+    def under_system(folder: str) -> bool:
+        return folder == system or folder.startswith(system + os.sep)
+
+    entries = [entry.strip().strip('"') for entry in path_value.split(os.pathsep)]
+    folders = [os.path.normcase(os.path.abspath(entry)) if entry and not entry.startswith(("\\\\", "//"))
+               else "" for entry in entries]
+    loaded_from = {os.path.normcase(os.path.dirname(os.path.abspath(module))) for module in modules}
+    own = {folder for folder in folders if folder in loaded_from and not under_system(folder)}
+    names = {os.path.basename(module).lower() for module in modules
+             if os.path.normcase(os.path.dirname(os.path.abspath(module))) in own
+             or under_system(os.path.normcase(os.path.dirname(os.path.abspath(module))))}
+    for folder in own:
+        try:
+            names.update(entry.lower() for entry in os.listdir(folder))
+        except OSError:
+            pass
+    names = {name for name in names if name.endswith(".dll")}
+    kept: list = []
+    for _entry, folder in zip(entries, folders):
+        if not folder or folder in kept:
+            continue
+        if folder not in own and not under_system(folder):
+            try:
+                if any(name.lower() in names for name in os.listdir(folder)):
+                    continue
+            except OSError:
+                continue
+        kept.append(folder)
+    _DLL_PATHS[path_value] = answer = os.pathsep.join(kept)
+    return answer
+
+
+def _windows_child(environment: dict) -> None:
+
+    environment["PATH"] = _dll_search_path(environment.get("PATH", ""))
+    if not environment.get("QGIS_PREFIX_PATH"):
+
+
+        try:
+            from qgis.core import QgsApplication
+
+            prefix = QgsApplication.prefixPath()
+        except Exception:  # noqa: BLE001
+            prefix = ""
+        if isinstance(prefix, str) and prefix:
+            environment["QGIS_PREFIX_PATH"] = prefix
+
+
+def _binary_first(entries: list) -> list:
+
+
+
+
+
+
+    roots = {}
+    for name in ("qgis", "PyQt5", "PyQt6", "osgeo", "numpy"):
+        file = getattr(sys.modules.get(name), "__file__", None)
+        if isinstance(file, str) and file:
+            roots[name] = os.path.normcase(os.path.dirname(os.path.dirname(os.path.abspath(file))))
+    shadows = [entry for entry in entries
+               if any(os.path.normcase(os.path.abspath(entry)) != root and os.path.isdir(os.path.join(entry, name))
+                      for name, root in roots.items())]
+    return [entry for entry in entries if entry not in shadows] + shadows
+
+
 def _child_environment(python_executable: str, work_dir: str) -> dict[str, str]:
     env = dict(os.environ)
     env.update({
@@ -206,6 +323,7 @@ def _child_environment(python_executable: str, work_dir: str) -> dict[str, str]:
         parts = _qgis_package_parent() + ([existing] if existing else [])
         if parts:
             env["PYTHONPATH"] = os.pathsep.join(parts)
+        _windows_child(env)
     return env
 
 
@@ -297,6 +415,8 @@ def environment(python: str, work_dir: str) -> dict:
     else:
         environment = dict(os.environ)
         environment["QT_QPA_PLATFORM"] = _QT_PLATFORM
+        if IS_WINDOWS:
+            _windows_child(environment)
     environment["QGIS_CUSTOM_CONFIG_PATH"] = os.path.join(work_dir, "qgis-profile")
     environment["QGIS_AI_AGENT_HOME"] = AGENT_HOME
     environment["PYTHONNOUSERSITE"] = "1"
@@ -310,7 +430,7 @@ def environment(python: str, work_dir: str) -> dict:
 
 
     inherited = [entry for entry in sys.path if isinstance(entry, str) and entry and os.path.exists(entry)]
-    application = [entry for entry in inherited if not _is_user_site(entry)]
+    application = _binary_first([entry for entry in inherited if not _is_user_site(entry)])
     user_site = [entry for entry in inherited if _is_user_site(entry)]
     existing = environment.get("PYTHONPATH", "")
     environment["PYTHONPATH"] = os.pathsep.join(

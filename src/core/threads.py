@@ -203,10 +203,11 @@ class ThreadStore:
 
 
         self._seen: dict[str, tuple] = {}
+        self._state_lock = threading.RLock()
         self._own_runs: set = set()
         self._dropped_runs: set = set()
         if self._writer.on_write is None:
-            self._writer.on_write = self._seen.__setitem__
+            self._writer.on_write = self._record_seen
 
 
         self._cache: dict[str, dict] = {}
@@ -230,6 +231,10 @@ class ThreadStore:
         self._start_index()
 
 
+    def _record_seen(self, path: str, stamp: tuple) -> None:
+        with self._state_lock:
+            self._seen[path] = stamp
+
     def _path(self, thread_id: str) -> str:
         if (not isinstance(thread_id, str) or not thread_id or len(thread_id) > 160
                 or not all(c.isascii() and (c.isalnum() or c in "-_") for c in thread_id)):
@@ -245,7 +250,8 @@ class ThreadStore:
             path = self._path(thread_id)
         except ValueError:
             return
-        self._cache[thread_id] = thread
+        with self._state_lock:
+            self._cache[thread_id] = thread
         self._index_row(thread)
         self._writer.schedule(path, lambda: self._file_text(path, thread))
 
@@ -261,10 +267,11 @@ class ThreadStore:
         except OSError:
             return
         seen = (stat.st_mtime_ns, stat.st_size)
-        if self._seen.get(path) == seen:
-            return
-        known = path in self._seen
-        self._seen[path] = seen
+        with self._state_lock:
+            if self._seen.get(path) == seen:
+                return
+            known = path in self._seen
+            self._seen[path] = seen
         if not known:
             return
         data = self._read(path)
@@ -300,7 +307,8 @@ class ThreadStore:
             path = self._path(thread_id)
         except ValueError:
             return None
-        cached = self._cache.get(thread_id)
+        with self._state_lock:
+            cached = self._cache.get(thread_id)
         if cached is not None:
             self._catch_up(path, cached)
             return cached
@@ -319,8 +327,9 @@ class ThreadStore:
             return None
         if data["id"] != thread_id or not self._belongs_to_account(data):
             return None
-        self._seen[path] = (stat.st_mtime_ns, stat.st_size)
-        self._cache[thread_id] = data
+        with self._state_lock:
+            self._seen[path] = (stat.st_mtime_ns, stat.st_size)
+            self._cache[thread_id] = data
         return data
 
     def _belongs_to_account(self, data: dict) -> bool:
@@ -694,7 +703,8 @@ class ThreadStore:
             path = self._path(thread_id)
         except ValueError:
             return
-        self._cache.pop(thread_id, None)
+        with self._state_lock:
+            self._cache.pop(thread_id, None)
         link_vault.forget(thread_id)
         with self._index_lock:
             self._deleted.add(thread_id)
@@ -724,7 +734,8 @@ class ThreadStore:
                 continue
 
 
-            self._cache.pop(os.path.splitext(os.path.basename(path))[0], None)
+            with self._state_lock:
+                self._cache.pop(os.path.splitext(os.path.basename(path))[0], None)
 
 
 def _driven() -> bool:

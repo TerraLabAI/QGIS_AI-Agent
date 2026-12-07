@@ -50,6 +50,7 @@ import subprocess
 import tempfile
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 
@@ -158,13 +159,13 @@ def _check_args(args: dict) -> dict | None:
         return tool_error("frames_folder is required: make_animation does not keep a session's last export.",
                           "INVALID_ARGS", hint="frames_folder_source")
     folder = security.expand_path(asked)
-    if not os.path.isdir(folder):
-        return tool_error(f"{folder} is not a folder.", "INVALID_ARGS", hint="frames_folder_source")
     error = security.validate_path(folder, write=False)
     if error:
         if isinstance(error, CodedText):
             return tool_error(error, "PERMISSION_DENIED")
         return tool_error(error, "PERMISSION_DENIED", hint="animation_frames_folder_refused")
+    if not os.path.isdir(folder):
+        return tool_error(f"{folder} is not a folder.", "INVALID_ARGS", hint="frames_folder_source")
     return None
 
 
@@ -261,37 +262,41 @@ def _build_palette(gdal, frames: list[str], sizes: list[tuple[int, int]], cancel
     return colours
 
 
-def _dither_frame_to_gif_bytes(gdal, path: str, width: int, height: int, colours, tag: str, vsimem_paths: list):
+def _dither_frame_to_gif_bytes(gdal, path: str, width: int, height: int, colours, tag: str):
 
+    gif_driver = gdal.GetDriverByName("GIF")
+    if gif_driver is None:
+        return None
     source = _as_rgb_mem(gdal, path, width, height)
     if source is None:
         return None
+    vsi_path = f"/vsimem/make_animation_{tag}.gif"
+    target = None
     try:
         target = gdal.GetDriverByName("MEM").Create("", width, height, 1, gdal.GDT_Byte)
         gdal.DitherRGB2PCT(source.GetRasterBand(1), source.GetRasterBand(2), source.GetRasterBand(3),
                            target.GetRasterBand(1), colours)
         target.GetRasterBand(1).SetRasterColorTable(colours)
         target.GetRasterBand(1).SetRasterColorInterpretation(gdal.GCI_PaletteIndex)
-        vsi_path = f"/vsimem/make_animation_{tag}.gif"
-        vsimem_paths.append(vsi_path)
-        gif = gdal.GetDriverByName("GIF").CreateCopy(vsi_path, target)
+        gif = gif_driver.CreateCopy(vsi_path, target)
         del gif
+        handle = gdal.VSIFOpenL(vsi_path, "rb")
+        if handle is None:
+            return None
+        try:
+            gdal.VSIFSeekL(handle, 0, 2)
+            size = gdal.VSIFTellL(handle)
+            gdal.VSIFSeekL(handle, 0, 0)
+            data = gdal.VSIFReadL(1, size, handle)
+        finally:
+            gdal.VSIFCloseL(handle)
+        return bytes(data) if data is not None else None
     except RuntimeError:
         return None
     finally:
         target = None
         source = None
-    handle = gdal.VSIFOpenL(vsi_path, "rb")
-    if handle is None:
-        return None
-    try:
-        gdal.VSIFSeekL(handle, 0, 2)
-        size = gdal.VSIFTellL(handle)
-        gdal.VSIFSeekL(handle, 0, 0)
-        data = gdal.VSIFReadL(1, size, handle)
-    finally:
-        gdal.VSIFCloseL(handle)
-    return bytes(data) if data is not None else None
+        gdal.Unlink(vsi_path)
 
 
 def _read_frame_gif(data: bytes):
@@ -435,9 +440,11 @@ def _write_concat_list(frames: list[str], fps: float, hold_last_s: float) -> str
 
 
 def _encode_mp4(ffmpeg: str, frames: list[str], fps: float, width: int | None, hold_last_s: float,
-                 mp4_target: str) -> dict:
+                 mp4_target: str, cancelled=None) -> dict:
     list_path = _write_concat_list(frames, fps, hold_last_s)
     part_path = mp4_target + ".part"
+    if not security.fits_path(part_path):
+        part_path = os.path.join(os.path.dirname(mp4_target), f".make_animation_{uuid.uuid4().hex[:12]}.mp4.part")
 
 
 
@@ -451,23 +458,58 @@ def _encode_mp4(ffmpeg: str, frames: list[str], fps: float, width: int | None, h
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
         kwargs["creationflags"] = flags
     timeout_s = float(limits.current("ANIMATION_MP4_TIMEOUT_S"))
+    stderr_text = ""
+    returncode = -1
+    proc = None
     try:
-        completed = subprocess.run(  # nosec B603
-            args, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=timeout_s, **kwargs)
-    except subprocess.TimeoutExpired:
-        remove_quietly(part_path)
-        return tool_error(f"ffmpeg did not finish the MP4 within {timeout_s:.0f} s; the GIF this call made "
-                          "already stands.", "EXECUTION_FAILED", hint="mp4_timeout", timeout_s=int(timeout_s))
+        proc = subprocess.Popen(  # nosec B603
+            args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, **kwargs)
+        deadline = time.monotonic() + timeout_s
+        stderr_bytes = b""
+        while True:
+            if net.is_cancelled(cancelled):
+                proc.terminate()
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=2)
+                remove_quietly(part_path)
+                return _stopped()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=2)
+                remove_quietly(part_path)
+                return tool_error(f"ffmpeg did not finish the MP4 within {timeout_s:.0f} s; the GIF this call made "
+                                  "already stands.", "EXECUTION_FAILED", hint="mp4_timeout", timeout_s=int(timeout_s))
+            try:
+
+                _, stderr_bytes = proc.communicate(timeout=min(0.25, remaining))
+                break
+            except subprocess.TimeoutExpired:
+                continue
+        returncode = proc.returncode
+        stderr_bytes = stderr_bytes or b""
+        stderr_text = stderr_bytes.decode("utf-8", errors="replace")
     except OSError as exc:
         remove_quietly(part_path)
         return tool_error(f"ffmpeg could not be started: {exc}", "EXECUTION_FAILED", hint="mp4_gif_unaffected")
     finally:
+        if proc is not None and proc.stderr is not None:
+            try:
+                proc.stderr.close()
+            except OSError:
+                pass
         remove_quietly(list_path)
-    if completed.returncode != 0 or not os.path.isfile(part_path):
+    if returncode != 0 or not os.path.isfile(part_path):
         remove_quietly(part_path)
-        tail = (completed.stderr or "")[-800:]
-        return tool_error(f"ffmpeg exited {completed.returncode}: {tail}", "EXECUTION_FAILED",
+        tail = stderr_text[-800:]
+        return tool_error(f"ffmpeg exited {returncode}: {tail}", "EXECUTION_FAILED",
                           hint="mp4_gif_unaffected")
     try:
         retry_file_op(os.replace, part_path, mp4_target)
@@ -533,6 +575,95 @@ def _stopped() -> dict:
     return tool_error("Stopped before the animation was written.", "CANCELLED", hint="georef_stopped_nothing_written")
 
 
+def _dither_and_parse(gdal, path: str, width: int, height: int, colours, tag: str, clone_palette: bool):
+
+    if clone_palette:
+        gdal.PushErrorHandler("CPLQuietErrorHandler")
+    try:
+        frame_colours = colours.Clone() if clone_palette else colours
+        data = _dither_frame_to_gif_bytes(gdal, path, width, height, frame_colours, tag)
+        if data is None:
+            return None, "dither"
+        try:
+            return _read_frame_gif(data), ""
+        except (ValueError, IndexError):
+            return None, "parse"
+    finally:
+        if clone_palette:
+            gdal.PopErrorHandler()
+
+
+def _dither_frames(gdal, frames: list[str], target_sizes: list[tuple[int, int]], colours,
+                   max_gif_bytes: int, cancelled):
+
+    frame_blocks = []
+    global_table = b""
+    total_block_bytes = 0
+    total = len(frames)
+    run_tag = uuid.uuid4().hex[:8]
+
+    def accept(index: int, path: str, parsed, err_kind: str):
+        nonlocal global_table, total_block_bytes
+        if err_kind == "dither":
+            return tool_error(f"{os.path.basename(path)} could not be dithered or written.",
+                              "EXECUTION_FAILED", hint="frame_dither_failed")
+        if err_kind == "parse":
+            return tool_error(f"{os.path.basename(path)} produced a GIF this tool could not parse back.",
+                              "EXECUTION_FAILED", hint="partial_export_png")
+        parsed_w, parsed_h, table, block = parsed
+        if index == 0:
+            global_table = table
+        total_block_bytes += len(block) + 20
+        if total_block_bytes > max_gif_bytes:
+            per_frame = max(1, total_block_bytes // (index + 1))
+            fits = max(1, max_gif_bytes // per_frame)
+            refused = limits.refusal(
+                "The GIF", f"over {total_block_bytes:,} bytes at {index + 1} of {total} frames",
+                f"{max_gif_bytes:,} bytes", "")
+            refused.update(hint="gif_bytes_ceiling", frames_fit=int(fits))
+            return refused
+        frame_blocks.append((parsed_w, parsed_h, block))
+        background.breathe(index + 1)
+        return None
+
+    workers = min(8, os.cpu_count() or 4, total)
+    if workers < 2 or total < 4:
+        for index, path in enumerate(frames):
+            if net.is_cancelled(cancelled):
+                return _stopped()
+            width, height = target_sizes[index]
+            parsed, err_kind = _dither_and_parse(gdal, path, width, height, colours,
+                                                 f"{run_tag}_{index}", clone_palette=False)
+            refusal = accept(index, path, parsed, err_kind)
+            if refusal is not None:
+                return refusal
+        return frame_blocks, global_table
+
+
+
+
+    batch_size = workers * 2
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for start in range(0, total, batch_size):
+            if net.is_cancelled(cancelled):
+                return _stopped()
+            end = min(start + batch_size, total)
+            futures = [
+                (idx, frames[idx], pool.submit(
+                    _dither_and_parse, gdal, frames[idx], target_sizes[idx][0],
+                    target_sizes[idx][1], colours, f"{run_tag}_{idx}", True))
+                for idx in range(start, end)
+            ]
+            for idx, path, fut in futures:
+                parsed, err_kind = fut.result()
+                if net.is_cancelled(cancelled):
+                    return _stopped()
+                refusal = accept(idx, path, parsed, err_kind)
+                if refusal is not None:
+                    return refusal
+    return frame_blocks, global_table
+
+
 def _make_animation(args: dict) -> dict:
     from osgeo import gdal
 
@@ -586,35 +717,16 @@ def _make_animation(args: dict) -> dict:
         if refusal:
             return refusal
 
-        vsimem_paths: list[str] = []
-        try:
-            colours = _build_palette(gdal, frames, sizes, cancelled)
-            if isinstance(colours, dict):
-                return colours
-            frame_blocks = []
-            canvas_w = max(w for w, h in target_sizes)
-            canvas_h = max(h for w, h in target_sizes)
-            for index, path in enumerate(frames):
-                if net.is_cancelled(cancelled):
-                    return _stopped()
-                width, height = target_sizes[index]
-                data = _dither_frame_to_gif_bytes(gdal, path, width, height, colours, f"{uuid.uuid4().hex[:8]}_"
-                                                  f"{index}", vsimem_paths)
-                if data is None:
-                    return tool_error(f"{os.path.basename(path)} could not be dithered or written.",
-                                      "EXECUTION_FAILED", hint="frame_dither_failed")
-                try:
-                    parsed_w, parsed_h, table, block = _read_frame_gif(data)
-                except (ValueError, IndexError):
-                    return tool_error(f"{os.path.basename(path)} produced a GIF this tool could not parse back.",
-                                      "EXECUTION_FAILED", hint="partial_export_png")
-                if index == 0:
-                    global_table = table
-                frame_blocks.append((parsed_w, parsed_h, block))
-                background.breathe(index + 1)
-        finally:
-            for vsi_path in vsimem_paths:
-                gdal.Unlink(vsi_path)
+        colours = _build_palette(gdal, frames, sizes, cancelled)
+        if isinstance(colours, dict):
+            return colours
+        canvas_w = max(w for w, h in target_sizes)
+        canvas_h = max(h for w, h in target_sizes)
+        max_gif_bytes = int(limits.current("ANIMATION_MAX_OUTPUT_BYTES"))
+        dithered = _dither_frames(gdal, frames, target_sizes, colours, max_gif_bytes, cancelled)
+        if isinstance(dithered, dict):
+            return dithered
+        frame_blocks, global_table = dithered
     finally:
         gdal.PopErrorHandler()
 
@@ -656,7 +768,7 @@ def _make_animation(args: dict) -> dict:
         result["note"] = "No ffmpeg executable was found on this machine, so only the GIF was made."
         result["note_hint"] = "ffmpeg_missing"
         return result
-    mp4_outcome = _encode_mp4(ffmpeg, frames, fps, width_arg, hold_last_s, mp4_path)
+    mp4_outcome = _encode_mp4(ffmpeg, frames, fps, width_arg, hold_last_s, mp4_path, cancelled=cancelled)
     if "_error" in mp4_outcome:
         result["mp4"] = None
         result["note"] = f"The GIF was made; the MP4 was not: {mp4_outcome['_error']}"

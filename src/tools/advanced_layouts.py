@@ -13,7 +13,7 @@ import time
 
 from qgis.core import QgsLayoutExporter, QgsLayoutItemMap, QgsProject, QgsRectangle
 
-from ..core import limits, net
+from ..core import crash_note, limits, net
 from ..core.background import on_main_thread, run_on_main_thread
 from ..core.host_platform import retry_file_op
 from ..core.qt_compat import enum_member
@@ -525,9 +525,26 @@ def _export_layout_with(args: dict, ready, separate: bool = False):
         if separate:
             separate_qgis, result = yield from _drawn_in_separate_qgis(
                 layout_name, fmt, output_path, dpi, args, held)
+            if result is None and isinstance(separate_qgis, dict) and (
+                    separate_qgis.get("timed_out") or separate_qgis.get("crashed")):
+
+
+                _restore_scale_on_refusal(reference_map, pre_scale_extent)
+                code = "TIMEOUT" if separate_qgis.get("timed_out") else "EXECUTION_FAILED"
+                why = separate_qgis.get("reason") or ("timed out" if separate_qgis.get("timed_out") else "crashed")
+                return tool_error(
+                    f"Exporting '{layout_name}' ({fmt.upper()} at {dpi} dpi) stopped in the isolated "
+                    f"QGIS worker ({why}). Lower the DPI, disable force_vector, or simplify/filter dense layers "
+                    "before trying again.",
+                    code, hint="layout_export_child_failed", separate_qgis=separate_qgis)
             if result is None:
                 held = PixelSizeHold(layout, dpi)
         if result is None:
+
+
+
+            why = (separate_qgis or {}).get("reason") if separate else layout_child.why_not(args, layout)
+            crash_note.step(f"page here: {str(why or 'main-thread export')[:60]}")
 
             result = layout_ready.drawn(layout, ready, export, paint_dpi)
         exported = True
@@ -640,7 +657,8 @@ def _drawn_in_separate_qgis(layout_name, fmt, output_path, dpi, args, held):
     report = yield job
     report = report if isinstance(report, dict) else {}
     facts = {"copy_s": copy_s, **{key: report[key] for key in ("init_s", "read_s", "simplify_s", "export_s",
-                                                                 "wall_s", "simplified", "pdf", "layers_left_out")
+                                                                 "wall_s", "simplified", "pdf", "layers_left_out",
+                                                                 "read_parts_s")
                                                                  if report.get(key)}}
     if report.get("stopped"):
         return facts, enum_member(QgsLayoutExporter, "ExportResult", "Canceled")
@@ -655,4 +673,9 @@ def _drawn_in_separate_qgis(layout_name, fmt, output_path, dpi, args, held):
                     **facts}, None
         return {"drawn": True, "placed": placed, **facts}, enum_member(QgsLayoutExporter, "ExportResult", "Success")
     reason = str(report.get("error") or report.get("error_text") or f"export result {report.get('result')}")
-    return {"drawn": False, "reason": reason[:300], **facts}, None
+    out = {"drawn": False, "reason": reason[:300], **facts}
+    if report.get("timed_out"):
+        out["timed_out"] = True
+    if report.get("crashed"):
+        out["crashed"] = True
+    return out, None

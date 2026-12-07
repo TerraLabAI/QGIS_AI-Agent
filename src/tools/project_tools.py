@@ -18,7 +18,7 @@ from qgis.core import (
 )
 from qgis.utils import iface
 
-from ..core import canvas_glide, ground, siblings, tuning
+from ..core import canvas_glide, ground, tuning
 from ..core.context_layers import crs_units, layer_filter, layer_kind
 from ..core.crs_ref import crs_ref
 from ..core.feature_requests import feature_request
@@ -27,6 +27,7 @@ from ..core.layer_order import is_remote_vector as _is_remote_vector
 from ..core.layer_order import is_web_service, source_gone
 from ..core.layer_release import remove_layers
 from ..core.policy import get_security_context
+from ..core.qt_compat import enum_member
 from ..core.serialization import dump_json, size_budget
 from ..core.snapshot import layer_file_path
 from ..core.tool_registry import coded_fact, tool_error
@@ -177,12 +178,6 @@ def _project_integrations() -> dict:
         else:
 
             integrations["ai_segmentation"] = {"installed": True, "ready": False, "state": presence["state"]}
-
-        _, plugin = siblings.find(siblings.AI_EDIT)
-        if plugin:
-            integrations["ai_edit"] = {"installed": True, "initialized": hasattr(plugin, "_auth_manager")}
-        else:
-            integrations["ai_edit"] = {"installed": False}
     except Exception:  # nosec B110
         pass
     return integrations
@@ -395,24 +390,27 @@ def _field_entries(layer, compute_unique: bool) -> tuple[list, dict]:
     distinct: dict[int, set] = {i: set() for i, _ in surveyed} if compute_unique else {}
     sampled = 0
     if distinct:
-        request = QgsFeatureRequest().setFlags(QgsFeatureRequest.Flag.NoGeometry)
+        request = QgsFeatureRequest().setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
         request.setSubsetOfAttributes([i for i, _ in surveyed])
         request.setLimit(survey_rows + 1)
-        open_fields = set(distinct)
+        open_fields = list(distinct)
         for feature in layer.getFeatures(request):
             sampled += 1
             if sampled > survey_rows:
                 sampled = survey_rows
                 break
-            for i in list(open_fields):
+            closed = False
+            for i in open_fields:
                 values = distinct[i]
                 value = feature[i]
 
                 values.add(dump_json(value) if isinstance(value, (list, dict)) else value)
                 if len(values) > 15:
-                    open_fields.discard(i)
-            if not open_fields:
-                break
+                    closed = True
+            if closed:
+                open_fields = [i for i in open_fields if len(distinct[i]) <= 15]
+                if not open_fields:
+                    break
     total = _safe_feature_count(layer)
     partial = sampled >= survey_rows and total is not None and total > survey_rows
 
@@ -565,7 +563,7 @@ def _get_layer_info(args: dict) -> dict:
         "type": layer_kind(layer),
         "crs": crs_ref(layer.crs()),
     }
-    skip_remote_extent = (not full_detail and remote) or source_gone(layer)
+    skip_remote_extent = remote or source_gone(layer)
     if skip_remote_extent:
         info.update(_extent_omission(layer))
     else:
@@ -716,6 +714,35 @@ def _remove_layer(args: dict) -> dict:
     return {"removed": name, "layer_id": layer_id, "asked_for": args["layer_name"]}
 
 
+def _frame_layer_extent(extent, crs):
+
+    from qgis.core import Qgis, QgsRectangle, QgsUnitTypes
+
+    box = QgsRectangle(extent)
+    if box.width() <= 0 and box.height() <= 0:
+        if crs is not None and crs.isValid() and crs.isGeographic():
+            box.grow(0.005)
+        else:
+            half = 500.0
+            try:
+                metres = enum_member(Qgis, "DistanceUnit", "Meters", None)
+                if crs is not None and crs.isValid() and metres is not None and crs.mapUnits() != metres:
+                    factor = QgsUnitTypes.fromUnitToUnitFactor(metres, crs.mapUnits())
+                    if factor > 0:
+                        half *= float(factor)
+            except Exception as exc:  # noqa: BLE001
+                from ..core.logger import log_warning
+
+                log_warning(f"Zoom margin kept at 500 map units: {exc}")
+            box.grow(half)
+        return box
+    if box.width() <= 0 or box.height() <= 0:
+        box.grow(max(box.width(), box.height()) * 0.08)
+        return box
+    box.scale(1.12)
+    return box
+
+
 def _zoom_to_layer(args: dict) -> dict:
     layer = resolve_layer(args["layer_name"])
     if not layer:
@@ -746,8 +773,9 @@ def _zoom_to_layer(args: dict) -> dict:
 
             framed = False
     if framed:
+        framed_extent = _frame_layer_extent(extent, canvas_crs)
         with canvas_glide.gliding(canvas):
-            canvas.setExtent(extent)
+            canvas.setExtent(framed_extent)
             canvas.refresh()
     reprojected = hold_view(canvas, prefer=layer_crs, target=(layer.extent(), layer_crs))
     if not framed and not reprojected:

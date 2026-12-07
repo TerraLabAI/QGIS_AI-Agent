@@ -22,9 +22,11 @@ import uuid
 from qgis.PyQt.QtCore import QSize
 
 from ..core import limits, output_paths
+from ..core.layer_order import is_remote_vector
 from ..core.numbers import as_int
 from ..core.qt_compat import enum_member
-from ..core.security import validate_path
+from ..core.security import _is_remote_share, validate_path
+from ..core.snapshot_paths import source_path
 from ..core.tool_registry import coded_fact, tool_error
 from . import layout_child, layout_ready
 
@@ -252,11 +254,61 @@ def layout_page_ready(plan: dict) -> dict:
     return plan
 
 
+
+
+
+
+
+_HEAVY_VECTOR_FEATURES = 50_000
+_HEAVY_VECTOR_BYTES = 10 * 1024 * 1024
+_SCAN_COUNT_SUFFIXES = frozenset({".geojson", ".json", ".csv", ".txt", ".kml", ".gml", ".xml"})
+
+
+def _heavy_vector_page(layout) -> bool:
+
+
+    from qgis.core import QgsVectorLayer
+
+    layers = layout_child._drawn_layers(layout)
+    if not layers:
+        return False
+    total = 0
+    total_bytes = 0
+    for layer in layers:
+        try:
+            if not isinstance(layer, QgsVectorLayer) or is_remote_vector(layer):
+                continue
+            provider = str(layer.providerType() or "").casefold()
+            if provider not in ("ogr", "spatialite", "gpx", "memory", "delimitedtext"):
+                continue
+            local_file = source_path(layer)
+
+            if local_file and not _is_remote_share(local_file) \
+                    and os.path.splitext(local_file)[1].lower() not in (".gpkg", ".sqlite") \
+                    and os.path.isfile(local_file):
+                total_bytes += os.path.getsize(local_file)
+                if total_bytes >= _HEAVY_VECTOR_BYTES:
+                    return True
+            if provider == "ogr" and os.path.splitext(local_file)[1].lower() in _SCAN_COUNT_SUFFIXES:
+                continue
+            count = int(layer.featureCount())
+            if count > 0:
+                total += count
+                if total >= _HEAVY_VECTOR_FEATURES:
+                    return True
+        except Exception as exc:  # noqa: BLE001
+            from ..core.logger import log_warning
+
+            log_warning(f"Layer size not read for the render plan: {exc}")
+            continue
+    return False
+
+
 def _page_job(layout, plan: dict) -> dict | None:
 
 
 
-    if _PAGE_SECONDS.get(plan["page_key"], 0.0) < SLOW_PAGE_S:
+    if _PAGE_SECONDS.get(plan["page_key"], 0.0) < SLOW_PAGE_S and not _heavy_vector_page(layout):
         return None
 
     if layout_child.why_not({"format": "pdf"}, layout):
@@ -408,29 +460,36 @@ def _pdf_with_qt(path: str, page: int, args: dict):
     return image, ""
 
 
-def _first_page_mm(structure: dict) -> tuple:
+def _page_mm(structure: dict, page: int = 1) -> tuple:
 
     rows = structure.get("page_details") if isinstance(structure, dict) else None
-    first = rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else {}
-    return float(first.get("width_mm") or 0), float(first.get("height_mm") or 0)
+    if not isinstance(rows, list) or not rows:
+        return 0.0, 0.0
+    index = page - 1 if 1 <= page <= len(rows) else 0
+    entry = rows[index] if isinstance(rows[index], dict) else {}
+    return float(entry.get("width_mm") or 0), float(entry.get("height_mm") or 0)
 
 
-def _pdf_with_gdal(path: str, args: dict, structure: dict | None = None):
+def _first_page_mm(structure: dict) -> tuple:
+
+    return _page_mm(structure, 1)
+
+
+def _pdf_with_gdal(path: str, args: dict, structure: dict | None = None, page: int = 1):
 
 
 
 
 
 
-    width_mm, height_mm = _first_page_mm(structure or {})
-    try:
-        heavy = os.path.getsize(path) >= _PDF_CHILD_BYTES
-    except OSError:
-        heavy = False
-    if heavy and width_mm > 0 and height_mm > 0:
+    pages_known = int((structure or {}).get("pages") or 0)
+    if pages_known > 0 and page > pages_known:
+        return None, f"the PDF has {pages_known} page(s), so page {page} does not exist"
+    width_mm, height_mm = _page_mm(structure or {}, page)
+    if width_mm > 0 and height_mm > 0:
         width, height = _sized(width_mm, height_mm, args)
         dpi = 25.4 * max(width / width_mm, height / height_mm)
-        image, why = _pdf_in_child(path, width, height, dpi)
+        image, why = _pdf_in_child(path, width, height, dpi, page=page)
         if image is not None or why:
             return image, why
     try:
@@ -448,10 +507,18 @@ def _pdf_with_gdal(path: str, args: dict, structure: dict | None = None):
     memory = f"/vsimem/render_look_{uuid.uuid4().hex}.png"
     dataset = None
     try:
-        gdal.UseExceptions()
         dataset = gdal.Open(path)
         if dataset is None:
             return None, "GDAL has no PDF driver in this QGIS build"
+        count = len(dataset.GetSubDatasets() or []) or 1
+        if page > count:
+            return None, f"the PDF has {count} page(s), so page {page} does not exist"
+        source = f"PDF:{page}:{path}" if count > 1 else path
+        if count > 1:
+            dataset = None
+            dataset = gdal.OpenEx(source, gdal.OF_RASTER | gdal.OF_READONLY)
+            if dataset is None:
+                return None, f"GDAL could not open page {page} of the PDF"
         width, height = _sized(dataset.RasterXSize or 1, dataset.RasterYSize or 1, args)
 
 
@@ -462,7 +529,7 @@ def _pdf_with_gdal(path: str, args: dict, structure: dict | None = None):
                                   height / float(dataset.RasterYSize or 1))
         if dpi < _PDF_OPEN_DPI / 2:
             dataset = None
-            dataset = gdal.OpenEx(path, gdal.OF_RASTER, open_options=[f"DPI={max(dpi, 1.0):.3f}"])
+            dataset = gdal.OpenEx(source, gdal.OF_RASTER, open_options=[f"DPI={max(dpi, 1.0):.3f}"])
         gdal.Translate(memory, dataset, format="PNG", width=width, height=height)
         handle = gdal.VSIFOpenL(memory, "rb")
         if handle is None:
@@ -492,7 +559,7 @@ def _pdf_with_gdal(path: str, args: dict, structure: dict | None = None):
     return image, ""
 
 
-def _pdf_in_child(path: str, width: int, height: int, dpi: float):
+def _pdf_in_child(path: str, width: int, height: int, dpi: float, page: int = 1):
 
 
 
@@ -515,7 +582,7 @@ def _pdf_in_child(path: str, width: int, height: int, dpi: float):
     if not python:
         return None, ""
     work = create_managed_temp_dir("pdfpage-")
-    page, log_path = os.path.join(work, "page.png"), os.path.join(work, "worker.log")
+    out_png, log_path = os.path.join(work, "page.png"), os.path.join(work, "worker.log")
     env = environment(python, work)
     env["GDAL_PAM_ENABLED"] = "NO"
     kwargs = {}
@@ -526,7 +593,8 @@ def _pdf_in_child(path: str, width: int, height: int, dpi: float):
         with open(log_path, "wb") as log_handle:
             try:
                 process = subprocess.Popen(  # nosec B603
-                    [python, "-s", _PDF_WORKER, path, page, str(int(width)), str(int(height)), f"{dpi:.3f}"],
+                    [python, "-s", _PDF_WORKER, path, out_png, str(int(width)), str(int(height)),
+                     f"{dpi:.3f}", str(int(page))],
                     cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=log_handle, stderr=subprocess.STDOUT,
                     **kwargs)
             except OSError as exc:
@@ -541,11 +609,11 @@ def _pdf_in_child(path: str, width: int, height: int, dpi: float):
                                   else f"GDAL drew nothing in {int(_PDF_CHILD_S)} s")
                 time.sleep(0.1)
         code = process.returncode
-        if code != 0 or not os.path.isfile(page):
+        if code != 0 or not os.path.isfile(out_png):
             name = exit_name(code)
             return None, ("GDAL's PDF driver ended without a page" + (f" ({name})" if name else "")
                           + (f": {_tail(log_path, 300)}" if not name and _tail(log_path, 300) else ""))
-        image = QImage(page)
+        image = QImage(out_png)
         if image.isNull():
             return None, "the page GDAL drew did not decode"
         return image, ""
@@ -579,12 +647,9 @@ def file_image(args: dict) -> dict:
         structure = pdf_facts(path)
         image, why = _pdf_with_qt(path, page, args)
         if image is None:
-            fallback, gdal_why = _pdf_with_gdal(path, args, structure)
+            fallback, gdal_why = _pdf_with_gdal(path, args, structure, page=page)
             if fallback is not None:
-                note = ("This QGIS reads a PDF through GDAL, which draws the first page only."
-                        if page > 1 else "")
-                return {"image": fallback, "facts": {"source_file": path, "page": 1, "pdf": structure,
-                                                     **({"note": note} if note else {})}}
+                return {"image": fallback, "facts": {"source_file": path, "page": page, "pdf": structure}}
 
 
 
@@ -604,13 +669,28 @@ def file_image(args: dict) -> dict:
     if suffix not in _PIXMAP_SUFFIXES:
         return tool_error(f"render_map cannot draw {suffix or 'that file'}.", "INVALID_ARGS",
                           hint="render_file_kinds")
-    from qgis.PyQt.QtGui import QImage
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtGui import QImage, QImageReader
 
-    image = QImage(path)
+    reader = QImageReader(path)
+    orig_size = reader.size()
+    if orig_size.isValid() and orig_size.width() > 0 and orig_size.height() > 0:
+        width, height = _sized(orig_size.width(), orig_size.height(), args)
+        width, height, _note = _clamp_render_size(width, height)
+        if width < orig_size.width() or height < orig_size.height():
+            keep_aspect = enum_member(Qt, "AspectRatioMode", "KeepAspectRatio")
+            reader.setScaledSize(orig_size.scaled(QSize(width, height), keep_aspect))
+        image = reader.read()
+        if image.isNull():
+            image = QImage(path)
+        file_w, file_h = orig_size.width(), orig_size.height()
+    else:
+        image = QImage(path)
+        file_w, file_h = image.width(), image.height()
     if image.isNull():
         return tool_error(f"{os.path.basename(path)} did not decode as a picture.", "EXECUTION_FAILED",
                           hint="render_png_opens")
-    facts = {"source_file": path, "file_pixels": {"width": image.width(), "height": image.height()}}
+    facts = {"source_file": path, "file_pixels": {"width": file_w, "height": file_h}}
     return {"image": _under_render_cap(image, args), "facts": facts}
 
 

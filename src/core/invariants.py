@@ -285,10 +285,39 @@ def unit_factor(layer, field_name: str) -> dict | None:
     except Exception:  # noqa: BLE001  # nosec B110
         pass
     if agrees:
+        distortion = _planar_distortion(ratios, layer)
+        if distortion:
+            out["planar_distortion"] = distortion
+            out["hint"] = "inv_planar_crs"
+            out["crs"] = distortion["crs"]
+            out["pct"] = round(abs(distortion["ratio"] - 1.0) * 100.0, 1)
+            out["warning"] = f"{field_name!r}: planar {measure} ({distortion['crs']})."
         return out
-    out["warning"] = (f"Recompute {field_name!r}: its values are {_times(medians[0])} the {measure} in {unit} "
-                      f"measured on each geometry ({sampled} sampled): a wrong unit factor.")
+    factor = _times(medians[0])
+    out["hint"] = "inv_wrong_unit"
+    out["factor"] = factor
+    out["warning"] = f"{field_name!r}: {factor} expected {measure} in {unit}."
     return out
+
+
+
+_PLANAR_DISTORTION = 0.03
+
+
+def _planar_distortion(ratios: tuple, layer) -> dict | None:
+
+
+    on_ellipsoid, on_plane = _median(ratios[0]), _median(ratios[1])
+    if not on_ellipsoid or not on_plane or abs(math.log(on_plane)) >= abs(math.log(on_ellipsoid)):
+        return None
+    ratio = on_ellipsoid / on_plane
+    if abs(ratio - 1) <= _PLANAR_DISTORTION:
+        return None
+    try:
+        crs = layer.crs().authid() or "the layer CRS"
+    except Exception:  # noqa: BLE001
+        crs = "the layer CRS"
+    return {"ratio": float(f"{ratio:.3g}"), "crs": crs}
 
 
 def unit_still_wrong(layer_id: str, field_name: str) -> bool | None:
@@ -372,8 +401,62 @@ def expected_range(algorithm_id: str, parameters: dict) -> tuple[float, float, s
     return None
 
 
+def _is_remote_or_vrt_raster(layer) -> bool:
+
+
+
+
+
+
+    import os
+
+    try:
+        provider = str(layer.providerType() or "").lower() if hasattr(layer, "providerType") else ""
+    except Exception:  # noqa: BLE001
+        provider = ""
+    if provider and provider != "gdal":
+        return True
+    try:
+        raw = str(layer.source() or "") if hasattr(layer, "source") else ""
+    except Exception:  # noqa: BLE001
+        raw = ""
+    low = raw.lower()
+    if any(tok in low for tok in ("/vsicurl", "/vsis3", "/vsigs", "/vsiaz", "http://", "https://")):
+        return True
+    path = raw.split("|", 1)[0]
+    if path.lower().endswith(".vrt"):
+        return True
+    from .security import _is_remote_share
+
+
+
+    if _is_remote_share(path):
+        return True
+    if path and os.path.isfile(path):
+        try:
+            from osgeo import gdal
+
+            ds = gdal.OpenEx(path, gdal.OF_RASTER | gdal.OF_READONLY)
+            if ds is not None:
+                try:
+                    if ds.GetDriver().ShortName == "VRT":
+                        return True
+                    files = ds.GetFileList()
+                    if files and not all(os.path.isfile(f) for f in files):
+                        return True
+                finally:
+                    ds = None
+        except Exception as exc:  # noqa: BLE001
+            from .logger import log_debug
+
+            log_debug(f"Raster file list not read: {exc}")
+    return False
+
+
 def band_range(layer) -> tuple[float, float] | None:
 
+    if _is_remote_or_vrt_raster(layer):
+        return None
     try:
         import warnings as _warnings
 
@@ -398,11 +481,16 @@ def band_range(layer) -> tuple[float, float] | None:
     return low, high
 
 
-def index_range(layer, expected: tuple[float, float, str] | None) -> dict | None:
+def index_range(layer, expected: tuple[float, float, str] | None,
+                sampled: tuple[float, float] | None = None) -> dict | None:
 
     if expected is None or layer is None:
         return None
-    found = band_range(layer)
+    if sampled is not None:
+        low, high = sampled
+        found = (low, high) if (low <= high and math.isfinite(low) and math.isfinite(high)) else None
+    else:
+        found = band_range(layer)
     if found is None:
         return None
     low, high = found
@@ -410,8 +498,11 @@ def index_range(layer, expected: tuple[float, float, str] | None) -> dict | None
     slack = 1e-6 * max(1.0, ceiling - floor)
     out = {"low": float(f"{low:.6g}"), "high": float(f"{high:.6g}"), "expected": [floor, ceiling]}
     if low < floor - slack or high > ceiling + slack:
-        out["warning"] = (f"values run from {low:.4g} to {high:.4g}, outside the {floor:g} to {ceiling:g} of "
-                          f"{what}: check the bands and compute in floating point.")
+        out["hint"] = "inv_raster_range"
+        out["floor"] = floor
+        out["ceiling"] = ceiling
+        out["what"] = what
+        out["warning"] = f"Values {low:.4g}..{high:.4g} outside {floor:g}..{ceiling:g} ({what})."
     return out
 
 
@@ -473,8 +564,10 @@ def overlay_area(algorithm_id: str, output_layer, overlay_layer) -> dict | None:
     out = {"output_m2": round(total, 1), "area_of_interest_m2": round(aoi, 1), "share": round(share, 4)}
     if share > 1 + tolerance:
         name = overlay_layer.name() if hasattr(overlay_layer, "name") else "the overlay"
-        out["warning"] = (f"its polygons cover {share:.0%} of {name!r}: they overlap, so class areas summed from it "
-                          "count ground twice. Dissolve by class first.")
+        out["hint"] = "inv_overlap_aoi"
+        out["name"] = name
+        out["share_pct"] = round(share * 100.0, 1)
+        out["warning"] = f"Polygons cover {share:.0%} of {name!r} (overlap)."
     return out
 
 
@@ -540,11 +633,13 @@ def zonal_coverage(algorithm_id: str, parameters: dict, output_layer) -> dict | 
     share = counted / zone
     out = {"zones": zones, "share": round(share, 4)}
     if share < 1 - tolerance:
-        out["warning"] = (f"the class pixels cover {share:.0%} of the zone area ({zones} zones): the raster misses "
-                          "part of the zones, so class areas do not add up to them.")
+        out["hint"] = "inv_zone_short"
+        out["share_pct"] = round(share * 100.0, 1)
+        out["warning"] = f"Class pixels cover {share:.0%} of zone area ({zones} zones)."
     elif share > 1 + tolerance:
-        out["warning"] = (f"the class pixels add up to {share:.0%} of the zone area ({zones} zones): check the "
-                          "raster's CRS and pixel size before reporting areas.")
+        out["hint"] = "inv_zone_over"
+        out["share_pct"] = round(share * 100.0, 1)
+        out["warning"] = f"Class pixels total {share:.0%} of zone area ({zones} zones)."
     return out
 
 
@@ -609,8 +704,9 @@ def clip_extent(algorithm_id: str, parameters: dict, output_layer, overlay_layer
     out = {"inside_clip_extent": inside}
     if not inside:
         name = overlay_layer.name() if hasattr(overlay_layer, "name") else "the clip layer"
-        out["warning"] = (f"it extends beyond {name!r}, so it was not clipped: run the clip again for this "
-                          "layer alone.")
+        out["hint"] = "inv_unclipped"
+        out["name"] = name
+        out["warning"] = f"Extends beyond {name!r} (not clipped)."
     return out
 
 

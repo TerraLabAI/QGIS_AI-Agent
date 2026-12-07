@@ -213,11 +213,19 @@ def _labels_placed(layer_id: str, results=None):
 
 
 
+    return _labels_placed_batch([layer_id], results).get(layer_id)
+
+
+def _labels_placed_batch(layer_ids: list, results=None) -> dict:
+
+
+    if not layer_ids:
+        return {}
     try:
         if results is None:
             results = iface.mapCanvas().labelingResults()
         if results is None:
-            return None
+            return {}
         positions = [position for position in results.allLabels()
                      if not getattr(position, "isUnplaced", False)]
         groups = {}
@@ -225,11 +233,28 @@ def _labels_placed(layer_id: str, results=None):
             linked = getattr(position, "groupedLabelId", 0)
             groups.setdefault((position.layerID, linked) if linked else index, []).append(position)
         labels = list(groups.values())
-        mine = [parts for parts in labels if parts[0].layerID == layer_id]
-        return (len(mine), {parts[0].featureId for parts in mine},
-                _overlapping(labels, layer_id) if len(positions) <= _LABEL_OVERLAP_CAP else None)
+        wanted = set(layer_ids)
+        by_layer: dict = {}
+        for parts in labels:
+            lid = parts[0].layerID
+            if lid in wanted:
+                by_layer.setdefault(lid, []).append(parts)
+        overlaps: dict | None = None
+        if by_layer and len(positions) <= _LABEL_OVERLAP_CAP:
+            overlaps = _overlapping_by_layer(labels, set(by_layer))
+        out = {}
+        for lid in layer_ids:
+            mine = by_layer.get(lid, [])
+            if not mine:
+                overlap = 0
+            elif overlaps is None:
+                overlap = None
+            else:
+                overlap = overlaps.get(lid, 0)
+            out[lid] = (len(mine), {parts[0].featureId for parts in mine}, overlap)
+        return out
     except Exception:  # nosec B110
-        return None
+        return {}
 
 
 
@@ -249,8 +274,7 @@ def _drawn_shape(position):
     return QgsGeometry.fromRect(position.labelRect)
 
 
-def _overlapping(labels: list, layer_id: str) -> int:
-
+def _overlapping_by_layer(labels: list, layer_ids: set) -> dict:
 
 
     parts = sorted((part.labelRect.xMinimum(), part.labelRect.yMinimum(), part.labelRect.xMaximum(),
@@ -264,17 +288,32 @@ def _overlapping(labels: list, layer_id: str) -> int:
             shapes[key] = _drawn_shape(labels[entry[4]][entry[5]])
         return shapes[key]
 
+    lids = [label_parts[0].layerID for label_parts in labels]
+    in_scope = [lid in layer_ids for lid in lids]
     hit = set()
     for i, a in enumerate(parts):
+        a_label = a[4]
+        a_mine = in_scope[a_label]
         for j in range(i + 1, len(parts)):
             b = parts[j]
             if b[0] >= a[2]:
                 break
-            if a[4] == b[4] or (a[4] in hit and b[4] in hit) or not (a[1] < b[3] and b[1] < a[3]):
+            b_label = b[4]
+            if (a_label == b_label or not (a_mine or in_scope[b_label])
+                    or (a_label in hit and b_label in hit) or not (a[1] < b[3] and b[1] < a[3])):
                 continue
             if shape(a).intersection(shape(b)).area() > 0:
-                hit.update((a[4], b[4]))
-    return sum(1 for label in hit if labels[label][0].layerID == layer_id)
+                hit.update((a_label, b_label))
+    counts = dict.fromkeys(layer_ids, 0)
+    for label in hit:
+        if in_scope[label]:
+            counts[lids[label]] += 1
+    return counts
+
+
+def _overlapping(labels: list, layer_id: str) -> int:
+
+    return _overlapping_by_layer(labels, {layer_id}).get(layer_id, 0)
 
 
 
@@ -296,19 +335,36 @@ def _labels_in_view(layer, settings, drawn: set, view=None) -> dict:
             view = (canvas.extent(), canvas.mapSettings().destinationCrs())
         extent = QgsCoordinateTransform(view[1], layer.crs(), QgsProject.instance()).transformBoundingBox(view[0])
         request = QgsFeatureRequest().setFilterRect(extent)
-        request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
-        text = None
+        no_geom = enum_member(QgsFeatureRequest, "Flag", "NoGeometry")
+        text, col_idx, context = None, -1, None
+        fields = layer.fields()
         if settings is not None and settings.fieldName:
-            text = QgsExpression(settings.fieldName if settings.isExpression
-                                 else QgsExpression.quotedColumnRef(settings.fieldName))
-        context = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
+            if not settings.isExpression:
+                col_idx = fields.indexOf(settings.fieldName)
+            if col_idx >= 0:
+                request.setSubsetOfAttributes([col_idx])
+            else:
+                text = QgsExpression(settings.fieldName if settings.isExpression
+                                     else QgsExpression.quotedColumnRef(settings.fieldName))
+                context = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
+                text.prepare(context)
+                refs = list(text.referencedColumns())
+                if "*" not in refs:
+                    request.setSubsetOfAttributes(refs, fields)
+        else:
+            request.setSubsetOfAttributes([])
+
+        request.setFlags(request.flags() | no_geom)
         in_view, missing = 0, []
         for feature in layer.getFeatures(request):
             in_view += 1
-            if feature.id() in drawn or text is None or len(missing) >= 5:
+            if feature.id() in drawn or len(missing) >= 5 or (col_idx < 0 and text is None):
                 continue
-            context.setFeature(feature)
-            value = text.evaluate(context)
+            if col_idx >= 0:
+                value = feature[col_idx]
+            else:
+                context.setFeature(feature)
+                value = text.evaluate(context)
             if value is not None and not (hasattr(value, "isNull") and value.isNull()) and str(value).strip():
                 missing.append(str(value)[:60])
     except Exception:  # nosec B110

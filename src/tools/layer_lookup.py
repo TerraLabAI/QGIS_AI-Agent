@@ -17,6 +17,27 @@ from ._compat import is_raster, is_vector
 from ._layers import layer_not_found, resolve_layer
 
 
+def safe_feature_source(layer):
+
+
+
+
+
+
+    from qgis.core import QgsVectorLayerFeatureSource
+
+    from ..core import layer_order
+    from ..core.qt_compat import qt_deleted
+    from ._layers import SOURCE_GONE_NOTE
+
+    if layer is None or qt_deleted(layer) or not layer.isValid() or layer_order.source_gone(layer):
+        name = layer.name() if layer is not None and not qt_deleted(layer) else "layer"
+        return None, tool_error(
+            f"Layer {name!r} has no readable data source ({SOURCE_GONE_NOTE}).",
+            "INVALID_ARGS", hint="layer_source_gone", layer=name)
+    return QgsVectorLayerFeatureSource(layer), None
+
+
 def require_vector(name_or_id: str, role: str = "", hint: str = "layer_not_vector"):
 
 

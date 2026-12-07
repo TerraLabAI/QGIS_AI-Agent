@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import math
 import os
-import pathlib
 import sqlite3
 import time
 
@@ -41,8 +40,11 @@ _MARGIN_MIN_DEGREES = 0.02
 _MAX_ANCHORS = 8
 
 _ANCHORS_BUDGET_S = 0.5
+_CANDIDATES_BUDGET_S = 0.25
 _MAX_CANDIDATES = 400
 _SHOWN = 3
+_CODES_CACHE: dict = {}
+_CRS_CACHE: dict = {}
 
 _WGS84 = "EPSG:4326"
 _cache: dict = {}
@@ -139,6 +141,12 @@ def landing(crs, extent: QgsRectangle, anchor_list: list) -> tuple[list, float |
 
 def _codes_near(anchor_list: list) -> list:
 
+    cache_key = tuple(
+        (round(b.xMinimum(), 2), round(b.yMinimum(), 2), round(b.xMaximum(), 2), round(b.yMaximum(), 2))
+        for _n, b in anchor_list
+    )
+    if cache_key in _CODES_CACHE:
+        return _CODES_CACHE[cache_key]
     path = _proj_db()
     if not path:
         return []
@@ -153,7 +161,8 @@ def _codes_near(anchor_list: list) -> list:
     )
     out: dict = {}
     try:
-        con = sqlite3.connect(pathlib.Path(path).as_uri() + "?mode=ro", uri=True)
+        from ..core.snapshot_files import sqlite_read_only_uri
+        con = sqlite3.connect(sqlite_read_only_uri(path), uri=True)
     except (sqlite3.Error, ValueError):
         return []
     try:
@@ -168,7 +177,20 @@ def _codes_near(anchor_list: list) -> list:
         pass
     finally:
         con.close()
-    return list(out.items())
+    items = list(out.items())
+    if len(_CODES_CACHE) >= 64:
+        _CODES_CACHE.clear()
+    _CODES_CACHE[cache_key] = items
+    return items
+
+
+def _cached_crs(authid: str):
+    if authid not in _CRS_CACHE:
+        if len(_CRS_CACHE) >= 1024:
+            _CRS_CACHE.clear()
+        crs = QgsCoordinateReferenceSystem(authid)
+        _CRS_CACHE[authid] = crs if (crs.isValid() and _transforms_here(crs)) else None
+    return _CRS_CACHE[authid]
 
 
 def candidates(extent: QgsRectangle, anchor_list: list, exclude: str = "") -> list:
@@ -185,11 +207,14 @@ def candidates(extent: QgsRectangle, anchor_list: list, exclude: str = "") -> li
     if key in _cache:
         return _cache[key]
     found = []
+    deadline = time.monotonic() + _CANDIDATES_BUDGET_S
     for authid, name in _codes_near(anchor_list):
+        if time.monotonic() >= deadline:
+            break
         if authid == exclude:
             continue
-        crs = QgsCoordinateReferenceSystem(authid)
-        if not crs.isValid() or not _transforms_here(crs):
+        crs = _cached_crs(authid)
+        if crs is None:
             continue
         on, km = landing(crs, extent, anchor_list)
         if on:

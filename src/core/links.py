@@ -52,7 +52,12 @@ _ESCAPED_SEPARATOR = re.compile(r"%26(?=[A-Za-z_][A-Za-z0-9_.]*=)")
 
 def query_separators(url: str) -> str:
 
-    parts = urllib.parse.urlsplit(url)
+    if not isinstance(url, str):
+        return ""
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return url
     if parts.scheme not in ("http", "https") or not _ESCAPED_SEPARATOR.search(parts.query):
         return url
     return urllib.parse.urlunsplit(parts._replace(query=_ESCAPED_SEPARATOR.sub("&", parts.query)))
@@ -502,6 +507,11 @@ def _webmap_layers(layers, depth: int = 0) -> list[dict]:
     return out
 
 
+def _kind(value, kind: type):
+
+    return value if isinstance(value, kind) else kind()
+
+
 def listing_files(listing: str, api_url: str, payload) -> list[dict]:
 
     files: list[dict] = []
@@ -515,18 +525,18 @@ def listing_files(listing: str, api_url: str, payload) -> list[dict]:
             elif entry.get("download_url"):
                 files.append(_file(entry.get("name", ""), entry["download_url"], entry.get("size")))
     elif listing == "github_release" and isinstance(payload, dict):
-        for asset in payload.get("assets") or []:
+        for asset in _kind(payload.get("assets"), list):
             if isinstance(asset, dict) and asset.get("browser_download_url"):
                 files.append(_file(asset.get("name", ""), asset["browser_download_url"], asset.get("size")))
     elif listing == "gist" and isinstance(payload, dict):
-        for name, entry in (payload.get("files") or {}).items():
+        for name, entry in _kind(payload.get("files"), dict).items():
             if isinstance(entry, dict) and entry.get("raw_url"):
                 files.append(_file(name, entry["raw_url"], entry.get("size")))
     elif listing == "zenodo" and isinstance(payload, dict):
-        for entry in payload.get("files") or []:
+        for entry in _kind(payload.get("files"), list):
             if not isinstance(entry, dict):
                 continue
-            link = (entry.get("links") or {}).get("self") or ""
+            link = _kind(entry.get("links"), dict).get("self") or ""
             if link:
                 files.append(_file(entry.get("key") or posixpath.basename(link), link, entry.get("size")))
     elif listing == "umap" and isinstance(payload, dict):
@@ -536,13 +546,13 @@ def listing_files(listing: str, api_url: str, payload) -> list[dict]:
         map_id, slash, _tail = rest.partition("/")
         if not (marker and slash and map_id.isdecimal()):
             prefix, map_id = "", ""
-        for layer in (payload.get("properties") or {}).get("datalayers") or []:
+        for layer in _kind(_kind(payload.get("properties"), dict).get("datalayers"), list):
             if isinstance(layer, dict) and layer.get("id") and map_id:
-                name = (layer.get("properties") or {}).get("name") or layer.get("name") or layer["id"]
+                name = _kind(layer.get("properties"), dict).get("name") or layer.get("name") or layer["id"]
                 files.append(_file(f"{name}.geojson",
                                    f"{parts.scheme}://{parts.netloc}{prefix}/datalayer/{map_id}/{layer['id']}/"))
     elif listing == "datagouv" and isinstance(payload, dict):
-        for resource in payload.get("resources") or []:
+        for resource in _kind(payload.get("resources"), list):
             if isinstance(resource, dict) and resource.get("url"):
                 files.append(_file(resource.get("title") or "", resource["url"], resource.get("filesize"),
                                    resource.get("format") or ""))
@@ -550,7 +560,7 @@ def listing_files(listing: str, api_url: str, payload) -> list[dict]:
 
         package = payload.get("result")
         package = package[0] if isinstance(package, list) and package else package
-        for resource in (package.get("resources") if isinstance(package, dict) else None) or []:
+        for resource in _kind(package.get("resources") if isinstance(package, dict) else None, list):
             if isinstance(resource, dict) and resource.get("url"):
                 fmt = str(resource.get("format") or "")
                 if fmt.upper() == "HTML":
@@ -558,7 +568,8 @@ def listing_files(listing: str, api_url: str, payload) -> list[dict]:
                 files.append(_file(resource.get("name") or "", resource["url"], resource.get("size"), fmt))
     elif listing == "socrata" and isinstance(payload, dict) and payload.get("id"):
         parts = urllib.parse.urlsplit(api_url)
-        kinds = [str(c.get("dataTypeName") or "").lower() for c in payload.get("columns") or [] if isinstance(c, dict)]
+        kinds = [str(c.get("dataTypeName") or "").lower()
+                 for c in _kind(payload.get("columns"), list) if isinstance(c, dict)]
         geometry = any(kind in SOCRATA_GEOMETRY_TYPES for kind in kinds)
         ext = "geojson" if geometry else "csv"
         files.append(_file(f"{payload.get('name') or payload['id']}.{ext}",
@@ -586,8 +597,10 @@ def listing_files(listing: str, api_url: str, payload) -> list[dict]:
     elif listing == "arcgis_webmap" and isinstance(payload, dict):
         files.extend(_webmap_layers(payload.get("operationalLayers")))
     elif listing == "hub" and isinstance(payload, dict):
-        for row in payload.get("data") or []:
-            attributes = (row or {}).get("attributes") or {}
+        for row in _kind(payload.get("data"), list):
+            if not isinstance(row, dict):
+                continue
+            attributes = _kind(row.get("attributes"), dict)
             if attributes.get("url"):
                 files.append(dict(_file(attributes.get("name") or row.get("id") or "", attributes["url"]),
                                   service=str(attributes.get("type") or "")))
@@ -645,5 +658,7 @@ def rank(entry: dict) -> int:
 
 
 def extension(name: str) -> str:
+    if not isinstance(name, str):
+        return ""
     path = urllib.parse.urlsplit(name).path if "://" in name else name
     return posixpath.splitext(path.rstrip("/"))[1].lower()

@@ -20,6 +20,7 @@
 
 
 
+
 from __future__ import annotations
 
 import re
@@ -46,6 +47,7 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core.numbers import as_int
 from ..core.qt_compat import one_shot
+from . import option_picture
 from .card_base import _UNBOUNDED_PX, _Card, plain_label, reduced_motion
 from .card_controls import (
     _ASK_CARD_QSS,
@@ -78,11 +80,13 @@ from .style import (
     FONT_BASE,
     FONT_HINT,
     HAIRLINE,
+    HIT_PX,
     HOVER,
     HOVER_ON,
     INK,
     INK_2,
     INK_3,
+    LINE_INPUT,
     MOTION_MOVE_MS,
     RADIUS_CHIP,
     RADIUS_CONTROL,
@@ -99,7 +103,7 @@ from .widgets import ElidedLabel, placeholder_ink
 
 
 _FREE_TEXT_QSS = scale_qss_font_px(
-    f"QLineEdit {{ background: transparent; border: 1px solid {HAIRLINE};"
+    f"QLineEdit {{ background: transparent; border: 1px solid {LINE_INPUT};"
     f" border-radius: {RADIUS_CONTROL}px; padding: 4px 8px 4px 4px;"
     f" color: {INK}; font-size: {FONT_BASE}px; }}"
     f"QLineEdit:focus {{ border-color: {ACCENT}; }}"
@@ -128,7 +132,7 @@ _CONTINUE_DISABLED_QSS = f"QPushButton:disabled {{ background: {HOVER_ON}; color
 
 
 _COMPACT_ROW_PX = 32
-_ROW_GAP_PX = 6
+_ROW_GAP_PX = SPACE_CARD
 
 
 _HEADER_CHARS = 12
@@ -301,7 +305,7 @@ class _OptionRow(_ClickRow):
     step = pyqtSignal(int)
 
     def __init__(self, text: str, parent=None, kind: str = "radio", why: str = "",
-                 detail: str = "", recommended: bool = False):
+                 detail: str = "", recommended: bool = False, picture: str = ""):
         super().__init__(parent)
         _OptionRow._serial += 1
         self.setObjectName(f"optionRow{_OptionRow._serial}")
@@ -320,12 +324,17 @@ class _OptionRow(_ClickRow):
             text, self.tr("Recommended") if recommended else "", detail, why) if part))
         self.setAccessibleDescription(
             _tr_option("Checkbox") if kind == "check" else _tr_option("Radio button"))
+
+        settings = option_picture.settings_for(picture) if picture else None
         row = QHBoxLayout(self)
-        row.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, SPACE_CARD)
+        row.setContentsMargins(CARD_PADDING, SPACE_CARD, SPACE_CARD if settings is not None else CARD_PADDING,
+                               SPACE_CARD)
         row.setSpacing(SPACE_CARD)
         self.mark = _Mark(kind, self)
 
-        row.addWidget(self.mark, 0, Qt.AlignmentFlag.AlignTop)
+
+        row.addWidget(self.mark, 0, Qt.AlignmentFlag.AlignVCenter if settings is not None
+                      else Qt.AlignmentFlag.AlignTop)
         lines = QVBoxLayout()
         lines.setContentsMargins(0, 0, 0, 0)
         lines.setSpacing(0)
@@ -342,7 +351,7 @@ class _OptionRow(_ClickRow):
         named = QHBoxLayout()
         named.setContentsMargins(0, 0, 0, 0)
         named.setSpacing(SPACE_CARD)
-        icon = _layer_icon(text)
+        icon = _layer_icon(text) if settings is None else None
         if icon is not None:
             lead = QLabel(self)
             lead.setFixedSize(_ICON_PX, _ICON_PX)
@@ -369,7 +378,13 @@ class _OptionRow(_ClickRow):
             line.setStyleSheet(_ASK_LABEL_QSS)
             line.setWordWrap(True)
             lines.addWidget(line)
-        row.addLayout(lines, 1)
+        self.picture = None
+        if settings is not None:
+            row.addLayout(lines, 1)
+            self.picture = option_picture.OptionPicture(settings, self)
+            row.addWidget(self.picture, 0, Qt.AlignmentFlag.AlignVCenter)
+        else:
+            row.addLayout(lines, 1)
 
     _tag = None
 
@@ -389,6 +404,8 @@ class _OptionRow(_ClickRow):
                 - self.layout().spacing())
         if self._has_icon:
             room -= _ICON_PX + spacing
+        if self.picture is not None:
+            room -= self.picture.width() + self.layout().spacing()
         words = self._label.fontMetrics().horizontalAdvance(self._label.text())
         beside = words + spacing + tag.sizeHint().width() + 2 <= room
         if beside == self._tag_beside:
@@ -540,7 +557,7 @@ class _Page(QWidget):
 
     def __init__(self, tool_call_id: str, question: str, options, allow_free_text: bool,
                  recommended: int = -1, why: str = "",
-                 multiple: bool = False, parent=None, details=None, header: str = ""):
+                 multiple: bool = False, parent=None, details=None, header: str = "", pictures=None):
         super().__init__(parent)
         self.tool_call_id = tool_call_id
         self.header = short_header(header)
@@ -554,6 +571,8 @@ class _Page(QWidget):
         self.multiple = bool(multiple)
         details = _as_options(details)
         self.details = (details + [""] * len(self.options))[:len(self.options)]
+        pictures = _as_options(pictures)
+        self.pictures = (pictures + [""] * len(self.options))[:len(self.options)]
         self.answer: str | None = None
         index = as_int(recommended, -1)
         self.recommended = index if 0 <= index < len(self.options) else -1
@@ -609,7 +628,7 @@ class _Page(QWidget):
         kind = "check" if self.multiple else "radio"
         for i, option in enumerate(self.options):
             row = _OptionRow(option, host, kind, self.why if i == self.recommended else "",
-                             self.details[i], i == self.recommended)
+                             self.details[i], i == self.recommended, self.pictures[i])
             row.clicked.connect(lambda _checked=False, i=i: self.pick(i))
             row.enter.connect(lambda i=i: self._enter_on(i))
             row.step.connect(lambda d, i=i: self._focus_row(i + d))
@@ -738,7 +757,7 @@ class QuestionCard(_Card, FoldMixin):
     def __init__(self, tool_call_id: str, question: str, options=None,
                  allow_free_text: bool = True, parent=None, recommended: int = -1,
                  why: str = "", multiple: bool = False, details=None,
-                 header: str = ""):
+                 header: str = "", pictures=None):
         super().__init__(None, parent, frame_qss=_ASK_CARD_QSS)
         self.set_margins(*_ASK_MARGINS)
         self._col.setSpacing(SPACE_CARD)
@@ -781,7 +800,7 @@ class QuestionCard(_Card, FoldMixin):
 
         self.add_page(tool_call_id, self.question, self.options, allow_free_text,
                       recommended=recommended, why=why, multiple=multiple,
-                      details=details, header=header)
+                      details=details, header=header, pictures=pictures)
 
     def seat(self) -> QWidget:
 
@@ -802,11 +821,11 @@ class QuestionCard(_Card, FoldMixin):
         pager = QHBoxLayout(self._pager)
         pager.setContentsMargins(0, 0, 0, 0)
         pager.setSpacing(SPACE_TIGHT)
-        self._prev_btn = _GlyphButton("chevron_up", 14, 18, self._pager, self.tr("Previous question"),
+        self._prev_btn = _GlyphButton("chevron_up", 14, HIT_PX, self._pager, self.tr("Previous question"),
                                       focusable=True)
         self._prev_btn.clicked.connect(lambda: self._go(self._current - 1))
         self._counter = _Steps(self._pager)
-        self._next_btn = _GlyphButton("chevron_down", 14, 18, self._pager, self.tr("Next question"),
+        self._next_btn = _GlyphButton("chevron_down", 14, HIT_PX, self._pager, self.tr("Next question"),
                                       focusable=True)
         self._next_btn.clicked.connect(lambda: self._go(self._current + 1))
         pager.addWidget(self._prev_btn)
@@ -826,7 +845,7 @@ class QuestionCard(_Card, FoldMixin):
     def add_page(self, tool_call_id: str, question: str, options=None,
                  allow_free_text: bool = True, recommended: int = -1, why: str = "",
                  multiple: bool = False, details=None,
-                 header: str = "") -> None:
+                 header: str = "", pictures=None) -> None:
 
 
 
@@ -835,7 +854,7 @@ class QuestionCard(_Card, FoldMixin):
         if self._page(tool_call_id) is not None:
             return
         page = _Page(tool_call_id, question, options, allow_free_text, recommended, why,
-                     multiple, self._stack, details, header)
+                     multiple, self._stack, details, header, pictures)
         page.changed.connect(self._refresh)
         page.proceed.connect(self._continue)
         page.picked.connect(self._advance.start)

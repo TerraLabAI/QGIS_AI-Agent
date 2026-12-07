@@ -27,7 +27,17 @@ from qgis.PyQt.QtWidgets import (
 
 from .icons import icon_factory, icon_for, ink_of
 from .shared import popup_menu
-from .style import _BTN_ICON, ACCENT_INK, INK_3, RADIUS_CONTROL, accent_color, qcolor, repolish
+from .style import (
+    _BTN_ICON,
+    ACCENT_INK,
+    INK_3,
+    RADIUS_CONTROL,
+    accent_color,
+    is_keyboard_focused,
+    keyboard_ring,
+    qcolor,
+    repolish,
+)
 
 _FLOW_ITEM_MIN_PX = 64
 
@@ -80,17 +90,20 @@ def placeholder_ink(field, colour: str = INK_3) -> None:
 def paint_keyboard_ring(widget, radius: float = RADIUS_CONTROL) -> None:
 
 
-
-    if not widget.hasFocus():
+    if not is_keyboard_focused(widget):
         return
     painter = QPainter(widget)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    pen = QPen(QColor(ACCENT_INK))
-    pen.setWidthF(2.0)
-    painter.setPen(pen)
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.drawRoundedRect(QRectF(widget.rect()).adjusted(1, 1, -1, -1), radius, radius)
-    painter.end()
+    if not painter.isActive():
+        return
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(QColor(ACCENT_INK))
+        pen.setWidthF(2.0)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(QRectF(widget.rect()).adjusted(1, 1, -1, -1), radius, radius)
+    finally:
+        painter.end()
 
 
 class FlowLayout(QLayout):
@@ -163,6 +176,9 @@ class FlowLayout(QLayout):
 
         size = QSize()
         for item in self._items:
+            widget = item.widget()
+            if widget is not None and widget.isHidden():
+                continue
             wanted = item.minimumSize()
             size = size.expandedTo(QSize(min(wanted.width(), _FLOW_ITEM_MIN_PX), wanted.height()))
         margins = self.contentsMargins()
@@ -181,6 +197,9 @@ class FlowLayout(QLayout):
         slots = []
         left, top, row_height = area.x(), area.y(), 0
         for item in self._items:
+            widget = item.widget()
+            if widget is not None and widget.isHidden():
+                continue
             wanted = item.sizeHint()
             width, height = min(wanted.width(), widest), wanted.height()
             if row_height > 0 and left + width > edge:
@@ -261,8 +280,10 @@ class Spinner(QWidget):
     def paintEvent(self, event):  # noqa: N802
 
 
+        painter = QPainter(self)
+        if not painter.isActive():
+            return
         try:
-            painter = QPainter(self)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
             margin = 2.0
             side = self._d - 2 * margin
@@ -273,9 +294,10 @@ class Spinner(QWidget):
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             painter.setPen(pen)
             painter.drawArc(rect, int(-self._angle * 16), 270 * 16)
-            painter.end()
         except Exception:  # noqa: BLE001
             return
+        finally:
+            painter.end()
 
 
 _MEASURE_RE = re.compile(r"\d[\d.,]*(?:[ \u00a0]?(?:%|[^\W\d_]{1,3}\b))?")
@@ -349,8 +371,10 @@ class ElidedLabel(QLabel):
         return shown
 
     def paintEvent(self, event):  # noqa: N802
+        painter = QPainter(self)
+        if not painter.isActive():
+            return
         try:
-            painter = QPainter(self)
 
 
             self.drawFrame(painter)
@@ -363,9 +387,10 @@ class ElidedLabel(QLabel):
             option = QTextOption(self.alignment())
             option.setWrapMode(QTextOption.WrapMode.NoWrap)
             painter.drawText(QRectF(rect), text, option)
-            painter.end()
         except Exception:  # noqa: BLE001
             return
+        finally:
+            painter.end()
 
 
 
@@ -452,9 +477,14 @@ class ChatLabel(QLabel):
     def selected_text(self) -> str:
         return unbroken(self.selectedText())
 
+    def _copy_selected(self) -> None:
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(self.selected_text())
+
     def keyPressEvent(self, event):  # noqa: N802
         if event.matches(QKeySequence.StandardKey.Copy) and self.hasSelectedText():
-            QApplication.clipboard().setText(self.selected_text())
+            self._copy_selected()
             event.accept()
             return
         super().keyPressEvent(event)
@@ -466,7 +496,7 @@ class ChatLabel(QLabel):
         menu = QMenu(self)
         copy = menu.addAction(self.tr("Copy"))
         copy.setEnabled(self.hasSelectedText())
-        copy.triggered.connect(lambda: QApplication.clipboard().setText(self.selected_text()))
+        copy.triggered.connect(self._copy_selected)
         select_all = menu.addAction(self.tr("Select All"))
         select_all.triggered.connect(lambda: self.setSelection(0, len(super(ChatLabel, self).text())))
         popup_menu(menu, event.globalPos())
@@ -494,7 +524,7 @@ class IconButton(QToolButton):
         self._hovering = False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        keyboard_ring(self)
         self.ring_radius = float(RADIUS_CONTROL)
         self.setAutoRaise(True)
         self.setStyleSheet(qss)

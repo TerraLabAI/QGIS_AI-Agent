@@ -42,7 +42,6 @@ from __future__ import annotations
 from qgis.PyQt.QtCore import (
     QAbstractAnimation,
     QEvent,
-    QPoint,
     QSize,
     Qt,
     QTimer,
@@ -50,7 +49,7 @@ from qgis.PyQt.QtCore import (
     pyqtSignal,
 )
 from qgis.PyQt.QtGui import QPainter
-from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
 from . import card_base
 from .cards_tool import ToolCard
@@ -75,7 +74,7 @@ from .style import (
 )
 from .trace_rows import _HINT_QSS, Chevron, HoverRow, fade_up
 from .trace_tools import ActivityRow
-from .widgets import ChatLabel, ElidedLabel
+from .widgets import ChatLabel, ElidedLabel, plain_tip
 
 
 
@@ -84,11 +83,12 @@ _FOLD_MS = MOTION_FOLD_MS
 _UNBOUNDED = 16777215
 _SPARK_PX = 14
 _CHEVRON_PX = 12
-_HEAD_MARGINS = (6, 4, 6, 4)
-_HEAD_GAP = 8
-_BODY_INDENT = 22
-_RAIL_X = 8
-_BODY_PAD_Y = 4
+_HEAD_MARGINS = (SPACE_CARD, SPACE_TIGHT, SPACE_CARD, SPACE_TIGHT)
+_HEAD_GAP = SPACE_CARD
+_BODY_INDENT = 24
+
+_RAIL_X = 15
+_BODY_PAD_Y = SPACE_TIGHT
 
 
 _LIVE_ROWS = 4
@@ -237,26 +237,33 @@ class RunTrace(QWidget):
 
         self._clock = ElapsedClock(started, self._head)
         self._clock.hide()
+        self._quiet = quiet_label(self._head)
+        head.addWidget(self._quiet, 0, Qt.AlignmentFlag.AlignVCenter)
         self._chevron = Chevron(_CHEVRON_PX, self._head)
         head.addWidget(self._chevron, 0, Qt.AlignmentFlag.AlignVCenter)
         head.addStretch(1)
         self._head.clicked.connect(self._on_head_clicked)
         self._head.hovered.connect(self._chevron.set_hot)
         col.addWidget(self._head)
-        self._quiet = quiet_label(self)
-        col.addWidget(self._quiet)
+        self._head.installEventFilter(self)
 
         self._body = _Body(self)
         self._rows = self._body.rows
         self._body_col = QVBoxLayout(self._rows)
         self._body_col.setContentsMargins(_BODY_INDENT, _BODY_PAD_Y, 0, _BODY_PAD_Y)
         self._body_col.setSpacing(SPACE_TIGHT)
-        self._earlier = HoverRow(self._rows)
+        self._earlier = HoverRow(self._rows, radius=RADIUS_CONTROL)
         self._earlier.setObjectName("traceEarlier")
         self._earlier.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._earlier.setFixedHeight(ROW_PX - 4)
+        self._earlier.setFixedHeight(ROW_PX)
         earlier = QHBoxLayout(self._earlier)
         earlier.setContentsMargins(SPACE_CARD, 0, SPACE_CARD, 0)
+        earlier.setSpacing(SPACE_CARD)
+        earlier_icon = QLabel(self._earlier)
+        earlier_icon.setFixedSize(_SPARK_PX + 2, _SPARK_PX + 2)
+        earlier_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        earlier_icon.setPixmap(pixmap_for(earlier_icon, "lu.chevrons-up-down", 12, qcolor(INK_3)))
+        earlier.addWidget(earlier_icon, 0, Qt.AlignmentFlag.AlignVCenter)
         self._earlier_label = QLabel(self._earlier)
         self._earlier_label.setStyleSheet(_NOTE_QSS)
         earlier.addWidget(self._earlier_label)
@@ -291,7 +298,8 @@ class RunTrace(QWidget):
             row = ActivityRow(card, self._rows)
             row.on_job_end = self._on_job_end
             self._place(row)
-        self._latest = row.line()
+
+        self._latest = ""
         self._sync_head()
         self._grew()
 
@@ -445,9 +453,13 @@ class RunTrace(QWidget):
 
 
         text = text if self.status == "running" else ""
-        if text == self._quiet.text() and self._quiet.isVisibleTo(self) == bool(text):
+
+
+        if text and self._latest and self.tools and all(c.ok is not None or c.ended for c in self.tools):
+            self._latest = ""
+            self._sync_head()
+        if text == self._quiet.text() and self._quiet.isVisibleTo(self._head) == bool(text):
             return
-        self._quiet.setIndent(self._live_text.mapTo(self, QPoint(0, 0)).x())
         self._quiet.setText(text)
         self._quiet.setVisible(bool(text))
         self.updateGeometry()
@@ -459,7 +471,8 @@ class RunTrace(QWidget):
             return self._note
         if self._latest:
             return self._latest
-        return self.tr("Thinking")
+        active = any(c.ok is None and not c.ended for c in self.tools)
+        return self.tr("Working") if active else self.tr("Thinking")
 
     def _sync_head(self) -> None:
         live = self.status == "running"
@@ -473,6 +486,9 @@ class RunTrace(QWidget):
 
             self._icon.setPixmap(pixmap_for(self, "lock", _SPARK_PX, qcolor(INK_2)))
         elif self.status in ("cancelled", "interrupted"):
+            self._icon.setPixmap(pixmap_for(self, "lu.minus", _SPARK_PX, qcolor(INK_3)))
+        elif not live and rows and all(row.declined() for row in rows):
+
             self._icon.setPixmap(pixmap_for(self, "lu.minus", _SPARK_PX, qcolor(INK_3)))
         else:
             self._icon.setPixmap(pixmap_for(self, "lu.circle-check", _SPARK_PX, qcolor(GREEN)))
@@ -507,6 +523,29 @@ class RunTrace(QWidget):
         if not live:
             self._quiet.hide()
 
+    def eventFilter(self, watched, event):  # noqa: N802
+
+        if watched is self._head and event.type() == QEvent.Type.ToolTip:
+            live = self._live_text.isVisible()
+            words = self.running_title() if live else self._title.full_text()
+            label = self._live_text if live else self._title
+            cut = label.is_cut() if live else \
+                label.fontMetrics().horizontalAdvance(words) > label.contentsRect().width()
+            if not live and not self._expanded and len(self.rows()) > 1:
+                steps = [r.described() or r.intent() for r in self.rows()[:8]]
+                tip = "\n".join(f"{i + 1}. {s}" for i, s in enumerate(steps) if s)
+                if len(self.rows()) > 8:
+                    tip += "\n" + self.tr("+{n} more").format(n=len(self.rows()) - 8)
+                if tip:
+                    QToolTip.showText(event.globalPos(), plain_tip(tip), self._head)
+                    return True
+            if words and cut:
+                QToolTip.showText(event.globalPos(), plain_tip(words), self._head)
+            else:
+                QToolTip.hideText()
+            return True
+        return super().eventFilter(watched, event)
+
     def head_line(self) -> str:
 
 
@@ -527,7 +566,7 @@ class RunTrace(QWidget):
 
 
             said = rows[0].described()
-            return said if said and rows[0].repeats == 1 else rows[0].line()
+            return said if said and rows[0].repeats == 1 else rows[0].intent()
         if rows:
             return self.tr("{n} steps").format(n=len(rows))
         return self.tr("Thought")
@@ -728,13 +767,3 @@ class RunTrace(QWidget):
     def is_expanded(self) -> bool:
         return self._expanded
 
-
-
-class RunFootnote(QLabel):
-
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("traceHead")
-        self.setContentsMargins(SPACE_TIGHT, 0, SPACE_TIGHT, 0)
-        self.hide()

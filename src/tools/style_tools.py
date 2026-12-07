@@ -33,7 +33,13 @@ _MAX_CATEGORIES = 500
 
 
 _OTHER_LABEL = "Other"
-_OTHER_COLOR = "#9e9e9e"
+
+
+def _style_color(key: str, default: str) -> str:
+    from ..core import tool_rules
+
+    table = tool_rules.section("cartography").get("style_defaults") or {}
+    return str(table.get(key) or default)
 
 
 
@@ -171,19 +177,26 @@ def _style_reads_rows(args: dict) -> bool:
 def _set_layer_style(args: dict) -> dict:
 
 
-    result = _set_layer_style_2d(args)
-    if not isinstance(result, dict) or "_error" in result:
+    return _set_layer_style_2d(args)
+
+
+def _with_3d_colours(args: dict, result: dict, layer=None) -> dict:
+    if not isinstance(result, dict) or "_error" in result or "renderer_3d" in result:
         return result
-    return run_on_main_thread(_with_3d_colours, args, result, timeout=60)
-
-
-def _with_3d_colours(args: dict, result: dict) -> dict:
-    layer = resolve_layer(args.get("layer_name") or "")
+    if layer is None:
+        layer = resolve_layer(args.get("layer_name") or "")
     if isinstance(layer, QgsVectorLayer):
         painted = style_3d.colour_from_2d(layer)
         if painted:
             result["renderer_3d"] = painted
     return result
+
+
+def _style_plan_and_3d(args: dict) -> dict:
+    plan = _style_plan(args)
+    if isinstance(plan, dict) and "_rows" not in plan:
+        return _with_3d_colours(args, plan)
+    return plan
 
 
 def _set_layer_style_2d(args: dict) -> dict:
@@ -197,7 +210,7 @@ def _set_layer_style_2d(args: dict) -> dict:
 
 
 
-    plan = run_on_main_thread(_style_plan, args, timeout=60)
+    plan = run_on_main_thread(_style_plan_and_3d, args, timeout=60)
     if "_rows" not in plan:
         return plan
     facts = style_rows.read(plan.pop("_rows"))
@@ -336,7 +349,10 @@ def _style_plan(args: dict) -> dict:
 
         return _style_apply(plan, _style_decide(plan, {}) if style_type == "graduated" else {})
     plan["started"] = time.monotonic()
-    plan["_rows"] = rows.spec()
+    spec = rows.spec()
+    if "_error" in spec:
+        return spec
+    plan["_rows"] = spec
     return plan
 
 
@@ -685,7 +701,7 @@ def _style_apply(plan: dict, facts: dict) -> dict:
 
     built_classes = kind in ("categorized", "graduated")
     if style_type == "single":
-        color = args.get("color", "#3388ff")
+        color = args.get("color") or _style_color("single_color", "#3388ff")
         symbol = QgsSymbol.defaultSymbol(layer.geometryType())
         symbol.setColor(qcolor_from_text(color))
         renderer = QgsSingleSymbolRenderer(symbol)
@@ -726,7 +742,7 @@ def _style_apply(plan: dict, facts: dict) -> dict:
 
 
             other = QgsSymbol.defaultSymbol(layer.geometryType())
-            other.setColor(QColor(_OTHER_COLOR))
+            other.setColor(QColor(_style_color("other_color", "#9e9e9e")))
             tail = list(folded) if folded else ""
             if tail or folded is None:
                 categories.append(QgsRendererCategory(tail, other, _OTHER_LABEL))
@@ -977,7 +993,7 @@ def _style_apply(plan: dict, facts: dict) -> dict:
                      else coded_fact(hint="style_proportional_line", field=proportional["field"]))}
     elif proportional and args.get("size_expression"):
         result["size_field_note"] = "size_expression was given as well and sizes the symbols; size_field was not used"
-    return result
+    return _with_3d_colours(args, result, layer=layer)
 
 
 def _classified(attribute: str, base_symbol, ramp, mode_name: str, ranges: list):
@@ -1365,43 +1381,46 @@ def _style_raster_layer(layer, target: str, args: dict) -> dict:
     if band > layer.bandCount():
         band = 0
     codes, low, high, stretch = [], None, None, {}
-    if band and not _requested_classes(args):
+    from . import band_reads
+
+    with band_reads.answers_for(layer):
+        if band and not _requested_classes(args):
 
 
 
-        from .elevation_style import band_range
-        from .style_defaults import long_tail_cut, raster_codes
+            from .elevation_style import band_range
+            from .style_defaults import long_tail_cut, raster_codes
 
-        codes = raster_codes(layer, band)
-        if not codes:
-            found = band_range(layer, band)
-            stretch = long_tail_cut(layer, band, *found) if found else {}
+            codes = raster_codes(layer, band)
+            if not codes:
+                found = band_range(layer, band)
+                stretch = long_tail_cut(layer, band, *found) if found else {}
+                if stretch:
+                    low, high = stretch["min"], stretch["max"]
+        kept_style = _style_to_put_back(layer)
+        if codes:
+            from qgis.core import QgsStyle
+
+            from .style_defaults import paletted_renderer
+
+            ramp = QgsStyle.defaultStyle().colorRamp(color_ramp) if color_ramp else None
+            renderer = paletted_renderer(layer, band, codes, ramp)
+            current = layer.renderer()
+            if current is not None:
+                renderer.setOpacity(current.opacity())
+            layer.setRenderer(renderer)
+            shown = ", ".join(str(c) for c in codes[:8]) + (", ..." if len(codes) > 8 else "")
+            outcome = {"band": band, "renderer": "paletted", "classes": len(codes), "codes": codes[:30],
+                       "style_type_reason": (f"band {band} holds {len(codes)} whole-number class codes ({shown}), so "
+                                             "each code got its own colour instead of a ramp through them")}
+        else:
+            outcome = apply_ramp_style(
+                layer, band=band or int(args.get("band") or 1), ramp_name=color_ramp,
+                classes=_requested_classes(args), unit=str(args.get("units") or ""), low=low, high=high)
+            if outcome.get("_error"):
+                return outcome
             if stretch:
-                low, high = stretch["min"], stretch["max"]
-    kept_style = _style_to_put_back(layer)
-    if codes:
-        from qgis.core import QgsStyle
-
-        from .style_defaults import paletted_renderer
-
-        ramp = QgsStyle.defaultStyle().colorRamp(color_ramp) if color_ramp else None
-        renderer = paletted_renderer(layer, band, codes, ramp)
-        current = layer.renderer()
-        if current is not None:
-            renderer.setOpacity(current.opacity())
-        layer.setRenderer(renderer)
-        shown = ", ".join(str(c) for c in codes[:8]) + (", ..." if len(codes) > 8 else "")
-        outcome = {"band": band, "renderer": "paletted", "classes": len(codes), "codes": codes[:30],
-                   "style_type_reason": (f"band {band} holds {len(codes)} whole-number class codes ({shown}), so "
-                                         "each code got its own colour instead of a ramp through them")}
-    else:
-        outcome = apply_ramp_style(
-            layer, band=band or int(args.get("band") or 1), ramp_name=color_ramp,
-            classes=_requested_classes(args), unit=str(args.get("units") or ""), low=low, high=high)
-        if outcome.get("_error"):
-            return outcome
-        if stretch:
-            outcome["stretch_reason"] = stretch["reason"]
+                outcome["stretch_reason"] = stretch["reason"]
 
     applied_opacity = _apply_layer_opacity(layer, opacity)
     layer.triggerRepaint()
@@ -1518,8 +1537,10 @@ def _listed_categories(layer, renderer, entries: list, other_catch_all: bool = F
     from qgis.core import QgsRendererCategory, QgsSymbol
 
     numeric = _numeric_class(layer, renderer.classAttribute())
+
+    categories = renderer.categories()
     index: dict = {}
-    for i, category in enumerate(renderer.categories()):
+    for i, category in enumerate(categories):
         value = category.value()
         if isinstance(value, list):
             continue
@@ -1529,6 +1550,7 @@ def _listed_categories(layer, renderer, entries: list, other_catch_all: bool = F
             continue
         index.setdefault(None if value in (None, "") else _category_key(value, numeric), i)
     applied, unmatched, in_other, null_class = 0, [], [], None
+    seen_indices: set = set()
     for entry in entries:
         value = entry.get("value")
         key = _category_key(value, numeric)
@@ -1543,12 +1565,15 @@ def _listed_categories(layer, renderer, entries: list, other_catch_all: bool = F
             if i is None:
                 renderer.addCategory(QgsRendererCategory("", QgsSymbol.defaultSymbol(layer.geometryType()),
                                                          "No data"))
-                i = index[None] = len(renderer.categories()) - 1
+                categories = renderer.categories()
+                i = index[None] = len(categories) - 1
         if i is None:
             unmatched.append(value)
             continue
 
-        category = renderer.categories()[i]
+        if i in seen_indices:
+            categories = renderer.categories()
+        category = categories[i]
         symbol = category.symbol().clone()
         if entry.get("color") not in (None, ""):
             symbol.setColor(qcolor_from_text(str(entry["color"])))
@@ -1557,10 +1582,12 @@ def _listed_categories(layer, renderer, entries: list, other_catch_all: bool = F
         if entry.get("width") is not None and hasattr(symbol, "setWidth"):
             symbol.setWidth(float(entry["width"]))
         renderer.updateCategorySymbol(i, symbol)
-        if str(entry.get("label") or "").strip():
-            renderer.updateCategoryLabel(i, str(entry["label"]).strip())
+        label = str(entry.get("label") or "").strip()
+        if label:
+            renderer.updateCategoryLabel(i, label)
+        seen_indices.add(i)
         if key is None:
-            null_class = {"label": renderer.categories()[i].label(), "color": symbol.color().name()}
+            null_class = {"label": label or category.label(), "color": symbol.color().name()}
         applied += 1
     out = {"categories_applied": applied}
     if null_class:
@@ -1776,7 +1803,7 @@ def _coloured_categories(layer, plan: dict, read: dict) -> dict:
     def symbol_for(bucket: dict):
         if not bucket:
             symbol = base.clone()
-            symbol.setColor(QColor(_OTHER_COLOR))
+            symbol.setColor(QColor(_style_color("other_color", "#9e9e9e")))
             return symbol, False
         colour = max(sorted(bucket), key=bucket.get)
         if colour in symbols:
@@ -1808,7 +1835,7 @@ def _coloured_categories(layer, plan: dict, read: dict) -> dict:
     if no_colour:
         note["classes_without_color"] = no_colour
         note["classes_without_color_note"] = (f"no feature of these classes had a readable colour: drawn grey "
-                                              f"{_OTHER_COLOR}")
+                                              f"{_style_color('other_color', '#9e9e9e')}")
     if unreadable:
         note["features_without_color"] = unreadable
     if no_value:
@@ -1927,9 +1954,9 @@ def _cluster_renderer(layer, args: dict):
         return tool_error(f"Layer {layer.name()!r} is not a point layer.", hint="style_cluster_needs_points",
                           layer=layer.name())
 
-    color = qcolor_from_text(str(args.get("color") or "#2b83ba"))
-    label_color = qcolor_from_text(str(args.get("label_color") or "#ffffff"))
-    stroke = qcolor_from_text(str(args.get("stroke_color") or "#ffffff"))
+    color = qcolor_from_text(str(args.get("color") or _style_color("cluster_color", "#3388ff")))
+    label_color = qcolor_from_text(str(args.get("label_color") or _style_color("cluster_label_color", "#ffffff")))
+    stroke = qcolor_from_text(str(args.get("stroke_color") or _style_color("cluster_stroke_color", "#ffffff")))
     distance = as_float(args.get("cluster_distance", 12) or 12, 12.0)
     distance = max(1.0, min(60.0, distance))
     try:
@@ -2120,13 +2147,22 @@ def _flash_ids(layer, args: dict) -> tuple:
 
         wanted = list(dict.fromkeys(wanted))
         request = QgsFeatureRequest().setFilterFids(wanted)
+        request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
         request.setNoAttributes()
     else:
         wanted = None
         invalid = _expression_error(layer, expression, "Expression")
         if invalid:
             return [], invalid
+        from qgis.core import QgsExpression
+
+        parsed = QgsExpression(expression)
         request = QgsFeatureRequest().setFilterExpression(expression)
+        if not parsed.needsGeometry():
+            request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
+        referenced = parsed.referencedColumns()
+        if QgsFeatureRequest.ALL_ATTRIBUTES not in referenced:
+            request.setSubsetOfAttributes(list(referenced), layer.fields())
     request.setLimit(_FLASH_MAX_FEATURES + 1)
 
     found: list = []
@@ -2237,7 +2273,13 @@ def _label_sample(layer, settings) -> str | None:
         context = QgsExpressionContext()
         context.appendScopes(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
         expression.prepare(context)
-        for feature in layer.getFeatures(QgsFeatureRequest().setLimit(50)):
+        request = QgsFeatureRequest().setLimit(50)
+        if not expression.needsGeometry():
+            request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
+        referenced = expression.referencedColumns()
+        if QgsFeatureRequest.ALL_ATTRIBUTES not in referenced:
+            request.setSubsetOfAttributes(list(referenced), layer.fields())
+        for feature in layer.getFeatures(request):
             context.setFeature(feature)
             value = expression.evaluate(context)
             if value not in (None, "") and not expression.hasEvalError() and str(value) != "NULL":
@@ -2385,7 +2427,7 @@ def _set_layer_labels_2d(args: dict) -> dict:
     if not field and not args.get("rules") and not args.get("expression") and base is None:
         return tool_error("field or rules is required when labels are enabled.", "INVALID_ARGS")
     size = args.get("size", 10 if base is None else None)
-    color = args.get("color", "#000000" if base is None else None)
+    color = args.get("color", _style_color("label_color", "#000000") if base is None else None)
     for key, label in (("color", "color"), ("buffer_color", "buffer_color")):
         bad = _color_error(args.get(key), label)
         if bad:
@@ -2487,7 +2529,7 @@ def _set_layer_labels_2d(args: dict) -> dict:
         if buffer_size:
             halo.setEnabled(True)
             halo.setSize(float(buffer_size))
-            halo.setColor(qcolor_from_text(buffer_color or "#ffffff"))
+            halo.setColor(qcolor_from_text(buffer_color or _style_color("label_buffer_color", "#ffffff")))
         elif buffer_size is None and fresh and {"halo_mm", "halo_light", "halo_dark"} <= label_rules.keys():
 
             ink = text_format.color()
@@ -2774,9 +2816,13 @@ def _label_polygon_edges(layer, args: dict) -> dict:
     unit = str(args.get("unit") or "m").lower()
     factors = {"m": 1.0, "meter": 1.0, "metre": 1.0, "km": 0.001,
                "ft": 3.280839895, "feet": 3.280839895}
+    from qgis.core import QgsWkbTypes
+
+    from ..core.qt_compat import enum_member
+
     if unit not in factors:
         return tool_error("unit must be m, km or ft.", "INVALID_ARGS")
-    if layer.geometryType() != 2:
+    if layer.geometryType() != enum_member(QgsWkbTypes, "GeometryType", "PolygonGeometry"):
         return tool_error("segment_lengths requires a polygon layer.", "INVALID_ARGS")
     old_id = str(layer.customProperty("terralab/segment_lengths_layer", ""))
     name = str(args.get("output_name") or f"{layer.name()} boundary dimensions")
@@ -2798,11 +2844,12 @@ def _label_polygon_edges(layer, args: dict) -> dict:
     geometry_only_request = QgsFeatureRequest().setSubsetOfAttributes([])
     out_fields = out_layer.fields()
     for source_feature in layer.getFeatures(geometry_only_request):
-        polygon = (
-            source_feature.geometry().asMultiPolygon()
-            if source_feature.geometry().isMultipart()
-            else [source_feature.geometry().asPolygon()]
-        )
+        geom = source_feature.geometry()
+        if geom is None or geom.isNull() or geom.isEmpty():
+            continue
+        if geom.constGet() is not None and geom.constGet().hasCurvedSegments():
+            geom = QgsGeometry(geom.constGet().segmentize())
+        polygon = geom.asMultiPolygon() if geom.isMultipart() else [geom.asPolygon()]
         for ring in polygon:
             for ring_points in ring:
                 if len(ring_points) < 2:

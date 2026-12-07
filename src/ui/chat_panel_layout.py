@@ -21,19 +21,15 @@ from ..core.privacy_notice import current_notice_version, has_accepted_privacy_n
 from ..core.served_state import (
     LEGACY_FREE_RUNS_MAX,
     build_utm_url,
-    get_contact_call_url,
     get_dashboard_url,
     get_free_runs,
-    get_support_email,
     set_pro_offer,
 )
 from ..core.telemetry_errors import slot_guard
 from . import card_base
 from .bubbles import UserBubble
 from .chat_panel_shared import CompactionDivider, _turn_divider
-from .dock.about import show_contact_dialog
 from .external_links import open_external_url
-from .feedback_dialog import show_feedback
 from .privacy_notice_dialog import PrivacyNoticeDialog
 from .quota_card import trial_promise
 from .selection_line import selection_key
@@ -60,7 +56,6 @@ class _ChatPanelLayout:
         h.thread_delete_requested.connect(self.thread_delete_requested.emit)
         h.new_thread_requested.connect(self.new_thread_requested.emit)
         h.settings_clicked.connect(self.open_settings_requested.emit)
-        h.feedback_clicked.connect(lambda: self.open_feedback("header"))
         h.pro_pill_clicked.connect(self._on_pro_pill)
         h.site_requested.connect(lambda: open_external_url(build_utm_url("/ai-agent", "header_wordmark"), self))
         h.pro_pill_shown.connect(lambda: self._note_upsell("header_pill"))
@@ -149,12 +144,15 @@ class _ChatPanelLayout:
 
 
         before = self._last_run
+        self._composer_sending = True
         try:
             self.send_requested.emit(text, "", "", chips, attachments, selection)
         except Exception:  # noqa: BLE001
             self.composer.show_warning(
                 self.tr("The message could not be sent. It is still here; try again."), sticky=True)
             raise
+        finally:
+            self._composer_sending = False
         if self._last_run == before:
             return
 
@@ -321,17 +319,13 @@ class _ChatPanelLayout:
         if kind == "tutorial":
             self.open_settings_page_requested.emit("learn")
         elif kind == "contact":
-            show_contact_dialog(self, get_support_email(), get_contact_call_url())
-        elif kind == "report":
-            self._show_feedback("settings")
+            from .team_questions import open_contact_page
 
-    def open_feedback(self, entry: str) -> None:
+            open_contact_page(self)
 
-        self.help_requested.emit("report")
-        self._show_feedback(entry)
+    def open_contact(self) -> None:
 
-    def _show_feedback(self, entry: str) -> None:
-        show_feedback(self, self._last_error, self._current_run or self._last_run, entry=entry)
+        self._on_help("contact")
 
     def feedback_sent(self) -> None:
 
@@ -635,8 +629,16 @@ class _ChatPanelLayout:
         self._return_view_pending = False
         self._apply_quota()
 
+    def focus_after_sign_in(self) -> None:
+
+
+        self._focus_when_online = True
+
     def focus_composer(self) -> None:
 
+        from ..core.qt_compat import qt_deleted
+        if qt_deleted(self) or qt_deleted(self.composer):
+            return
         if self._signed_in and not self.composer.is_blocked():
             self.composer.focus_input()
 
@@ -674,7 +676,9 @@ class _ChatPanelLayout:
 
         bubble.layer_clicked.connect(self._on_bubble_layer)
         bubble.source_clicked.connect(self._on_bubble_source)
-        self._add(bubble)
+
+
+        self._add(bubble, animate=False)
 
     def _on_bubble_source(self, connector: str) -> None:
 
@@ -686,6 +690,9 @@ class _ChatPanelLayout:
         QTimer.singleShot(0, self._open_pending_source)
 
     def _open_pending_source(self) -> None:
+        from ..core.qt_compat import qt_deleted
+        if qt_deleted(self):
+            return
         connector, self._pending_source = getattr(self, "_pending_source", ""), ""
         if connector:
             self.open_examples(connector)
@@ -741,6 +748,9 @@ class _ChatPanelLayout:
 
             self.composer.set_offline(False, "online")
             self._show_thread_surface()
+            if self._focus_when_online:
+                self._focus_when_online = False
+                QTimer.singleShot(0, self.focus_composer)
             return
         if not self._signed_in:
 

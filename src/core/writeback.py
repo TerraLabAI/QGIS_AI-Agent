@@ -104,6 +104,7 @@ class WriteBehind:
         self._thread: threading.Thread | None = None
         self._timer = None
         self._lock = threading.Lock()
+        self._io_lock = threading.Lock()
         self._closed = False
 
 
@@ -202,7 +203,7 @@ class WriteBehind:
             log_warning(f"State file not serialised ({os.path.basename(path)}): {exc}")
             return
         if text is not None:
-            self._safe(lambda: write_atomic(path, text, self.on_write), path)
+            self._write(path, text)
 
     @staticmethod
     def _safe(job: Callable[[], None], path: str = "") -> None:
@@ -244,9 +245,13 @@ class WriteBehind:
                 self._queue.task_done()
 
     def _write(self, path: str, text: str) -> None:
-        self._safe(lambda: write_atomic(path, text, self.on_write), path)
+        def run() -> None:
+            with self._io_lock:
+                write_atomic(path, text, self.on_write)
 
-    def _drain(self) -> None:
+        self._safe(run, path)
+
+    def _drain(self) -> bool:
 
 
 
@@ -258,7 +263,7 @@ class WriteBehind:
 
         thread = self._thread
         if thread is None:
-            return
+            return True
         deadline = time.monotonic() + _DRAIN_TIMEOUT_S
 
 
@@ -271,18 +276,22 @@ class WriteBehind:
                 done.wait(left)
         if self._queue.unfinished_tasks:
             log_warning("State files still being written at unload; QGIS is not kept waiting for them.")
+            return False
+        return True
 
     def close(self) -> None:
 
         if self._closed:
             return
-        self.flush(wait=True)
+        self.flush(wait=False)
+        drained = self._drain()
         self._closed = True
         with self._lock:
             thread, self._thread = self._thread, None
         if thread is not None:
             self._queue.put(None)
-            thread.join(timeout=2.0)
+            if drained:
+                thread.join(timeout=2.0)
         timer, self._timer = self._timer, None
         if timer is not None:
             try:

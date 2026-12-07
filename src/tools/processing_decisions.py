@@ -180,7 +180,12 @@ def _raster_of(value):
         found = QgsProject.instance().mapLayersByName(value)
         layer = found[0] if found else None
     if layer is None and _local_raster_file(value.split("|", 1)[0]):
-        layer = QgsRasterLayer(value, "nodata probe", "gdal")
+        try:
+            opts = QgsRasterLayer.LayerOptions()
+            opts.loadDefaultStyle = False
+            layer = QgsRasterLayer(value, "nodata probe", "gdal", opts)
+        except Exception:  # noqa: BLE001
+            layer = QgsRasterLayer(value, "nodata probe", "gdal")
     return layer if isinstance(layer, QgsRasterLayer) and layer.isValid() else None
 
 
@@ -630,6 +635,10 @@ __all__ = [
 
 def nodata_sentinel(rast, band: int) -> float | None:
 
+    from ..core.invariants import _is_remote_or_vrt_raster
+
+    if _is_remote_or_vrt_raster(rast):
+        return None
     try:
         import qgis.core as _core
 

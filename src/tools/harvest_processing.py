@@ -18,6 +18,7 @@ import math
 import os
 import re
 import shutil
+import unicodedata
 
 from qgis.core import (
     QgsApplication,
@@ -743,11 +744,11 @@ def _raster_calculator(args: dict) -> dict:
     if not wanted_path or wanted_path.upper() in temp_words or wanted_path.startswith("memory:"):
 
 
-        import tempfile
+        from ..core.policy import create_managed_temp_dir
 
 
         stem = file_stem(args.get("name"), "calc")
-        wanted_path = os.path.join(tempfile.mkdtemp(prefix="calc-"), f"{stem}.tif")
+        wanted_path = os.path.join(create_managed_temp_dir("calc"), f"{stem}.tif")
     output_path = _expand(wanted_path)
     project = QgsProject.instance()
 
@@ -1121,6 +1122,41 @@ def _unspaced_tokens(query: str) -> list[str]:
     return out
 
 
+_rarity_cache: dict = {"catalog": None, "df": {}, "rarity": {}, "texts": {}}
+
+
+def _entry_texts(entry: dict) -> list:
+    texts = [(entry["name"], entry["tags"], entry["description"])]
+    if entry.get("source"):
+        texts.append(entry["source"])
+    return texts
+
+
+def _rate_tokens(tokens: list[str], catalog: list[dict]) -> None:
+
+
+
+
+    import math
+
+    cache = _rarity_cache
+    if cache["catalog"] is not catalog:
+        cache["catalog"], cache["df"], cache["rarity"], cache["texts"] = catalog, {}, {}, {}
+        cache["blobs"] = [
+            " ".join([entry["id"], *(" ".join([name, *tags, description])
+                                     for name, tags, description in _entry_texts(entry))]).lower()
+            for entry in catalog
+        ]
+        lengths = [len(description.split()) for entry in catalog for _, _, description in _entry_texts(entry)]
+        cache["mean_words"] = max(1.0, sum(lengths) / len(lengths)) if lengths else 1.0
+    total, df, blobs = len(catalog), cache["df"], cache["blobs"]
+    for token in tokens:
+        if token not in df:
+            df[token] = sum(1 for blob in blobs if token in blob)
+        count = df[token]
+        cache["rarity"][token] = math.log(total / count) / math.log(total) if total > 1 and count > 0 else 1.0
+
+
 def _query_tokens(query: str) -> list[str]:
 
 
@@ -1137,7 +1173,20 @@ def _query_tokens(query: str) -> list[str]:
 
     rules = _search_rules()
     stop, shortest = set(rules.get("stopwords") or ()), rules.get("min_word_len", 1)
-    latin = re.findall(r"[a-z]+", (query or "").lower())
+    lowered = (query or "").lower()
+    folded = "".join(ch for ch in unicodedata.normalize("NFKD", lowered) if not unicodedata.combining(ch))
+    latin = re.findall(r"[a-z]+", folded)
+
+
+    if folded != lowered:
+        catalog = _algorithm_catalog()
+        for raw in lowered.split():
+            word = "".join(ch for ch in unicodedata.normalize("NFKD", raw) if not unicodedata.combining(ch))
+            if word == raw:
+                continue
+            _rate_tokens(re.findall(r"[a-z]+", word), catalog)
+            if not any(_rarity_cache["df"].get(part, 0) for part in re.findall(r"[a-z]+", word)):
+                latin.extend(re.findall(r"[a-z]+", raw))
     words = [word for word in latin if len(word) >= shortest and word not in stop]
     ordered: dict = dict.fromkeys(words)
     ordered.update(dict.fromkeys(_unspaced_tokens(query)))
@@ -1156,11 +1205,40 @@ def _search_rules() -> dict:
     return rules
 
 
+_stem_cache: dict = {}
+
+
+def _stem(word: str) -> str:
+
+
+    stem = _stem_cache.get(word)
+    if stem is None:
+        stem = word
+        if len(stem) > 4 and stem.endswith("ies"):
+            stem = stem[:-3] + "y"
+        elif len(stem) > 4 and stem.endswith("sses") or len(stem) > 4 and stem.endswith("es") and stem[-3] in "sxz":
+            stem = stem[:-2]
+        elif len(stem) > 3 and stem.endswith("s") and not stem.endswith(("ss", "us", "is")):
+            stem = stem[:-1]
+        for suffix in ("ing", "ed"):
+            if len(stem) >= len(suffix) + 4 and stem.endswith(suffix):
+                stem = stem[:-len(suffix)]
+                if stem[-1] == stem[-2] and stem[-1] not in "aeiouls":
+                    stem = stem[:-1]
+                break
+        if len(stem) > 4 and stem.endswith("e"):
+            stem = stem[:-1]
+        _stem_cache[word] = stem
+    return stem
+
+
 def _title_weight(token: str, title: str, title_words: set, weights: dict) -> float:
 
-    if token in title_words:
+
+    stem = _stem(token)
+    if token in title_words or stem in title_words:
         return weights.get("title_word", 0.0)
-    if any(token in word for word in title_words):
+    if any(token in word or stem in word for word in title_words):
         return weights.get("title_part", 0.0)
 
 
@@ -1169,15 +1247,48 @@ def _title_weight(token: str, title: str, title_words: set, weights: dict) -> fl
 
 def _text_score(tokens: list[str], name: str, tags: list[str], description: str, weights: dict) -> float:
 
-    title = name.lower()
-    title_words = set(re.findall(r"[a-z]+", title))
-    about = description.lower()
+
+    key = (name, description, tuple(tags))
+    words = _rarity_cache["texts"].get(key)
+    if words is None:
+        title = name.lower()
+        title_words = set(re.findall(r"[a-z]+", title))
+        name_size = len(title_words)
+        title_words.update([_stem(word) for word in title_words])
+        about = description.lower()
+        about_words = {_stem(word) for word in re.findall(r"[a-z]+", about)}
+        tag_words = {_stem(word) for tag in tags for word in re.findall(r"[a-z]+", tag.lower())}
+
+        length = 0.75 + 0.25 * max(1.0, len(about.split()) / _rarity_cache["mean_words"])
+        words = _rarity_cache["texts"][key] = (title, title_words, name_size, about, about_words, tag_words, length)
+    title, title_words, name_size, about, about_words, tag_words, length = words
     total = 0.0
-    for token in tokens:
-        total += _title_weight(token, title, title_words, weights)
-        total += weights.get("tag", 0.0) if any(token in tag for tag in tags) else 0.0
-        total += weights.get("description", 0.0) if about and token in about else 0.0
-    return total
+    matched = 0.0
+    possible = 0.0
+    rarity = _rarity_cache["rarity"]
+    df = _rarity_cache["df"]
+    about_weight = weights.get("description", 0.0) / length
+    title_parts = [_title_weight(token, title, title_words, weights) for token in tokens]
+
+    covered = sum(1 for value in title_parts if value > 0)
+    name_share = 0.75 + 0.25 * min(1.0, covered / name_size) if name_size else 1.0
+    for token, part in zip(tokens, title_parts):
+        stem = _stem(token)
+        part *= name_share
+        whole = stem.isascii()
+        if stem in tag_words if whole else any(stem in tag for tag in tags):
+            part += weights.get("tag", 0.0)
+        if stem in about_words if whole else about and stem in about:
+            part += about_weight
+        weight = rarity.get(token, 1.0)
+        total += part * weight
+
+        if part > 0:
+            matched += weight
+            possible += weight
+        elif df.get(token, 1) > 0:
+            possible += weight
+    return total * matched / possible if possible > 0 else 0.0
 
 
 def _score_algorithm(tokens: list[str], entry: dict) -> float:
@@ -1189,14 +1300,10 @@ def _score_algorithm(tokens: list[str], entry: dict) -> float:
 
 
     weights = _search_rules()["weights"]
-    texts = [(entry["name"], entry["tags"], entry["description"])]
-    if entry.get("source"):
-        texts.append(entry["source"])
-    best = max(_text_score(tokens, *text, weights) for text in texts)
+    rarity = _rarity_cache["rarity"]
+    best = max(_text_score(tokens, *text, weights) for text in _entry_texts(entry))
     alg_id = entry["id"].lower()
-    best += weights.get("id_token", 0.0) * len([token for token in tokens if token in alg_id])
-    if best > 0 and entry["provider"] == "native":
-        best += weights.get("native", 0.0)
+    best += weights.get("id_token", 0.0) * sum(rarity.get(token, 1.0) for token in tokens if token in alg_id)
     return best
 
 
@@ -1220,13 +1327,25 @@ def _find_processing_algorithm(args: dict) -> dict:
             "The query has no searchable words.", "INVALID_ARGS", hint="algorithm_search_no_words",
         )
     size = max(1, min(int(args.get("limit") or 15), 50))
+    _rate_tokens(tokens, _algorithm_catalog())
+
+
+    typed = set(_query_tokens(query))
+    rarity = _rarity_cache["rarity"]
+    df = _rarity_cache["df"]
+    unmatched = 1 - sum(1 for token in typed if df.get(token, 0) > 0) / max(1, len(typed))
+    keyword_weight = 0.5 + 0.5 * min(1.0, max(0.0, 4 * unmatched - 2))
+    for token in tokens:
+        if token not in typed:
+            rarity[token] *= keyword_weight
     ranked = []
     for entry in candidates:
         score = _score_algorithm(tokens, entry)
         if score > 0:
             ranked.append((score, entry))
 
-    ranked.sort(key=lambda pair: -pair[0])
+
+    ranked.sort(key=lambda pair: (-pair[0], pair[1]["provider"] != "native", len(pair[1]["name"].split())))
     matches = []
     for score, entry in ranked[:size]:
         shown = {key: value for key, value in entry.items() if key != "source"}

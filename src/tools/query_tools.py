@@ -9,6 +9,7 @@ import contextlib
 import json
 import math
 import re
+import struct
 import threading
 import time
 from array import array
@@ -17,6 +18,15 @@ from qgis.core import (
     QgsExpression,
     QgsExpressionContext,
     QgsExpressionContextUtils,
+    QgsExpressionNodeBetweenOperator,
+    QgsExpressionNodeBinaryOperator,
+    QgsExpressionNodeColumnRef,
+    QgsExpressionNodeCondition,
+    QgsExpressionNodeFunction,
+    QgsExpressionNodeInOperator,
+    QgsExpressionNodeLiteral,
+    QgsExpressionNodeUnaryOperator,
+    QgsFeature,
     QgsFeatureRequest,
     QgsFeedback,
     QgsGeometry,
@@ -24,9 +34,11 @@ from qgis.core import (
     QgsProject,
     QgsRasterLayer,
     QgsRasterRange,
+    QgsStatisticalSummary,
+    QgsStringStatisticalSummary,
     QgsVectorLayer,
-    QgsVectorLayerFeatureSource,
 )
+from qgis.PyQt.QtCore import Qt
 
 from ..core import background, ground, limits, net
 from ..core.background import run_on_main_thread
@@ -34,13 +46,14 @@ from ..core.context_layers import crs_units
 from ..core.crs_ref import crs_ref
 from ..core.feature_requests import feature_request, first_feature
 from ..core.geometry_budget import VertexBudget
+from ..core.layer_order import feature_count_of, is_web_vector, source_gone
 from ..core.logger import log_debug
 from ..core.policy import MAX_LIST_CHARS
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import coded_fact, tool_error
 from ..core.vsi import PERSISTENT_OPTIONS, streamed_in_place, streamed_size, thread_options
 from . import vector_write
-from ._layers import layer_not_found, loaded_feature_count, resolve_layer
+from ._layers import layer_not_found, loaded_feature_count, resolve_layer, source_gone_error
 from .layer_lookup import (
     _field_not_found_error,
     _jsonable_value,
@@ -132,7 +145,7 @@ def _count_matching(layer, expression: str) -> tuple:
 
 
         if not expr.needsGeometry():
-            request.setFlags(QgsFeatureRequest.Flag.NoGeometry)
+            request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
         if "*" not in columns:
             request.setSubsetOfAttributes(columns, layer.fields())
     except Exception as exc:  # noqa: BLE001
@@ -406,10 +419,14 @@ def _features_plan(args: dict, for_worker: bool = False) -> dict:
         request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
     if needed is not None:
         request.setSubsetOfAttributes(sorted(set(needed)), layer.fields())
+    from .layer_lookup import safe_feature_source
+    source, err = safe_feature_source(layer)
+    if err:
+        return err
     feedback = background.prime(QgsFeedback())
     if hasattr(request, "setFeedback"):
         request.setFeedback(feedback)
-    plan.update(source=QgsVectorLayerFeatureSource(layer), feedback=feedback)
+    plan.update(source=source, feedback=feedback)
     plan.pop("layer")
     return plan
 
@@ -434,38 +451,68 @@ def _page_rows(features, plan: dict, halted=None) -> tuple:
     collected = []
     size = 0
     over_budget = False
-    for i, feat in enumerate(features):
+    native_offset = plan["native_offset"]
+    offset = plan["offset"]
+    context = plan["column_context"]
+    include_geometry = plan["include_geometry"]
+    eval_errors = plan["eval_errors"]
+    plain_cols = [(name, plan["indices"][name]) for name, expr in plan["columns"] if expr is None]
+    expr_cols = [(name, expr) for name, expr in plan["columns"] if expr is not None]
+    encode_value = QgsJsonUtils.encodeValue
+    json_loads = json.loads
+    json_dumps = json.dumps
+    isfinite = math.isfinite
+    def _iter_feats(it):
+        nxt = getattr(it, "nextFeature", None)
+        if nxt is not None:
+            buf = QgsFeature()
+            while nxt(buf):
+                yield buf
+        else:
+            yield from it
+
+    for i, feat in enumerate(_iter_feats(features)):
         if halted is not None and halted.is_set():
             break
-        if not plan["native_offset"] and i < plan["offset"]:
+        if not native_offset and i < offset:
             continue
         row = {"_fid": feat.id()}
         attributes = feat.attributes()
-        context = plan["column_context"]
-        if context is not None:
-            context.setFeature(feat)
-        for name, expr in plan["columns"]:
-            if expr is None:
+        n_attrs = len(attributes)
+        for name, index in plain_cols:
 
 
 
 
 
-                index = plan["indices"][name]
-                value = attributes[index] if 0 <= index < len(attributes) else None
-                row[name] = json.loads(QgsJsonUtils.encodeValue(value))
-                continue
-            row[name] = _jsonable_value(expr.evaluate(context))
-            if expr.hasEvalError():
-                plan["eval_errors"].setdefault(name, expr.evalErrorString())
-        if plan["include_geometry"]:
+            value = attributes[index] if 0 <= index < n_attrs else None
+
+
+            val_type = type(value)
+            if value is None or val_type is str or val_type is int or val_type is bool or (
+                    val_type is float and isfinite(value)):
+                row[name] = value
+            else:
+                encoded = encode_value(value)
+                try:
+                    row[name] = json_loads(encoded) if encoded else _jsonable_value(value)
+                except ValueError:
+                    row[name] = _jsonable_value(value)
+        if expr_cols:
+            if context is not None:
+                context.setFeature(feat)
+            for name, expr in expr_cols:
+                row[name] = _jsonable_value(expr.evaluate(context))
+                if expr.hasEvalError():
+                    eval_errors.setdefault(name, expr.evalErrorString())
+        if include_geometry:
             geom = feat.geometry()
             row["_wkt"] = None if (geom is None or geom.isNull()) else geom.asWkt(6)
 
 
 
 
-        size += len(json.dumps(row, default=str))
+        size += len(json_dumps(row, default=str))
         if collected and size > MAX_LIST_CHARS:
             over_budget = True
             break
@@ -522,7 +569,12 @@ def _get_features(args: dict) -> dict:
     collected, over_budget = _page_rows(layer.getFeatures(plan["request"]), plan)
     count = criterion = None
     if plan["expression"]:
-        count = _count_matching(layer, plan["expression"])
+
+
+        if not over_budget and len(collected) <= plan["limit"] and (plan["offset"] == 0 or collected):
+            count = (plan["offset"] + len(collected), True)
+        else:
+            count = _count_matching(layer, plan["expression"])
         criterion = _spatial_criterion(layer, plan["expression"], plan["expr"], count[1])
     return _features_result(plan, collected, over_budget, loaded_feature_count(layer, layer.featureCount()),
                             count, criterion or {})
@@ -558,7 +610,12 @@ def _get_features_off_thread(args: dict) -> dict:
                 finally:
                     features.close()
                 if count_request is not None and not halted.is_set():
-                    out["count"] = _count_source(source, count_request, halted)
+                    collected_rows, was_over_budget = out["page"]
+                    if (not was_over_budget and len(collected_rows) <= plan["limit"]
+                            and (plan["offset"] == 0 or collected_rows)):
+                        out["count"] = (plan["offset"] + len(collected_rows), True)
+                    else:
+                        out["count"] = _count_source(source, count_request, halted)
                     other = plan.get("other_count_request")
                     if other is not None and out["count"][1] and not halted.is_set():
                         out["other"] = _count_source(source, other, halted)
@@ -590,9 +647,21 @@ def _count_source(source, request, halted) -> tuple:
     counted = 0
     features = source.getFeatures(request)
     try:
-        for counted, _feature in enumerate(features, start=1):
-            if halted.is_set() or counted >= _COUNT_SCAN_MAX or time.monotonic() > deadline:
-                return counted, False
+        nxt = getattr(features, "nextFeature", None)
+        if nxt is not None:
+            buf = QgsFeature()
+            while nxt(buf):
+                counted += 1
+                if counted >= _COUNT_SCAN_MAX:
+                    return counted, False
+                if counted & 1023 == 0 and (halted.is_set() or time.monotonic() > deadline):
+                    return counted, False
+        else:
+            for counted, _feature in enumerate(features, start=1):
+                if counted >= _COUNT_SCAN_MAX:
+                    return counted, False
+                if counted & 1023 == 0 and (halted.is_set() or time.monotonic() > deadline):
+                    return counted, False
     finally:
         features.close()
     return counted, True
@@ -671,7 +740,7 @@ def _evaluate_expression(args: dict) -> dict:
             "expression": expression,
             "per_feature": True,
             "evaluated": len(results),
-            "feature_count": layer.featureCount(),
+            "feature_count": feature_count_of(layer),
             "results": results,
             **measurement,
             "_note": "Expression references geometry/fields, so it is evaluated per feature.",
@@ -708,17 +777,6 @@ def _needs_feature(expr) -> bool:
 
 
 def _node_needs_feature(node) -> bool:
-    from qgis.core import (
-        QgsExpressionNodeBetweenOperator,
-        QgsExpressionNodeBinaryOperator,
-        QgsExpressionNodeColumnRef,
-        QgsExpressionNodeCondition,
-        QgsExpressionNodeFunction,
-        QgsExpressionNodeInOperator,
-        QgsExpressionNodeLiteral,
-        QgsExpressionNodeUnaryOperator,
-    )
-
     if node is None or isinstance(node, QgsExpressionNodeLiteral):
         return False
     if isinstance(node, QgsExpressionNodeColumnRef):
@@ -934,15 +992,34 @@ def _stats_open(layer_name: str, field: str, args: dict = None) -> dict:
             keep = None
             request_filter = row_filter
     request = QgsFeatureRequest()
+    filter_expr = QgsExpression(row_filter) if row_filter and keep is None else None
     if expr is None and group_expr is None and not row_filter:
-        request.setFlags(QgsFeatureRequest.Flag.NoGeometry)
+        request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
         request.setSubsetOfAttributes([i for i in (index, group_index) if i >= 0])
     else:
         if row_filter and keep is None:
             request.setFilterExpression(request_filter)
             request.setExpressionContext(QgsExpressionContext(context))
-        if not any(e is not None and e.needsGeometry() for e in (expr, keep, group_expr, QgsExpression(row_filter))):
-            request.setFlags(QgsFeatureRequest.Flag.NoGeometry)
+        active_exprs = [e for e in (expr, keep, group_expr, filter_expr) if e is not None]
+        if not any(e.needsGeometry() for e in active_exprs):
+            request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
+
+
+        needed_cols: set[int] | None = {i for i in (index, group_index) if i >= 0}
+        for active in active_exprs:
+            if needed_cols is None:
+                break
+            for col in active.referencedColumns():
+                if col == QgsFeatureRequest.ALL_ATTRIBUTES or col == "*":
+                    needed_cols = None
+                    break
+                col_idx = fields.lookupField(col)
+                if col_idx < 0:
+                    needed_cols = None
+                    break
+                needed_cols.add(col_idx)
+        if needed_cols is not None:
+            request.setSubsetOfAttributes(sorted(needed_cols))
     for prepared in (expr, keep, group_expr):
         if prepared is not None:
             prepared.prepare(context)
@@ -950,10 +1027,14 @@ def _stats_open(layer_name: str, field: str, args: dict = None) -> dict:
              "total": 0, "missing": 0, "numeric_only": True, "filter_facts": filter_facts(layer),
              "expr": expr, "keep": keep, "context": context, "group_index": group_index, "group_by": group_by,
              "group_expr": group_expr, "groups": {} if group_by else None, "extra": extra}
+    from .layer_lookup import safe_feature_source
+    source, err = safe_feature_source(layer)
+    if err:
+        return err
 
     feedback = background.prime(QgsFeedback())
     request.setFeedback(feedback)
-    state.update(source=QgsVectorLayerFeatureSource(layer), request=request, feedback=feedback)
+    state.update(source=source, request=request, feedback=feedback)
     return state
 
 
@@ -966,49 +1047,120 @@ def _stats_read(state: dict) -> bool:
 
 
     numbers, index = state["numbers"], state["index"]
+    numbers_append = numbers.append
     expr, context, groups, group_index = state["expr"], state["context"], state["groups"], state["group_index"]
     keep, group_expr = state["keep"], state["group_expr"]
-    for read, feature in enumerate(state["features"], start=1):
-        background.breathe(read)
-        if expr is not None or keep is not None or group_expr is not None:
-            context.setFeature(feature)
-        if keep is not None and not keep.evaluate(context):
-            if read >= STATS_CHUNK:
-                return False
-            continue
-        state["total"] += 1
-        if expr is None:
-            value = feature[index]
+    has_expr = expr is not None or keep is not None or group_expr is not None
+    total = state["total"]
+    missing = state["missing"]
+    numeric_only = state["numeric_only"]
+    texts = state["texts"]
+    breathe = background.breathe
+    breathe_every = background.BREATHE_EVERY
+    done = True
+    iterator = state["features"]
+    nxt = getattr(iterator, "nextFeature", None)
+    reused = QgsFeature() if nxt is not None else None
+    try:
+        read = 0
+
+
+
+        if nxt is not None and not has_expr and groups is None:
+            while nxt(reused):
+                read += 1
+                if read % breathe_every == 0:
+                    breathe(0)
+                total += 1
+                value = reused[index]
+                val_type = type(value)
+                if numeric_only and (val_type is float or val_type is int):
+                    numbers_append(value)
+                elif value is None or (hasattr(value, "isNull") and value.isNull()):
+                    missing += 1
+                elif numeric_only and not isinstance(value, bool) and isinstance(value, (int, float)):
+                    numbers_append(float(value))
+                else:
+                    if texts is None:
+                        texts = _text_summary(numbers)
+                        numeric_only = False
+                    texts.addString(value if val_type is str else _stat_text(value))
+                if read >= STATS_CHUNK:
+                    done = False
+                    break
         else:
-            value = expr.evaluate(context)
-        number = None
-        if value is None or (hasattr(value, "isNull") and value.isNull()):
-            state["missing"] += 1
-        elif state["numeric_only"] and not isinstance(value, bool) and isinstance(value, (int, float)):
-            number = float(value)
-            numbers.append(number)
-        else:
-            texts = state["texts"]
-            if texts is None:
-                texts = state["texts"] = _text_summary(numbers)
-                state["numeric_only"] = False
-            texts.addString(_stat_text(value))
-        if groups is not None:
-            key = _jsonable_value(feature[group_index] if group_expr is None else group_expr.evaluate(context))
-            if not isinstance(key, (str, int, float, bool, type(None))):
-                key = str(key)
-            row = groups.get(key)
-            if row is None:
-                row = groups[key] = [0, 0, 0.0, None, None]
-            row[0] += 1
-            if number is not None:
-                row[1] += 1
-                row[2] += number
-                row[3] = number if row[3] is None else min(row[3], number)
-                row[4] = number if row[4] is None else max(row[4], number)
-        if read >= STATS_CHUNK:
-            return False
-    return True
+            while True:
+                if nxt is not None:
+                    if not nxt(reused):
+                        break
+                    feature = reused
+                else:
+                    try:
+                        feature = next(iterator)
+                    except StopIteration:
+                        break
+                read += 1
+                if read % breathe_every == 0:
+                    breathe(0)
+                if has_expr:
+                    context.setFeature(feature)
+                if keep is not None and not keep.evaluate(context):
+                    if read >= STATS_CHUNK:
+                        done = False
+                        break
+                    continue
+                total += 1
+                if expr is None:
+                    value = feature[index] if hasattr(feature, "__getitem__") else feature.attributes()[index]
+                else:
+                    value = expr.evaluate(context)
+                number = None
+                val_type = type(value)
+                if numeric_only and (val_type is float or val_type is int):
+                    number = float(value)
+                    numbers_append(number)
+                elif value is None or (hasattr(value, "isNull") and value.isNull()):
+                    missing += 1
+                elif numeric_only and not isinstance(value, bool) and isinstance(value, (int, float)):
+                    number = float(value)
+                    numbers_append(number)
+                else:
+                    if texts is None:
+                        texts = _text_summary(numbers)
+                        numeric_only = False
+                    texts.addString(value if val_type is str else _stat_text(value))
+                if groups is not None:
+                    if group_expr is None:
+                        raw_key = (feature[group_index] if hasattr(feature, "__getitem__")
+                                   else feature.attributes()[group_index])
+                    else:
+                        raw_key = group_expr.evaluate(context)
+                    key_type = type(raw_key)
+                    if raw_key is None or key_type is str or key_type is int or key_type is bool or (
+                            key_type is float and math.isfinite(raw_key)):
+                        key = raw_key
+                    else:
+                        key = _jsonable_value(raw_key)
+                        if not isinstance(key, (str, int, float, bool, type(None))):
+                            key = str(key)
+                    row = groups.get(key)
+                    if row is None:
+                        row = groups[key] = [0, 0, 0.0, None, None]
+                    row[0] += 1
+                    if number is not None:
+                        row[1] += 1
+                        row[2] += number
+                        row[3] = number if row[3] is None else min(row[3], number)
+                        row[4] = number if row[4] is None else max(row[4], number)
+                if read >= STATS_CHUNK:
+                    done = False
+                    break
+    finally:
+        state["total"] = total
+        state["missing"] = missing
+        state["numeric_only"] = numeric_only
+        state["texts"] = texts
+    return done
 
 
 
@@ -1041,6 +1193,49 @@ def _stats_close(state: dict) -> None:
             pass
 
 
+def _numeric_stats_numpy(numbers):
+
+
+
+
+
+
+    try:
+        import numpy as np
+    except ImportError:
+        return None
+    arr = (np.frombuffer(numbers, dtype=np.float64) if isinstance(numbers, array)
+           else np.asarray(numbers, dtype=np.float64))
+    if arr.size == 0 or not np.isfinite(arr).all():
+        return None
+    ordered = np.sort(arr)
+    n = ordered.size
+    mn = float(ordered[0])
+    mx = float(ordered[-1])
+    sm = float(ordered.sum())
+    mean = sm / n
+    diff = ordered - mean
+    std = math.sqrt(float(np.dot(diff, diff)) / n)
+    variety = int(np.count_nonzero(ordered[1:] != ordered[:-1])) + 1
+
+    def _med(view) -> float:
+        m = view.size
+        h = m >> 1
+        return float(view[h]) if (m & 1) else 0.5 * (float(view[h - 1]) + float(view[h]))
+
+    median = _med(ordered)
+    if n == 1:
+        q1 = q3 = mn
+    else:
+
+        q1 = _med(ordered[: (n + 1) >> 1])
+        q3 = _med(ordered[n >> 1 :])
+    return ({
+        "variety": variety, "min": mn, "max": mx, "sum": sm, "mean": mean,
+        "median": median, "stdev": std, "q1": q1, "q3": q3, "iqr": q3 - q1,
+    }, ordered)
+
+
 def _stats_summary(state: dict) -> dict:
 
 
@@ -1049,27 +1244,38 @@ def _stats_summary(state: dict) -> dict:
 
 
 
-
-
-    from qgis.core import QgsStatisticalSummary, QgsStringStatisticalSummary
-
     name, field = state["layer_name"], state["field"]
     numbers, texts, missing = state["numbers"], state["texts"], state["missing"]
     stats: dict = {"count": state["total"]}
     if state["numeric_only"] and numbers:
+        fast = _numeric_stats_numpy(numbers)
+        if fast is not None:
+            metrics, ordered = fast
+
+            stats["count_distinct"] = metrics["variety"] + (1 if missing else 0)
+            stats["count_missing"] = missing
+            min_val, max_val, sum_val, median_val = metrics["min"], metrics["max"], metrics["sum"], metrics["median"]
+            for key in ("min", "max", "sum", "mean", "median", "stdev", "q1", "q3", "iqr"):
+                stats[key] = _jsonable_value(metrics[key])
+            split = (_fragment_split(numbers, min_val=min_val, max_val=max_val, median_val=median_val,
+                                     total_val=sum_val, ordered=ordered)
+                     if len(numbers) <= limits.current("MAX_FEATURES_MATERIALISED") else {})
+            return _statistics_result(name, field, stats, split)
         summary = QgsStatisticalSummary()
         summary.calculate(numbers)
 
         stats["count_distinct"] = summary.variety() + (1 if missing else 0)
         stats["count_missing"] = missing
-        for key, value in (("min", summary.min()), ("max", summary.max()), ("sum", summary.sum()),
-                           ("mean", summary.mean()), ("median", summary.median()),
+        min_val, max_val, sum_val, median_val = summary.min(), summary.max(), summary.sum(), summary.median()
+        for key, value in (("min", min_val), ("max", max_val), ("sum", sum_val),
+                           ("mean", summary.mean()), ("median", median_val),
                            ("stdev", summary.stDev()), ("q1", summary.firstQuartile()),
                            ("q3", summary.thirdQuartile()), ("iqr", summary.interQuartileRange())):
             stats[key] = _jsonable_value(value)
 
 
-        split = _fragment_split(numbers) if len(numbers) <= limits.current("MAX_FEATURES_MATERIALISED") else {}
+        split = (_fragment_split(numbers, min_val=min_val, max_val=max_val, median_val=median_val, total_val=sum_val)
+                 if len(numbers) <= limits.current("MAX_FEATURES_MATERIALISED") else {})
         return _statistics_result(name, field, stats, split)
 
     if texts is not None or missing:
@@ -1100,45 +1306,72 @@ def _stats_summary(state: dict) -> dict:
 
 
 
-_FRAGMENT_SHARE_PCT = 1.0
-_FRAGMENT_MIN_FEATURES = 5
+def _fragment_split(values: list, *, min_val=None, max_val=None, median_val=None,
+                    total_val=None, ordered=None) -> dict:
 
+    from ..core import tool_rules
 
-_FRAGMENT_MIN_ROW_SHARE = 0.2
-_FRAGMENT_MIN_SPREAD = 100.0
-
-
-def _fragment_split(values: list) -> dict:
-
-
-
-
-
-
-    if len(values) < _FRAGMENT_MIN_FEATURES or any(value <= 0 for value in values):
+    rules = tool_rules.section("query_fragments")
+    if not rules:
         return {}
-    ordered = sorted(values)
-    count = len(ordered)
-    total = math.fsum(ordered)
-    median = ordered[count // 2]
-    if total <= 0 or median <= 0 or ordered[-1] / median < _FRAGMENT_MIN_SPREAD:
+    min_features = int(rules.get("min_features") or 5)
+    min_spread = float(rules.get("min_spread") or 100.0)
+    share_pct = float(rules.get("share_pct") or 1.0)
+    min_row_share = float(rules.get("min_row_share") or 0.2)
+    if len(values) < min_features:
         return {}
-    cut = total * _FRAGMENT_SHARE_PCT / 100.0
-    running = 0.0
-    small = 0
-    for value in ordered:
-        running += value
-        if running > cut:
-            break
-        small += 1
-    if small < max(2, int(round(_FRAGMENT_MIN_ROW_SHARE * count))):
+
+
+
+    if min_val is not None:
+        if not math.isfinite(min_val) or min_val <= 0:
+            return {}
+        if total_val is not None and (not math.isfinite(total_val) or total_val <= 0):
+            return {}
+        if median_val is not None and max_val is not None and (
+                not math.isfinite(median_val) or median_val <= 0 or max_val / median_val < min_spread):
+            return {}
+    elif any(value <= 0 for value in values):
         return {}
-    carried = math.fsum(ordered[:small])
+    if ordered is None:
+        ordered = sorted(values)
+        count = len(ordered)
+        total = math.fsum(ordered)
+        median = ordered[count // 2]
+        if total <= 0 or median <= 0 or ordered[-1] / median < min_spread:
+            return {}
+        cut = total * share_pct / 100.0
+        running = 0.0
+        small = 0
+        for value in ordered:
+            running += value
+            if running > cut:
+                break
+            small += 1
+        if small < max(2, int(round(min_row_share * count))):
+            return {}
+        carried = math.fsum(ordered[:small])
+        largest_small = ordered[small - 1]
+    else:
+        import numpy as np
+
+        count = int(ordered.size)
+        total = float(total_val) if total_val is not None else float(ordered.sum())
+        median = float(ordered[count >> 1])
+        if total <= 0 or median <= 0 or float(ordered[-1]) / median < min_spread:
+            return {}
+        cut = total * share_pct / 100.0
+        prefix = np.cumsum(ordered)
+        small = int(np.searchsorted(prefix, cut, side="right"))
+        if small < max(2, int(round(min_row_share * count))):
+            return {}
+        carried = float(prefix[small - 1])
+        largest_small = float(ordered[small - 1])
     return {
         "features": count,
         "smallest": small,
         "smallest_share_of_sum_pct": round(100.0 * carried / total, 3),
-        "smallest_largest_value": ordered[small - 1],
+        "smallest_largest_value": largest_small,
         "rest": count - small,
         "rest_share_of_sum_pct": round(100.0 * (total - carried) / total, 3),
     }
@@ -1154,8 +1387,6 @@ def _fragment_note(split: dict, field: str) -> str:
 
 
 def _text_summary(numbers):
-
-    from qgis.core import QgsStringStatisticalSummary
 
     summary = QgsStringStatisticalSummary()
     for number in numbers:
@@ -1173,9 +1404,9 @@ def _stat_text(value) -> str:
 
 
 
+    if type(value) is str:
+        return value
     if type(value).__name__ in ("QDate", "QDateTime", "QTime"):
-        from qgis.PyQt.QtCore import Qt
-
         return value.toString(Qt.DateFormat.ISODate)
     isoformat = getattr(value, "isoformat", None)
     if callable(isoformat):
@@ -1480,8 +1711,6 @@ def pixel_value(grid, band, x: float, y: float, rules: dict):
 
 
 
-    import struct
-
     origin_x, width_x, origin_y, height_y, columns, rows = grid
     col = int(math.floor((x - origin_x) / width_x))
     row = int(math.floor((y - origin_y) / height_y))
@@ -1493,9 +1722,11 @@ def pixel_value(grid, band, x: float, y: float, rules: dict):
     raw = struct.unpack("d", data)[0]
     if raw != raw or (rules["use_nodata"] and rules["nodata"] is not None and raw == rules["nodata"]):
         return False
-    if any(low <= raw <= high for low, high in rules["user_nodata"]):
+    user_nodata = rules.get("user_nodata")
+    if user_nodata and any(low <= raw <= high for low, high in user_nodata):
         return False
-    scale, offset = band.GetScale(), band.GetOffset()
+    scale = rules["scale"] if "scale" in rules else band.GetScale()
+    offset = rules["offset"] if "offset" in rules else band.GetOffset()
     if (scale not in (None, 1.0)) or (offset not in (None, 0.0)):
         raw = raw * (scale if scale is not None else 1.0) + (offset or 0.0)
     return raw
@@ -1745,19 +1976,153 @@ class _Bounds:
         return self._box[3]
 
 
+def _as_float(values):
+
+
+    return values.astype("float64") if values.dtype.kind in "iu" else values
+
+
 def _band_values(np, array, read, nodata, scale, offset):
 
 
     flat = array.ravel()
-    valid = np.isfinite(flat)
-    if nodata is not None:
-        valid &= flat != nodata
-    values = flat.astype("float64") * (1.0 if scale is None else scale) + (0.0 if offset is None else offset)
-    for low, high, include_low, include_high in read.get("user_nodata") or ():
+    is_int = flat.dtype.kind in ("u", "i")
+    has_scale = scale not in (None, 1.0)
+    has_offset = offset not in (None, 0.0)
+    user_nodata = read.get("user_nodata") or ()
+
+    if is_int:
+        if nodata is not None:
+            valid = flat != nodata
+        else:
+            valid = None
+    else:
+        valid = np.isfinite(flat)
+        if nodata is not None and math.isfinite(nodata):
+            valid &= flat != nodata
+
+    if not user_nodata:
+        kept = flat if valid is None else flat[valid]
+        if has_scale or has_offset:
+            kept = kept.astype(np.float64) * (1.0 if scale is None else scale) + (0.0 if offset is None else offset)
+        if valid is None:
+            valid = np.ones(flat.shape, dtype=bool)
+        return kept, valid
+
+    if valid is None:
+        valid = np.ones(flat.shape, dtype=bool)
+    values = (flat.astype(np.float64) * (1.0 if scale is None else scale) + (0.0 if offset is None else offset)
+              if (has_scale or has_offset) else flat)
+    for low, high, include_low, include_high in user_nodata:
         inside = (values >= low) if include_low else (values > low)
         inside &= (values <= high) if include_high else (values < high)
         valid &= ~inside
     return values[valid], valid
+
+
+def _discrete_band_histogram(np, array, read, nodata, scale, offset):
+
+
+
+
+    dtype = array.dtype
+    if dtype not in (np.uint8, np.uint16, np.int16):
+        return None
+    flat = array.ravel()
+    if dtype == np.int16:
+        shift = 32768
+        counts = np.bincount(flat.astype(np.int32) + shift)
+    else:
+        shift = 0
+        counts = np.bincount(flat)
+    if nodata is not None and math.isfinite(nodata):
+        nd_i = int(nodata)
+        if float(nd_i) == float(nodata):
+            bin_i = nd_i + shift
+            if 0 <= bin_i < counts.size:
+                counts[bin_i] = 0
+    nz = np.flatnonzero(counts)
+    if not nz.size:
+        return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.int64)
+    c_nz = counts[nz]
+    raw_vals = nz.astype(np.float64) - shift if shift else nz.astype(np.float64)
+    sc = 1.0 if scale is None else float(scale)
+    off = 0.0 if offset is None else float(offset)
+    vals = raw_vals * sc + off if (sc != 1.0 or off != 0.0) else raw_vals
+    if sc < 0:
+        vals = vals[::-1]
+        c_nz = c_nz[::-1]
+    user_nodata = read.get("user_nodata") or ()
+    if user_nodata:
+        keep = np.ones(vals.shape, dtype=bool)
+        for low, high, include_low, include_high in user_nodata:
+            inside = (vals >= low) if include_low else (vals > low)
+            inside &= (vals <= high) if include_high else (vals < high)
+            keep &= ~inside
+        vals = vals[keep]
+        c_nz = c_nz[keep]
+    return vals, c_nz
+
+
+def _histogram_quantiles(np, vals, counts, total: int) -> dict:
+
+    cdf = np.cumsum(counts)
+    last = total - 1
+    out = {}
+    for p in _PERCENTILES:
+        pos = (p / 100.0) * last
+        lo_i = int(pos)
+        hi_i = lo_i + 1 if lo_i < last else lo_i
+        v_lo = float(vals[int(np.searchsorted(cdf, lo_i + 1, side="left"))])
+        v_hi = float(vals[int(np.searchsorted(cdf, hi_i + 1, side="left"))]) if hi_i != lo_i else v_lo
+        out[f"p{p}"] = round(v_lo + (v_hi - v_lo) * (pos - lo_i), 4)
+    return out
+
+
+def _histogram_stats(np, vals, counts, total: int, cells: int) -> dict:
+
+    lo, hi = float(vals[0]), float(vals[-1])
+    sm = float(np.dot(vals, counts))
+    mean = sm / total
+    diff = vals - mean
+    std = math.sqrt(float(np.dot(diff * diff, counts)) / total)
+    return {
+        "min": lo, "max": hi, "mean": mean, "stddev": std, "range": hi - lo,
+        "sum": sm, "pixels_counted": total,
+        "coverage_pct": round(100.0 * total / cells, 1) if cells else 0.0,
+    }
+
+
+def _class_counts_from_pairs(values, counts, valid_total: int, sampled: int, cells: int, window=None) -> dict:
+
+    out = {"pixels_sampled": sampled,
+           "nodata_share_pct": round(100.0 * (1 - valid_total / sampled), 2) if sampled else None}
+    factor = cells / float(sampled) if sampled else 1.0
+    scale = math.sqrt(factor)
+    if scale > 1.0:
+        out["class_counts_are_sample"] = True
+        out["class_counts_note"] = (
+            f"nearest-neighbour sample, decimated by {scale:.1f} in each direction; pixel counts extrapolated, "
+            "shares and nodata_share_pct describe sampled cells. Unsampled classes can be absent")
+    if len(values) > _CLASS_COUNT_MAX_CLASSES:
+        out["class_counts_note"] = f"continuous band: {len(values)} distinct values in the sample, no class table"
+        out["class_counts_note_hint"] = "continuous_band_no_classes"
+        return out
+    total = valid_total or 1
+    classes = []
+    for value, count in zip(values.tolist(), counts.tolist()):
+        row = {"value": value, "share_pct": round(100.0 * count / total, 2), "pixels": int(round(count * factor))}
+        classes.append(row)
+    classes.sort(key=lambda row: -row["share_pct"])
+    out["classes"] = classes
+    out["class_counts_note"] = (out.get("class_counts_note", "")
+                                + ("; " if out.get("class_counts_note") else "")
+                                + "Counts and shares describe grid cells, without an inferred ground area.")
+    out["class_counts_note_hint"] = "class_counts_no_ground_area"
+    out["classes_order"] = ("largest share first; share_pct is of the valid "
+                            + ("sampled cells" if scale > 1.0 else "pixels")
+                            + (" inside measured_over, not of the whole raster" if window is not None else ""))
+    return out
 
 
 def _band_quantiles(read: dict, cancelled) -> dict:
@@ -1794,6 +2159,36 @@ def _band_quantiles(read: dict, cancelled) -> dict:
             dataset = None
     if array is None or (cancelled is not None and cancelled()):
         return {}
+
+    hist = _discrete_band_histogram(np, array, read, nodata, scale, offset)
+    if hist is not None:
+        h_vals, h_counts = hist
+        counted = int(h_counts.sum())
+        out = (_class_counts_from_pairs(h_vals, h_counts, counted, int(array.size), width * height, window)
+               if read.get("class_counts") else {})
+        if not counted:
+            if read.get("ranges"):
+                out.update(ranges=[], ranges_note=_NO_VALID_PIXEL)
+            return out
+        if read.get("ranges"):
+            factor = (width * height) / float(buf_w * buf_h)
+            row_areas = _row_value_areas(np, read, transform, yoff, height, buf_h, factor)
+            if row_areas is not None:
+                out.update(_range_counts_2d_geo(np, array, read, nodata, scale, offset, factor, row_areas, counted))
+            else:
+                out.update(_range_counts_from_histogram(np, h_vals, h_counts, counted, read, factor))
+        if step > 1.0:
+            out["quantiles_are_sample"] = True
+        elif (read.get("exact_stats") and window is None
+              and buf_w == width and buf_h == height and xoff == 0 and yoff == 0):
+            out["_exact_from_quantiles"] = _histogram_stats(np, h_vals, h_counts, counted, int(array.size))
+        return {**out, "quantiles": _histogram_quantiles(np, h_vals, h_counts, counted),
+                "quantiles_note": (f"Percentiles of {counted:,} valid cells"
+                                   + (f", read decimated by {step:.1f} in each direction" if step > 1.0 else "")
+                                   + ("; estimates of the full distribution, which can contain unsampled values "
+                                      "and classes" if step > 1.0 else "")
+                                   + "."),
+                "quantiles_note_hint": "class_breaks_from_quantiles"}
     values, valid = _band_values(np, array, read, nodata, scale, offset)
     out = (_class_counts(np, values, array.size, width * height, window)
            if read.get("class_counts") else {})
@@ -1802,12 +2197,29 @@ def _band_quantiles(read: dict, cancelled) -> dict:
             out.update(ranges=[], ranges_note=_NO_VALID_PIXEL)
         return out
     if read.get("ranges"):
-        areas = _value_areas(np, read, transform, yoff, height, buf_w, buf_h, (width * height) / float(buf_w * buf_h))
-        out.update(_range_counts(np, values, read, (width * height) / float(buf_w * buf_h),
-                                 areas[valid] if getattr(areas, "shape", None) else areas))
+        factor = (width * height) / float(buf_w * buf_h)
+        row_areas = _row_value_areas(np, read, transform, yoff, height, buf_h, factor)
+        if row_areas is not None:
+            out.update(_range_counts_2d_geo(np, array, read, nodata, scale, offset, factor, row_areas,
+                                            int(values.size), valid_2d=valid.reshape(array.shape)))
+        else:
+            out.update(_range_counts(np, values, read, factor, None))
     if step > 1.0:
         out["quantiles_are_sample"] = True
-    found = np.percentile(values, _PERCENTILES)
+    elif read.get("exact_stats") and window is None and buf_w == width and buf_h == height and xoff == 0 and yoff == 0:
+
+
+        counted = int(values.size)
+        cells = int(array.size)
+        lo, hi = float(values.min()), float(values.max())
+        sm = float(values.sum(dtype=np.float64))
+        mean = sm / counted
+        out["_exact_from_quantiles"] = {
+            "min": lo, "max": hi, "mean": mean, "stddev": float(values.std(dtype=np.float64)), "range": hi - lo,
+            "sum": sm, "pixels_counted": counted,
+            "coverage_pct": round(100.0 * counted / cells, 1) if cells else 0.0,
+        }
+    found = np.percentile(_as_float(values), _PERCENTILES)
     return {**out, "quantiles": {f"p{p}": round(float(v), 4) for p, v in zip(_PERCENTILES, found)},
             "quantiles_note": (f"Percentiles of {int(values.size):,} valid cells"
                                + (f", read decimated by {step:.1f} in each direction" if step > 1.0 else "")
@@ -1822,11 +2234,7 @@ _NO_VALID_PIXEL = "no valid pixel in the cells read: every one is nodata"
 _AUTHALIC_RADIUS_M = 6371007.181
 
 
-def _value_areas(np, read: dict, transform, yoff: int, height: int, buf_w: int, buf_h: int, factor: float):
-
-
-
-
+def _row_value_areas(np, read: dict, transform, yoff: int, height: int, buf_h: int, factor: float):
 
     if read.get("geographic"):
         try:
@@ -1840,9 +2248,129 @@ def _value_areas(np, read: dict, transform, yoff: int, height: int, buf_w: int, 
         half = abs(step_y) / 2.0
         band = np.abs(np.sin(np.radians(np.clip(centre + half, -90, 90)))
                       - np.sin(np.radians(np.clip(centre - half, -90, 90))))
-        cell = _AUTHALIC_RADIUS_M ** 2 * math.radians(abs(step_x)) * band
-        return np.repeat(cell * factor, buf_w)
+        return _AUTHALIC_RADIUS_M ** 2 * math.radians(abs(step_x)) * band * factor
     return None
+
+
+def _value_areas(np, read: dict, transform, yoff: int, height: int, buf_w: int, buf_h: int, factor: float):
+
+
+
+
+
+    row_areas = _row_value_areas(np, read, transform, yoff, height, buf_h, factor)
+    if row_areas is None:
+        return None
+    return np.repeat(row_areas, buf_w)
+
+
+def _parse_range_bounds(ranges_arg):
+    parsed = []
+    for item in ranges_arg:
+        try:
+            low, high = item
+            low = None if low is None else float(low)
+            high = None if high is None else float(high)
+        except (TypeError, ValueError):
+            return None
+        parsed.append((low, high))
+    return parsed
+
+
+def _range_counts_footer(read: dict, factor: float, has_areas: bool) -> dict:
+    if factor > 1.0:
+        note = (f"nearest-neighbour sample: pixel counts extrapolated, each value read stands for {factor:.1f} "
+                "pixels; share_pct describes valid sampled cells and can miss unsampled values; "
+                "low included, high excluded")
+    else:
+        note = "every valid pixel read; low included, high excluded"
+    advice: dict = {}
+    if has_areas:
+        note += "; approximate areas on the WGS84 authalic sphere, using each row's latitude"
+    elif not read.get("geographic"):
+        note += "; no ground area: projected pixel areas can vary across the raster"
+        advice = {"ranges_note_hint": "projected_no_ground_area"}
+    else:
+        note += "; no area: the pixel's ground size is unknown here"
+    return {"ranges_note": note, **advice,
+            **({"range_counts_are_sample": True} if factor > 1.0 else {})}
+
+
+def _range_counts_from_histogram(np, h_vals, h_counts, counted: int, read: dict, factor: float) -> dict:
+
+    parsed = _parse_range_bounds(read["ranges"])
+    if parsed is None:
+        return {"ranges_note": "ranges is a list of [low, high] pairs of numbers (null for no bound)"}
+    cdf = np.empty(h_counts.size + 1, dtype=np.int64)
+    cdf[0] = 0
+    np.cumsum(h_counts, out=cdf[1:])
+    n_vals = h_vals.size
+    rows = []
+    for low, high in parsed:
+        lo_i = 0 if low is None else int(np.searchsorted(h_vals, low, side="left"))
+        hi_i = n_vals if high is None else int(np.searchsorted(h_vals, high, side="left"))
+        count = int(cdf[hi_i] - cdf[lo_i]) if hi_i > lo_i else 0
+        rows.append({"low": low, "high": high, "pixels": int(round(count * factor)),
+                     "share_pct": round(100.0 * count / counted, 3)})
+    return {"ranges": rows, **_range_counts_footer(read, factor, has_areas=False)}
+
+
+def _range_counts_2d_geo(
+    np, array, read: dict, nodata, scale, offset, factor: float, row_areas, counted: int, valid_2d=None,
+) -> dict:
+
+    parsed = _parse_range_bounds(read["ranges"])
+    if parsed is None:
+        return {"ranges_note": "ranges is a list of [low, high] pairs of numbers (null for no bound)"}
+    has_scale = scale not in (None, 1.0)
+    has_offset = offset not in (None, 0.0)
+    if has_scale or has_offset:
+        arr2d = array.astype(np.float64) * (1.0 if scale is None else scale) + (0.0 if offset is None else offset)
+    else:
+        arr2d = array
+    if valid_2d is None:
+        is_int = array.dtype.kind in ("u", "i")
+        if is_int:
+            valid_2d = (array != nodata) if nodata is not None else None
+        else:
+            valid_2d = np.isfinite(array)
+            if nodata is not None and math.isfinite(nodata):
+                valid_2d &= array != nodata
+        user_nodata = read.get("user_nodata") or ()
+        if user_nodata:
+            if valid_2d is None:
+                valid_2d = np.ones(array.shape, dtype=bool)
+            for u_lo, u_hi, inc_lo, inc_hi in user_nodata:
+                inside = (arr2d >= u_lo) if inc_lo else (arr2d > u_lo)
+                inside &= (arr2d <= u_hi) if inc_hi else (arr2d < u_hi)
+                valid_2d &= ~inside
+    buf = np.empty(arr2d.shape, dtype=bool)
+    tmp = np.empty(arr2d.shape, dtype=bool)
+    all_valid = valid_2d is None
+    rows = []
+    for low, high in parsed:
+        if low is None and high is None:
+            if all_valid:
+                rc = np.full(arr2d.shape[0], arr2d.shape[1], dtype=np.int64)
+            else:
+                rc = np.count_nonzero(valid_2d, axis=1)
+        else:
+            if low is None:
+                np.less(arr2d, high, out=buf)
+            elif high is None:
+                np.greater_equal(arr2d, low, out=buf)
+            else:
+                np.greater_equal(arr2d, low, out=buf)
+                np.less(arr2d, high, out=tmp)
+                np.logical_and(buf, tmp, out=buf)
+            if not all_valid:
+                np.logical_and(buf, valid_2d, out=buf)
+            rc = np.count_nonzero(buf, axis=1)
+        count = int(rc.sum())
+        rows.append({"low": low, "high": high, "pixels": int(round(count * factor)),
+                     "share_pct": round(100.0 * count / counted, 3),
+                     "area_km2": round(float(np.dot(rc, row_areas)) / 1e6, 4)})
+    return {"ranges": rows, **_range_counts_footer(read, factor, has_areas=True)}
 
 
 def _range_counts(np, values, read: dict, factor: float, areas=None) -> dict:
@@ -1852,41 +2380,36 @@ def _range_counts(np, values, read: dict, factor: float, areas=None) -> dict:
 
 
 
+    parsed = _parse_range_bounds(read["ranges"])
+    if parsed is None:
+        return {"ranges_note": "ranges is a list of [low, high] pairs of numbers (null for no bound)"}
+    has_areas = bool(getattr(areas, "shape", None))
+    buf = np.empty(values.shape, dtype=bool)
+    tmp = np.empty(values.shape, dtype=bool)
     rows = []
-    for item in read["ranges"]:
-        try:
-            low, high = item
-            low = None if low is None else float(low)
-            high = None if high is None else float(high)
-        except (TypeError, ValueError):
-            return {"ranges_note": "ranges is a list of [low, high] pairs of numbers (null for no bound)"}
-        inside = np.ones(values.shape, dtype=bool)
-        if low is not None:
-            inside &= values >= low
-        if high is not None:
-            inside &= values < high
-        count = int(inside.sum())
-        row = {"low": low, "high": high, "pixels": int(round(count * factor)),
-               "share_pct": round(100.0 * count / values.size, 3)}
-        if getattr(areas, "shape", None):
-            row["area_km2"] = round(float(areas[inside].sum()) / 1e6, 4)
+    for low, high in parsed:
+        if low is None and high is None:
+            count = int(values.size)
+            row = {"low": low, "high": high, "pixels": int(round(count * factor)),
+                   "share_pct": round(100.0 * count / values.size, 3)}
+            if has_areas:
+                row["area_km2"] = round(float(areas.sum()) / 1e6, 4)
+        else:
+            if low is None:
+                np.less(values, high, out=buf)
+            elif high is None:
+                np.greater_equal(values, low, out=buf)
+            else:
+                np.greater_equal(values, low, out=buf)
+                np.less(values, high, out=tmp)
+                np.logical_and(buf, tmp, out=buf)
+            count = int(np.count_nonzero(buf))
+            row = {"low": low, "high": high, "pixels": int(round(count * factor)),
+                   "share_pct": round(100.0 * count / values.size, 3)}
+            if has_areas:
+                row["area_km2"] = round(float(np.sum(areas, where=buf)) / 1e6, 4)
         rows.append(row)
-    if factor > 1.0:
-        note = (f"nearest-neighbour sample: pixel counts extrapolated, each value read stands for {factor:.1f} "
-                "pixels; share_pct describes valid sampled cells and can miss unsampled values; "
-                "low included, high excluded")
-    else:
-        note = "every valid pixel read; low included, high excluded"
-    advice: dict = {}
-    if getattr(areas, "shape", None):
-        note += "; approximate areas on the WGS84 authalic sphere, using each row's latitude"
-    elif not read.get("geographic"):
-        note += "; no ground area: projected pixel areas can vary across the raster"
-        advice = {"ranges_note_hint": "projected_no_ground_area"}
-    elif areas is None:
-        note += "; no area: the pixel's ground size is unknown here"
-    return {"ranges": rows, "ranges_note": note, **advice,
-            **({"range_counts_are_sample": True} if factor > 1.0 else {})}
+    return {"ranges": rows, **_range_counts_footer(read, factor, has_areas=has_areas)}
 
 
 def _get_raster_band_stats(args: dict) -> dict:
@@ -1911,11 +2434,17 @@ def _get_raster_band_stats(args: dict) -> dict:
                 return out
     source = out.pop("_exact_source", None) if isinstance(out, dict) else None
     quantile_read = out.pop("_quantile_read", None) if isinstance(out, dict) else None
+    exact = None
     if quantile_read:
-        out.update(_band_quantiles(quantile_read, cancelled))
+        if source:
+            quantile_read["exact_stats"] = True
+        q_out = _band_quantiles(quantile_read, cancelled)
+        exact = q_out.pop("_exact_from_quantiles", None)
+        out.update(q_out)
     if not source:
         return out
-    exact = _exact_band_stats(source, int(args.get("band", 1)), cancelled)
+    if exact is None:
+        exact = _exact_band_stats(source, int(args.get("band", 1)), cancelled)
     if cancelled is not None and cancelled():
         return tool_error("The run was stopped.", "CANCELLED")
     if exact is None:
@@ -1970,8 +2499,53 @@ def _sampled_band_stats(read: dict, cancelled) -> dict | None:
             dataset = None
     if array is None or (cancelled is not None and cancelled()):
         return None
+    hist = _discrete_band_histogram(np, array, read, nodata, scale, offset)
+    sampled = int(array.size)
+    if hist is not None:
+        h_vals, h_counts = hist
+        counted = int(h_counts.sum())
+        coverage = round(100.0 * counted / sampled, 1) if sampled else None
+        full = int(read.get("full") or 0)
+        out = {"pixels_counted": counted, "coverage_pct": coverage,
+               "measured": (f"approximate: a sample of {sampled:,} cells read at 1/{step:.0f} of the raster's "
+                            "resolution"),
+               "measured_hint": "zonal_reads_every_pixel"}
+        if counted:
+            stats_h = _histogram_stats(np, h_vals, h_counts, counted, sampled)
+            mean = stats_h["mean"]
+            out.update({k: stats_h[k] for k in ("min", "max", "mean", "stddev", "range", "sum")})
+            out["quantiles"] = _histogram_quantiles(np, h_vals, h_counts, counted)
+            out["quantiles_note"] = f"Percentiles of the {counted:,} valid cells of the same sample."
+            out["quantiles_note_hint"] = "class_breaks_from_quantiles"
+            if sampled < width * height:
+                out["quantiles_are_sample"] = True
+                out["quantiles_note"] += (" These estimate the full distribution, which can contain unsampled "
+                                          "values and classes.")
+        else:
+            mean = float("nan")
+            out.update({"min": None, "max": None, "mean": None, "stddev": None, "range": None, "sum": None})
+        if full > sampled:
+            out["sum_is_sample"] = True
+            out["sum_note"] = f"Read on {sampled:,} of the raster's {full:,} pixels: sum is not its total."
+            out["sum_note_hint"] = "zonal_reads_every_pixel"
+            out["extremes_are_sample"] = True
+            out["extremes_note"] = (f"min and max are those of the {sampled:,} cells read, not the raster's: its "
+                                    "highest and lowest cells can lie between them.")
+        _coverage_note(out, counted, mean, coverage, "gdal")
+        if read.get("ranges") and counted:
+            factor = (width * height) / float(buf_w * buf_h)
+            row_areas = _row_value_areas(np, read, transform, yoff, height, buf_h, factor)
+            if row_areas is not None:
+                out.update(_range_counts_2d_geo(np, array, read, nodata, scale, offset, factor, row_areas, counted))
+            else:
+                out.update(_range_counts_from_histogram(np, h_vals, h_counts, counted, read, factor))
+        elif read.get("ranges"):
+            out.update({"ranges": [], "ranges_note": _NO_VALID_PIXEL})
+        if read.get("class_counts"):
+            out.update(_class_counts_from_pairs(h_vals, h_counts, counted, sampled, width * height, window))
+        return out
     values, valid = _band_values(np, array, read, nodata, scale, offset)
-    sampled, counted = int(array.size), int(values.size)
+    counted = int(values.size)
     coverage = round(100.0 * counted / sampled, 1) if sampled else None
     full = int(read.get("full") or 0)
     out = {"pixels_counted": counted, "coverage_pct": coverage,
@@ -1979,10 +2553,12 @@ def _sampled_band_stats(read: dict, cancelled) -> dict | None:
                         "resolution"),
            "measured_hint": "zonal_reads_every_pixel"}
     if counted:
-        lo, hi, mean = float(values.min()), float(values.max()), float(values.mean())
-        out.update({"min": lo, "max": hi, "mean": mean, "stddev": float(values.std()), "range": hi - lo,
-                    "sum": float(values.sum())})
-        found = np.percentile(values, _PERCENTILES)
+        lo, hi = float(values.min()), float(values.max())
+        sm = float(values.sum(dtype=np.float64))
+        mean = sm / counted
+        out.update({"min": lo, "max": hi, "mean": mean, "stddev": float(values.std(dtype=np.float64)),
+                    "range": hi - lo, "sum": sm})
+        found = np.percentile(_as_float(values), _PERCENTILES)
         out["quantiles"] = {f"p{p}": round(float(v), 4) for p, v in zip(_PERCENTILES, found)}
         out["quantiles_note"] = f"Percentiles of the {counted:,} valid cells of the same sample."
         out["quantiles_note_hint"] = "class_breaks_from_quantiles"
@@ -2002,9 +2578,13 @@ def _sampled_band_stats(read: dict, cancelled) -> dict | None:
                                 "highest and lowest cells can lie between them.")
     _coverage_note(out, counted, mean, coverage, "gdal")
     if read.get("ranges") and counted:
-        areas = _value_areas(np, read, transform, yoff, height, buf_w, buf_h, (width * height) / float(buf_w * buf_h))
-        out.update(_range_counts(np, values, read, (width * height) / float(buf_w * buf_h),
-                                 areas[valid] if getattr(areas, "shape", None) else areas))
+        factor = (width * height) / float(buf_w * buf_h)
+        row_areas = _row_value_areas(np, read, transform, yoff, height, buf_h, factor)
+        if row_areas is not None:
+            out.update(_range_counts_2d_geo(np, array, read, nodata, scale, offset, factor, row_areas,
+                                            counted, valid_2d=valid.reshape(array.shape)))
+        else:
+            out.update(_range_counts(np, values, read, factor, None))
     elif read.get("ranges"):
         out.update({"ranges": [], "ranges_note": _NO_VALID_PIXEL})
     if read.get("class_counts"):
@@ -2233,34 +2813,7 @@ def _class_counts(np, valid_values, sampled: int, cells: int, window=None) -> di
 
 
     values, counts = np.unique(valid_values, return_counts=True)
-    out = {"pixels_sampled": sampled,
-           "nodata_share_pct": round(100.0 * (1 - valid_values.size / sampled), 2) if sampled else None}
-    factor = cells / float(sampled) if sampled else 1.0
-    scale = math.sqrt(factor)
-    if scale > 1.0:
-        out["class_counts_are_sample"] = True
-        out["class_counts_note"] = (
-            f"nearest-neighbour sample, decimated by {scale:.1f} in each direction; pixel counts extrapolated, "
-            "shares and nodata_share_pct describe sampled cells. Unsampled classes can be absent")
-    if len(values) > _CLASS_COUNT_MAX_CLASSES:
-        out["class_counts_note"] = f"continuous band: {len(values)} distinct values in the sample, no class table"
-        out["class_counts_note_hint"] = "continuous_band_no_classes"
-        return out
-    total = int(counts.sum()) or 1
-    classes = []
-    for value, count in zip(values.tolist(), counts.tolist()):
-        row = {"value": value, "share_pct": round(100.0 * count / total, 2), "pixels": int(round(count * factor))}
-        classes.append(row)
-    classes.sort(key=lambda row: -row["share_pct"])
-    out["classes"] = classes
-    out["class_counts_note"] = (out.get("class_counts_note", "")
-                                + ("; " if out.get("class_counts_note") else "")
-                                + "Counts and shares describe grid cells, without an inferred ground area.")
-    out["class_counts_note_hint"] = "class_counts_no_ground_area"
-    out["classes_order"] = ("largest share first; share_pct is of the valid "
-                            + ("sampled cells" if scale > 1.0 else "pixels")
-                            + (" inside measured_over, not of the whole raster" if window is not None else ""))
-    return out
+    return _class_counts_from_pairs(values, counts, int(valid_values.size), sampled, cells, window)
 
 
 def _get_provider_capabilities(args: dict) -> dict:
@@ -2331,6 +2884,13 @@ def _check_geometry_validity(args: dict) -> dict:
         layer, error = require_vector(name)
         if error:
             return error
+    if source_gone(layer):
+        return source_gone_error(layer)
+    if is_web_vector(layer):
+        return tool_error(
+            f"Layer {layer.name()!r} is read over the network; copy or clip a local subset before checking "
+            "geometry validity.",
+            "INVALID_ARGS", hint="remote_vector_check_geometry", layer=layer.name())
 
     limit = min(max(int(args.get("limit", 50) or 50), 1), 500)
     max_checked = 100_000
@@ -2343,7 +2903,7 @@ def _check_geometry_validity(args: dict) -> dict:
 
 
 
-    total = loaded_feature_count(layer, layer.featureCount())
+    total = loaded_feature_count(layer, feature_count_of(layer))
     request = QgsFeatureRequest()
     try:
         request.setSubsetOfAttributes([])

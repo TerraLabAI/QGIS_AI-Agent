@@ -29,6 +29,14 @@
 
 
 
+
+
+
+
+
+
+
+
 from __future__ import annotations
 
 import json
@@ -336,3 +344,96 @@ def default_name(export: dict) -> str:
     thread = (export.get("thread") or {}).get("id") or "session"
     stamp = time.strftime("%Y%m%d-%H%M%S")
     return f"ai-agent-{thread}-{stamp}.json"
+
+
+def _redact_links(value):
+    from .transcript import redact_signed_urls
+
+    if isinstance(value, str):
+        return redact_signed_urls(value)
+    if isinstance(value, dict):
+        return {k: _redact_links(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact_links(v) for v in value]
+    return value
+
+
+def chat_runs(thread: dict) -> list:
+
+
+    return _redact_links(scrub_result(_runs_of((thread or {}).get("messages") or [])))
+
+
+def _call_script(call: dict) -> str:
+    from .console_script import console_script
+
+    try:
+        return console_script(call.get("tool.name", ""), call.get("arguments")).rstrip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _call_line(call: dict) -> str:
+    from .tool_describe import call_sentence
+
+    try:
+        said = call_sentence(call.get("tool.name", ""), call.get("arguments"))
+    except Exception:  # noqa: BLE001
+        said = ""
+    return said or call.get("sentence") or call.get("tool.name", "")
+
+
+def render_chat(title: str, runs: list) -> str:
+
+    from .shared import tr
+
+    lines = [f"# {title or tr('AI Agent chat')}", "",
+             tr("Exported from AI Agent for QGIS on {date}.").format(date=time.strftime("%Y-%m-%d %H:%M")), ""]
+    for number, run in enumerate(runs, 1):
+        user = run.get("user") or {}
+        lines += [f"## {tr('Request {n}').format(n=number)}", ""]
+        if user.get("text"):
+            lines += ["> " + "\n> ".join(str(user["text"]).splitlines()), ""]
+        if run.get("plan"):
+            lines += [f"**{tr('Plan')}**", ""]
+            lines += [f"- {step.get('label', '')}" for step in run["plan"] if isinstance(step, dict)]
+            lines.append("")
+        for index, call in enumerate(run.get("tool_calls") or [], 1):
+            failed = call.get("ok") is False
+            lines += [f"### {index}. {_call_line(call)}" + (f" ({tr('failed')})" if failed else ""), "",
+                      f"{tr('Tool')}: `{call.get('tool.name', '')}`", ""]
+            script = _call_script(call)
+            if script:
+                lines += [_fence(script, "python"), ""]
+            elif call.get("arguments") is not None:
+                lines += [f"{tr('Settings')}:", "", _fence(_json(call["arguments"], 3000)), ""]
+            if call.get("summary"):
+                lines += [f"{tr('Result')}: {call['summary']}", ""]
+            if "error" in call:
+                lines += [f"{tr('Error')}:", "", _fence(_json(call["error"], 3000)), ""]
+        if run.get("answer"):
+            lines += [f"**{tr('Answer')}**", "", str(run["answer"]), ""]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def chat_script(title: str, runs: list) -> str:
+
+
+
+
+    from .shared import tr
+
+    parts = []
+    for number, run in enumerate(runs, 1):
+        for index, call in enumerate(run.get("tool_calls") or [], 1):
+            script = _call_script(call)
+            if script and call.get("ok") is not False:
+                parts.append(f"# {tr('Request {n}').format(n=number)}, {tr('step {n}').format(n=index)}: "
+                             f"{_call_line(call)}\n{script}\n")
+    if not parts:
+        return ""
+    head = [f"# {title or tr('AI Agent chat')}",
+            "# " + tr("The Python steps AI Agent ran, in order. Steps that failed are left out."),
+            "# " + tr("Processing outputs go to temporary layers, so the files the agent wrote are not replaced."),
+            ""]
+    return "\n".join(head) + "\n" + "\n".join(parts)

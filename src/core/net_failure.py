@@ -84,6 +84,14 @@ def _is_drop(exc: BaseException) -> bool:
                             BrokenPipeError, ssl.SSLEOFError))
 
 
+def _stalled(exc: BaseException) -> bool:
+
+
+
+
+    return isinstance(exc, (socket.timeout, TimeoutError)) and getattr(exc, "mid_body", False)
+
+
 def _dropped(url: str, exc: BaseException) -> FetchDropped:
     host = _hostname(url)
     if isinstance(exc, http.client.RemoteDisconnected):
@@ -125,7 +133,7 @@ def _transient(exc: BaseException) -> bool:
     if isinstance(exc, (FetchCancelled, FetchTooLarge, FetchDeadline, FetchTooSlow, FetchWithdrawn,
                         NetworkUnreachable, LocalUrlRefused)):
         return False
-    if isinstance(exc, FetchDropped) or _is_drop(exc):
+    if isinstance(exc, FetchDropped) or _is_drop(exc) or _stalled(exc):
         return True
     reason = getattr(exc, "reason", None)
     if isinstance(reason, socket.gaierror) or (reason is not None and _is_drop(reason)):
@@ -188,6 +196,26 @@ _NO_ROUTE_ERRNOS = frozenset(
                       for name in ("ENETUNREACH", "EHOSTUNREACH", "ENETDOWN", "EHOSTDOWN", "ECONNREFUSED"))
     if code is not None
 )
+
+
+def host_unreachable(exc: BaseException, *, include_timeout: bool = True) -> bool:
+
+
+
+
+
+    if isinstance(exc, urllib.error.HTTPError):
+        return False
+    if isinstance(exc, (LocalUrlRefused, FetchWithdrawn, NetworkUnreachable)):
+        return True
+    if include_timeout and isinstance(exc, FetchDeadline):
+        return True
+    reason = getattr(exc, "reason", None) if isinstance(exc, urllib.error.URLError) else exc
+    if isinstance(reason, (socket.gaierror, ConnectionRefusedError)):
+        return True
+    if include_timeout and isinstance(reason, (socket.timeout, TimeoutError)):
+        return True
+    return isinstance(reason, OSError) and reason.errno in _NO_ROUTE_ERRNOS
 
 
 def _hostname(url: str) -> str:

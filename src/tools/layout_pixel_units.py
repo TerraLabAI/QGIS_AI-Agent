@@ -426,10 +426,14 @@ class PixelSizeHold:
             original_renderer = layer.renderer().clone() if renderer is not None else None
             original_labeling = layer.labeling().clone() if labeling is not None else None
             self._swapped.append((layer, original_renderer, original_labeling))
-            if renderer is not None:
-                layer.setRenderer(renderer)
-            if labeling is not None:
-                layer.setLabeling(labeling)
+            prev_blocked = layer.blockSignals(True)
+            try:
+                if renderer is not None:
+                    layer.setRenderer(renderer)
+                if labeling is not None:
+                    layer.setLabeling(labeling)
+            finally:
+                layer.blockSignals(prev_blocked)
             self._tallies.append(tally)
 
     def restore(self) -> None:
@@ -437,10 +441,14 @@ class PixelSizeHold:
         swapped, self._swapped = self._swapped, []
         for layer, renderer, labeling in swapped:
             try:
-                if renderer is not None:
-                    layer.setRenderer(renderer)
-                if labeling is not None:
-                    layer.setLabeling(labeling)
+                prev_blocked = layer.blockSignals(True)
+                try:
+                    if renderer is not None:
+                        layer.setRenderer(renderer)
+                    if labeling is not None:
+                        layer.setLabeling(labeling)
+                finally:
+                    layer.blockSignals(prev_blocked)
             except RuntimeError:
                 continue
         if self._dirty is not None:

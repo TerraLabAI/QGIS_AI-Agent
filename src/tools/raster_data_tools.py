@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import collections
 import math
 import os
 import re
@@ -33,7 +34,6 @@ from qgis.core import (
     QgsRasterLayer,
     QgsVectorFileWriter,
     QgsVectorLayer,
-    QgsVectorLayerFeatureSource,
     QgsWkbTypes,
 )
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
@@ -134,19 +134,26 @@ def _field_name(name: str, used: set[str], prefix: str) -> str:
 
 def _sample_inputs(args: dict):
 
+    from ..core import layer_order
+    from ..core.qt_compat import enum_member
+
     points = resolve_layer(str(args.get("point_layer") or ""))
     if points is None:
         return tool_error(f"Layer {args.get('point_layer')!r} was not found.", "LAYER_NOT_FOUND")
-    if not isinstance(points, QgsVectorLayer) or points.geometryType() != 0:
+    point_geom = enum_member(QgsWkbTypes, "GeometryType", "PointGeometry")
+    if not isinstance(points, QgsVectorLayer) or points.geometryType() != point_geom:
         return tool_error("point_layer must be a point vector layer.", "INVALID_ARGS")
+    if not points.isValid() or layer_order.source_gone(points):
+        return tool_error(f"Layer {points.name()!r} has no readable data source.", "INVALID_ARGS",
+                          hint="layer_source_gone", layer=points.name())
     names = args.get("raster_layers")
     if not isinstance(names, list) or not names:
         return tool_error("raster_layers must contain at least one raster layer.", "INVALID_ARGS")
     rasters = []
     for requested in names:
         layer = resolve_layer(str(requested or ""))
-        if not isinstance(layer, QgsRasterLayer):
-            return tool_error(f"{requested!r} is not a loaded raster layer.", "INVALID_ARGS")
+        if not isinstance(layer, QgsRasterLayer) or not layer.isValid():
+            return tool_error(f"{requested!r} is not a valid loaded raster layer.", "INVALID_ARGS")
         rasters.append(layer)
     return points, rasters, str(args.get("output_name") or f"{points.name()} raster samples")[:120]
 
@@ -208,7 +215,7 @@ def _sample_rasters_at_points(args: dict) -> dict:
         return _sample_on_main(args)
     state: dict = {}
     plan = run_on_main_thread(_sample_plan, args, state, timeout=30)
-    if "error" in plan:
+    if "_error" in plan or "error" in plan:
         return plan
     if plan.get("on_main"):
         return run_on_main_thread(_sample_on_main, args, timeout=300)
@@ -264,12 +271,89 @@ def _sample_plan(args: dict, state: dict) -> dict:
     feedback = background.prime(QgsFeedback())
     if hasattr(request, "setFeedback"):
         request.setFeedback(feedback)
-    state.update(source=QgsVectorLayerFeatureSource(points), request=request, feedback=feedback)
+    from .layer_lookup import safe_feature_source
+    source, src_err = safe_feature_source(points)
+    if src_err:
+        return src_err
+    state.update(source=source, request=request, feedback=feedback)
     return {"points_id": points.id(), "raster_ids": [r.id() for r in rasters], "rasters": sources,
             "transforms": _transforms(points, rasters), "fields": fields, "names": names,
             "output_name": output_name, "path": path,
-            "wkb_type": QgsWkbTypes.singleType(points.wkbType()), "crs": points.crs(),
+            "wkb_type": QgsWkbTypes.singleType(points.wkbType()), "source_wkb_type": points.wkbType(),
+            "crs": points.crs(),
             "transform_context": QgsProject.instance().transformContext()}
+
+
+
+
+_SAMPLE_CACHE_MAX_PIXELS = 256 * 1024
+_SAMPLE_CACHE_MAX_BLOCKS = 16
+_SAMPLE_WRITE_BATCH = 2000
+
+
+class _BlockSampler:
+
+
+
+
+
+
+
+
+    def __init__(self, grid: tuple, band, spec: dict):
+        self._origin_x, self._width_x, self._origin_y, self._height_y, self._cols, self._rows = grid
+        self._grid = grid
+        self._band = band
+        self._use_nodata = bool(spec["use_nodata"]) and spec["nodata"] is not None
+        self._nodata = spec["nodata"]
+        self._user_nodata = tuple(spec["user_nodata"])
+        scale = band.GetScale()
+        offset = band.GetOffset()
+        self._scale = scale if scale is not None else 1.0
+        self._offset = offset or 0.0
+        self._has_scale_offset = (scale not in (None, 1.0)) or (offset not in (None, 0.0))
+        self._spec = {**spec, "scale": scale, "offset": offset}
+        bw, bh = band.GetBlockSize()
+        self._bw = max(1, int(bw or 0))
+        self._bh = max(1, int(bh or 0))
+        self._cache_blocks = (self._bw * self._bh) <= _SAMPLE_CACHE_MAX_PIXELS
+        self._blocks: collections.OrderedDict[tuple[int, int], tuple[memoryview, int]] = collections.OrderedDict()
+
+    def sample(self, x: float, y: float, fallback):
+        col = int(math.floor((x - self._origin_x) / self._width_x))
+        row = int(math.floor((y - self._origin_y) / self._height_y))
+        if not (0 <= col < self._cols and 0 <= row < self._rows):
+            return False
+        if not self._cache_blocks:
+            return fallback(self._grid, self._band, x, y, self._spec)
+        bx, lx = divmod(col, self._bw)
+        by, ly = divmod(row, self._bh)
+        key = (bx, by)
+        entry = self._blocks.get(key)
+        if entry is None:
+            xoff, yoff = bx * self._bw, by * self._bh
+            rw = min(self._bw, self._cols - xoff)
+            rh = min(self._bh, self._rows - yoff)
+            buf = self._band.ReadRaster(xoff, yoff, rw, rh, buf_type=7)
+            if not buf:
+                return None
+            view = memoryview(buf).cast("d")
+            entry = (view, rw)
+            self._blocks[key] = entry
+            if len(self._blocks) > _SAMPLE_CACHE_MAX_BLOCKS:
+                self._blocks.popitem(last=False)
+        else:
+            self._blocks.move_to_end(key)
+        raw = entry[0][ly * entry[1] + lx]
+        if raw != raw or (self._use_nodata and raw == self._nodata):
+            return False
+        if self._user_nodata:
+            for low, high in self._user_nodata:
+                if low <= raw <= high:
+                    return False
+        if self._has_scale_offset:
+            raw = raw * self._scale + self._offset
+        return raw
 
 
 def _sample_and_write(source, request, plan: dict, counts: dict, halted) -> None:
@@ -280,7 +364,7 @@ def _sample_and_write(source, request, plan: dict, counts: dict, halted) -> None
 
     from .query_tools import pixel_grid, pixel_value
 
-    datasets, reads = [], []
+    datasets, samplers = [], []
     for spec in plan["rasters"]:
         try:
             dataset = gdal.OpenEx(spec["source"], gdal.OF_RASTER | gdal.OF_READONLY)
@@ -291,7 +375,7 @@ def _sample_and_write(source, request, plan: dict, counts: dict, halted) -> None
             counts["unreadable"] = spec["source"]
             return
         datasets.append(dataset)
-        reads.append((grid, dataset.GetRasterBand(1), spec))
+        samplers.append(_BlockSampler(grid, dataset.GetRasterBand(1), spec))
     transforms = [QgsCoordinateTransform(t) if t is not None else None for t in plan["transforms"]]
     options = QgsVectorFileWriter.SaveVectorOptions()
     options.driverName = "GPKG"
@@ -306,22 +390,30 @@ def _sample_and_write(source, request, plan: dict, counts: dict, halted) -> None
         raise OSError(message or "the GeoPackage could not be created")
     nulls = counts["nulls"]
     features = source.getFeatures(request)
+    is_halted = halted.is_set
+    is_multi = QgsWkbTypes.isMultiType(plan["source_wkb_type"])
+    batch: list = []
+    written = 0
     try:
         for index, feature in enumerate(features, 1):
-            if halted.is_set():
+            if (index & 255) == 0 and is_halted():
                 return
             geometry = feature.geometry()
             if geometry is None or geometry.isEmpty():
                 continue
+            fid = feature.id()
             attributes = feature.attributes()
-            for vertex in geometry.vertices():
-                point = QgsPointXY(vertex)
-                values = [feature.id(), *attributes]
-                for position, (grid, band, spec) in enumerate(reads):
+            parts = ((geometry.asPoint(), geometry),) if not is_multi else (
+                (QgsPointXY(v), QgsGeometry(v.clone())) for v in geometry.vertices()
+            )
+            for point, out_geom in parts:
+                values = [fid, *attributes]
+                for position, sampler in enumerate(samplers):
                     value = None
                     try:
-                        moved = transforms[position].transform(point) if transforms[position] else point
-                        value = pixel_value(grid, band, moved.x(), moved.y(), spec)
+                        transform = transforms[position]
+                        moved = transform.transform(point) if transform else point
+                        value = sampler.sample(moved.x(), moved.y(), pixel_value)
                     except QgsCsException:
                         pass
                     if value is None or value is False:
@@ -329,15 +421,25 @@ def _sample_and_write(source, request, plan: dict, counts: dict, halted) -> None
                         value = None
                     values.append(value)
                 out_feature = QgsFeature(fields)
-                out_feature.setGeometry(QgsGeometry(vertex.clone()))
+                out_feature.setGeometry(out_geom)
                 out_feature.setAttributes(values)
-                if not writer.addFeature(out_feature):
-                    raise OSError(writer.errorMessage() or f"point {feature.id()} could not be written")
-                counts["written"] += 1
+                batch.append(out_feature)
+            if len(batch) >= _SAMPLE_WRITE_BATCH:
+                if not writer.addFeatures(batch):
+                    raise OSError(writer.errorMessage() or f"points near {fid} could not be written")
+                written += len(batch)
+                batch.clear()
             background.breathe(index)
+        if batch and not is_halted():
+            if not writer.addFeatures(batch):
+                raise OSError(writer.errorMessage() or "final sample batch could not be written")
+            written += len(batch)
+            batch.clear()
     finally:
+        counts["written"] = written
         features.close()
         del writer
+        samplers.clear()
         datasets.clear()
 
 
@@ -376,13 +478,18 @@ def _sample_on_main(args: dict) -> dict:
     features = []
     nulls = [0] * len(rasters)
     value_format = enum_member(QgsRaster, "IdentifyFormat", "IdentifyFormatValue")
+    output_fields = output.fields()
+    providers = [raster.dataProvider() for raster in rasters]
     for feature in points.getFeatures():
-        if feature.geometry() is None or feature.geometry().isEmpty():
+        geometry = feature.geometry()
+        if geometry is None or geometry.isEmpty():
             continue
-        for vertex in feature.geometry().vertices():
+        fid = feature.id()
+        attributes = feature.attributes()
+        for vertex in geometry.vertices():
             point = QgsPointXY(vertex)
-            values = [feature.id()] + [feature.attribute(index) for index in range(points.fields().count())]
-            for position, raster in enumerate(rasters):
+            values = [fid, *attributes]
+            for position, provider in enumerate(providers):
                 sample_point = point
                 transform = transforms[position]
                 if transform is not None:
@@ -390,7 +497,7 @@ def _sample_on_main(args: dict) -> dict:
                         sample_point = transform.transform(point)
                     except QgsCsException:
                         sample_point = None
-                result = None if sample_point is None else raster.dataProvider().identify(sample_point, value_format)
+                result = None if sample_point is None else provider.identify(sample_point, value_format)
                 identified = result.results() if result is not None and result.isValid() else {}
                 value = identified.get(1)
                 try:
@@ -400,7 +507,7 @@ def _sample_on_main(args: dict) -> dict:
                 if value is None or math.isnan(value):
                     nulls[position] += 1
                 values.append(value)
-            out_feature = QgsFeature(output.fields())
+            out_feature = QgsFeature(output_fields)
             out_feature.setGeometry(QgsGeometry(vertex.clone()))
             out_feature.setAttributes(values)
             features.append(out_feature)

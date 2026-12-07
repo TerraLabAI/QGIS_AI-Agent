@@ -38,7 +38,7 @@ from array import array
 
 from qgis.PyQt.QtCore import QCoreApplication, QObject, QProcess, QTimer, pyqtSignal
 
-from . import protocol, telemetry
+from . import protocol, switches, telemetry
 from . import telemetry_events as ev
 from .dev_env import dev_env
 from .privacy_notice import has_accepted_privacy_notice
@@ -92,7 +92,9 @@ class Converter:
     def __init__(self, rate: int, channels: int, kind: str):
         self._channels = max(1, int(channels))
         self._kind = kind
-        self._step = max(1, int(rate)) / SAMPLE_RATE
+
+        safe_rate = max(1000, int(rate))
+        self._step = safe_rate / SAMPLE_RATE
         self._left = b""
         self._mono: list[float] = []
         self._at = 0.0
@@ -198,7 +200,7 @@ class QtRecorder(Recorder):
             kind = {(16, types.SignedInt): "h", (32, types.SignedInt): "i", (32, types.Float): "f",
                     (8, types.UnSignedInt): "B"}.get((chosen.sampleSize(), chosen.sampleType()))
             source = media.QAudioInput(device, chosen, self)
-        if kind is None:
+        if kind is None or chosen.sampleRate() <= 0 or chosen.channelCount() <= 0:
             self.failed.emit("unsupported")
             return
         self._convert = Converter(chosen.sampleRate(), chosen.channelCount(), kind)
@@ -213,24 +215,37 @@ class QtRecorder(Recorder):
         self.started.emit()
 
     def _read(self) -> None:
-        if self._device is None or self._convert is None:
+        from .qt_compat import qt_deleted
+
+        if self._device is None or self._convert is None or qt_deleted(self._device):
             return
-        data = self._convert.feed(bytes(self._device.readAll()))
+        try:
+            raw = bytes(self._device.readAll())
+        except RuntimeError:
+            return
+        data = self._convert.feed(raw)
         if data:
             self.chunk.emit(data)
 
     def _on_state(self, _state) -> None:
+        from .qt_compat import qt_deleted
+
         source = self._source
-        if source is not None and not _no_error(source.error()):
+        if source is not None and not qt_deleted(source) and not _no_error(source.error()):
             self._close()
             self.failed.emit("mic_error")
 
     def _close(self) -> None:
+        from .qt_compat import disconnect_quietly, qt_deleted
+
         source, self._source, self._device = self._source, None, None
-        if source is not None:
-            source.stateChanged.disconnect(self._on_state)
-            source.stop()
-            source.deleteLater()
+        if source is not None and not qt_deleted(source):
+            disconnect_quietly(source, "stateChanged", self._on_state)
+            try:
+                source.stop()
+                source.deleteLater()
+            except RuntimeError:
+                pass
 
     def stop(self) -> None:
         self._read()
@@ -265,8 +280,8 @@ class FileRecorder(Recorder):
     def _tick(self) -> None:
         size = SAMPLE_RATE * 2 * _CHUNK_MS // 1000
         data, self._pcm = self._pcm[:size], self._pcm[size:]
-        if data:
-            self.chunk.emit(data)
+
+        self.chunk.emit(data or bytes(size))
 
     def stop(self) -> None:
         self._timer.stop()
@@ -301,6 +316,8 @@ class FileRecorder(Recorder):
 APP_NAME = "AI Agent for QGIS"
 BUNDLE_ID = "ai.terra-lab.qgis-ai-agent.dictation"
 _POLL_MS = 40
+
+_LIVE_SEND_BYTES = SAMPLE_RATE * 2 // 5
 
 _START_SECONDS = 10.0
 _FLUSH_SECONDS = 1.5
@@ -499,6 +516,8 @@ class Dictation(QObject):
     state_changed = pyqtSignal(str)
     level = pyqtSignal(float)
     text_ready = pyqtSignal(str)
+
+    partial = pyqtSignal(str)
     failed = pyqtSignal(str)
 
     cut_at_limit = pyqtSignal()
@@ -517,7 +536,11 @@ class Dictation(QObject):
         self.last_answer_ms = 0
         self._answer_timer = one_shot(self, self._on_no_answer, _ANSWER_TIMEOUT_MS)
         self._limit_timer = one_shot(self, self._on_limit)
+        self._live = False
+        self._live_sent = 0
+        self._live_text = ""
         session.transcript.connect(self._on_transcript)
+        session.transcript_delta.connect(self._on_delta)
         session.state_changed.connect(self._on_session_state)
 
     @property
@@ -527,7 +550,7 @@ class Dictation(QObject):
     @property
     def available(self) -> bool:
 
-        return self._session.dictation_terms is not None
+        return self._session.dictation_terms is not None and switches.on("dictation")
 
     @property
     def max_seconds(self) -> int:
@@ -538,6 +561,17 @@ class Dictation(QObject):
             return _DEFAULT_MAX_SECONDS
 
     @property
+    def live(self) -> bool:
+
+        terms = self._session.dictation_terms or {}
+        return bool(terms.get("live")) and switches.on("render.transcript_delta")
+
+    @property
+    def streaming(self) -> bool:
+
+        return self._live and self._state == RECORDING
+
+    @property
     def can_retry(self) -> bool:
         return bool(self._retry_wav) and self._state == IDLE
 
@@ -545,6 +579,8 @@ class Dictation(QObject):
         return time.monotonic() - self._started_at if self._state == RECORDING else 0.0
 
     def start(self) -> None:
+
+
         if self._state != IDLE or not has_accepted_privacy_notice():
             return
         if not self.available:
@@ -553,6 +589,13 @@ class Dictation(QObject):
         self._retry_wav = b""
         self._pcm = bytearray()
         self._started_at = 0.0
+        self._live = self.live
+        self._live_sent = 0
+        self._live_text = ""
+        self._request = uuid.uuid4().hex if self._live else ""
+        if self._live and not self._session.send_frame(protocol.dictation_audio(self._request)):
+            self._live = False
+            self._request = ""
         self._recorder = recorder = _recorder(self)
         recorder.asking.connect(self._on_asking)
         recorder.started.connect(self._on_started)
@@ -575,6 +618,9 @@ class Dictation(QObject):
         if self._state == IDLE:
             return
         self._drop_recorder(abort=True)
+        if self._live and self._request:
+            self._session.send_frame(protocol.dictation_audio(self._request, cancel=True))
+        self._live = False
         self._pcm = bytearray()
         self._request = ""
         self._answer_timer.stop()
@@ -607,6 +653,9 @@ class Dictation(QObject):
 
     def _fail(self, code: str) -> None:
         self._drop_recorder(abort=True)
+        if self._live and self._request:
+            self._session.send_frame(protocol.dictation_audio(self._request, cancel=True))
+        self._live = False
         self._pcm = bytearray()
         self._request = ""
         self._answer_timer.stop()
@@ -628,6 +677,23 @@ class Dictation(QObject):
         room = self.max_seconds * SAMPLE_RATE * 2 - len(self._pcm)
         self._pcm += data[:max(0, room)]
         self.level.emit(loudness(data))
+        if self._live and len(self._pcm) - self._live_sent >= _LIVE_SEND_BYTES:
+            self._stream()
+
+    def _stream(self, end: bool = False) -> None:
+
+
+        piece = bytes(self._pcm[self._live_sent:])
+        frame = protocol.dictation_audio(self._request, base64.b64encode(piece).decode("ascii"), end=end)
+        if self._session.send_frame(frame):
+            self._live_sent = len(self._pcm)
+            return
+        self._live = False
+
+    def _on_delta(self, request_id: str, text: str) -> None:
+        if self._live and request_id == self._request and self._state in (RECORDING, TRANSCRIBING):
+            self._live_text += text
+            self.partial.emit(self._live_text.strip())
 
     def _on_limit(self) -> None:
         if self._state == RECORDING:
@@ -636,12 +702,25 @@ class Dictation(QObject):
 
     def _on_recorded(self) -> None:
         self._drop_recorder(abort=False)
+        if self._live:
+            self._stream(end=True)
         pcm, self._pcm = bytes(self._pcm), bytearray()
         loudest = peak(pcm)
         if loudest < _QUIET_PEAK or len(pcm) < SAMPLE_RATE:
+            if self._live and self._request:
+                self._session.send_frame(protocol.dictation_audio(self._request, cancel=True))
+            self._live = False
+            self._request = ""
             self._set(IDLE)
 
             self._report("mic_silent" if loudest == 0 and len(pcm) > SAMPLE_RATE * 2 else "nothing_heard")
+            return
+        if self._live:
+
+            self._retry_wav = wav_bytes(pcm)
+            self._sent_at = time.monotonic()
+            self._answer_timer.start()
+            self._set(TRANSCRIBING)
             return
         self._send(wav_bytes(pcm))
 
@@ -664,6 +743,12 @@ class Dictation(QObject):
     def _on_transcript(self, request_id: str, text: str, code: str) -> None:
         if not self._request or request_id != self._request:
             return
+        if self._state == RECORDING:
+
+            self._drop_recorder(abort=True)
+            self._limit_timer.stop()
+            self._pcm = bytearray()
+        self._live = False
         self._request = ""
         self._answer_timer.stop()
         self.last_answer_ms = int((time.monotonic() - self._sent_at) * 1000)
@@ -685,6 +770,10 @@ class Dictation(QObject):
             self._report("failed")
 
     def _on_session_state(self, state: str, _detail: str) -> None:
+        if state != "online" and self._live and self._state == RECORDING:
+
+            self._live = False
+            self._request = ""
         if state != "online" and self._state == TRANSCRIBING:
 
             self._request = ""
@@ -694,5 +783,10 @@ class Dictation(QObject):
         self.availability_changed.emit()
 
     def shutdown(self) -> None:
+        from .qt_compat import disconnect_quietly
+
+        disconnect_quietly(self._session, "transcript", self._on_transcript)
+        disconnect_quietly(self._session, "transcript_delta", self._on_delta)
+        disconnect_quietly(self._session, "state_changed", self._on_session_state)
         self.cancel()
         self._retry_wav = b""

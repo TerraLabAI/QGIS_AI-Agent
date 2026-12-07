@@ -18,7 +18,6 @@
 
 
 
-
 from __future__ import annotations
 
 import time
@@ -43,10 +42,14 @@ from .qt_compat import one_shot
 IGNORED_STEP = 3
 BACK_OFF_AFTER = 9
 BACK_OFF_S = 600.0
-MAX_LAYERS = 40
 
-FIELD_LAYERS, MAX_FIELDS = 8, 40
-_DEFAULT_PAUSE_MS = 120
+
+MAX_LAYERS = 10
+
+FIELD_LAYERS, MAX_FIELDS = 3, 40
+
+
+MIN_PAUSE_MS = 600
 _KINDS = {QgsWkbTypes.GeometryType.PointGeometry: "point", QgsWkbTypes.GeometryType.LineGeometry: "line",
           QgsWkbTypes.GeometryType.PolygonGeometry: "polygon"}
 
@@ -116,7 +119,6 @@ class Suggester(QObject):
         self._enabled = enabled or (lambda: True)
         self._active_layer = active_layer or (lambda: None)
         self._request = ""
-        self._prepared = ""
         self._asked_text = ""
         self._pending = ""
         self._thread = ""
@@ -124,7 +126,7 @@ class Suggester(QObject):
         self._ignored = 0
         self._paused_until = 0.0
         self._dismissed = False
-        self._timer = one_shot(self, self._ask, _DEFAULT_PAUSE_MS)
+        self._timer = one_shot(self, self._ask, MIN_PAUSE_MS)
         session.suggestions.connect(self._on_suggestions)
         session.next_prompt.connect(self._on_next_prompt)
 
@@ -150,7 +152,7 @@ class Suggester(QObject):
         self._timer.stop()
         self._thread = thread_id
         self._request = ""
-        raw, text = text, text.strip()
+        text = text.strip()
         if self._shown and not any(s.casefold().startswith(text.casefold()) for s in self._shown if text):
 
             self._shown = []
@@ -171,8 +173,7 @@ class Suggester(QObject):
         self._pending = text
         step = self._term("ignored_step", IGNORED_STEP)
         steps = min(self._ignored // step, 3) if step > 0 else 0
-
-        pause = 0 if raw[-1:].isspace() else self._term("debounce_ms", _DEFAULT_PAUSE_MS)
+        pause = max(self._term("debounce_ms", MIN_PAUSE_MS), MIN_PAUSE_MS)
         self._timer.setInterval(pause * (2 ** steps))
         self._timer.start()
 
@@ -185,20 +186,7 @@ class Suggester(QObject):
                                                          project_facts(self._active_layer()), self._thread)):
             self._request = ""
 
-    def prepare(self, thread_id: str = "") -> None:
-
-        if not self.available or self._dismissed or time.monotonic() < self._paused_until:
-            return
-        self._prepared = uuid.uuid4().hex[:16]
-        if not self._session.send_frame(protocol.suggest(self._prepared, "", project_facts(self._active_layer()),
-                                                         thread_id)):
-            self._prepared = ""
-
     def _on_suggestions(self, request_id: str, items, _code: str) -> None:
-        if self._prepared and request_id == self._prepared:
-            self._prepared = ""
-            self.ready.emit(list(items or []), "")
-            return
         if not self._request or request_id != self._request:
             return
         self._request = ""

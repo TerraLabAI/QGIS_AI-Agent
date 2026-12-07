@@ -122,7 +122,9 @@ def _describe_added(layer, kind: str, url: str) -> dict:
     }
     out["units"] = crs_units(layer.crs())
     if isinstance(layer, QgsVectorLayer):
-        out["feature_count"] = _feature_count(layer)
+        count = _feature_count(layer)
+        if count >= 0:
+            out["feature_count"] = count
         try:
             out["geometry_type"] = QgsWkbTypes.geometryDisplayString(layer.geometryType())
         except Exception:  # nosec B110

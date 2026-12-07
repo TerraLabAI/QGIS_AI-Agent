@@ -36,6 +36,8 @@ from __future__ import annotations
 import math
 import os
 import re
+import struct
+import sys
 import threading
 import time
 import unicodedata
@@ -50,7 +52,6 @@ from qgis.core import (
     QgsProject,
     QgsVectorFileWriter,
     QgsVectorLayer,
-    QgsVectorLayerFeatureSource,
 )
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
 
@@ -62,8 +63,6 @@ from ..core.tool_registry import Tool, ToolRegistry, tool_error
 from ._layers import layer_not_found, resolve_layer
 from .layer_lookup import _field_not_found_error, _is_qgis_null
 from .persist_tools import _stored_fields
-from .processing_run import _process_outputs
-from .symbology_tools import _set_layer_symbology
 
 
 def _write_vector(layer, gpkg: str, table: str) -> str:
@@ -99,6 +98,17 @@ _REPORT_CAP = 20
 
 _CURVE_OFFSET = 0.12
 _CURVE_SEGMENTS = 24
+_CURVE_WEIGHTS = tuple(
+    ((1.0 - t) ** 2, 2.0 * (1.0 - t) * t, t ** 2)
+    for t in (i / _CURVE_SEGMENTS for i in range(_CURVE_SEGMENTS + 1))
+)
+_WKB_LITTLE_ENDIAN = sys.byteorder == "little"
+_PACK_MULTILINE_1 = struct.Struct("<BII").pack(1, 5, 1)
+_PACK_LINE_HDR = struct.Struct("<BII").pack
+_PACK_CURVE_HDR = _PACK_MULTILINE_1 + struct.Struct("<BII").pack(1, 2, _CURVE_SEGMENTS + 1)
+_PACK_SEG2_HDR = _PACK_MULTILINE_1 + struct.Struct("<BII").pack(1, 2, 2)
+_PACK_XY_2 = struct.Struct("<4d").pack
+_PACK_CURVE_XY = struct.Struct(f"<{(_CURVE_SEGMENTS + 1) * 2}d").pack
 
 
 
@@ -326,10 +336,14 @@ def _open_places(plan: dict, state: dict) -> dict | None:
     request = QgsFeatureRequest()
     request.setSubsetOfAttributes([plan["places_key_index"]])
     request.setLimit(plan["max_places"] + 1)
+    from .layer_lookup import safe_feature_source
+    source, err = safe_feature_source(layer)
+    if err:
+        return err
     feedback = background.prime(QgsFeedback())
     if hasattr(request, "setFeedback"):
         request.setFeedback(feedback)
-    state.update(source=QgsVectorLayerFeatureSource(layer), request=request, feedback=feedback)
+    state.update(source=source, request=request, feedback=feedback)
     return None
 
 
@@ -404,10 +418,14 @@ def _open_table(plan: dict, state: dict):
     request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
     request.setSubsetOfAttributes(sorted(set(indexes)))
     request.setLimit(plan["max_table_rows"] + 1)
+    from .layer_lookup import safe_feature_source
+    source, err = safe_feature_source(layer)
+    if err:
+        return err
     feedback = background.prime(QgsFeedback())
     if hasattr(request, "setFeedback"):
         request.setFeedback(feedback)
-    state.update(source=QgsVectorLayerFeatureSource(layer), request=request, feedback=feedback)
+    state.update(source=source, request=request, feedback=feedback)
     return None
 
 
@@ -505,35 +523,79 @@ def _match_rows(rows: list, plan: dict, places_index: dict | None) -> tuple:
     self_flows = 0
     null_values = 0
     has_value = plan["value_index"] is not None
+    places_mode = plan["mode"] == "places"
+    degree_guess = bool(plan.get("crs_is_degree_guess"))
+
+
+
+    norm_cache: dict[str, str] = {}
+    norm_get = norm_cache.get
+
+    def norm_key(text: str) -> str:
+        cached = norm_get(text)
+        if cached is None:
+            cached = _normalize_key(text)
+            norm_cache[text] = cached
+        return cached
+
+    lookup_cache: dict[str, tuple] = {}
+    lookup_get = lookup_cache.get
+    if places_mode and places_index is not None:
+        exact_map = places_index["exact"]
+        norm_map = places_index["norm"]
+        norm_bucket_ambig: dict[str, tuple] = {}
+
+        def cached_lookup(key: str) -> tuple:
+            hit = lookup_get(key)
+            if hit is not None:
+                return hit
+            candidates = exact_map.get(key)
+            if candidates is not None:
+                res = (candidates[0], "exact", len(candidates) > 1)
+                lookup_cache[key] = res
+                return res
+            nk = norm_key(key)
+            cached_bucket = norm_bucket_ambig.get(nk)
+            if cached_bucket is None:
+                bucket = norm_map.get(nk)
+                if not bucket:
+                    cached_bucket = (None, None, False)
+                else:
+                    distinct = {(round(x, 9), round(y, 9)) for _raw, x, y in bucket}
+                    cached_bucket = ((bucket[0][1], bucket[0][2]), "normalized", len(distinct) > 1)
+                norm_bucket_ambig[nk] = cached_bucket
+            lookup_cache[key] = cached_bucket
+            return cached_bucket
 
     for origin_raw, destination_raw, value_raw, coords, carried in rows:
-        origin_text, destination_text = _text(origin_raw), _text(destination_raw)
+        origin_text = origin_raw if type(origin_raw) is str else _text(origin_raw)
+        destination_text = destination_raw if type(destination_raw) is str else _text(destination_raw)
         value = as_finite(value_raw) if has_value else None
         if has_value and value is None:
             null_values += 1
-        if plan["mode"] == "places":
+        if places_mode:
             if not origin_text or not destination_text:
                 key = (not origin_text and "origin" or "destination")
                 unmatched[(origin_text or destination_text, key)] = \
                     unmatched.get((origin_text or destination_text, key), 0) + 1
                 continue
-            origin_point, origin_method, origin_ambiguous = _lookup(origin_text, places_index)
-            destination_point, destination_method, destination_ambiguous = _lookup(destination_text, places_index)
+            origin_point, origin_method, origin_ambiguous = cached_lookup(origin_text)
+            destination_point, destination_method, destination_ambiguous = cached_lookup(destination_text)
             ok = True
-            for text, point, field, method, is_ambiguous in (
-                (origin_text, origin_point, "origin", origin_method, origin_ambiguous),
-                (destination_text, destination_point, "destination", destination_method, destination_ambiguous),
-            ):
-                if point is None:
-                    unmatched[(text, field)] = unmatched.get((text, field), 0) + 1
-                    ok = False
-                    continue
-
-
-
-                counts[f"matched_{method}_{field}"] += 1
-                if is_ambiguous:
-                    ambiguous[text] = ambiguous.get(text, 0) + 1
+            if origin_point is None:
+                unmatched[(origin_text, "origin")] = unmatched.get((origin_text, "origin"), 0) + 1
+                ok = False
+            else:
+                counts[f"matched_{origin_method}_origin"] += 1
+                if origin_ambiguous:
+                    ambiguous[origin_text] = ambiguous.get(origin_text, 0) + 1
+            if destination_point is None:
+                unmatched[(destination_text, "destination")] = unmatched.get((destination_text, "destination"), 0) + 1
+                ok = False
+            else:
+                counts[f"matched_{destination_method}_destination"] += 1
+                if destination_ambiguous:
+                    ambiguous[destination_text] = ambiguous.get(destination_text, 0) + 1
             if not ok:
                 continue
             same_place = (round(origin_point[0], 9), round(origin_point[1], 9)) == \
@@ -548,7 +610,7 @@ def _match_rows(rows: list, plan: dict, places_index: dict | None) -> tuple:
                 unmatched[(destination_text or "(no coordinates)", "destination")] = \
                     unmatched.get((destination_text or "(no coordinates)", "destination"), 0) + 1
                 continue
-            if plan.get("crs_is_degree_guess") and _not_degrees(ox, oy, dx, dy):
+            if degree_guess and _not_degrees(ox, oy, dx, dy):
                 return None, tool_error(
                     f"{plan['table_name']} has coordinates outside longitude/latitude ranges "
                     "(|x| over 180 or |y| over 90), but no coordinate_crs was given and the table "
@@ -556,7 +618,7 @@ def _match_rows(rows: list, plan: dict, places_index: dict | None) -> tuple:
                     hint="flow_coordinates_not_degrees", table=plan["table_name"])
             origin_point, destination_point = (ox, oy), (dx, dy)
             same_place = (round(ox, 9), round(oy, 9)) == (round(dx, 9), round(dy, 9))
-        if _normalize_key(origin_text) == _normalize_key(destination_text) or same_place:
+        if same_place or origin_text == destination_text or norm_key(origin_text) == norm_key(destination_text):
             self_flows += 1
             continue
         matched.append({
@@ -593,8 +655,7 @@ def _decide_shape(plan: dict, matched: list) -> tuple:
         return plan["shape"], False
     crs = plan["crs"]
     if crs.isGeographic() and matched:
-        longest = max(_haversine_km(m["origin_point"], m["destination_point"]) for m in matched)
-        if longest > _GEODESIC_SPAN_KM:
+        if any(_haversine_km(m["origin_point"], m["destination_point"]) > _GEODESIC_SPAN_KM for m in matched):
             return "geodesic", True
     return "straight", True
 
@@ -609,13 +670,30 @@ def _curve_parts(origin: tuple, destination: tuple, origin_key: str, destination
     sign = 1 if origin_key < destination_key else -1
     offset = _CURVE_OFFSET * length * sign
     mx, my = (ox + dx) / 2 + nx * offset, (oy + dy) / 2 + ny * offset
-    points = []
-    for i in range(_CURVE_SEGMENTS + 1):
-        t = i / _CURVE_SEGMENTS
-        x = (1 - t) ** 2 * ox + 2 * (1 - t) * t * mx + t ** 2 * dx
-        y = (1 - t) ** 2 * oy + 2 * (1 - t) * t * my + t ** 2 * dy
-        points.append((x, y))
-    return [points]
+    return [[(w0 * ox + w1 * mx + w2 * dx, w0 * oy + w1 * my + w2 * dy) for w0, w1, w2 in _CURVE_WEIGHTS]]
+
+
+def _curve_geometry_wkb(origin: tuple, destination: tuple, origin_key: str, destination_key: str) -> bytes:
+
+    ox, oy = origin
+    dx, dy = destination
+    length = math.hypot(dx - ox, dy - oy)
+    if length == 0:
+        return _PACK_SEG2_HDR + _PACK_XY_2(ox, oy, dx, dy)
+    nx, ny = -(dy - oy) / length, (dx - ox) / length
+    sign = 1 if origin_key < destination_key else -1
+    offset = _CURVE_OFFSET * length * sign
+    mx, my = (ox + dx) / 2 + nx * offset, (oy + dy) / 2 + ny * offset
+    coords = []
+    append = coords.append
+    for w0, w1, w2 in _CURVE_WEIGHTS:
+        append(w0 * ox + w1 * mx + w2 * dx)
+        append(w0 * oy + w1 * my + w2 * dy)
+    return _PACK_CURVE_HDR + _PACK_CURVE_XY(*coords)
+
+
+def _straight_geometry_wkb(origin: tuple, destination: tuple) -> bytes:
+    return _PACK_SEG2_HDR + _PACK_XY_2(origin[0], origin[1], destination[0], destination[1])
 
 
 def _geodesic_parts(qda: QgsDistanceArea, origin: tuple, destination: tuple) -> list:
@@ -685,16 +763,25 @@ def _build_output(plan: dict, matched: list, shape: str) -> dict:
     antimeridian_split = 0
     memory_fields = memory.fields()
     for flow in kept:
-        if shape == "curved":
-            parts = _curve_parts(flow["origin_point"], flow["destination_point"], flow["origin"], flow["destination"])
-        elif shape == "geodesic":
-            parts = _geodesic_parts(qda, flow["origin_point"], flow["destination_point"])
-            if len(parts) > 1:
-                antimeridian_split += 1
+        if shape == "curved" and _WKB_LITTLE_ENDIAN:
+            geometry = QgsGeometry()
+            geometry.fromWkb(_curve_geometry_wkb(
+                flow["origin_point"], flow["destination_point"], flow["origin"], flow["destination"]))
+        elif shape == "straight" and _WKB_LITTLE_ENDIAN:
+            geometry = QgsGeometry()
+            geometry.fromWkb(_straight_geometry_wkb(flow["origin_point"], flow["destination_point"]))
         else:
-            parts = [[flow["origin_point"], flow["destination_point"]]]
-        polylines = [[QgsPointXY(x, y) for x, y in part] for part in parts]
-        geometry = QgsGeometry.fromMultiPolylineXY(polylines)
+            if shape == "curved":
+                parts = _curve_parts(flow["origin_point"], flow["destination_point"],
+                                     flow["origin"], flow["destination"])
+            elif shape == "geodesic":
+                parts = _geodesic_parts(qda, flow["origin_point"], flow["destination_point"])
+                if len(parts) > 1:
+                    antimeridian_split += 1
+            else:
+                parts = [[flow["origin_point"], flow["destination_point"]]]
+            polylines = [[QgsPointXY(x, y) for x, y in part] for part in parts]
+            geometry = QgsGeometry.fromMultiPolylineXY(polylines)
         if geometry.isEmpty():
             continue
         feature = QgsFeature(memory_fields)
@@ -716,6 +803,8 @@ def _build_output(plan: dict, matched: list, shape: str) -> dict:
     if written:
         return tool_error(f"The flow lines could not be written: {written[:200]}", "EXECUTION_FAILED")
 
+    from .processing_run import _process_outputs
+
     outputs = _process_outputs({"OUTPUT": f"{plan['target']}|layername={plan['gpkg_table']}"},
                                output_name=plan["layer_name"])
     added = outputs.get("OUTPUT") or {}
@@ -730,6 +819,8 @@ def _build_output(plan: dict, matched: list, shape: str) -> dict:
             width_expr = "1.2"
     else:
         width_expr = "0.8"
+    from .symbology_tools import _set_layer_symbology
+
     style_result = _set_layer_symbology({
         "layer_name": layer_name,
         "symbol_layers": [{

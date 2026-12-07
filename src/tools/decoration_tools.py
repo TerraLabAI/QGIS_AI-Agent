@@ -37,8 +37,8 @@ from ..core.logger import log_warning
 from ..core.qt_compat import enum_member
 from ..core.security import validate_path
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
+from . import map_notes
 from .colour_text import hex_from_qcolor, qcolor_from_text
-from .style_tools import _color_error
 
 TOOL = "set_canvas_decoration"
 
@@ -358,6 +358,8 @@ def _check_args(decoration: str, args: dict) -> dict | None:
         if style not in allowed:
             return _invalid(f"style {style!r} is not a {decoration} style.", hint="decoration_style_unknown",
                             decoration=decoration, styles=list(allowed))
+    from .style_tools import _color_error
+
     for key in ("color", "background_color", "outline_color"):
         bad = _color_error(args.get(key), key)
         if bad:
@@ -493,29 +495,77 @@ def _write_grid(scope: str, args: dict, current: dict) -> dict | None:
         line = _read_symbol(scope, "/LineSymbol", QgsSymbolLayerUtils.loadSymbol) or QgsLineSymbol()
         line.setColor(qcolor_from_text(str(color)))
         _write_symbol(scope, "/LineSymbol", "line symbol", line)
+        from qgis.core import QgsSimpleMarkerSymbolLayerBase
+
+        cross = enum_member(Qgis, "MarkerShape", "Cross", None)
+        if cross is None:
+            cross = enum_member(QgsSimpleMarkerSymbolLayerBase, "Shape", "Cross", 9)
         marker = _read_symbol(scope, "/MarkerSymbol", QgsSymbolLayerUtils.loadSymbol) or QgsMarkerSymbol(
 
 
-            [QgsSimpleMarkerSymbolLayer(enum_member(Qgis, "MarkerShape", "Cross", 9), 3, 0)])
+            [QgsSimpleMarkerSymbolLayer(cross, 3, 0)])
         marker.setColor(qcolor_from_text(str(color)))
         _write_symbol(scope, "/MarkerSymbol", "marker symbol", marker)
     return None
 
 
-_NOTE = ("Canvas decorations (View > Decorations) are drawn on the map canvas, saved with the project, "
-         "and drawn by QGIS's Export Map to Image and by animation exports. They are not part of a print "
-         "layout: a layout has its own title, scale bar and north arrow items.")
+_NOTE = ("A title, credits or an image is an item of the 'Map notes' annotation layer, listed in the Layers "
+         "panel, where the user hides or removes it like any layer. A north arrow, scale bar, grid or layout "
+         "extents is a canvas decoration, in no panel: the user turns it off in View > Decorations > its name, "
+         "Enable unchecked. Both are saved with the project and drawn by Export Map to Image; neither is part "
+         "of a print layout, which has its own title, scale bar and north arrow items.")
+
+
+def _state_any(name: str) -> dict:
+    if name in map_notes.KINDS:
+        notes = map_notes.state(name)
+        if notes["enabled"] or not _read_bool(_ITEMS[name][0], "/Enabled", False):
+            return map_notes.describe(notes)
+    return _state(name)
+
+
+def _map_note(decoration: str, args: dict) -> dict:
+
+    scope = _ITEMS[decoration][0]
+    legacy = _read_bool(scope, "/Enabled", False)
+    if legacy:
+        _write(scope, "/Enabled", False)
+        item = _item(decoration)
+        if item is not None:
+            _apply(decoration, item)
+    if args.get("enabled") is False:
+        removed = map_notes.remove(decoration)
+        return {"decoration": decoration, "enabled": False, "removed": removed or legacy,
+                "active": _active_all(), "note": _NOTE}
+    out = map_notes.put(decoration, args)
+    if out.get("error"):
+        return _invalid(out["error"], hint="decoration_text_needed" if decoration != "image"
+                        else "decoration_image_path")
+    result = {"settings": map_notes.describe(out), "decoration": decoration, "enabled": True,
+              "active": _active_all(), "note": _NOTE}
+    if legacy:
+        result["replaced"] = f"the earlier View > Decorations {decoration}, now off"
+    if not out.get("fixed_on_screen"):
+        result["anchored"] = "QGIS before 3.40 anchors the item where the map showed it; it moves with the map"
+    return result
+
+
+def _active_all() -> list:
+    notes = [name for name in map_notes.KINDS if map_notes.state(name)["enabled"]]
+    return sorted(set(_active()) | set(notes), key=DECORATIONS.index)
 
 
 def _set_canvas_decoration(args: dict) -> dict:
     decoration = args.get("decoration")
     if args.get("read") or not decoration:
         names = [decoration] if decoration else list(DECORATIONS)
-        return {"decorations": [_state(name) for name in names], "active": _active(), "note": _NOTE}
+        return {"decorations": [_state_any(name) for name in names], "active": _active_all(), "note": _NOTE}
 
     error = _check_args(decoration, args)
     if error:
         return error
+    if decoration in map_notes.KINDS:
+        return _map_note(decoration, args)
     item = _item(decoration)
     if item is None:
         return tool_error(

@@ -293,6 +293,11 @@ def _empty_catch_all(layer) -> list:
 
 
     try:
+        from ..core.context_layers import count_is_cheap
+        from ..core.layer_order import is_remote_vector
+
+        if is_remote_vector(layer) or not count_is_cheap(layer):
+            return []
         renderer = layer.renderer() if hasattr(layer, "renderer") else None
         if renderer is None or type(renderer).__name__ != "QgsCategorizedSymbolRenderer":
             return []

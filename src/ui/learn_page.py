@@ -26,7 +26,7 @@
 from __future__ import annotations
 
 from qgis.PyQt.QtCore import QCoreApplication, QObject, QRectF, QSize, Qt, QUrl, pyqtSignal
-from qgis.PyQt.QtGui import QColor, QImage, QPainter, QPainterPath, QPixmap
+from qgis.PyQt.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
 from qgis.PyQt.QtNetwork import QNetworkRequest
 from qgis.PyQt.QtWidgets import (
     QBoxLayout,
@@ -43,6 +43,7 @@ from ..core.qgis_plugins import plugin_logo
 from ..core.siblings import is_sibling_installed, sibling_info
 from .cards_click import PressSurface
 from .cross_plugin_discovery import open_sibling
+from .external_links import open_external_url
 from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
 from .image_guard import read_bounded_image
@@ -61,6 +62,7 @@ from .settings_pages import (
 from .shared import get_learn_items, released_on
 from .style import (
     CARD_PADDING,
+    DARK_UI,
     FONT_BASE,
     FONT_HINT,
     GREEN,
@@ -144,6 +146,9 @@ class ThumbnailLoader(QObject):
 
 
         reply.finished.connect(reply.deleteLater)
+        if reply.isFinished():
+            from qgis.PyQt.QtCore import QTimer
+            QTimer.singleShot(0, self._on_finished)
 
     def abort(self) -> None:
         reply, self._reply = self._reply, None
@@ -194,9 +199,21 @@ class Thumbnail(QLabel):
         self._placeholder: QPixmap | None = None
 
         self.play_mark = False
-        self.setMinimumHeight(scale_px_length(_CARD_H))
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setMinimumHeight(scale_px_length(120))
+        policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        return max(scale_px_length(120), round(max(1, width) * 9 / 16))
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        w = max(scale_px_length(300), self.width())
+        return QSize(w, self.heightForWidth(w))
 
     def set_image(self, image: QImage) -> None:
         self._image = image if image is not None and not image.isNull() else None
@@ -251,6 +268,11 @@ class Thumbnail(QLabel):
                 rect.x() - max(0, (int(scaled.width() / ratio) - rect.width())) // 2,
                 rect.y() - max(0, (int(scaled.height() / ratio) - rect.height())) // 2,
                 pixmap)
+            painter.setClipping(False)
+            hairline = QColor(255, 255, 255, 26) if DARK_UI else QColor(0, 0, 0, 22)
+            painter.setPen(QPen(hairline, 1))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(QRectF(path_rect).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
             if self.play_mark:
                 self._paint_play(painter, rect)
             painter.end()
@@ -494,11 +516,18 @@ class LearnPage(Page):
         self.add(row_host)
 
 
+        import html as _html
+
         for item in items[2:]:
+            url = str(item.get("url") or "")
+            title_text = str(item.get("title") or url)
             more = QLabel(
-                f'<a href="{item.get("url")}" style="color: {PANEL_TEXT};">'
-                f'{item.get("title")}</a>', self)
-            more.setOpenExternalLinks(True)
+                f'<a href="{_html.escape(url, quote=True)}" style="color: {PANEL_TEXT};">'
+                f'{_html.escape(title_text)}</a>', self)
+            more.setOpenExternalLinks(False)
+            more.setTextInteractionFlags(
+                Qt.TextInteractionFlag.LinksAccessibleByMouse | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
+            more.linkActivated.connect(lambda href: open_external_url(href, parent=self))
             more.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_BASE}px; background: transparent;"))
             more.setContentsMargins(CARD_PADDING, SPACE_TIGHT, CARD_PADDING, 0)
             self.add(more)

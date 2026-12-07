@@ -251,6 +251,8 @@ ACCENT_INK = T["accent_ink"]
 
 ON_ACCENT = _THEME["on_accent"]
 
+EU_FLAG_BLUE, EU_FLAG_GOLD = "#003399", "#FFCC00"
+
 ON_ACCENT_DISABLED = _THEME["on_accent_disabled"]
 
 
@@ -428,12 +430,58 @@ def _focus_ring(colour: str, padding: str) -> str:
             f' {{ border: 2px solid {colour}; padding: {padding}; outline: none; }}')
 
 
+_KBD_RING_FILTER = "_kbdRingFilter"
+
+
+def track_keyboard_focus(widget) -> None:
+
+
+    from qgis.PyQt.QtCore import QEvent, QObject, Qt
+
+    if widget is None or widget.findChild(QObject, _KBD_RING_FILTER, Qt.FindChildOption.FindDirectChildrenOnly):
+        return
+    kbd_reasons = (
+        Qt.FocusReason.TabFocusReason,
+        Qt.FocusReason.BacktabFocusReason,
+        Qt.FocusReason.ShortcutFocusReason,
+    )
+
+    class _RingFilter(QObject):
+        def eventFilter(self, obj, event):  # noqa: N802
+            etype = event.type()
+            if etype == QEvent.Type.FocusIn:
+                want = event.reason() in kbd_reasons
+                if bool(obj.property("ring")) != want:
+                    obj.setProperty("ring", want)
+                    repolish(obj)
+                    obj.update()
+            elif etype in (QEvent.Type.FocusOut, QEvent.Type.MouseButtonPress):
+                if bool(obj.property("ring")):
+                    obj.setProperty("ring", False)
+                    repolish(obj)
+                    obj.update()
+            return False
+
+    widget.setProperty("ring", False)
+    flt = _RingFilter(widget)
+    flt.setObjectName(_KBD_RING_FILTER)
+    widget.installEventFilter(flt)
+
+
+def is_keyboard_focused(widget) -> bool:
+
+    if widget is None:
+        return False
+    track_keyboard_focus(widget)
+    return bool(widget.hasFocus() and widget.property("ring"))
+
+
 def keyboard_ring(button) -> None:
 
     from qgis.PyQt.QtCore import Qt
 
     button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-    button.setProperty("ring", True)
+    track_keyboard_focus(button)
 
 
 _BTN_PRIMARY = (
@@ -515,9 +563,9 @@ _BTN_PRO_PILL = (
     f" font-weight: {WEIGHT_MEDIUM}; }}"
     f"QPushButton#hdrProPill:hover {{ background: {OFFER_FILL_HOVER}; }}"
     f"QPushButton#hdrProPill:pressed {{ background: {OFFER_FILL_PRESSED}; }}"
-    f"QPushButton#hdrProPill:focus {{ border: 2px solid {INK}; padding: 0 10px; }}"
+    f'QPushButton#hdrProPill[ring="true"]:focus {{ border: 2px solid {INK}; padding: 0 10px; }}'
     f'QPushButton#hdrProPill[compact="true"] {{ padding: 0 8px; font-size: {FONT_HINT}px; }}'
-    f'QPushButton#hdrProPill[compact="true"]:focus {{ padding: 0 6px; }}'
+    f'QPushButton#hdrProPill[compact="true"][ring="true"]:focus {{ padding: 0 6px; }}'
 )
 
 
@@ -736,18 +784,6 @@ def panel_qss() -> str:
         + _MENU_QSS
     )
 
-
-
-
-
-_CARD_QSS = (
-    f"QFrame#card {{ background: {SURFACE}; border: 1px solid {LINE};"
-    f" border-radius: {RADIUS_CARD}px; }}"
-    f"QFrame#sheet {{ background: {SURFACE}; border: 1px solid {LINE_STRONG};"
-    f" border-radius: {RADIUS_PANEL}px; }}"
-    f"QFrame#inset {{ background: {INSET}; border: 1px solid {LINE};"
-    f" border-radius: {RADIUS_CONTROL}px; }}"
-)
 
 
 
@@ -1094,7 +1130,9 @@ __all__ = [
     "accent_ink",
     "hover_pill",
     "is_dark",
+    "is_keyboard_focused",
     "keyboard_ring",
+    "track_keyboard_focus",
     "medium_font_weight",
     "lay_shadow",
     "paint_shadow",

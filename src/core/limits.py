@@ -426,9 +426,18 @@ def current(name: str):
 
 
 
-    from . import machine, tuning
 
-    return machine.scale(name, tuning.number("limits", name.lower(), globals()[name]))
+    global _MACHINE, _TUNING
+    if _MACHINE is None or _TUNING is None:
+        from . import machine, tuning
+
+        _MACHINE, _TUNING = machine, tuning
+
+    return _MACHINE.scale(name, _TUNING.number("limits", name.lower(), globals()[name]))
+
+
+_MACHINE = None
+_TUNING = None
 
 
 _KM_PER_DEGREE = 111.32
@@ -444,8 +453,30 @@ def bbox_km2(south: float, west: float, north: float, east: float) -> float:
 
     height = abs(float(north) - float(south)) * _KM_PER_DEGREE
     middle = math.radians((float(north) + float(south)) / 2.0)
-    width = abs(float(east) - float(west)) * _KM_PER_DEGREE * max(math.cos(middle), 0.01)
+    width = lon_span(west, east) * _KM_PER_DEGREE * max(math.cos(middle), 0.01)
     return height * width
+
+
+def crosses_180(west: float, east: float) -> bool:
+
+
+    west, east = float(west), float(east)
+    return west > east and (east + 360.0) - west < west - east
+
+
+def lon_span(west: float, east: float) -> float:
+
+    west, east = float(west), float(east)
+    return (east + 360.0) - west if crosses_180(west, east) else abs(east - west)
+
+
+def sides_of_180(box) -> list:
+
+
+    south, west, north, east = (float(v) for v in box)
+    if not crosses_180(west, east):
+        return [(south, west, north, east)]
+    return [(south, west, north, 180.0), (south, -180.0, north, east)]
 
 
 
@@ -475,11 +506,16 @@ def shrink_bbox(box, ceiling_km2: float, margin: float = FIT_MARGIN):
     if ceiling <= 0 or area <= 0 or area <= ceiling:
         return None
     scale = (ceiling * float(margin) / area) ** 0.5
-    mid_lat, mid_lon = (south + north) / 2.0, (west + east) / 2.0
+    span = (east + 360.0 if crosses_180(west, east) else east) - west
+    mid_lat, mid_lon = (south + north) / 2.0, west + span / 2.0
     half_lat = (north - south) / 2.0 * scale
-    half_lon = (east - west) / 2.0 * scale
-    return (round(mid_lat - half_lat, 5), round(mid_lon - half_lon, 5),
-            round(mid_lat + half_lat, 5), round(mid_lon + half_lon, 5))
+    half_lon = span / 2.0 * scale
+
+    def wrapped(lon: float) -> float:
+        return round((lon + 180.0) % 360.0 - 180.0 if lon > 180.0 else lon, 5)
+
+    return (round(mid_lat - half_lat, 5), wrapped(mid_lon - half_lon),
+            round(mid_lat + half_lat, 5), wrapped(mid_lon + half_lon))
 
 
 

@@ -67,6 +67,7 @@ from .style import (
     FONT_HINT,
     GREEN,
     GREEN_TINT,
+    HOVER,
     HOVER_ON,
     INK,
     INK_2,
@@ -78,15 +79,16 @@ from .style import (
     ORANGE,
     RADIUS_CARD,
     RADIUS_CHIP,
+    RADIUS_CONTROL,
     RED,
     RED_TINT,
     SPACE_CARD,
-    WEIGHT_MEDIUM,
+    keyboard_ring,
     qcolor,
 )
 from .widgets import ElidedLabel
 
-_HEAD_PX = 40
+_HEAD_PX = 36
 _GUTTER_PX = scale_px_length(28)
 _PAD_PX = 12
 _LINE_HEIGHT = 1.6
@@ -109,9 +111,12 @@ _BLOCK_QSS = scale_qss_font_px(
     f"QLabel#codeName {{ font-family: {MONO_FAMILY}; font-size: {FONT_HINT}px;"
     f" color: {INK_2}; background: transparent; border: none; }}"
     "QToolButton#codeCopy, QToolButton#codeFold { background: transparent; border: none;"
-    f" border-radius: {RADIUS_CHIP}px; padding: 0 8px; font-size: {FONT_BODY}px;"
-    f" font-weight: {WEIGHT_MEDIUM}; color: {INK_2}; }}"
-    f"QToolButton#codeCopy:hover, QToolButton#codeFold:hover {{ color: {INK}; }}"
+    f" border-radius: {RADIUS_CONTROL}px; padding: 0 8px; font-size: {FONT_HINT}px;"
+    f" font-weight: 400; color: {INK_2}; }}"
+    f"QToolButton#codeCopy:hover, QToolButton#codeFold:hover {{ background: {HOVER}; color: {INK}; }}"
+    f"QToolButton#codeCopy:pressed, QToolButton#codeFold:pressed {{ background: {LINE}; color: {INK}; }}"
+    f'QToolButton#codeCopy[ring="true"]:focus, QToolButton#codeFold[ring="true"]:focus'
+    f" {{ border: 2px solid {ACCENT_INK}; padding: 0 6px; outline: none; }}"
     "QPlainTextEdit#codeBody { background: transparent; border: none;"
     f" color: {INK_2}; selection-background-color: {LINE_STRONG}; }}"
     "QPlainTextEdit#codeBody QScrollBar:vertical { background: transparent; width: 8px;"
@@ -227,7 +232,7 @@ class _Highlighter(QSyntaxHighlighter):
         self._comment_re = patterns["comment"]
 
     def highlightBlock(self, text: str) -> None:  # noqa: N802
-        if not self._rules:
+        if not self._rules or len(text) > 4096:
             return
 
 
@@ -239,7 +244,9 @@ class _Highlighter(QSyntaxHighlighter):
         def set_span(start: int, end: int, fmt: QTextCharFormat) -> None:
             self.setFormat(offsets[start], offsets[end] - offsets[start], fmt)
 
-        for pattern, fmt in self._rules:
+        key_rule = self._rules[-1] if self.language == "json" else None
+        base_rules = self._rules[:-1] if key_rule is not None else self._rules
+        for pattern, fmt in base_rules:
             for match in pattern.finditer(text):
                 group = 1 if match.lastindex else 0
                 set_span(match.start(group), match.end(group), fmt)
@@ -256,8 +263,8 @@ class _Highlighter(QSyntaxHighlighter):
                 if any(start <= match.start() < end for start, end in spans):
                     continue
                 set_span(match.start(), match.end(), self._comment)
-        if self.language == "json":
-            for match in self._rules[-1][0].finditer(text):
+        if key_rule is not None:
+            for match in key_rule[0].finditer(text):
                 set_span(match.start(), match.end(), self._name)
 
 
@@ -565,7 +572,8 @@ class CodeBlock(QFrame):
         self._fold.setCursor(Qt.CursorShape.PointingHandCursor)
         self._fold.setAutoRaise(True)
         self._fold.setFixedHeight(28)
-        self._fold.setIconSize(QSize(11, 11))
+        self._fold.setIconSize(QSize(12, 12))
+        keyboard_ring(self._fold)
         self._fold.clicked.connect(self._on_fold)
         self._fold.hide()
 
@@ -579,10 +587,11 @@ class CodeBlock(QFrame):
         self._copy.setAutoRaise(True)
         self._copy.setFixedHeight(28)
         self._copy.setIcon(_ink_icon(self, "copy"))
-        self._copy.setIconSize(QSize(11, 11))
+        self._copy.setIconSize(QSize(12, 12))
         self._copy.setText(self.tr("Copy"))
+        keyboard_ring(self._copy)
         self._copy.clicked.connect(self._on_copy)
-        self._copied_timer = one_shot(self, lambda: (self._copy.setText(self.tr("Copy")), self._fit_head()))
+        self._copied_timer = one_shot(self, self._reset_copy)
         self._copy.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         head.addWidget(self._copy, 0, Qt.AlignmentFlag.AlignVCenter)
         col.addWidget(self._head)
@@ -678,12 +687,20 @@ class CodeBlock(QFrame):
             QApplication.clipboard().setText(self._text)
         except (RuntimeError, AttributeError):
             return
+        from qgis.PyQt.QtGui import QIcon
+
         self._copy.setText(self.tr("Copied"))
+        self._copy.setIcon(QIcon(pixmap_for(self, "check", 12, qcolor(GREEN))))
         self._fit_head()
 
 
 
         self._copied_timer.start(_COPIED_MS)
+
+    def _reset_copy(self) -> None:
+        self._copy.setText(self.tr("Copy"))
+        self._copy.setIcon(_ink_icon(self, "copy"))
+        self._fit_head()
 
 
 

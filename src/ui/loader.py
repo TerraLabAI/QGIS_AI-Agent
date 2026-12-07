@@ -20,14 +20,14 @@ from __future__ import annotations
 import math
 import time
 
-from qgis.PyQt.QtCore import QRectF, QSize, Qt, QTimer
+from qgis.PyQt.QtCore import QRect, QRectF, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
 
 from ..core.numbers import as_float
 from .card_base import tr
 from .font_scale import scale_point_size, scale_qss_font_px
-from .style import FONT_BODY, INK, INK_2, INK_3, medium_font_weight, qcolor
+from .style import FIELD, FONT_BODY, FONT_HINT, INK, INK_2, INK_3, RADIUS_CHIP, medium_font_weight, qcolor
 
 GRID_PX = 15
 _DOT_PX = 4.0
@@ -167,6 +167,10 @@ class ShimmerLabel(_Ticker):
 
 
 
+
+
+    MAX_LINES = 2
+
     def __init__(self, text: str = "", parent=None):
         super().__init__(_TICK_MS, parent)
         self._text = text or ""
@@ -176,31 +180,64 @@ class ShimmerLabel(_Ticker):
         font.setPixelSize(scale_point_size(FONT_BODY))
         font.setWeight(medium_font_weight())
         self.setFont(font)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        self.setFixedHeight(LINE_PX)
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
 
     def setText(self, text: str) -> None:  # noqa: N802
         self._text = text or ""
-        self.setToolTip(self._text if len(self._text) > 60 else "")
         self.updateGeometry()
         self.update()
 
     def text(self) -> str:
         return self._text
 
+    def lines(self, width: int) -> list:
+
+        metrics = self.fontMetrics()
+        words = self._text.split()
+        lines: list = []
+        current = ""
+        for index, word in enumerate(words):
+            trial = f"{current} {word}".strip()
+            if current and metrics.horizontalAdvance(trial) > width:
+                if len(lines) == self.MAX_LINES - 1:
+                    rest = " ".join([current] + words[index:])
+                    lines.append(metrics.elidedText(rest, Qt.TextElideMode.ElideRight, width))
+                    return lines
+                lines.append(current)
+                current = word
+            else:
+                current = trial
+        if current or not lines:
+            lines.append(metrics.elidedText(current, Qt.TextElideMode.ElideRight, width))
+        return lines
+
+    def is_cut(self) -> bool:
+        last = self.lines(max(1, self.contentsRect().width()))[-1]
+        return last.endswith("\u2026") and not self._text.rstrip().endswith("\u2026")
+
+    def _line_height(self) -> int:
+        return max(LINE_PX, self.fontMetrics().height() + 4)
+
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(self.fontMetrics().horizontalAdvance(self._text) + 2, LINE_PX)
+        return QSize(self.fontMetrics().horizontalAdvance(self._text) + 2, self._line_height())
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return QSize(24, LINE_PX)
+        return QSize(24, self._line_height())
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        return self._line_height() * len(self.lines(max(1, width)))
 
     def _brush(self, width: int):
         if not self._timer.isActive() or width <= 0:
             return self._base
 
-
-        centre = (1.5 - 2.0 * ((self._elapsed() / _SHIMMER_S) % 1.0)) * width
+        centre = (-0.5 + 2.0 * ((self._elapsed() / _SHIMMER_S) % 1.0)) * width
         band = max(24.0, width / 3.0)
         gradient = QLinearGradient(centre - band, 0, centre + band, 0)
         gradient.setColorAt(0.0, self._base)
@@ -214,13 +251,17 @@ class ShimmerLabel(_Ticker):
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
             rect = self.contentsRect()
             metrics = self.fontMetrics()
-            text = metrics.elidedText(self._text, Qt.TextElideMode.ElideRight, rect.width())
-            width = metrics.horizontalAdvance(text)
+            lines = self.lines(max(1, rect.width()))
+            line_h = self._line_height()
+            width = max(metrics.horizontalAdvance(line) for line in lines)
             pen = QPen()
             pen.setBrush(self._brush(width))
             painter.setPen(pen)
             painter.setFont(self.font())
-            painter.drawText(rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
+            top = rect.top() + max(0, (rect.height() - line_h * len(lines)) // 2)
+            for index, line in enumerate(lines):
+                painter.drawText(QRect(rect.left(), top + index * line_h, rect.width(), line_h),
+                                 int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), line)
             painter.end()
         except Exception:  # noqa: BLE001
             return
@@ -312,19 +353,23 @@ def quiet_words(seconds: float, call: str | None) -> str:
 
     spent = format_elapsed(seconds)
     if call is None:
-        return tr("The AI agent has been thinking for {time}").format(time=spent)
+        return spent
     if call == "execute_code":
-        return tr("Code running in QGIS for {time}").format(time=spent)
-    return tr("Running in QGIS for {time}").format(time=spent)
+        return tr("Code in QGIS · {time}").format(time=spent)
+    return tr("In QGIS · {time}").format(time=spent)
 
 
 def quiet_label(parent) -> QLabel:
 
 
+
+
     label = QLabel(parent)
     label.setObjectName("quietLine")
     label.setStyleSheet(scale_qss_font_px(
-        f"QLabel {{ font-size: {FONT_BODY}px; color: {INK_3}; background: transparent; border: none; }}"))
+        f"QLabel#quietLine {{ font-size: {FONT_HINT}px; color: {INK_2}; background: {FIELD};"
+        f" border: none; border-radius: {RADIUS_CHIP}px; padding: 2px 6px; }}"))
+    label.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
     label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
     label.hide()
     return label

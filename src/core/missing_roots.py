@@ -257,6 +257,15 @@ def _windows_accepts(host: str, port: int) -> bool:
     import ctypes
     import socket
 
+
+
+    try:
+        from . import net_opener
+        if net_opener.proxy_in_use():
+            return False
+    except Exception as exc:  # noqa: BLE001
+        log(f"Proxy state not read before the direct probe: {exc}")
+
     unchecked = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     unchecked.minimum_version = ssl.TLSVersion.TLSv1_2
     unchecked.check_hostname = False
@@ -359,7 +368,12 @@ def _follow_windows_store() -> int:
     if manager is None or manager.isDisabled():
         return 0
 
-    system = {hashlib.sha256(der).hexdigest() for der, _encoding, _trust in ssl.enum_certificates("ROOT")}
+
+    system = {
+        hashlib.sha256(der).hexdigest()
+        for der, encoding, trust in ssl.enum_certificates("ROOT")
+        if encoding == "x509_asn" and (trust is True or (isinstance(trust, set) and "1.3.6.1.5.5.7.3.1" in trust))
+    }
     if system <= _system_seen:
         return 0
     _system_seen.update(system)

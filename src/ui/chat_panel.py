@@ -161,6 +161,7 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
         self._upsell_seen: set = set()
         self._checkout_return = False
         self._return_view_pending = False
+        self._focus_when_online = False
 
         self._low_card_closed = False
         self._quota_view = "hidden"
@@ -211,6 +212,8 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
         self._col.addWidget(self.empty_state, 1)
 
         self.notice_bar = NoticeBar(self)
+        self.notice_bar.dismissed.connect(self._on_notice_dismissed)
+        self.notice_bar.link_opened.connect(self._on_notice_link)
         self._col.addWidget(self.notice_bar)
         self.crash_comment_bar = CrashCommentBar(self)
         self.crash_comment_bar.sent.connect(self.crash_comment_sent)
@@ -262,8 +265,7 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
         self._center_spacer.setFixedHeight(0)
         self._col.addWidget(self._center_spacer)
         self._feedback_foot = _wrap(feedback_foot(self), (8, 0, 12, 6), self)
-        self._feedback_foot.findChild(QPushButton, "feedbackFoot").clicked.connect(
-            lambda: self.open_feedback("home"))
+        self._feedback_foot.findChild(QPushButton, "contactFoot").clicked.connect(self.open_contact)
         self._col.addWidget(self._feedback_foot)
         self._center_anim = QVariantAnimation(self)
         self._center_anim.setDuration(_CENTER_MS)
@@ -291,7 +293,7 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
                              (c._dictation_ui.button, "mic"), (e._examples_row, "examples"),
                              (e._tutorial_row, "tutorial"), (e._sources_row, "data")):
             stage.solid(widget, name, perch=c)
-        for widget, name in ((h._history_btn, "history"), (h._new_btn, "new"), (h._feedback_btn, "feedback"),
+        for widget, name in ((h._history_btn, "history"), (h._new_btn, "new"),
                              (h._settings_btn, "settings"), (h._pro_pill, "plan"),
                              (self.activation.sign_in_button(), "signin")):
             stage.solid(widget, name)
@@ -310,7 +312,6 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
         self.plans_requested.connect(lambda where: where != "checkout_return" and stage.fire("plan.open"))
         self.pro_pill_requested.connect(lambda: stage.fire("plan.open"))
         stage.watch(self.header._history_btn, "history.hover")
-        stage.watch(self.header._feedback_btn, "feedback.hover")
         for widget in (self.composer._attach_btn, self.composer._permission_chip, self.composer._effort_chip):
             stage.watch(widget, "chip.hover")
         self.mode_changed.connect(lambda _run, _mode: stage.fire("mode.changed"))
@@ -343,7 +344,7 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
                             addresses=None, grant: str = "", group: str = "", preview=None) -> None:
         if not self.tasks_panel.ask_permission(task_id, tool_call_id, sentence, name, args, addresses, grant,
                                                preview):
-            self.permission_decided.emit(tool_call_id, "deny", None)
+            self.permission_decided.emit(tool_call_id, "deny", False)
 
     def task_result(self, frame: dict) -> None:
 
@@ -389,6 +390,16 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
             self.queue_strip.stop_animations()
         except (RuntimeError, AttributeError):
             pass
+        for stopper in (
+            lambda: self.toast.cleanup(),
+            lambda: self.header.stop_animations(),
+            lambda: self.composer._effort_chip.stop_motion(),
+        ):
+            try:
+                stopper()
+            except (RuntimeError, AttributeError):
+                pass
 
+        self._unwatch_canvas()
         self._layer_watch.close()
         self.composer.set_running(False)

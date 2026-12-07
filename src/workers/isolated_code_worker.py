@@ -581,8 +581,23 @@ def _run(job: dict, status_path: str) -> int:
 
     try:
 
+        compiled = None
+        if needs_qgis:
+            try:
+                import importlib.util
+                owners_path = os.path.join(plugin_root, "src", "tools", "code_owners.py")
+                spec = importlib.util.spec_from_file_location("_ai_agent_code_owners", owners_path)
+                if spec is not None and spec.loader is not None:
+                    owners_mod = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(owners_mod)
+                    namespace[owners_mod.HELPER] = owners_mod.owned_call
+                    compiled = owners_mod.compile_snippet(code, _SNIPPET_FILE)
+            except Exception:  # noqa: BLE001
+                compiled = None
+        if compiled is None:
+            compiled = compile(code, _SNIPPET_FILE, "exec")
         with _OnAnyFailure(_keep):
-            exec(compile(code, _SNIPPET_FILE, "exec"), namespace)  # nosec B102
+            exec(compiled, namespace)  # nosec B102
     finally:
         sink.flush()
     exception, exception_traceback = caught or (None, "")
@@ -604,6 +619,11 @@ def _run(job: dict, status_path: str) -> int:
         if made:
             status["files"] = [{"path": path} for path in made]
         status.update(_names_out(job, namespace, bound, helpers))
+    elif getattr(arm, "in_qgis_only", ""):
+
+
+        status.update({"ok": False, "needs_qgis": f"a write over {arm.in_qgis_only}", "needs_qgis_line": 0,
+                       "needs_qgis_quiet": not guard.take_written()})
     elif _TRAPPED:
         status.update({"ok": False, "needs_qgis": _TRAPPED[0], "needs_qgis_line": _TRAPPED_LINES[0]})
     elif _HELD:

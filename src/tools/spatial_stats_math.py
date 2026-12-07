@@ -21,9 +21,10 @@
 
 from __future__ import annotations
 
-import itertools
+import heapq
 import math
 import random
+import sys
 from bisect import bisect_left, bisect_right
 
 
@@ -78,24 +79,125 @@ def contiguity(features: list, rook: bool, tolerance: float, cancelled=None) -> 
     return [sorted(neighbours) for neighbours in found]
 
 
-def _grid(points: list, cell: float) -> dict:
-    grid: dict = {}
-    for index, (x, y) in enumerate(points):
-        grid.setdefault((math.floor(x / cell), math.floor(y / cell)), []).append(index)
-    return grid
+_KD_LEAF = 16
 
 
-def _cell_size(points: list, per_cell: float) -> float:
-    xs = [p[0] for p in points]
-    ys = [p[1] for p in points]
-    width, height = max(xs) - min(xs), max(ys) - min(ys)
-    area = width * height
-    if area <= 0:
-        area = max(width, height, 1e-9) ** 2
-    return max(math.sqrt(area * per_cell / max(len(points), 1)), 1e-12)
+def _build_kdtree(items: list[tuple[float, float, int]]):
+
+
+
+
+
+
+    n = len(items)
+    if n <= _KD_LEAF:
+        return items
+    min_x = max_x = items[0][0]
+    min_y = max_y = items[0][1]
+    for x, y, _ in items:
+        if x < min_x:
+            min_x = x
+        elif x > max_x:
+            max_x = x
+        if y < min_y:
+            min_y = y
+        elif y > max_y:
+            max_y = y
+    axis = 0 if (max_x - min_x) >= (max_y - min_y) else 1
+    items.sort(key=(lambda t: t[0]) if axis == 0 else (lambda t: t[1]))
+    mid = n >> 1
+    split = items[mid][axis]
+    return (axis, split, _build_kdtree(items[:mid]), _build_kdtree(items[mid:]))
+
+
+
+
+
+_SCIPY_WARM_MIN_POINTS = 256
+_SCIPY_COLD_MIN_POINTS = 8_000
+
+
+def _try_scipy_kdtree(n: int):
+
+    threshold = _SCIPY_WARM_MIN_POINTS if "scipy.spatial" in sys.modules else _SCIPY_COLD_MIN_POINTS
+    if n < threshold:
+        return None, None
+    try:
+        import numpy as np
+        import scipy
+        from scipy.spatial import cKDTree
+
+
+        if tuple(int(part) for part in scipy.__version__.split(".")[:2] if part.isdigit()) < (1, 6):
+            return None, None
+        return np, cKDTree
+    except Exception:  # noqa: BLE001
+        return None, None
+
+
+def _exact_k_nearest_row(tree, coords, index: int, k: int, cutoff: float) -> tuple[list[int], list[float]]:
+
+    x = float(coords[index, 0])
+    y = float(coords[index, 1])
+    radius = cutoff * (1.0 + 1e-12) if cutoff > 0.0 else 0.0
+    candidates = tree.query_ball_point((x, y), r=radius)
+    hypot = math.hypot
+    scored = []
+    for other in candidates:
+        if other != index:
+            scored.append((hypot(float(coords[other, 0]) - x, float(coords[other, 1]) - y), int(other)))
+    if len(scored) < k:
+
+        dists, idxs = tree.query((x, y), k=min(len(coords), max(len(candidates) + k, 2 * k + 4)))
+        scored = []
+        for other, _d in zip(idxs.tolist(), dists.tolist()):
+            if other != index:
+                scored.append((hypot(float(coords[other, 0]) - x, float(coords[other, 1]) - y), int(other)))
+    scored.sort()
+    kept = scored[:k]
+    return sorted(other for _d, other in kept), [d for d, _other in kept]
+
+
+def _k_nearest_scipy(points: list, k: int, cancelled) -> tuple[list, list] | None:
+    n = len(points)
+    np, cKDTree = _try_scipy_kdtree(n)
+    if np is None or cKDTree is None:
+        return None
+    if cancelled is not None and cancelled():
+        raise InterruptedError("Stopped while the statistics were computed")
+    coords = np.asarray(points, dtype=np.float64)
+    tree = cKDTree(coords)
+    q_k = min(k + 2, n)
+    chunk_size = 20_000
+    neighbours: list = []
+    distances: list = []
+    for start in range(0, n, chunk_size):
+        if cancelled is not None and cancelled():
+            raise InterruptedError("Stopped while the statistics were computed")
+        end = min(start + chunk_size, n)
+        dists, idxs = tree.query(coords[start:end], k=q_k, workers=-1)
+        row_ids = np.arange(start, end, dtype=idxs.dtype)
+
+
+        if q_k == k + 1:
+            unique = idxs[:, 0] == row_ids
+        else:
+            unique = (idxs[:, 0] == row_ids) & (dists[:, k] < dists[:, k + 1] * (1.0 - 1e-12))
+        chunk_nb = np.sort(idxs[:, 1:k + 1], axis=1).tolist()
+        chunk_ds = dists[:, 1:k + 1].tolist()
+        if not bool(unique.all()):
+            for local_i in np.flatnonzero(~unique).tolist():
+                cutoff = float(dists[local_i, min(k, q_k - 1)])
+                nb_row, ds_row = _exact_k_nearest_row(tree, coords, start + local_i, k, cutoff)
+                chunk_nb[local_i] = nb_row
+                chunk_ds[local_i] = ds_row
+        neighbours.extend(chunk_nb)
+        distances.extend(chunk_ds)
+    return neighbours, distances
 
 
 def k_nearest(points: list, k: int, cancelled=None) -> tuple:
+
 
 
 
@@ -105,31 +207,97 @@ def k_nearest(points: list, k: int, cancelled=None) -> tuple:
     k = min(k, n - 1)
     if k <= 0:
         return [[] for _ in points], [[] for _ in points]
-    cell = _cell_size(points, max(k, 1))
-    grid = _grid(points, cell)
-    neighbours, distances = [], []
+    if n >= 256:
+        fast = _k_nearest_scipy(points, k, cancelled)
+        if fast is not None:
+            return fast
+    tree = _build_kdtree([(x, y, i) for i, (x, y) in enumerate(points)])
+    hypot = math.hypot
+    heappush = heapq.heappush
+    heapreplace = heapq.heapreplace
+    neighbours: list = []
+    distances: list = []
+    if k == 1:
+        for index, (x, y) in enumerate(points):
+            _check(index, cancelled)
+            best_d = math.inf
+            best_i = -1
+            stack = [(0.0, tree)]
+            while stack:
+                min_d, node = stack.pop()
+                if min_d > best_d:
+                    continue
+                if type(node) is list:
+                    for ox, oy, other in node:
+                        if other == index:
+                            continue
+                        dx = ox - x
+                        if dx > best_d or -dx > best_d:
+                            continue
+                        dy = oy - y
+                        if dy > best_d or -dy > best_d:
+                            continue
+                        d = hypot(dx, dy)
+                        if d < best_d or (d == best_d and other < best_i):
+                            best_d = d
+                            best_i = other
+                    continue
+                axis, split, left, right = node
+                diff = (x if axis == 0 else y) - split
+                if diff <= 0.0:
+                    if -diff <= best_d:
+                        stack.append((-diff, right))
+                    stack.append((0.0, left))
+                else:
+                    if diff <= best_d:
+                        stack.append((diff, left))
+                    stack.append((0.0, right))
+            neighbours.append([best_i])
+            distances.append([best_d])
+        return neighbours, distances
     for index, (x, y) in enumerate(points):
         _check(index, cancelled)
-        cx, cy = math.floor(x / cell), math.floor(y / cell)
-        found: list = []
-        ring = 0
-        while True:
-            for gx, gy in itertools.product(range(cx - ring, cx + ring + 1), range(cy - ring, cy + ring + 1)):
-                if max(abs(gx - cx), abs(gy - cy)) != ring:
-                    continue
-                for other in grid.get((gx, gy), ()):
-                    if other != index:
-                        ox, oy = points[other]
-                        found.append((math.hypot(ox - x, oy - y), other))
-            if len(found) >= k:
-                found.sort()
-                if found[k - 1][0] <= ring * cell:
-                    break
-            ring += 1
-            if len(found) >= n - 1:
-                found.sort()
-                break
-        kept = found[:k]
+
+        heap: list[tuple[float, int]] = []
+        worst = math.inf
+        stack = [(0.0, tree)]
+        while stack:
+            min_d, node = stack.pop()
+            if min_d > worst:
+                continue
+            if type(node) is list:
+                for ox, oy, other in node:
+                    if other == index:
+                        continue
+                    if len(heap) == k:
+                        dx = ox - x
+                        if dx > worst or -dx > worst:
+                            continue
+                        dy = oy - y
+                        if dy > worst or -dy > worst:
+                            continue
+                        d = hypot(dx, dy)
+                        entry = (-d, -other)
+                        if entry > heap[0]:
+                            heapreplace(heap, entry)
+                            worst = -heap[0][0]
+                    else:
+                        d = hypot(ox - x, oy - y)
+                        heappush(heap, (-d, -other))
+                        if len(heap) == k:
+                            worst = -heap[0][0]
+                continue
+            axis, split, left, right = node
+            diff = (x if axis == 0 else y) - split
+            if diff <= 0.0:
+                if -diff <= worst:
+                    stack.append((-diff, right))
+                stack.append((0.0, left))
+            else:
+                if diff <= worst:
+                    stack.append((diff, left))
+                stack.append((0.0, right))
+        kept = sorted((-d, -other) for d, other in heap)
         neighbours.append(sorted(other for _d, other in kept))
         distances.append([d for d, _other in kept])
     return neighbours, distances
@@ -138,35 +306,107 @@ def k_nearest(points: list, k: int, cancelled=None) -> tuple:
 def band_for_one_neighbour(points: list, cancelled=None) -> float:
 
 
+    n = len(points)
+    if n < 2:
+        return 0.0
+    if n >= _SCIPY_WARM_MIN_POINTS:
+        np, cKDTree = _try_scipy_kdtree(n)
+        if np is not None and cKDTree is not None:
+            if cancelled is not None and cancelled():
+                raise InterruptedError("Stopped while the statistics were computed")
+            coords = np.asarray(points, dtype=np.float64)
+            tree = cKDTree(coords)
+
+
+
+            dists, _ = tree.query(coords, k=2, workers=-1)
+            return float(np.max(dists[:, 1]))
     _neighbours, distances = k_nearest(points, 1, cancelled)
     return max((d[0] for d in distances if d), default=0.0)
 
 
+def _distance_band_scipy(points: list, limit: float, max_links: int, cancelled) -> list | None:
+    n = len(points)
+    np, cKDTree = _try_scipy_kdtree(n)
+    if np is None or cKDTree is None:
+        return None
+    if cancelled is not None and cancelled():
+        raise InterruptedError("Stopped while the statistics were computed")
+    coords = np.asarray(points, dtype=np.float64)
+    tree = cKDTree(coords)
+    neighbours: list = []
+    links = 0
+    chunk_size = 4_000
+    for start in range(0, n, chunk_size):
+        if cancelled is not None and cancelled():
+            raise InterruptedError("Stopped while the statistics were computed")
+        end = min(start + chunk_size, n)
+        batch = coords[start:end]
+
+        counts = tree.query_ball_point(batch, r=limit, return_length=True, workers=-1) - 1
+        batch_links = int(counts.sum())
+        if links + batch_links > max_links:
+            cumulative = np.cumsum(counts)
+            first_over = int(np.searchsorted(cumulative, max_links - links, side="right"))
+            estimated = int((links + int(cumulative[first_over])) * n / (start + first_over + 1))
+            raise TooManyLinks(estimated, max_links)
+        links += batch_links
+        chunk = tree.query_ball_point(batch, r=limit, return_sorted=True, workers=-1).tolist()
+        for offset, near in enumerate(chunk):
+            idx = start + offset
+            pos = bisect_left(near, idx)
+            if pos < len(near) and near[pos] == idx:
+                del near[pos]
+            neighbours.append(near)
+    return neighbours
+
+
 def distance_band(points: list, distance: float, max_links: int, cancelled=None) -> list:
 
-    if distance <= 0:
+    if not distance > 0 or len(points) < 2:
         return [[] for _ in points]
-    grid = _grid(points, distance)
-    neighbours = []
-    links = 0
 
 
     limit = distance * (1.0 + 1e-12)
+    n = len(points)
+    if n >= 256:
+        fast = _distance_band_scipy(points, limit, max_links, cancelled)
+        if fast is not None:
+            return fast
+    tree = _build_kdtree([(x, y, i) for i, (x, y) in enumerate(points)])
+    hypot = math.hypot
+    neighbours = []
+    links = 0
     for index, (x, y) in enumerate(points):
         _check(index, cancelled)
-        cx, cy = math.floor(x / distance), math.floor(y / distance)
         near = []
-        for gx, gy in itertools.product((cx - 1, cx, cx + 1), (cy - 1, cy, cy + 1)):
-            for other in grid.get((gx, gy), ()):
-                if other != index:
-                    ox, oy = points[other]
-                    if math.hypot(ox - x, oy - y) <= limit:
+        stack = [tree]
+        while stack:
+            node = stack.pop()
+            if type(node) is list:
+                for ox, oy, other in node:
+                    if other == index:
+                        continue
+                    dx = ox - x
+                    if dx > limit or -dx > limit:
+                        continue
+                    dy = oy - y
+                    if dy > limit or -dy > limit:
+                        continue
+                    if hypot(dx, dy) <= limit:
                         near.append(other)
+                continue
+            axis, split, left, right = node
+            coord = x if axis == 0 else y
+            if coord - limit <= split:
+                stack.append(left)
+            if coord + limit >= split:
+                stack.append(right)
         near.sort()
         links += len(near)
         if links > max_links:
 
-            raise TooManyLinks(int(links * len(points) / (index + 1)), max_links)
+            raise TooManyLinks(int(links * n / (index + 1)), max_links)
         neighbours.append(near)
     return neighbours
 
@@ -249,10 +489,62 @@ def lags(z: list, neighbours: list) -> list:
     return [sum(z[j] for j in near) / len(near) if near else None for near in neighbours]
 
 
+def _global_moran_numpy(z: list, neighbours: list) -> dict | None:
+    try:
+        import numpy as np
+    except Exception:  # noqa: BLE001
+        return None
+    n = len(z)
+    z_arr = np.asarray(z, dtype=np.float64)
+    deg = np.fromiter((len(near) for near in neighbours), dtype=np.int64, count=n)
+    total_edges = int(deg.sum())
+    nonzero = deg > 0
+    s0 = float(nonzero.sum())
+    if s0 == 0.0:
+        return None
+    inv_k = np.zeros(n, dtype=np.float64)
+    inv_k[nonzero] = 1.0 / deg[nonzero]
+    u = np.repeat(np.arange(n, dtype=np.int64), deg)
+    v = np.fromiter((j for near in neighbours for j in near), dtype=np.int64, count=total_edges)
+    sum_z2 = float(np.dot(z_arr, z_arr))
+    lag_sum = np.bincount(u, weights=z_arr[v], minlength=n)
+    moran = n / s0 * float(np.dot(z_arr, lag_sum * inv_k)) / sum_z2
+    expected = -1.0 / (n - 1)
+
+
+    keys = u * n + v
+    if total_edges > 1 and not bool(np.all(keys[1:] >= keys[:-1])):
+        keys = np.sort(keys)
+    rev_keys = v * n + u
+    pos = np.searchsorted(keys, rev_keys)
+    pos_clipped = np.minimum(pos, max(total_edges - 1, 0))
+    has_rev = (pos < total_edges) & (keys[pos_clipped] == rev_keys)
+    s1 = float(inv_k.sum() + np.dot(inv_k[u[has_rev]], inv_k[v[has_rev]]))
+    col = np.bincount(v, weights=inv_k[u], minlength=n)
+    s2 = float(np.sum((nonzero.astype(np.float64) + col) ** 2))
+    var_norm = (n * n * s1 - n * s2 + 3 * s0 * s0) / ((n * n - 1) * s0 * s0) - expected ** 2
+    b2 = n * float(np.sum(z_arr ** 4)) / (sum_z2 ** 2)
+    var_rand = ((n * ((n * n - 3 * n + 3) * s1 - n * s2 + 3 * s0 * s0)
+                 - b2 * ((n * n - n) * s1 - 2 * n * s2 + 6 * s0 * s0))
+                / ((n - 1) * (n - 2) * (n - 3) * s0 * s0) - expected ** 2)
+    out = {"I": moran, "expected_I": expected, "s0": s0, "s1": s1, "s2": s2}
+    for name, variance in (("randomisation", var_rand), ("normality", var_norm)):
+        if variance > 0:
+            score = (moran - expected) / math.sqrt(variance)
+            out[name] = {"variance": variance, "z": score, "p": two_sided_p(score)}
+        else:
+            out[name] = {"variance": variance, "z": None, "p": None}
+    return out
+
+
 def global_moran(z: list, neighbours: list) -> dict:
 
 
     n = len(z)
+    if n >= 256:
+        fast = _global_moran_numpy(z, neighbours)
+        if fast is not None:
+            return fast
     lag = lags(z, neighbours)
     s0 = float(sum(1 for near in neighbours if near))
     sum_z2 = sum(v * v for v in z)

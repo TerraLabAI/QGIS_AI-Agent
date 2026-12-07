@@ -23,6 +23,7 @@ from qgis.PyQt.QtCore import QEvent, Qt
 from qgis.PyQt.QtGui import QPainter, QPalette
 from qgis.PyQt.QtWidgets import QGroupBox, QMainWindow, QStyle, QStyleOption, QVBoxLayout, QWidget
 
+from ...core.qt_compat import disconnect_quietly, qt_deleted
 from ..chat_panel import ChatPanel
 from ..style import LINE, PAGE, qcolor, with_platform_font
 
@@ -53,7 +54,22 @@ class _SeparatorVeil(QWidget):
         dock.visibilityChanged.connect(self.follow)
         dock.destroyed.connect(self.deleteLater)
 
+    def detach(self) -> None:
+        dock = self._dock
+        self._dock = None
+        if dock is not None and not qt_deleted(dock):
+            try:
+                dock.removeEventFilter(self)
+            except RuntimeError:
+                pass
+            disconnect_quietly(dock, "topLevelChanged", self.follow)
+            disconnect_quietly(dock, "dockLocationChanged", self.follow)
+            disconnect_quietly(dock, "visibilityChanged", self.follow)
+            disconnect_quietly(dock, "destroyed", self.deleteLater)
+
     def eventFilter(self, obj, event):  # noqa: N802
+        if self._dock is None or qt_deleted(self) or qt_deleted(self._dock):
+            return False
         if event.type() in _FOLLOWED:
             self.follow()
         return False
@@ -61,8 +77,11 @@ class _SeparatorVeil(QWidget):
     def follow(self, *_args) -> None:
 
         dock = self._dock
+        if dock is None or qt_deleted(self) or qt_deleted(dock):
+            return
         window = dock.parentWidget()
-        if not isinstance(window, QMainWindow) or dock.isFloating() or not dock.isVisible():
+        if (window is None or qt_deleted(window) or not isinstance(window, QMainWindow) or dock.isFloating()
+                or not dock.isVisible()):
             self.hide()
             return
         if self.parentWidget() is not window:
@@ -77,20 +96,27 @@ class _SeparatorVeil(QWidget):
             self.raise_()
 
     def paintEvent(self, event):  # noqa: N802
+        if qt_deleted(self):
+            return
         painter = QPainter(self)
-        ground = qcolor(PAGE)
-        painter.fillRect(self.rect(), ground)
+        if not painter.isActive():
+            return
+        try:
+            ground = qcolor(PAGE)
+            painter.fillRect(self.rect(), ground)
 
-        bar = self._dock.titleBarWidget()
-        if bar is not None:
-            painter.fillRect(0, bar.geometry().bottom(), self.width(), 1, qcolor(LINE))
-        option = QStyleOption()
-        option.initFrom(self)
-        option.rect = self.rect()
-        option.palette.setColor(QPalette.ColorRole.Window, ground)
-        self.style().drawPrimitive(QStyle.PrimitiveElement.PE_IndicatorDockWidgetResizeHandle,
-                                   option, painter, self)
-        painter.end()
+            dock = self._dock
+            bar = dock.titleBarWidget() if dock is not None and not qt_deleted(dock) else None
+            if bar is not None and not qt_deleted(bar):
+                painter.fillRect(0, bar.geometry().bottom(), self.width(), 1, qcolor(LINE))
+            option = QStyleOption()
+            option.initFrom(self)
+            option.rect = self.rect()
+            option.palette.setColor(QPalette.ColorRole.Window, ground)
+            self.style().drawPrimitive(QStyle.PrimitiveElement.PE_IndicatorDockWidgetResizeHandle,
+                                       option, painter, self)
+        finally:
+            painter.end()
 
 
 class AIAgentDock(QgsDockWidget):
@@ -125,20 +151,25 @@ class AIAgentDock(QgsDockWidget):
         self._veil = _SeparatorVeil(self)
 
     def dragEnterEvent(self, event):  # noqa: N802
-        self.panel.dragEnterEvent(event)
+        if self.panel is not None and not qt_deleted(self.panel):
+            self.panel.dragEnterEvent(event)
 
     def dragMoveEvent(self, event):  # noqa: N802
-        self.panel.dragMoveEvent(event)
+        if self.panel is not None and not qt_deleted(self.panel):
+            self.panel.dragMoveEvent(event)
 
     def dragLeaveEvent(self, event):  # noqa: N802
-        self.panel.dragLeaveEvent(event)
+        if self.panel is not None and not qt_deleted(self.panel):
+            self.panel.dragLeaveEvent(event)
 
     def dropEvent(self, event):  # noqa: N802
-        self.panel.dropEvent(event)
+        if self.panel is not None and not qt_deleted(self.panel):
+            self.panel.dropEvent(event)
 
     def cleanup(self) -> None:
 
         try:
+            self._veil.detach()
             self._veil.hide()
             self._veil.deleteLater()
         except RuntimeError:

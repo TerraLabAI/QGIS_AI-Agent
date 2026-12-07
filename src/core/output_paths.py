@@ -32,14 +32,27 @@ LEGACY_SUBFOLDER = "TerraLab exports"
 _PROCESSING_SUBFOLDER = "processing"
 
 
+
+
+
 _ALIASES = {
-    "desktop": ("desktop", "area de trabalho", "bureau", "escritorio", "schreibtisch", "scrivania",
-                "bureaublad", "pulpit"),
-    "documents": ("documents", "documentos", "meus documentos", "mis documentos", "mes documents",
-                  "my documents", "dokumente", "eigene dokumente", "documenti"),
-    "downloads": ("downloads", "transferencias", "telechargements", "descargas"),
-    "pictures": ("pictures", "imagens", "imagenes", "bilder", "immagini", "my pictures", "images",
-                 "mes images"),
+    "desktop": (
+        "desktop", "area de trabalho", "bureau", "escritorio", "schreibtisch", "scrivania", "bureaublad",
+        "pulpit", "masaüstü", "рабочий стол", "робочий стіл", "デスクトップ", "桌面", "바탕 화면",
+        "màn hình nền", "سطح المكتب", "plocha", "asztal", "skrivebord", "skrivbord", "työpöytä"),
+    "documents": (
+        "documents", "documentos", "meus documentos", "mis documentos", "mes documents", "my documents",
+        "dokumente", "eigene dokumente", "documenti", "documenten", "dokumenty", "dokumen", "belgeler",
+        "документы", "документи", "ドキュメント", "文档", "문서", "tài liệu", "المستندات", "dokumenter",
+        "dokument", "tiedostot"),
+    "downloads": (
+        "downloads", "transferencias", "telechargements", "descargas", "download", "pobrane", "unduhan",
+        "indirilenler", "загрузки", "завантаження", "ダウンロード", "下载", "下載", "다운로드", "tải xuống",
+        "التنزيلات", "stažené soubory", "letöltések", "overførsler", "hämtade filer", "ladatut tiedostot"),
+    "pictures": (
+        "pictures", "imagens", "imagenes", "bilder", "immagini", "my pictures", "images", "mes images",
+        "afbeeldingen", "obrazy", "gambar", "resimler", "изображения", "зображення", "ピクチャ", "图片", "圖片",
+        "사진", "الصور", "obrázky", "képek", "kuvat"),
 }
 _QT_LOCATION = {"desktop": "DesktopLocation", "documents": "DocumentsLocation",
                 "downloads": "DownloadLocation", "pictures": "PicturesLocation"}
@@ -67,8 +80,9 @@ _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]+:")
 _DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
 _USER_SUFFIX = re.compile(r"\s+-\s+[^\\/]+$")
 
-RESERVED_NAMES = frozenset({"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 10)}
-                           | {f"lpt{i}" for i in range(1, 10)})
+
+RESERVED_NAMES = frozenset({"con", "prn", "aux", "nul", "conin$", "conout$"}
+                           | {f"{d}{i}" for d in ("com", "lpt") for i in "123456789\u00b9\u00b2\u00b3"})
 FORBIDDEN_CHARS = '\\/:*?"<>|'
 _MAX_STEM_CHARS = 100
 _MAX_EXT_CHARS = 16
@@ -81,13 +95,16 @@ def fold(name: str) -> str:
     return re.sub(r"[\s_\-.]+", " ", text).strip()
 
 
+_FOLDED_ALIASES = {kind: frozenset(fold(name) for name in names) for kind, names in _ALIASES.items()}
+
+
 def avoid_reserved_name(stem: str) -> str:
 
 
 
 
 
-    first = stem.split(".", 1)[0].strip(" ").lower()
+    first = stem.split(".", 1)[0].rstrip(" ").lower()
     return f"_{stem}" if first in RESERVED_NAMES else stem
 
 
@@ -109,6 +126,16 @@ def safe_file_name(name: str, fallback: str = "export") -> str:
         stem, ext = cleaned, ""
     stem = avoid_reserved_name(stem[:_MAX_STEM_CHARS].strip(" .")) or fallback
     return stem + ext
+
+
+def free_name(path: str) -> str:
+
+
+    stem, extension = os.path.splitext(path)
+    number = 2
+    while os.path.exists(path):
+        path, number = f"{stem}_{number}{extension}", number + 1
+    return path
 
 
 def file_stem(text: str, fallback: str, cap: int = 60) -> str:
@@ -216,10 +243,13 @@ def exports_folder(make: bool = True) -> str:
 def _alias_kind(part: str) -> str:
     folded = fold(part)
     for candidate in (folded, fold(_USER_SUFFIX.sub("", part))):
-        for kind, names in _ALIASES.items():
+        for kind, names in _FOLDED_ALIASES.items():
             if candidate in names:
                 return kind
     return ""
+
+
+_LONG_LOCAL = re.compile(r"^(?:\\\\\?\\|//\?/)(?=[A-Za-z]:)")
 
 
 def _is_absolute(text: str) -> bool:
@@ -287,6 +317,16 @@ def resolve(value, default_name: str = ""):
     from . import security
 
     if _is_absolute(text):
+        local = _LONG_LOCAL.sub("", text, count=1)
+        if local != text:
+
+
+            local = os.sep.join(p for p in re.split(r"[\\/]+", local))
+            moved = "" if security.refused_share(local) else _redirected(local)
+            if moved:
+                if default_name and os.path.isdir(moved):
+                    return os.path.join(moved, default_name), "known_folder"
+                return moved, "known_folder"
         if security.refused_share(text):
 
 
@@ -307,6 +347,10 @@ def resolve(value, default_name: str = ""):
     else:
         base, rest, how = default_folder(), parts, "default_folder"
     path = os.path.join(base, *rest)
+    if (path != text and re.match(r"[A-Za-z]:(?![\\/])", parts[0])
+            and not os.path.splitdrive(path)[1].startswith(("\\", "/"))):
+
+        return value, ""
     if security.refused_share(path):
         return path, how
     if default_name and (not rest or os.path.isdir(path)):

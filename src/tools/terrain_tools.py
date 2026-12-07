@@ -35,13 +35,13 @@
 
 
 
-
 from __future__ import annotations
 
 import math
 import os
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 from qgis.core import (
     QgsCategorizedSymbolRenderer,
@@ -73,6 +73,7 @@ from ..core.logger import log_warning
 from ..core.policy import create_managed_temp_dir
 from ..core.qt_compat import field_type
 from ..core.tool_registry import ServedValueMissing, Tool, ToolRegistry, coded_fact, tool_error
+from ..core.vsi import thread_options
 from ._compat import CONTRAST_STRETCH_MINMAX, GRAY_BLACK_TO_WHITE, GRAY_WHITE_TO_BLACK, SHADER_INTERPOLATED
 from ._layers import layer_not_found, resolve_layer
 
@@ -104,7 +105,12 @@ _MAX_MEASURED = 50_000
 
 
 IRREGULAR = "irregular"
-_IRREGULAR_COLOUR = "#737373"
+
+
+def _irregular_colour() -> str:
+    from ..core import tool_rules
+
+    return str(tool_rules.section("cartography").get("terrain_irregular_color") or "#808080")
 
 
 def _rules() -> dict:
@@ -144,7 +150,7 @@ def _class_colours(rules: dict) -> dict:
             colour = colour.get("raised" if raised else "sunken") if isinstance(colour, dict) else colour
             if name and isinstance(colour, str):
                 colours[name] = colour
-    colours.setdefault(IRREGULAR, _IRREGULAR_COLOUR)
+    colours.setdefault(IRREGULAR, _irregular_colour())
     return colours
 
 
@@ -272,14 +278,18 @@ def _style_gray(layer, lo: float, hi: float, invert: bool) -> None:
 
 def _style_diverging(layer, half_range: float) -> None:
 
+    from ..core import tool_rules
+
+    colours = tool_rules.section("cartography").get("terrain_diverging") or ["#0000ff", "#ffffff", "#ff0000"]
+    low_c, mid_c, high_c = (colours + ["#0000ff", "#ffffff", "#ff0000"])[:3]
     provider = layer.dataProvider()
     function = QgsColorRampShader(-half_range, half_range)
     function.setColorRampType(SHADER_INTERPOLATED)
     item = QgsColorRampShader.ColorRampItem
     function.setColorRampItemList([
-        item(-half_range, QColor("#2166ac"), f"-{half_range:g} m (lower)"),
-        item(0.0, QColor("#f7f7f7"), "0"),
-        item(half_range, QColor("#b2182b"), f"+{half_range:g} m (higher)"),
+        item(-half_range, QColor(low_c), f"-{half_range:g} m (lower)"),
+        item(0.0, QColor(mid_c), "0"),
+        item(half_range, QColor(high_c), f"+{half_range:g} m (higher)"),
     ])
     shader = QgsRasterShader()
     shader.setRasterShaderFunction(function)
@@ -531,12 +541,21 @@ def local_relief(padded, pad: int, bw: int, bh: int, rx: int, ry: int, np):
 
 
     valid = np.isfinite(padded)
-    base = float(np.nanmin(padded)) if valid.any() else 0.0
+    all_valid = bool(valid.all())
+    if all_valid:
+        base = float(padded.min())
+    elif valid.any():
+        base = float(np.nanmin(padded))
+    else:
+        base = 0.0
     height, width = padded.shape
     sums = np.zeros((height + 1, width + 1), dtype="float64")
-    counts = np.zeros((height + 1, width + 1), dtype="float64")
-    np.cumsum(np.cumsum(np.where(valid, padded - base, 0.0), axis=0, dtype="float64"), axis=1, out=sums[1:, 1:])
-    np.cumsum(np.cumsum(valid, axis=0, dtype="float64"), axis=1, out=counts[1:, 1:])
+    inner_sums = sums[1:, 1:]
+    np.subtract(padded, base, out=inner_sums, casting="unsafe")
+    if not all_valid:
+        inner_sums[~valid] = 0.0
+    np.cumsum(inner_sums, axis=0, out=inner_sums)
+    np.cumsum(inner_sums, axis=1, out=inner_sums)
     top, left = pad - ry, pad - rx
     bottom, right = pad + ry + 1, pad + rx + 1
 
@@ -544,11 +563,20 @@ def local_relief(padded, pad: int, bw: int, bh: int, rx: int, ry: int, np):
         return (table[bottom:bottom + bh, right:right + bw] - table[top:top + bh, right:right + bw]
                 - table[bottom:bottom + bh, left:left + bw] + table[top:top + bh, left:left + bw])
 
-    total, count = window(sums), window(counts)
+    total = window(sums)
     core = padded[pad:pad + bh, pad:pad + bw]
+    win_area = (2 * rx + 1) * (2 * ry + 1)
+    if all_valid:
+        return ((core - base) - total / float(win_area)).astype("float32")
+    counts = np.zeros((height + 1, width + 1), dtype="int32")
+    inner_counts = counts[1:, 1:]
+    inner_counts[...] = valid
+    np.cumsum(inner_counts, axis=0, out=inner_counts)
+    np.cumsum(inner_counts, axis=1, out=inner_counts)
+    count = window(counts)
     with np.errstate(invalid="ignore", divide="ignore"):
         relief = (core - base) - total / count
-    relief[(count < 0.9 * (2 * rx + 1) * (2 * ry + 1)) | ~np.isfinite(core)] = np.nan
+    relief[(count < 0.9 * win_area) | ~valid[pad:pad + bh, pad:pad + bw]] = np.nan
     return relief.astype("float32")
 
 
@@ -591,49 +619,93 @@ def scan_offsets(radius_m: float, directions: int, grid: dict) -> tuple:
     return table, pad, len(distances)
 
 
+_HORIZON_STRIP_ROWS = 256
+_HORIZON_MAX_WORKERS = 4
+_HORIZON_THREAD_MIN_CELLS = 131_072
+
+
 def horizon_scan(padded, pad: int, bw: int, bh: int, offsets: list, np, svf=True, positive=True, negative=True):
 
-    core = padded[pad:pad + bh, pad:pad + bw]
-    out_svf = np.zeros(core.shape, dtype="float32") if svf else None
-    out_pos = np.zeros(core.shape, dtype="float32") if positive else None
-    out_neg = np.zeros(core.shape, dtype="float32") if negative else None
-    ratio = np.empty(core.shape, dtype="float32")
+    core_full = padded[pad:pad + bh, pad:pad + bw]
+    out_svf = np.empty((bh, bw), dtype="float32") if svf else None
+    out_pos = np.empty((bh, bw), dtype="float32") if positive else None
+    out_neg = np.empty((bh, bw), dtype="float32") if negative else None
     need_max = svf or positive
-    for row in offsets:
-        highest = np.full(core.shape, -np.inf, dtype="float32") if need_max else None
-        lowest = np.full(core.shape, np.inf, dtype="float32") if negative else None
-        for dy, dx, distance in row:
-            neighbour = padded[pad + dy:pad + dy + bh, pad + dx:pad + dx + bw]
-            np.subtract(neighbour, core, out=ratio)
-            ratio /= distance
+    count = np.float32(len(offsets))
+    half_pi = np.float32(math.pi / 2.0)
+    rad_to_deg = np.float32(180.0 / math.pi)
+    offsets_f32 = [[(dy, dx, np.float32(1.0 / distance)) for dy, dx, distance in row] for row in offsets]
+
+    def scan_strip(span: tuple[int, int]) -> None:
+        y0, y1 = span
+        sh = y1 - y0
+        core = core_full[y0:y1, :]
+        s_svf = np.zeros((sh, bw), dtype="float32") if svf else None
+        s_pos = np.zeros((sh, bw), dtype="float32") if positive else None
+        s_neg = np.zeros((sh, bw), dtype="float32") if negative else None
+        ratio = np.empty((sh, bw), dtype="float32")
+        highest = np.empty((sh, bw), dtype="float32") if need_max else None
+        lowest = np.empty((sh, bw), dtype="float32") if negative else None
+        tmp = np.empty((sh, bw), dtype="float32") if need_max else None
+        for row in offsets_f32:
             if need_max:
-                np.fmax(highest, ratio, out=highest)
+                highest.fill(-np.inf)
             if negative:
-                np.fmin(lowest, ratio, out=lowest)
-        if need_max:
-            highest[~np.isfinite(highest)] = 0.0
-            angle = np.arctan(highest)
-            if svf:
-                out_svf += 1.0 - np.sin(np.maximum(angle, 0.0))
-            if positive:
-                out_pos += (math.pi / 2.0) - angle
+                lowest.fill(np.inf)
+            for dy, dx, inv_distance in row:
+                neighbour = padded[pad + y0 + dy:pad + y1 + dy, pad + dx:pad + dx + bw]
+                np.subtract(neighbour, core, out=ratio)
+                np.multiply(ratio, inv_distance, out=ratio)
+                if need_max:
+                    np.fmax(highest, ratio, out=highest)
+                if negative:
+                    np.fmin(lowest, ratio, out=lowest)
+            if need_max:
+                highest[~np.isfinite(highest)] = 0.0
+                np.arctan(highest, out=highest)
+                if svf:
+                    np.maximum(highest, 0.0, out=tmp)
+                    np.sin(tmp, out=tmp)
+                    np.subtract(1.0, tmp, out=tmp)
+                    s_svf += tmp
+                if positive:
+                    np.subtract(half_pi, highest, out=tmp)
+                    s_pos += tmp
+            if negative:
+                lowest[~np.isfinite(lowest)] = 0.0
+                np.arctan(lowest, out=lowest)
+                np.add(half_pi, lowest, out=lowest)
+                s_neg += lowest
+        invalid = ~np.isfinite(core)
+        if svf:
+            s_svf /= count
+            s_svf[invalid] = np.nan
+            out_svf[y0:y1, :] = s_svf
+        if positive:
+            s_pos /= count
+            s_pos *= rad_to_deg
+            s_pos[invalid] = np.nan
+            out_pos[y0:y1, :] = s_pos
         if negative:
-            lowest[~np.isfinite(lowest)] = 0.0
-            out_neg += (math.pi / 2.0) + np.arctan(lowest)
-    count = float(len(offsets))
-    invalid = ~np.isfinite(core)
+            s_neg /= count
+            s_neg *= rad_to_deg
+            s_neg[invalid] = np.nan
+            out_neg[y0:y1, :] = s_neg
+
+    strips = [(y0, min(bh, y0 + _HORIZON_STRIP_ROWS)) for y0 in range(0, bh, _HORIZON_STRIP_ROWS)]
+    workers = min(len(strips), _HORIZON_MAX_WORKERS, max(1, os.cpu_count() or 1))
+    if workers > 1 and bh * bw >= _HORIZON_THREAD_MIN_CELLS:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            list(pool.map(scan_strip, strips))
+    else:
+        for span in strips:
+            scan_strip(span)
     results = {}
     if svf:
-        out_svf /= count
-        out_svf[invalid] = np.nan
         results["svf"] = out_svf
     if positive:
-        out_pos = np.degrees(out_pos / count).astype("float32")
-        out_pos[invalid] = np.nan
         results["openness_positive"] = out_pos
     if negative:
-        out_neg = np.degrees(out_neg / count).astype("float32")
-        out_neg[invalid] = np.nan
         results["openness_negative"] = out_neg
     return results
 
@@ -664,12 +736,13 @@ def _gdal_product(gdal, grid: dict, product: str, path: str, cancelled) -> None:
     if grid["geographic"]:
         settings["scale"] = 111_120.0
     try:
-        if product == "multi_hillshade":
-            settings["multiDirectional"] = True
-            gdal.DEMProcessing(path, vrt, "hillshade", options=gdal.DEMProcessingOptions(**settings))
-        else:
-            settings["slopeFormat"] = "degree"
-            gdal.DEMProcessing(path, vrt, "slope", options=gdal.DEMProcessingOptions(**settings))
+        with thread_options(gdal, GDAL_NUM_THREADS="ALL_CPUS"):
+            if product == "multi_hillshade":
+                settings["multiDirectional"] = True
+                gdal.DEMProcessing(path, vrt, "hillshade", options=gdal.DEMProcessingOptions(**settings))
+            else:
+                settings["slopeFormat"] = "degree"
+                gdal.DEMProcessing(path, vrt, "slope", options=gdal.DEMProcessingOptions(**settings))
     finally:
         gdal.Unlink(vrt)
     _stop(cancelled)
@@ -685,7 +758,8 @@ def _finish(gdal, np, path: str, overviews: bool = True) -> dict:
             levels.append(level)
             level *= 2
         if levels:
-            dataset.BuildOverviews("AVERAGE", levels)
+            with thread_options(gdal, GDAL_NUM_THREADS="ALL_CPUS"):
+                dataset.BuildOverviews("AVERAGE", levels)
     band = dataset.GetRasterBand(1)
     shrink = max(1.0, max(width, height) / 1024.0)
     raw = band.ReadAsArray(0, 0, width, height, buf_xsize=max(1, int(width / shrink)),
@@ -976,17 +1050,51 @@ def candidate_score(hint: str, peak_m: float, m: dict, near: float | None, rules
     return round(100.0 * (base if near is None else (1.0 - w_near) * base + w_near * near), 1)
 
 
-def _reference_buckets(wkbs: list, size: float) -> dict:
+_MAX_BUCKET_CELLS = 250_000
 
-    buckets = {"size": size, "cells": {}}
-    for wkb in wkbs:
+
+def _reference_buckets(wkbs: list, size: float, window: tuple | None = None, cancelled=None) -> dict:
+
+    cells: dict = {}
+    inv = 1.0 / size
+    floor = math.floor
+    win_cx0 = win_cx1 = win_cy0 = win_cy1 = None
+    if window is not None and len(window) == 4 and all(math.isfinite(v) for v in window):
+        win_cx0, win_cx1 = floor(window[0] * inv) - 1, floor(window[2] * inv) + 1
+        win_cy0, win_cy1 = floor(window[1] * inv) - 1, floor(window[3] * inv) + 1
+    inserted = 0
+    for idx, wkb in enumerate(wkbs):
+        if idx % 128 == 0 and cancelled is not None and cancelled():
+            break
         geometry = QgsGeometry()
         geometry.fromWkb(wkb)
         box = geometry.boundingBox()
-        for cx in range(int(math.floor(box.xMinimum() / size)), int(math.floor(box.xMaximum() / size)) + 1):
-            for cy in range(int(math.floor(box.yMinimum() / size)), int(math.floor(box.yMaximum() / size)) + 1):
-                buckets["cells"].setdefault((cx, cy), []).append(geometry)
-    return buckets
+        if box.isNull():
+            continue
+        x0, y0, x1, y1 = box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()
+        if not all(math.isfinite(v) for v in (x0, y0, x1, y1)):
+            continue
+        cx0, cx1 = floor(x0 * inv), floor(x1 * inv)
+        cy0, cy1 = floor(y0 * inv), floor(y1 * inv)
+        if win_cx0 is not None:
+            if cx1 < win_cx0 or cx0 > win_cx1 or cy1 < win_cy0 or cy0 > win_cy1:
+                continue
+            cx0, cx1 = max(cx0, win_cx0), min(cx1, win_cx1)
+            cy0, cy1 = max(cy0, win_cy0), min(cy1, win_cy1)
+        if (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > _MAX_BUCKET_CELLS:
+            continue
+        entry = (idx, x0, y0, x1, y1, geometry)
+        for cx in range(cx0, cx1 + 1):
+            for cy in range(cy0, cy1 + 1):
+                bucket = cells.get((cx, cy))
+                if bucket is None:
+                    cells[(cx, cy)] = [entry]
+                else:
+                    bucket.append(entry)
+                inserted += 1
+                if inserted >= _MAX_BUCKET_CELLS:
+                    return {"size": size, "cells": cells}
+    return {"size": size, "cells": cells}
 
 
 def _nearest_reference(buckets: dict, geometry: QgsGeometry) -> float | None:
@@ -994,17 +1102,29 @@ def _nearest_reference(buckets: dict, geometry: QgsGeometry) -> float | None:
 
 
 
-    size = buckets["size"]
+    inv = 1.0 / buckets["size"]
+    cells = buckets["cells"]
     box = geometry.boundingBox()
-    seen, best = set(), None
-    for cx in range(int(math.floor(box.xMinimum() / size)) - 1, int(math.floor(box.xMaximum() / size)) + 2):
-        for cy in range(int(math.floor(box.yMinimum() / size)) - 1, int(math.floor(box.yMaximum() / size)) + 2):
-            for reference in buckets["cells"].get((cx, cy), ()):
-                if id(reference) in seen:
+    gx0, gy0, gx1, gy1 = box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()
+    floor = math.floor
+    seen: set[int] = set()
+    best: float | None = None
+    best_sq = math.inf
+    for cx in range(floor(gx0 * inv) - 1, floor(gx1 * inv) + 2):
+        for cy in range(floor(gy0 * inv) - 1, floor(gy1 * inv) + 2):
+            for idx, rx0, ry0, rx1, ry1, reference in cells.get((cx, cy), ()):
+                if idx in seen:
                     continue
-                seen.add(id(reference))
+                seen.add(idx)
+                if best is not None:
+                    dx = rx0 - gx1 if rx0 > gx1 else (gx0 - rx1 if gx0 > rx1 else 0.0)
+                    dy = ry0 - gy1 if ry0 > gy1 else (gy0 - ry1 if gy0 > ry1 else 0.0)
+                    if dx * dx + dy * dy >= best_sq:
+                        continue
                 distance = reference.distance(geometry)
-                best = distance if best is None else min(best, distance)
+                if best is None or distance < best:
+                    best = distance
+                    best_sq = distance * distance
     return best
 
 
@@ -1093,7 +1213,8 @@ def _detect_anomalies(args: dict, folder: str) -> dict:
 
 
         min_px = max(2, int(math.ceil(min(min_area / pixel_m2, 2 ** 31 - 1))))
-        gdal.SieveFilter(class_band, None, class_band, min_px, 8, callback=None)
+        gdal_cb = (lambda _p, _m, _d: 0 if (cancelled is not None and cancelled()) else 1) if cancelled else None
+        gdal.SieveFilter(class_band, None, class_band, min_px, 8, callback=gdal_cb)
         class_band.FlushCache()
         _stop(cancelled)
         srs = osr.SpatialReference()
@@ -1101,7 +1222,8 @@ def _detect_anomalies(args: dict, folder: str) -> dict:
         memory = (ogr.GetDriverByName("MEM") or ogr.GetDriverByName("Memory")).CreateDataSource("anomalies")
         polygons = memory.CreateLayer("anomalies", srs=srs, geom_type=ogr.wkbPolygon)
         polygons.CreateField(ogr.FieldDefn("cls", ogr.OFTInteger))
-        gdal.Polygonize(class_band, class_band, polygons, 0, ["8CONNECTED=8"], callback=None)
+        gdal.Polygonize(class_band, class_band, polygons, 0, ["8CONNECTED=8"], callback=gdal_cb)
+        _stop(cancelled)
         found = polygons.GetFeatureCount()
         if found > _MAX_POLYGONS:
             return tool_error(
@@ -1110,6 +1232,7 @@ def _detect_anomalies(args: dict, folder: str) -> dict:
                 doubled_threshold_m=threshold * 2)
 
 
+        cls_idx = polygons.GetLayerDefn().GetFieldIndex("cls")
         kept = []
         for feature in polygons:
             geometry = feature.GetGeometryRef()
@@ -1124,7 +1247,7 @@ def _detect_anomalies(args: dict, folder: str) -> dict:
                 area_m2 = geometry.GetArea() * unit_m * unit_m
             if area_m2 < min_area or area_m2 > max_area:
                 continue
-            kept.append((int(feature.GetField("cls")), bytes(geometry.ExportToWkb()),
+            kept.append((int(feature.GetField(cls_idx)), bytes(geometry.ExportToWkb()),
                          bytes(geometry_m.ExportToWkb()), area_m2))
             if len(kept) > _MAX_MEASURED:
                 return tool_error(
@@ -1138,10 +1261,11 @@ def _detect_anomalies(args: dict, folder: str) -> dict:
         labels = _create_tiff(gdal, labels_path, grid, gdal.GDT_Int32, _BYTE_TIFF, 0)
         burn = memory.CreateLayer("kept", srs=srs, geom_type=ogr.wkbPolygon)
         burn.CreateField(ogr.FieldDefn("lab", ogr.OFTInteger))
+        burn_defn = burn.GetLayerDefn()
         for index, (_cls, wkb, _wkb_m, _area) in enumerate(kept, start=1):
-            row = ogr.Feature(burn.GetLayerDefn())
-            row.SetField("lab", index)
-            row.SetGeometry(ogr.CreateGeometryFromWkb(wkb))
+            row = ogr.Feature(burn_defn)
+            row.SetField(0, index)
+            row.SetGeometryDirectly(ogr.CreateGeometryFromWkb(wkb))
             burn.CreateFeature(row)
         if kept:
             gdal.RasterizeLayer(labels, [1], burn, options=["ATTRIBUTE=lab"])
@@ -1201,7 +1325,10 @@ def _detect_anomalies(args: dict, folder: str) -> dict:
 
 
         bucket = max(reference_m * 3.0 / distance_unit_m, 1e-9)
-        buckets = _reference_buckets(references["wkb"], bucket)
+        gt = grid["geotransform"]
+        gx0, gx1 = sorted((gt[0], gt[0] + gt[1] * grid["width"]))
+        gy0, gy1 = sorted((gt[3], gt[3] + gt[5] * grid["height"]))
+        buckets = _reference_buckets(references["wkb"], bucket, window=(gx0, gy0, gx1, gy1), cancelled=cancelled)
 
     rows = []
     for number, (cls, wkb, wkb_m, area_m2) in enumerate(kept, start=1):

@@ -403,6 +403,24 @@ def measure_on_ellipsoid(expression, layer) -> str:
 MEASURE_FUNCTIONS = frozenset({"$area", "$perimeter", "$length"})
 
 
+PLANAR_FUNCTIONS = frozenset({"area", "perimeter", "length"})
+
+
+def planar_measurement(expr, layer) -> dict:
+
+    try:
+        if not PLANAR_FUNCTIONS.intersection(expr.referencedFunctions()) or layer is None:
+            return {}
+        from qgis.core import QgsUnitTypes
+
+        crs = layer.crs()
+        unit = QgsUnitTypes.toString(crs.mapUnits())
+        return {"planar": f"area(), length() and perimeter() measure on the plane of {crs.authid() or 'the layer CRS'} "
+                          f"in {unit} (squared for area), not on the ellipsoid."}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def expression_measurement(expr, layer) -> dict:
 
 
@@ -414,8 +432,9 @@ def expression_measurement(expr, layer) -> dict:
         used = MEASURE_FUNCTIONS.intersection(expr.referencedFunctions())
     except Exception:  # noqa: BLE001
         return {}
+    planar = planar_measurement(expr, layer)
     if not used or layer is None:
-        return {}
+        return {"measurement": planar} if planar else {}
     measured_on = measure_on_ellipsoid(expr, layer)
     out: dict = {}
 
@@ -428,7 +447,7 @@ def expression_measurement(expr, layer) -> dict:
             out["area_units" if bare else "$area_units"] = "square metres of ground"
         if used - {"$area"}:
             out["length_units" if bare else "$length_units"] = "metres of ground"
-        return {"measurement": out}
+        return {"measurement": {**out, **planar}}
     try:
         from qgis.core import QgsProject, QgsUnitTypes
 
@@ -440,6 +459,7 @@ def expression_measurement(expr, layer) -> dict:
             out["length_units" if bare else "$length_units"] = QgsUnitTypes.toString(project.distanceUnits())
     except Exception:  # noqa: BLE001
         return {}
+    out.update(planar)
     return {"measurement": out} if out else {}
 
 

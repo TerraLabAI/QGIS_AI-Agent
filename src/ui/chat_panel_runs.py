@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time
 
-from qgis.PyQt.QtCore import QTimer, QUrl
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, Qt, QTimer, QUrl
 
 from ..core import openui, telemetry, tuning
 from ..core import telemetry_events as ev
@@ -33,6 +33,7 @@ from .file_links import (
 from .layer_links import RunChangesRow, layer_id_from_url, layer_of_file, linkify_files, linkify_layers
 from .loader import quiet_words, user_is_waiting, user_waiting, waited_between
 from .mascot import step_event
+from .plain_fallback import built_or_plain
 from .plan_card import PlanCard
 from .shared import TURN_DIVIDER_OBJECT
 from .trace import RunTrace
@@ -64,7 +65,7 @@ def _worth_a_report(run: _Run) -> bool:
 
 
 
-QUIET_LINE_S = 30.0
+QUIET_LINE_S = 15.0
 
 
 REPORT_DECISION_WAIT_MS = 4000
@@ -308,10 +309,29 @@ class _ChatPanelRuns:
             return
         self._draw_timer = one_shot(self, lambda: self._on_long_draw(canvas), 500)
         self._drawing_block = None
+        self._watched_canvas = canvas
         canvas.renderStarting.connect(self._draw_timer.start)
         canvas.mapCanvasRefreshed.connect(self._on_draw_done)
 
+    def _unwatch_canvas(self) -> None:
+        canvas = getattr(self, "_watched_canvas", None)
+        timer = getattr(self, "_draw_timer", None)
+        self._watched_canvas = None
+        if timer is not None:
+            try:
+                timer.stop()
+            except RuntimeError:
+                pass
+        if canvas is not None:
+            from ..core.qt_compat import disconnect_quietly
+            if timer is not None:
+                disconnect_quietly(canvas, "renderStarting", timer.start)
+            disconnect_quietly(canvas, "mapCanvasRefreshed", self._on_draw_done)
+
     def _on_long_draw(self, canvas) -> None:
+        from ..core.qt_compat import qt_deleted
+        if qt_deleted(self) or qt_deleted(canvas):
+            return
         run = self._live_run(self._current_run)
         block = run.trace if run is not None else None
         if block is None or not block.is_live() or not canvas.isDrawing():
@@ -321,7 +341,12 @@ class _ChatPanelRuns:
         self._news(self._current_run)
 
     def _on_draw_done(self) -> None:
-        self._draw_timer.stop()
+        from ..core.qt_compat import qt_deleted
+        if qt_deleted(self):
+            return
+        timer = getattr(self, "_draw_timer", None)
+        if timer is not None and not qt_deleted(timer):
+            timer.stop()
         block, self._drawing_block = self._drawing_block, None
         if block is not None:
             try:
@@ -342,7 +367,31 @@ class _ChatPanelRuns:
         self._show_thread_surface()
 
 
-        QTimer.singleShot(0, lambda: self.message_list.scroll_to_bottom(animate=False))
+        def _scroll():
+            from ..core.qt_compat import qt_deleted
+            if not qt_deleted(self) and not qt_deleted(self.message_list):
+                self.message_list.scroll_to_bottom(animate=False)
+
+        QTimer.singleShot(0, _scroll)
+
+    def show_sent(self) -> None:
+
+
+
+
+
+
+        if getattr(self, "_composer_sending", False):
+            self.composer.clear()
+
+
+        for widget in self.message_list.widgets():
+            if not widget.testAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide):
+                widget.show()
+        QCoreApplication.sendPostedEvents(self.message_list, QEvent.Type.LayoutRequest)
+        QCoreApplication.sendPostedEvents(self, QEvent.Type.LayoutRequest)
+        self.message_list.scroll_to_bottom(animate=False)
+        self.repaint()
 
     def drop_turn(self, run_id: str) -> None:
 
@@ -426,7 +475,7 @@ class _ChatPanelRuns:
         self.mascot_stage.fire("run.write")
 
     def set_status_line(self, run_id: str, text: str, progress=None) -> None:
-        text = str(text or "").strip()[:300] or self.tr("Thinking...")
+        text = str(text or "").strip()[:300] or self.tr("Thinking")
 
 
         run = self._live_run(run_id)
@@ -556,6 +605,32 @@ class _ChatPanelRuns:
         run.tools.append(card)
         trace.add_tool(card)
 
+    def _add_image_card(self, tool_call_id: str, run_id: str, ok: bool, result, summary: str) -> None:
+
+
+
+        from ..geoai.cards import ImageCard
+
+        shown = self.__dict__.setdefault("_image_cards", set())
+        if tool_call_id in shown or (isinstance(result, dict) and result.get("status") == "canceled") \
+                or str(summary or "").startswith("CANCELLED"):
+            return
+        shown.add(tool_call_id)
+        card = ImageCard(self.message_list)
+        card.run_id = run_id
+        card.regenerate.connect(self._regenerate_image)
+        card.rated.connect(lambda rating: self.answer_rated.emit(run_id, str(rating)))
+        card.finish(bool(ok), result, str(summary or ""))
+        self.message_list.add_widget(card)
+
+    def _regenerate_image(self, layer_name: str) -> None:
+
+        text = self.tr('Regenerate the image "{name}"').format(name=layer_name)
+        if self._current_run:
+            self.composer.set_text(text)
+            return
+        self.send_requested.emit(text, "", "", [], [], None)
+
     def set_call_progress(self, tool_call_id: str, done, total=None, stage: str = "") -> None:
 
         card = self.message_list.tool_card(str(tool_call_id or ""))
@@ -579,6 +654,11 @@ class _ChatPanelRuns:
         except (TypeError, ValueError, OverflowError):
             duration_s = 0.0
         card = self.message_list.tool_card(str(tool_call_id or ""))
+        if (card is not None and card.name == "generate_image"
+                and str(card.args.get("action") or "generate") == "generate"
+                and isinstance(result, dict) and result.get("status") != "running"):
+            owner = next((r.run_id for r in self._runs.values() if card in r.tools), self._current_run or "")
+            self._add_image_card(str(tool_call_id or ""), owner, ok, result, summary)
         if self._current_run:
             self.mascot_stage.fire("run.think")
             self._news(self._current_run)
@@ -609,8 +689,17 @@ class _ChatPanelRuns:
         offer = get_yearly_offer()
         if not offer or self.notice_bar.notice_id():
             return
-        self.notice_bar.show_notice({"id": YEARLY_NOTICE_ID, "text": offer["label"], "level": "info",
-                                     "url": offer["url"], "link_text": offer["cta"]})
+        if self.notice_bar.show_notice({"id": YEARLY_NOTICE_ID, "text": offer["label"], "level": "info",
+                                        "url": offer["url"], "link_text": offer["cta"]}):
+            telemetry.track(ev.NOTICE_SHOWN, {"surface": "yearly_offer"})
+
+    def _on_notice_dismissed(self, notice_id: str) -> None:
+        if notice_id == YEARLY_NOTICE_ID:
+            telemetry.track(ev.NOTICE_SHOWN, {"surface": "yearly_offer", "action": "dismissed"})
+
+    def _on_notice_link(self, _url: str) -> None:
+        if self.notice_bar.notice_id() == YEARLY_NOTICE_ID:
+            telemetry.track(ev.SUBSCRIBE_LINK_CLICKED, {"where": "yearly_offer", "source": "yearly_offer"})
 
     def end_run(self, run_id: str, status: str, summary: str, usage, verification) -> None:
         self.composer.set_reply_placeholder("")
@@ -695,9 +784,11 @@ class _ChatPanelRuns:
 
             bare = not (summary or lines) and (status == "cancelled" or any(not block.is_empty() for block in blocks))
             if not repeat and not bare and status != "done":
-                self._add(RunSummaryCard(status, summary, usage, {"lines": lines} if lines else None,
-                                         duration_s=seconds,
-                                         headed=any(not block.is_empty() for block in blocks)))
+                headed = any(not block.is_empty() for block in blocks)
+                self._add(built_or_plain(
+                    lambda: RunSummaryCard(status, summary, usage, {"lines": lines} if lines else None,
+                                           duration_s=seconds, headed=headed),
+                    "\n".join([summary or status, *lines]), "RunSummaryCard", run_id))
             last = self.message_list.last_widget(ignore=self._status)
             if run.bubble is not None and status != "done" and last is not run.bubble \
                     and last in blocks:
@@ -909,7 +1000,7 @@ class _ChatPanelRuns:
                 note_written_page(str(entry.get("path") or ""))
         stack = FileCardStack(data.get("files"), objects=data.get("objects"))
         row = RunChangesRow(data)
-        transforms = TransformationRow(data.get("transformations"))
+        transforms = TransformationRow(data.get("transformations"), project_crs=data.get("project_crs"))
         if row.is_empty() and stack.is_empty() and transforms.is_empty():
             row.deleteLater()
             stack.deleteLater()

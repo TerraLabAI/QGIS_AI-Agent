@@ -68,57 +68,73 @@ def _run_child(path: str, stopped, python_executable: str) -> dict:
     job_path = os.path.join(work_dir, "job.json")
     status_path = os.path.join(work_dir, "status.json")
     log_path = os.path.join(work_dir, "worker.log")
-    with open(job_path, "w", encoding="utf-8") as handle:
+    try:
+        with open(job_path, "w", encoding="utf-8") as handle:
 
 
-        json.dump({"project_path": path, "plugin_root": _PLUGIN_ROOT,
-                   "max_layers": tuning.ceiling("project_check_max_layers", 200, 20),
-                   "max_layouts": tuning.ceiling("project_check_max_layouts", 20, 2)},
-                  handle, ensure_ascii=False)
+            json.dump({"project_path": path, "plugin_root": _PLUGIN_ROOT,
+                       "max_layers": tuning.ceiling("project_check_max_layers", 200, 20),
+                       "max_layouts": tuning.ceiling("project_check_max_layouts", 20, 2)},
+                      handle, ensure_ascii=False)
 
-    if not python_executable:
-        return tool_error(
-            "The Python interpreter shipped with QGIS could not be found, so the saved project "
-            "cannot be opened anywhere else.",
-            "QGIS_PYTHON_NOT_FOUND", hint="project_check_no_python")
-    kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} \
-        if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW") else {}
-    started = time.monotonic()
-    with open(log_path, "wb") as log_handle:
-        try:
-            process = subprocess.Popen(  # nosec B603
-                [python_executable, "-s", _WORKER, job_path, status_path],
-                cwd=work_dir,
-                env=_child_environment(python_executable, work_dir),
-                stdin=subprocess.DEVNULL,
-                stdout=log_handle,
-                stderr=subprocess.STDOUT,
-                **kwargs,
-            )
-        except OSError as exc:
+        if not python_executable:
             return tool_error(
-                f"{start_refused(exc)} The saved project cannot be opened anywhere else.",
+                "The Python interpreter shipped with QGIS could not be found, so the saved project "
+                "cannot be opened anywhere else.",
                 "QGIS_PYTHON_NOT_FOUND", hint="project_check_no_python")
-        while process.poll() is None:
-            if stopped is not None and stopped():
-                process.terminate()
-                return tool_error("The check was stopped.", "CANCELLED")
-            if time.monotonic() - started > _MAX_SECONDS:
-                process.terminate()
-                return tool_error(
-                    f"The separate QGIS did not finish reading the project in {_MAX_SECONDS} s.",
-                    "TIMEOUT", hint="project_check_timeout", seconds=_MAX_SECONDS)
-            time.sleep(0.2)
+        kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} \
+            if IS_WINDOWS and hasattr(subprocess, "CREATE_NO_WINDOW") else {}
+        started = time.monotonic()
+        process = None
+        try:
+            with open(log_path, "wb") as log_handle:
+                try:
+                    process = subprocess.Popen(  # nosec B603
+                        [python_executable, "-s", _WORKER, job_path, status_path],
+                        cwd=work_dir,
+                        env=_child_environment(python_executable, work_dir),
+                        stdin=subprocess.DEVNULL,
+                        stdout=log_handle,
+                        stderr=subprocess.STDOUT,
+                        **kwargs,
+                    )
+                except OSError as exc:
+                    return tool_error(
+                        f"{start_refused(exc)} The saved project cannot be opened anywhere else.",
+                        "QGIS_PYTHON_NOT_FOUND", hint="project_check_no_python")
+                while process.poll() is None:
+                    if stopped is not None and stopped():
+                        process.terminate()
+                        return tool_error("The check was stopped.", "CANCELLED")
+                    if time.monotonic() - started > _MAX_SECONDS:
+                        process.terminate()
+                        return tool_error(
+                            f"The separate QGIS did not finish reading the project in {_MAX_SECONDS} s.",
+                            "TIMEOUT", hint="project_check_timeout", seconds=_MAX_SECONDS)
+                    time.sleep(0.2)
+        finally:
+            if process is not None and process.poll() is None:
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    try:
+                        process.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        pass
 
-    report = read_json(status_path)
-    if not report.get("ok"):
-        detail = str(report.get("error") or _tail(log_path) or "no result was reported")
+        report = read_json(status_path)
+        if not report.get("ok"):
+            detail = str(report.get("error") or _tail(log_path) or "no result was reported")
 
 
-        return tool_error(
-            f"A separate QGIS could not reopen {os.path.basename(path)}: {detail}",
-            "PROJECT_DOES_NOT_REOPEN", hint="project_does_not_reopen", file=os.path.basename(path))
-    return _verdict(report, path)
+            return tool_error(
+                f"A separate QGIS could not reopen {os.path.basename(path)}: {detail}",
+                "PROJECT_DOES_NOT_REOPEN", hint="project_does_not_reopen", file=os.path.basename(path))
+        return _verdict(report, path)
+    finally:
+        from ..core.host_platform import remove_tree
+        remove_tree(work_dir)
 
 
 def _check_saved_project(args: dict) -> dict:

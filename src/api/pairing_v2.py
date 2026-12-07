@@ -425,6 +425,9 @@ def _call_back_to_qgis() -> None:
 
 def _alive(task: _Task) -> bool:
     try:
-        return task.status() not in (QgsTask.TaskStatus.Complete, QgsTask.TaskStatus.Terminated)
-    except RuntimeError:
+        from ..core.qt_compat import enum_member
+        done = (enum_member(QgsTask, "TaskStatus", "Complete"),
+                enum_member(QgsTask, "TaskStatus", "Terminated"))
+        return task.status() not in done
+    except (RuntimeError, AttributeError):
         return False

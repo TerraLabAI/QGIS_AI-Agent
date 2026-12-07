@@ -20,9 +20,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import sqlite3
+import threading
+import time
 
 from qgis.core import (
     Qgis,
@@ -42,15 +45,17 @@ from ..core.background import still_awaited as background_still_awaited
 from ..core.context import THREAD_PROPERTY
 from ..core.host_platform import remove_quietly, remove_tree
 from ..core.logger import log, log_warning
-from ..core.qt_compat import enum_member
+from ..core.qt_compat import enum_member, qt_deleted
 from ..core.snapshot_files import sqlite_read_only_uri
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
+from ..core.vsi import gtiff_thread_options
+from ..core.zone_of_interest import ZONE_PROPERTY
 from ._layers import _source_key, resolve_layer
 from .save_guard import temp_folder_ready
 from .scratch_scan import WRITING, scratch_layers
 
 
-_RASTER_CREATION = ["TILED=YES", "COMPRESS=DEFLATE", "BIGTIFF=IF_SAFER"]
+_RASTER_CREATION = ["TILED=YES", "COMPRESS=DEFLATE", "BIGTIFF=IF_SAFER", "NUM_THREADS=ALL_CPUS"]
 
 _RASTER_SIDECARS = (".aux.xml", ".ovr")
 
@@ -124,12 +129,12 @@ def _gpkg_tables(path: str) -> set[str] | None:
 
 def _fresh_gpkg(path: str) -> str:
 
-    stem, number = os.path.splitext(path)[0], 2
-    while True:
+    stem = os.path.splitext(path)[0]
+    for number in range(2, 1002):
         candidate = f"{stem}_{number}.gpkg"
         if not os.path.exists(candidate):
             return candidate if security.fits_path(candidate, len("-journal")) else ""
-        number += 1
+    return ""
 
 
 def _unique(stem: str, taken: set[str]) -> str:
@@ -151,8 +156,14 @@ def _target(args: dict, project) -> tuple[str, dict | None]:
 
 
         path = security.expand_path(output_paths.resolve(asked)[0])
+
+
+        early_error = security.validate_path(path, write=True)
+        if early_error:
+            return "", tool_error(early_error, "PERMISSION_DENIED", hint="persist_gpkg_path_refused")
         if os.path.isdir(path):
-            stem = os.path.splitext(os.path.basename(project.fileName() or ""))[0] or "layers"
+            local_proj = _project_file_path(project.fileName() or "")
+            stem = os.path.splitext(os.path.basename(local_proj))[0] or "layers"
             path = os.path.join(path, f"{output_paths.safe_file_name(stem, 'layers')}_data.gpkg")
         elif os.path.splitext(path)[1].lower() != ".gpkg":
             return "", tool_error(f"{os.path.basename(path)} is not a GeoPackage name.", "INVALID_ARGS",
@@ -171,11 +182,16 @@ def _target(args: dict, project) -> tuple[str, dict | None]:
     return path, None
 
 
-def _save_style_inside(layer) -> bool:
+_STYLE_SAVE_BUDGET_S = 3.0
+
+
+def _save_style_inside(layer, gpkg: str = "") -> bool:
 
 
 
 
+    if gpkg and security._is_remote_share(gpkg):
+        return False
     try:
         saver = getattr(layer, "saveStyleToDatabaseV2", None) or layer.saveStyleToDatabase
         saver(layer.name(), "", True, "")
@@ -187,7 +203,38 @@ def _save_style_inside(layer) -> bool:
         return False
 
 
-def _repoint(layer, uri: str, provider: str) -> None:
+@contextlib.contextmanager
+def _canvas_frozen():
+
+
+    canvas = None
+    was_rendering = True
+    try:
+        from qgis.utils import iface
+        canvas = iface.mapCanvas() if iface is not None else None
+        if canvas is not None and not qt_deleted(canvas):
+            was_rendering = bool(canvas.renderFlag())
+            canvas.stopRendering()
+            canvas.setRenderFlag(False)
+        else:
+            canvas = None
+    except Exception:  # noqa: BLE001
+        canvas = None
+    try:
+        yield
+    finally:
+        if canvas is not None and not qt_deleted(canvas):
+            try:
+                canvas.setRenderFlag(was_rendering)
+                if was_rendering:
+                    canvas.refresh()
+            except Exception:  # nosec B110
+                pass
+
+
+def _repoint(layer, uri: str, provider: str, repaint: bool = True) -> None:
+    if layer is None or qt_deleted(layer):
+        return
     options = QgsDataProvider.ProviderOptions()
     options.transformContext = QgsProject.instance().transformContext()
 
@@ -195,15 +242,17 @@ def _repoint(layer, uri: str, provider: str) -> None:
     with tables_closed(layer):
         layer.setDataSource(uri, layer.name(), provider, options)
     layer.setMetadata(metadata)
-    layer.triggerRepaint()
+    if repaint:
+        layer.triggerRepaint()
 
 
 def _free_tif(folder: str, stem: str, taken: set[str]) -> str:
 
-    while True:
+    for _ in range(1000):
         target = os.path.join(folder, f"{_unique(stem, taken)}.tif")
         if not any(os.path.exists(target + extra) for extra in ("",) + _RASTER_SIDECARS):
             return target
+    return os.path.join(folder, f"{_unique(stem, taken)}.tif")
 
 
 def _raster_target(layer, gpkg: str, taken: set[str]) -> tuple[str, str, str]:
@@ -240,7 +289,8 @@ def _copy_raster(source: str, target: str) -> str:
                 if os.path.isfile(source + sidecar):
                     shutil.copyfile(source + sidecar, target + sidecar)
         else:
-            gdal.Translate(target, source, format="GTiff", creationOptions=_RASTER_CREATION)
+            gdal.Translate(target, source, format="GTiff",
+                           creationOptions=[*_RASTER_CREATION, *gtiff_thread_options(gdal)])
         opened = gdal.Open(target)
         if opened is None or opened.RasterCount < 1:
             raise RuntimeError("the copy does not open")
@@ -277,7 +327,7 @@ def _make_layers_permanent(args: dict) -> dict:
 def _permanent_plan(args: dict) -> dict:
 
 
-    from qgis.core import QgsVectorLayerFeatureSource
+    from .layer_lookup import safe_feature_source
 
     project = QgsProject.instance()
     memory, temporary = scratch_layers(project)
@@ -340,6 +390,9 @@ def _permanent_plan(args: dict) -> dict:
         if layer.isEditable():
             skipped.append({"name": name, "skipped": "it is being edited: save or discard the edits first"})
             continue
+        if layer_order.file_gone(layer) or layer_order.source_gone(layer):
+            skipped.append({"name": name, "skipped": "its file is gone, so there is nothing left to copy"})
+            continue
 
 
         subset = layer.subsetString() or ""
@@ -348,7 +401,10 @@ def _permanent_plan(args: dict) -> dict:
                                                      "the layer was left as it was"})
             continue
         try:
-            source = QgsVectorLayerFeatureSource(layer)
+            source, src_err = safe_feature_source(layer)
+            if src_err or source is None:
+                skipped.append({"name": name, "skipped": "its data source could not be opened"})
+                continue
             count = layer.featureCount()
         finally:
             if subset:
@@ -367,8 +423,9 @@ def _permanent_plan(args: dict) -> dict:
     if not background_still_awaited(changes_project=False):
 
         return {"out": {}}
-    for item in items:
-        WRITING[item["id"]] = (item.get("target") or gpkg, item["table"])
+    with _WRITING_LOCK:
+        for item in items:
+            WRITING[item["id"]] = (item.get("target") or gpkg, item["table"])
     return {"items": items, "gpkg": gpkg, "skipped": skipped, "moved_from": moved_from,
             "context": project.transformContext()}
 
@@ -420,24 +477,37 @@ def _permanent_finish(plan: dict, failed: dict, save: bool) -> dict:
     gpkg = plan["gpkg"]
     if not background_still_awaited():
 
-        _drop_written(plan, failed)
+        threading.Thread(target=_drop_written, args=(plan, failed), name="ai-agent-persist-drop",
+                         daemon=True).start()
         return {}
     moved: list[dict] = []
     skipped = list(plan["skipped"])
-    for item in plan["items"]:
-        name = item["name"]
-        if item["id"] in failed:
-            skipped.append({"name": name, "skipped": failed[item["id"]]})
-            continue
-        layer = project.mapLayer(item["id"])
-        try:
-            entry = _repointed(layer, item, gpkg)
-        except Exception as exc:  # noqa: BLE001
-            log_warning(f"make_layers_permanent: {name}: {exc}")
-            entry = {"name": name, "error": str(exc)[:200]}
-        if "skipped" in entry and not item.get("raster"):
-            _drop_table(gpkg, item["table"])
-        (moved if "was" in entry else skipped).append(entry)
+    tables_to_drop: list[str] = []
+    style_spent_s = 0.0
+    with _canvas_frozen():
+        for item in plan["items"]:
+            name = item["name"]
+            if item["id"] in failed:
+                skipped.append({"name": name, "skipped": failed[item["id"]]})
+                continue
+            layer = project.mapLayer(item["id"])
+            try:
+                t_style = time.monotonic()
+                entry = _repointed(layer, item, gpkg, repaint=False,
+                                   save_style=style_spent_s < _STYLE_SAVE_BUDGET_S)
+                if entry.get("style_in_gpkg") is not None:
+                    style_spent_s += time.monotonic() - t_style
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"make_layers_permanent: {name}: {exc}")
+                entry = {"name": name, "error": str(exc)[:200]}
+            if "skipped" in entry and not item.get("raster"):
+                tables_to_drop.append(item["table"])
+            (moved if "was" in entry else skipped).append(entry)
+    if tables_to_drop:
+        def _cleanup_tables(path=gpkg, tables=tables_to_drop):
+            for tbl in tables:
+                _drop_table(path, tbl)
+        threading.Thread(target=_cleanup_tables, name="ai-agent-persist-drop", daemon=True).start()
 
     out: dict = {"gpkg_path": gpkg, "made_permanent": moved}
     if plan["moved_from"]:
@@ -447,8 +517,13 @@ def _permanent_finish(plan: dict, failed: dict, save: bool) -> dict:
     if skipped:
         out["skipped"] = skipped
     if moved and save:
+        from .layer_tools import _active_processing_task
+        running_task = _active_processing_task()
         refusal = layer_order.write_refusal(project)
-        if refusal:
+        if running_task:
+            out["project_note"] = (f"The layers read the new files; the project was not written while "
+                                   f"{running_task} is running. save_project writes it once finished.")
+        elif refusal:
             out["project_note"] = f"The layers read the new files; the project is not written: {refusal}."
         elif project.fileName():
             temp_folder_ready("agent")
@@ -469,14 +544,14 @@ def _permanent_finish(plan: dict, failed: dict, save: bool) -> dict:
     return out
 
 
-def _repointed(layer, item: dict, gpkg: str) -> dict:
+def _repointed(layer, item: dict, gpkg: str, repaint: bool = True, save_style: bool = True) -> dict:
 
     name = item["name"]
     if item.get("raster"):
         if not (isinstance(layer, QgsRasterLayer) and layer.providerType() == "gdal"
                 and layer.source() == item["uri"]):
             return {"name": name, "skipped": "it changed while it was copied, so it was left as it was"}
-        _repoint(layer, item["target"], "gdal")
+        _repoint(layer, item["target"], "gdal", repaint=repaint)
         if not layer.isValid():
             return {"name": name, "error": f"the layer does not open from {item['target']} after the move"}
         return {"name": name, "was": "scratch", "file": item["target"]}
@@ -485,7 +560,7 @@ def _repointed(layer, item: dict, gpkg: str) -> dict:
             or layer.source() != item["uri"] or layer.isEditable() or layer.featureCount() != item["shown"]):
         return {"name": name, "skipped": "it changed while it was written, so it was left as it was"}
     uri = f"{gpkg}|layername={item['table']}"
-    _repoint(layer, uri, "ogr")
+    _repoint(layer, uri, "ogr", repaint=repaint)
     if not layer.isValid():
         return {"name": name, "error": f"the layer does not open from {uri} after the move"}
     entry = {"name": name, "was": item["was"], "table": item["table"], "features": item["count"]}
@@ -503,8 +578,10 @@ def _repointed(layer, item: dict, gpkg: str) -> dict:
             entry["filter_not_restored"] = subset
             entry["note"] = "Every feature was kept, but the filter does not read on the GeoPackage."
             entry["note_hint"] = "persist_filter_not_restored"
-    entry["style_in_gpkg"] = _save_style_inside(layer)
+    entry["style_in_gpkg"] = _save_style_inside(layer, gpkg) if save_style else False
     return entry
+
+
 
 
 
@@ -528,25 +605,31 @@ _COPY_GROUP = 5000
 
 _IDLE_WAIT_MS = 2000
 _IDLE_TRIES = 900
+_WRITING_LOCK = threading.Lock()
+
+
 def _reserved_tables(gpkg: str) -> set[str]:
     key = os.path.normcase(os.path.abspath(gpkg))
-    return {table.casefold() for path, table in list(WRITING.values())
+    with _WRITING_LOCK:
+        values = list(WRITING.values())
+    return {table.casefold() for path, table in values
             if os.path.normcase(os.path.abspath(path)) == key}
 
 
 def _release(items) -> None:
-    for item in items:
-        WRITING.pop(item["id"], None)
+    with _WRITING_LOCK:
+        for item in items:
+            WRITING.pop(item["id"], None)
 
 
-def save_run_layers(layer_ids, busy=None, then=None, before_save=None) -> int:
+def save_run_layers(layer_ids, busy=None, then=None) -> int:
 
 
 
     project = QgsProject.instance()
     layers = [project.mapLayer(str(layer_id)) for layer_id in dict.fromkeys(layer_ids or ())]
     layers = [layer for layer in layers if isinstance(layer, QgsVectorLayer) and layer.providerType() == "memory"]
-    return len(store_in_background(layers, busy, then=then, before_save=before_save).get("layers") or ())
+    return len(store_in_background(layers, busy, save=False, then=then).get("layers") or ())
 
 
 def _run_open() -> bool:
@@ -563,11 +646,17 @@ def store_in_background(layers, busy=None, save: bool = True, then=None, before_
 
 
 
-    from qgis.core import QgsVectorLayerFeatureSource
+    from .layer_lookup import safe_feature_source
 
     project = QgsProject.instance()
+
+
+    was_dirty = bool(project.isDirty())
     layers = [layer for layer in layers if isinstance(layer, (QgsVectorLayer, QgsRasterLayer)) and layer.isValid()
-              and not (isinstance(layer, QgsVectorLayer) and layer.isEditable()) and layer.id() not in WRITING]
+              and not (isinstance(layer, QgsVectorLayer) and layer.isEditable()) and layer.id() not in WRITING
+
+              and not layer_order.file_gone(layer) and not layer_order.source_gone(layer)
+              and not layer.customProperty(ZONE_PROPERTY)]
     if not layers:
         return {}
     gpkg, refused = _target({}, project)
@@ -594,12 +683,16 @@ def store_in_background(layers, busy=None, save: bool = True, then=None, before_
                          "target": target, "provider": "gdal", "uri": layer.source(),
                          "table": os.path.splitext(os.path.basename(target))[0]})
             continue
+        if layer_order.file_gone(layer) or layer_order.source_gone(layer):
+            continue
         subset = layer.subsetString() or ""
         if subset and not layer.setSubsetString(""):
             continue
         try:
 
-            source = QgsVectorLayerFeatureSource(layer)
+            source, src_err = safe_feature_source(layer)
+            if src_err or source is None:
+                continue
             count = layer.featureCount()
         finally:
             if subset:
@@ -613,10 +706,13 @@ def store_in_background(layers, busy=None, save: bool = True, then=None, before_
                      "wkb": layer.wkbType(), "crs": layer.crs(), "provider": layer.providerType(),
                      "uri": layer.source(),
                      "table": _unique(output_paths.safe_file_name(layer.name(), "layer").replace(" ", "_"), taken)})
+    if not was_dirty and project.isDirty():
+        project.setDirty(False)
     if not plan:
         return {}
-    for item in plan:
-        WRITING[item["id"]] = (item.get("target") or gpkg, item["table"])
+    with _WRITING_LOCK:
+        for item in plan:
+            WRITING[item["id"]] = (item.get("target") or gpkg, item["table"])
     try:
         start_kept_thread(_write_run_layers, plan, gpkg, project.transformContext(), busy or _run_open, save,
                           then, before_save, name="ai-agent-layer-save")
@@ -626,29 +722,53 @@ def store_in_background(layers, busy=None, save: bool = True, then=None, before_
     return {"gpkg_path": gpkg, "layers": [item["name"] for item in plan]}
 
 
-def _staged(item: dict, stage: str, context) -> str:
+def _staged(item: dict, stage: str, context, spatial_index: bool = False) -> str:
+
+
+
+
 
 
     from qgis.core import QgsFeature, QgsFeatureRequest
 
+    fields = item["fields"]
+    indexes = item["indexes"]
     options = QgsVectorFileWriter.SaveVectorOptions()
     options.driverName = "GPKG"
     options.layerName = item["table"]
     options.fileEncoding = "UTF-8"
-    if any(item["fields"].at(i).name().casefold() == "fid" for i in range(item["fields"].count())):
-        options.layerOptions = ["FID=gpkg_fid"]
-    writer = QgsVectorFileWriter.create(stage, item["fields"], item["wkb"], item["crs"], context, options)
+    layer_options = ["SPATIAL_INDEX=YES" if spatial_index else "SPATIAL_INDEX=NO"]
+    if any(fields.at(i).name().casefold() == "fid" for i in range(fields.count())):
+        layer_options.append("FID=gpkg_fid")
+    options.layerOptions = layer_options
+    writer = QgsVectorFileWriter.create(stage, fields, item["wkb"], item["crs"], context, options)
     try:
         if writer.hasError():
             return writer.errorMessage() or "the staging file could not be created"
         request = QgsFeatureRequest()
-        request.setSubsetOfAttributes(item["indexes"])
-        for feature in item["source"].getFeatures(request):
-            out = QgsFeature(item["fields"])
-            out.setGeometry(feature.geometry())
-            out.setAttributes([feature.attribute(index) for index in item["indexes"]])
-            if not writer.addFeature(out):
-                return writer.errorMessage() or "a feature could not be written"
+        request.setSubsetOfAttributes(indexes)
+        source = item["source"]
+        all_in_order = (
+            len(indexes) == source.fields().count()
+            and all(pos == idx for pos, idx in enumerate(indexes))
+        )
+        features = source.getFeatures(request)
+        src_feat = QgsFeature()
+        out = QgsFeature(fields)
+        next_feature = features.nextFeature
+        add_feature = writer.addFeature
+        if all_in_order:
+            while next_feature(src_feat):
+                out.setGeometry(src_feat.geometry())
+                out.setAttributes(src_feat.attributes())
+                if not add_feature(out):
+                    return writer.errorMessage() or "a feature could not be written"
+        else:
+            while next_feature(src_feat):
+                out.setGeometry(src_feat.geometry())
+                out.setAttributes([src_feat[index] for index in indexes])
+                if not add_feature(out):
+                    return writer.errorMessage() or "a feature could not be written"
         return writer.errorMessage() if writer.hasError() else ""
     finally:
         del writer
@@ -657,6 +777,8 @@ def _staged(item: dict, stage: str, context) -> str:
 def _written_count(gpkg: str, table: str) -> int:
 
     from osgeo import ogr
+
+    from .data_common import close_dataset
 
     try:
         dataset = ogr.Open(gpkg, 0)
@@ -668,13 +790,16 @@ def _written_count(gpkg: str, table: str) -> int:
         found = dataset.GetLayerByName(table)
         return found.GetFeatureCount() if found is not None else -1
     finally:
-        dataset.Close()
+        close_dataset(dataset)
+        dataset = None
 
 
 def _drop_table(gpkg: str, table: str) -> None:
 
 
     from osgeo import ogr
+
+    from .data_common import close_dataset
 
     try:
         dataset = ogr.Open(gpkg, 1)
@@ -686,9 +811,39 @@ def _drop_table(gpkg: str, table: str) -> None:
                     dataset.DeleteLayer(index)
                     break
         finally:
-            dataset.Close()
+            close_dataset(dataset)
+            dataset = None
     except RuntimeError as exc:
         log_warning(f"The partial table {table} stays in {gpkg}: {exc}")
+
+
+def _place_new_gpkg(stage: str, gpkg: str) -> bool:
+
+
+
+
+
+    if os.path.exists(gpkg):
+        return False
+    try:
+        os.link(stage, gpkg)
+        return True
+    except FileExistsError:
+        return False
+    except OSError:
+        pass
+    tmp = f"{gpkg}.tmp.{os.getpid()}.{threading.get_ident()}"
+    if not security.fits_path(tmp):
+        return False
+    try:
+        shutil.copyfile(stage, tmp)
+        os.link(tmp, gpkg)
+        return True
+    except OSError:
+        return False
+    finally:
+        if os.path.exists(tmp):
+            remove_quietly(tmp)
 
 
 def _write_one(item: dict, gpkg: str, folder: str, context) -> str:
@@ -703,27 +858,30 @@ def _write_one(item: dict, gpkg: str, folder: str, context) -> str:
         return why
 
     stage = os.path.join(folder, f"{item['table'][:40]}.gpkg")
-    why = _staged(item, stage, context)
+    creating_new = not os.path.exists(gpkg)
+    why = _staged(item, stage, context, spatial_index=creating_new)
     item["source"] = None
     if why:
         log_warning(f"Layer {item['name']} not saved: {why}")
         return f"the GeoPackage write failed: {why[:200]}"
-    if _written_count(gpkg, item["table"]) >= 0:
+    placed = creating_new and _place_new_gpkg(stage, gpkg)
+    if not placed:
+        if _written_count(gpkg, item["table"]) >= 0:
 
-        log_warning(f"Layer {item['name']} not saved: {gpkg} already holds a table {item['table']}")
-        return f"{os.path.basename(gpkg)} already holds a table {item['table']}"
-    try:
-        options = gdal.VectorTranslateOptions(
-            accessMode="update" if os.path.exists(gpkg) else None, layers=[item["table"]],
-            options=["-gt", str(_COPY_GROUP)])
-        copied = gdal.VectorTranslate(gpkg, stage, options=options)
-        if copied is None:
-            raise RuntimeError("GDAL wrote nothing")
-        copied = None
-    except RuntimeError as exc:
-        log_warning(f"Layer {item['name']} not saved in {gpkg}: {exc}")
-        _drop_table(gpkg, item["table"])
-        return f"the GeoPackage write failed: {str(exc)[:200]}"
+            log_warning(f"Layer {item['name']} not saved: {gpkg} already holds a table {item['table']}")
+            return f"{os.path.basename(gpkg)} already holds a table {item['table']}"
+        try:
+            options = gdal.VectorTranslateOptions(
+                accessMode="update" if os.path.exists(gpkg) else None, layers=[item["table"]],
+                options=["-gt", str(_COPY_GROUP)])
+            copied = gdal.VectorTranslate(gpkg, stage, options=options)
+            if copied is None:
+                raise RuntimeError("GDAL wrote nothing")
+            copied = None
+        except RuntimeError as exc:
+            log_warning(f"Layer {item['name']} not saved in {gpkg}: {exc}")
+            _drop_table(gpkg, item["table"])
+            return f"the GeoPackage write failed: {str(exc)[:200]}"
     written = _written_count(gpkg, item["table"])
     if written != item["count"]:
 
@@ -755,13 +913,15 @@ def _write_run_layers(plan: list, gpkg: str, context, busy, save: bool = True, t
         for item in plan:
             item["source"] = None
         _release([item for item in plan if item["id"] not in written])
+    aborted = threading.Event()
     try:
         if not done:
             if then is not None:
                 run_on_main_thread(then, timeout=30)
             return
-        run_on_main_thread(_repoint_when_idle, done, gpkg, busy, 0, save, then, before_save, timeout=30)
+        run_on_main_thread(_repoint_when_idle, done, gpkg, busy, 0, save, then, before_save, aborted, timeout=30)
     except Exception as exc:  # noqa: BLE001
+        aborted.set()
         log_warning(f"Layers written to {gpkg} not repointed: {exc}")
         _release(done)
         if then is not None:
@@ -771,13 +931,15 @@ def _write_run_layers(plan: list, gpkg: str, context, busy, save: bool = True, t
 
 
 def _repoint_when_idle(done: list, gpkg: str, busy, tries: int, save: bool = True, then=None,
-                       before_save=None) -> None:
+                       before_save=None, aborted: threading.Event | None = None) -> None:
 
     from qgis.PyQt.QtCore import QTimer
 
+    if aborted is not None and aborted.is_set():
+        return
     if busy is not None and busy() and tries < _IDLE_TRIES:
         QTimer.singleShot(_IDLE_WAIT_MS, lambda: _repoint_when_idle(done, gpkg, busy, tries + 1, save, then,
-                                                                    before_save))
+                                                                    before_save, aborted))
         return
     try:
         _repoint_now(done, gpkg, busy, save, before_save)
@@ -792,33 +954,37 @@ def _repoint_now(done: list, gpkg: str, busy, save: bool, before_save=None) -> N
         log_warning(f"Layers written to {gpkg} not repointed: a run stayed open")
         return
     project = QgsProject.instance()
+
+
+    changed_since = bool(project.isDirty())
     moved = []
     try:
-        for item in done:
-            layer = project.mapLayer(item["id"])
-            if item.get("raster"):
-                if (isinstance(layer, QgsRasterLayer) and layer.providerType() == "gdal"
-                        and layer.source() == item["uri"]):
-                    _repoint(layer, item["target"], "gdal")
-                    if layer.isValid():
-                        moved.append(item["name"])
-                    else:
-                        log_warning(f"Raster {item['name']} does not open from {item['target']}")
-                continue
+        with _canvas_frozen():
+            for item in done:
+                layer = project.mapLayer(item["id"])
+                if item.get("raster"):
+                    if (isinstance(layer, QgsRasterLayer) and layer.providerType() == "gdal"
+                            and layer.source() == item["uri"]):
+                        _repoint(layer, item["target"], "gdal", repaint=False)
+                        if layer.isValid():
+                            moved.append(item["name"])
+                        else:
+                            log_warning(f"Raster {item['name']} does not open from {item['target']}")
+                    continue
 
-            if (not isinstance(layer, QgsVectorLayer) or layer.providerType() != item["provider"]
-                    or layer.source() != item["uri"] or layer.isEditable()
-                    or layer.featureCount() != item["shown"]):
-                continue
-            uri = f"{gpkg}|layername={item['table']}"
-            _repoint(layer, uri, "ogr")
-            if not layer.isValid():
-                log_warning(f"Layer {item['name']} does not open from {uri}")
-                continue
-            if item["subset"] and not layer.setSubsetString(item["subset"]):
-                layer.setSubsetString("")
-            _save_style_inside(layer)
-            moved.append(item["name"])
+                if (not isinstance(layer, QgsVectorLayer) or layer.providerType() != item["provider"]
+                        or layer.source() != item["uri"] or layer.isEditable()
+                        or layer.featureCount() != item["shown"]):
+                    continue
+                uri = f"{gpkg}|layername={item['table']}"
+                _repoint(layer, uri, "ogr", repaint=False)
+                if not layer.isValid():
+                    log_warning(f"Layer {item['name']} does not open from {uri}")
+                    continue
+                if item["subset"] and (not layer.setSubsetString(item["subset"]) or layer.featureCount() < 0):
+                    layer.setSubsetString("")
+                _save_style_inside(layer)
+                moved.append(item["name"])
     finally:
         _release(done)
     if not moved:
@@ -827,6 +993,8 @@ def _repoint_now(done: list, gpkg: str, busy, save: bool, before_save=None) -> N
     refusal = layer_order.write_refusal(project) if save and project.fileName() else ""
     if refusal:
         log_warning(f"Project not written after its layers' save: {refusal}.")
+    elif save and project.fileName() and changed_since:
+        log("Project not written after its layers' save: it changed since, the user's next Save records both.")
     elif save and project.fileName():
         temp_folder_ready("agent")
 
@@ -853,6 +1021,24 @@ def _repoint_now(done: list, gpkg: str, busy, save: bool, before_save=None) -> N
 __all__ = ["register_persist_tools", "save_run_layers", "store_in_background"]
 
 
+def _project_file_path(fname: str) -> str:
+
+
+
+
+
+
+    text = str(fname or "").strip()
+    if not text:
+        return ""
+    lower = text.lower()
+    if lower.startswith("geopackage:"):
+        return text[len("geopackage:"):].split("?", 1)[0]
+    if "://" in text or (len(text) > 2 and ":" in text[2:] and not os.path.exists(text)):
+        return ""
+    return text
+
+
 def default_gpkg_path(layer_name: str = "") -> str | None:
 
 
@@ -861,13 +1047,11 @@ def default_gpkg_path(layer_name: str = "") -> str | None:
 
 
 
-    fname = QgsProject.instance().fileName()
+    fname = _project_file_path(QgsProject.instance().fileName())
     if not fname:
         folder = output_paths.exports_folder()
         stem = output_paths.safe_file_name(layer_name, "layers")
-        path, number = os.path.join(folder, f"{stem}.gpkg"), 2
-        while os.path.exists(path):
-            path, number = os.path.join(folder, f"{stem}_{number}.gpkg"), number + 1
+        path = output_paths.free_name(os.path.join(folder, f"{stem}.gpkg"))
         os.makedirs(folder, exist_ok=True)
         return path
     directory = os.path.dirname(fname)

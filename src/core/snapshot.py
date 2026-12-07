@@ -74,6 +74,8 @@ from .snapshot_files import (
     _backup_size,
     _copies_unchanged,
     _copy_files,
+    _listing,
+    _name_key,
     _remove_tree,
     _same_content,
     _sidecars,
@@ -112,6 +114,9 @@ from .snapshot_project import (
     _paths_back,
     _signals_blocked,
     name_kept,
+    project_document,
+    put_file_name,
+    write_document,
 )
 from .snapshot_report import (
     changed_layer_items,
@@ -509,8 +514,46 @@ def keep_ours_across(path: str):
     return moved
 
 
+
+def _temp_folder_back() -> None:
+
+    from qgis.PyQt.QtCore import QDir
+
+    path = QDir.tempPath() or next((os.environ[k] for k in ("TMPDIR", "TMP", "TEMP") if os.environ.get(k)), "")
+    if path and not os.path.isdir(path):
+        try:
+            os.makedirs(path, exist_ok=True)
+        except OSError as exc:
+            log_warning(f"QGIS's temp folder not made again before a restore ({path}): {exc}")
+
+def _project_states_match(before: dict, after: dict) -> bool:
+
+
+
+
+
+
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return before == after
+    if before.keys() != after.keys():
+        return False
+    for key, val in before.items():
+        if key == "layouts":
+            marks_then, marks_now = _layout_digests(val), _layout_digests(after[key])
+            if marks_then.keys() != marks_now.keys():
+                return False
+            for name, d_then in marks_then.items():
+                d_now = marks_now[name]
+                if d_then and d_then != d_now:
+                    return False
+        elif val != after[key]:
+            return False
+    return True
+
+
 class RunSnapshot:
     copy_kind = "none"
+    copy_reason = ""
     capture_ms = None
     def __init__(self, run_id: str):
         self.run_id = run_id
@@ -885,7 +928,9 @@ class RunSnapshot:
             try:
                 with name_kept(project, self.original_file, self.was_dirty), \
                         _paths_absolute(project, self.quiet) as own:
-                    ok = bool(project.write(self.project_path))
+                    ok = self.quiet and self._taken_copy(project)
+                    if not ok:
+                        ok = bool(project.write(self.project_path))
                 self.own_paths = own
                 if not ok:
 
@@ -894,18 +939,42 @@ class RunSnapshot:
             except Exception as exc:
                 log_warning(f"Snapshot write failed: {exc}")
         if self.quiet:
-
-
-            try:
-                layer_sections = _layer_handler_sections(project)
-                if layer_sections:
-                    with open(os.path.join(self.dir, LAYER_SECTIONS_FILE), "wb") as fh:
-                        fh.write(layer_sections)
-            except Exception as exc:  # noqa: BLE001
-                log_warning(f"Snapshot per-layer plugin sections not kept: {exc}")
+            self._save_layer_sections(project)
         return ok
 
-    def capture(self, layer_ids=None, reuse: bool = False) -> bool:
+    def _save_layer_sections(self, project) -> None:
+
+
+        try:
+            layer_sections = _layer_handler_sections(project)
+            target = os.path.join(self.dir, LAYER_SECTIONS_FILE)
+            if layer_sections:
+                with open(target, "wb") as fh:
+                    fh.write(layer_sections)
+            elif os.path.exists(target):
+                os.remove(target)
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"Snapshot per-layer plugin sections not kept: {exc}")
+
+    def _taken_copy(self, project) -> bool:
+
+
+        try:
+            doc = project_document(project, self.project_path)
+            if doc is not None:
+                write_document(doc, self.project_path)
+                return True
+            log_warning("Snapshot copy not taken from the document, saved by QGIS instead.")
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"Snapshot copy not taken from the document, saved by QGIS instead: {exc}")
+        with contextlib.suppress(OSError):
+            if os.path.isdir(self.project_path):
+                os.rmdir(self.project_path)
+            elif os.path.isfile(self.project_path):
+                os.remove(self.project_path)
+        return False
+
+    def capture(self, layer_ids=None, reuse: bool = False, remember: bool = True) -> bool:
 
 
 
@@ -944,13 +1013,21 @@ class RunSnapshot:
 
 
 
-        source = snapshot_watch.reusable() if reuse else None
+        source = snapshot_watch.reusable(project) if reuse else None
+
+        self.copy_reason = "" if source is not None or not reuse else snapshot_watch.stale_by() or "not reusable"
         snapshot_watch.watch(project)
         reused = source is not None and snapshot_watch.copy_parts(source[0], self.dir, source[5])
         if reused:
             _, self.quiet, self.own_paths, source_ids, source_state, _parts = source
+
+
+            if self.quiet:
+                self._save_layer_sections(project)
             ok = True
         else:
+            if source is not None:
+                self.copy_reason = "copy failed"
             ok = self._write_copy(project)
         self.layers = {}
         self.layer_ids = set(project.mapLayers().keys())
@@ -987,14 +1064,18 @@ class RunSnapshot:
             self.unbacked[key] = str(layer.name() or layer.id())
             self.unbacked_reasons[key] = REASON_UNSAVED_EDITS
         self.project_state = _project_state(project)
-        if reused and (self.layer_ids != source_ids or self.project_state != source_state):
+        if reused and (self.layer_ids != source_ids or not _project_states_match(source_state, self.project_state)):
+
 
             log_warning(f"Snapshot copy of {os.path.basename(source[0])} differs from the project, written instead.")
+            snapshot_watch.forget(source[0])
             snapshot_watch.remove_parts(self.dir)
             reused = False
+            self.copy_reason = "differs"
             ok = self._write_copy(project)
-        if ok:
-            snapshot_watch.remember(self.dir, self.quiet, self.own_paths, self.layer_ids, self.project_state)
+        if ok and remember:
+            snapshot_watch.remember(self.dir, self.quiet, self.own_paths, self.layer_ids, self.project_state,
+                                    project=project)
         self._pass = _FeaturePass(project, os.path.join(self.dir, "memory"),
                                   {lid: record.get("feature_count") for lid, record in self.layers.items()})
 
@@ -1097,7 +1178,8 @@ class RunSnapshot:
         copies = _backup_copies(folder, _sidecars(path))
         self.backups[lid] = copies
         self.path_backups[canonical] = copies
-        self._plan_copies(folder, copies, name or os.path.basename(path))
+        self._plan_copies(folder, copies, name or os.path.basename(path),
+                          on_share=canonical[:2] in ("\\\\", "//", "\\/", "/\\"))
 
         self.unbacked.pop(lid, None)
         return True
@@ -1149,19 +1231,24 @@ class RunSnapshot:
         return count
 
 
-    def _plan_copies(self, folder: str, copies: list, label: str) -> None:
+    def _plan_copies(self, folder: str, copies: list, label: str, on_share: bool = False) -> None:
 
 
+
+
+
+
+        if (on_share or self._copy_lock.locked()
+                or any(src[:2] in ("\\\\", "//", "\\/", "/\\") for src, _dst in copies)):
+            self.pending_copies.append((folder, copies, label))
+            return
         total = 0
         for src, _dst in copies:
             try:
                 total += _backup_size(src)
             except OSError:
                 continue
-
-
-
-        if total <= INLINE_BACKUP_BYTES and not self._copy_lock.locked():
+        if total <= INLINE_BACKUP_BYTES:
             reason = _copy_files(folder, copies, label)
             if reason:
                 raise OSError(self._copy_failed(copies, label, reason))
@@ -1303,6 +1390,19 @@ class RunSnapshot:
 
         earlier = {row[1] for rows in self._swept for row in rows if row[0] in ("copied", "shared")}
         made: dict = {row[3][0]: row[3][1] for rows in self._swept for row in rows if row[0] == "copied"}
+
+
+
+        per_folder: dict[str, int] = {}
+        seen_paths: set[str] = set()
+        for item_lid, _name, item_path in items:
+            if item_lid in earlier or item_path in seen_paths:
+                continue
+            seen_paths.add(item_path)
+            parent_key = _name_key(os.path.dirname(item_path) or ".")
+            per_folder[parent_key] = per_folder.get(parent_key, 0) + 1
+        listings: dict[str, dict | None] = {}
+        resolved_paths: dict[str, str] = {}
         for lid, name, path in items:
             if stop is not None and stop():
                 break
@@ -1310,9 +1410,23 @@ class RunSnapshot:
             if lid in earlier:
                 continue
             try:
-                if not os.path.isfile(path):
+                canonical = resolved_paths.get(path)
+                if canonical is not None:
+                    if canonical in made or canonical in self.path_backups or canonical in self.file_backups:
+                        out.append(("shared", lid, name, canonical))
+                        continue
+                parent = os.path.dirname(path) or "."
+                parent_key = _name_key(parent)
+                if parent_key not in listings:
+                    listings[parent_key] = _listing(parent) if per_folder.get(parent_key, 0) > 1 else None
+                names = listings[parent_key]
+                exists = (bool(names.get(_name_key(os.path.basename(path))))
+                          if names is not None else os.path.isfile(path))
+                if not exists:
                     continue
-                canonical = resolved(path)
+                if canonical is None:
+                    canonical = resolved(path)
+                    resolved_paths[path] = canonical
                 if canonical in made or canonical in self.path_backups or canonical in self.file_backups:
                     out.append(("shared", lid, name, canonical))
                     continue
@@ -1324,7 +1438,7 @@ class RunSnapshot:
                     out.append(("unbacked", lid, name, None))
                     continue
                 folder = _backup_folder(self.dir, lid)
-                copies = _backup_copies(folder, _sidecars(path))
+                copies = _backup_copies(folder, _sidecars(path, names))
                 reason = _copy_files(folder, copies, name or os.path.basename(path))
             except Exception as exc:  # noqa: BLE001
                 out.append(("failed", lid, name, f"{type(exc).__name__}: {exc}"))
@@ -1557,7 +1671,11 @@ class RunSnapshot:
                 log_warning(f"Restore of run {self.run_id[:8]} refused: still copying {named}")
                 return {"ok": False, "refused": True, "project_read": False, "still_saving": writing,
                         "message": f"Still saving {named}; it finishes within seconds."}
-            result = self._restore_now(file_name, extra_copies, own_saves)
+            from . import crash_recovery
+
+
+            with crash_recovery.restoring():
+                result = self._restore_now(file_name, extra_copies, own_saves)
         _refresh_canvas()
         return result
 
@@ -1723,7 +1841,8 @@ class RunSnapshot:
         for lid, copies in self.backups.items():
             record = self.layers.get(lid) or {}
             path = record.get("path")
-            if path and os.path.isfile(path) and _unchanged(path, record) and (
+            same_path = bool(path and copies and self._path_key(copies[0][0]) == self._path_key(path))
+            if same_path and os.path.isfile(path) and _unchanged(path, record) and (
                     len(copies) < 2 or _copies_unchanged(copies)):
                 continue
             groups.append(list(copies))
@@ -1746,11 +1865,22 @@ class RunSnapshot:
 
 
 
-        if not self.captured or self.was_dirty:
+        if not self.captured:
             return False
         project = QgsProject.instance()
         try:
-            if project.isDirty():
+
+
+            reusable = snapshot_watch.reusable(project)
+            if reusable is not None and reusable[0] == self.dir and bool(project.isDirty()) == self.was_dirty:
+                layers = project.mapLayers()
+                if (set(layers) == self.layer_ids
+                        and not any(layer.providerType() == "memory"
+                                    or (hasattr(layer, "isEditable") and layer.isEditable())
+                                    for layer in layers.values())
+                        and not self._groups_to_put_back()):
+                    return True
+            if self.was_dirty or project.isDirty():
                 return False
             layers = project.mapLayers()
             if set(layers) != self.layer_ids or set(self.layers) != self.layer_ids:
@@ -1762,7 +1892,9 @@ class RunSnapshot:
                 if before.get("style") is None or any(before.get(key) != now.get(key) for key in (
                         "name", "source", "provider", "crs", "feature_count", "stamp", "style", "subset")):
                     return False
-            if _project_state(project) != self.project_state:
+            now_state = _project_state(project)
+            if (now_state != self.project_state
+                    or any(not d for d in _layout_digests(now_state.get("layouts")).values())):
                 return False
             return not self._groups_to_put_back()
         except Exception as exc:  # noqa: BLE001
@@ -1813,8 +1945,13 @@ class RunSnapshot:
 
 
         designers = designer_guard.open_layouts()
+        layout_3d = designer_guard.holds_3d()
         designer_guard.before_own_read()
         project.clear()
+        if layout_3d:
+
+
+            designer_guard.settle_deletes()
         files_restored = []
 
 
@@ -1868,8 +2005,15 @@ class RunSnapshot:
             todo = held
         project_ok = False
         try:
-            with read_back(), _no_transform_prompt():
-                project_ok = bool(project.read(source))
+
+
+            for _attempt in range(2):
+                _temp_folder_back()
+                with read_back(), _no_transform_prompt():
+                    project_ok = bool(project.read(source))
+                if project_ok:
+                    break
+                log_warning(f"Snapshot read failed: {project.error() or 'QGIS gave no reason'}")
         except Exception as exc:
             log_warning(f"Snapshot read failed: {exc}")
         finally:
@@ -1886,7 +2030,9 @@ class RunSnapshot:
 
                 if self._undo_own_save(kept, own_saves):
                     saved = self._same_as_saved(kept)
-            project.setFileName(kept)
+
+
+            put_file_name(project, kept if project_ok else "")
 
             project.setDirty(not (project_ok and saved))
         except Exception:  # nosec B110
@@ -1918,6 +2064,10 @@ class RunSnapshot:
         ok = project_ok and not file_restore_errors and not refill_errors
         if project_ok:
             self._restamp(layouts=True)
+        if ok and self.quiet:
+            snapshot_watch.watch(project)
+            snapshot_watch.remember(self.dir, self.quiet, self.own_paths, self.layer_ids, self.project_state,
+                                    project=project)
         log(f"Snapshot restored for run {self.run_id[:8]}: project={'ok' if project_ok else 'failed'}, "
             f"files={len(files_restored)}, file errors={len(file_restore_errors)}, "
             f"memory layers refilled={refilled}, memory layers incomplete={len(refill_errors)}")
@@ -1950,7 +2100,7 @@ class RunSnapshot:
                 "memory_layers_refilled": refilled,
                 "memory_layers_incomplete": refill_errors, "message": message}
 
-    def files_blocked_now(self, extra_copies=(), strict: bool = False) -> dict | None:
+    def files_blocked_now(self, extra_copies=(), strict: bool = False, freed_layers=None) -> dict | None:
 
 
 
@@ -1960,7 +2110,11 @@ class RunSnapshot:
 
 
         freed = set()
-        for layer in () if strict else QgsProject.instance().mapLayers().values():
+        layers_to_free = (freed_layers if freed_layers is not None
+                          else (() if strict else QgsProject.instance().mapLayers().values()))
+        for layer in layers_to_free:
+            if layer is None:
+                continue
             path = source_path(layer)
             if path:
                 freed.add(os.path.normcase(os.path.abspath(path)))
@@ -2055,6 +2209,34 @@ class RunSnapshot:
             groups.setdefault(self._path_key(pairs[0][0]), pairs)
         return groups
 
+    def _link_unchanged_group(self, pairs: list, other_hash=None) -> bool:
+
+
+
+
+
+
+        path = resolved(str(pairs[0][0]))
+        if path in self.file_backups or not os.path.isfile(path):
+            return False
+        if not all(os.path.isfile(dst) for _src, dst in pairs):
+            return False
+        number = max(getattr(self, "_file_backup_number", 0), len(self.file_backups))
+        while os.path.lexists(os.path.join(self.dir, "files", f"{number:03d}")):
+            number += 1
+        self._file_backup_number = number + 1
+        folder = os.path.join(self.dir, "files", f"{number:03d}")
+        copies = _backup_copies(folder, [src for src, _dst in pairs])
+        try:
+            os.makedirs(folder, exist_ok=True)
+            for (_src, other_dst), (_s, dst) in zip(pairs, copies):
+                os.link(other_dst, dst)
+        except OSError:
+            _remove_tree(folder, "Snapshot backup link")
+            return False
+        self.file_backups[path] = {"copies": copies, "stamp": _stamp(path), "hash": other_hash}
+        return True
+
     def keep_files_of(self, other: RunSnapshot) -> int:
 
 
@@ -2063,17 +2245,29 @@ class RunSnapshot:
 
 
 
-        paths = [pairs[0][0] for pairs in other.file_groups().values()]
-        paths = [path for path in paths if os.path.splitext(path)[1].lower() not in (".qgs", ".qgz")]
-        if not paths:
-            return 0
+
+        changed_keys = {self._path_key(g[0][0]) for g in other._groups_to_put_back() if g}
+        linked = 0
+        paths_to_copy = []
+        for key, pairs in other.file_groups().items():
+            if not pairs or os.path.splitext(pairs[0][0])[1].lower() in (".qgs", ".qgz"):
+                continue
+            if key not in changed_keys:
+                real = resolved(str(pairs[0][0]))
+                other_hash = (other.file_backups.get(real) or {}).get("hash")
+                if self._link_unchanged_group(pairs, other_hash=other_hash):
+                    linked += 1
+                    continue
+            paths_to_copy.append(pairs[0][0])
+        if not paths_to_copy:
+            return linked
         try:
-            count = self.backup_files(paths)
+            count = self.backup_files(paths_to_copy)
             self.run_pending_copies()
         except OSError as exc:
             log_warning(f"After-run copy of the run's files failed: {exc}")
-            return 0
-        return count
+            return linked
+        return linked + count
 
     def _source_to_read(self, project) -> str:
 

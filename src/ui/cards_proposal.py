@@ -166,16 +166,21 @@ class _EntityMark(QWidget):
 
     def paintEvent(self, event):  # noqa: N802
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(self._colour)
-        painter.drawEllipse(QRectF(self.rect()))
-        font = painter.font()
-        font.setPointSize(_ENTITY_INITIAL_PT)
-        font.setBold(True)
-        painter.setFont(font)
-        painter.setPen(QColor(Qt.GlobalColor.white))
-        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self._initial)
+        if not painter.isActive():
+            return
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(self._colour)
+            painter.drawEllipse(QRectF(self.rect()))
+            font = painter.font()
+            font.setPointSize(_ENTITY_INITIAL_PT)
+            font.setBold(True)
+            painter.setFont(font)
+            painter.setPen(QColor(Qt.GlobalColor.white))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self._initial)
+        finally:
+            painter.end()
 
 
 class _Meter(QWidget):
@@ -190,12 +195,17 @@ class _Meter(QWidget):
 
     def paintEvent(self, event):  # noqa: N802
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(Qt.PenStyle.NoPen)
-        for i in range(_METER_BARS):
-            painter.setBrush(qcolor(self._colour if i < self._filled else LINE_STRONG))
-            x = i * (_METER_BAR_W + _METER_GAP)
-            painter.drawRoundedRect(QRectF(x, 0, _METER_BAR_W, _METER_BAR_H), 1.5, 1.5)
+        if not painter.isActive():
+            return
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setPen(Qt.PenStyle.NoPen)
+            for i in range(_METER_BARS):
+                painter.setBrush(qcolor(self._colour if i < self._filled else LINE_STRONG))
+                x = i * (_METER_BAR_W + _METER_GAP)
+                painter.drawRoundedRect(QRectF(x, 0, _METER_BAR_W, _METER_BAR_H), 1.5, 1.5)
+        finally:
+            painter.end()
 
 
 class _Word(ElidedLabel):

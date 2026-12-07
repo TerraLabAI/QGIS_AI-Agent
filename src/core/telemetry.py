@@ -72,7 +72,7 @@ SEND_TIMEOUT_MS = 8_000
 
 
 LIFECYCLE = frozenset({
-    ev.PLUGIN_FIRST_OPEN, ev.PLUGIN_OPENED, ev.PLUGIN_ACTIVATED,
+    ev.PLUGIN_FIRST_OPEN, ev.PLUGIN_OPENED, ev.PLUGIN_ACTIVATED, ev.PLUGIN_ERROR, ev.PLUGIN_UPDATED,
     ev.TELEMETRY_OPT_CHANGED, ev.TUTORIAL_OPENED, ev.PAIRING_STARTED, ev.PAIRING_FAILED, ev.PAIRING_CANCELLED,
 })
 
@@ -227,7 +227,9 @@ def clean(properties: dict | None) -> dict:
             out[key] = value
         elif isinstance(value, str):
             text = value.strip()
-            plain = (len(text) <= STRING_MAX and "/" not in text and "\\" not in text and "," not in text
+
+            max_len = 160 if key == "where" else STRING_MAX
+            plain = (len(text) <= max_len and "/" not in text and "\\" not in text and "," not in text
                      and "@" not in text and not any(ord(c) < 32 for c in text))
             if ((key == "route" and _ROUTE.fullmatch(text)) or plain) and scrub_secrets(text) == text:
                 out[key] = text
@@ -398,6 +400,7 @@ class _TelemetryFlushTask(QgsTask):
 
     def run(self) -> bool:
         attempts = 1 if self._final else 2
+        payload = [{k: v for k, v in ev_row.items() if k != "_retried"} for ev_row in self._events]
         for attempt in range(attempts):
             if self.isCanceled():
                 return False
@@ -406,7 +409,7 @@ class _TelemetryFlushTask(QgsTask):
                 from ..api.terralab_client import TerraLabClient
 
                 result = TerraLabClient().send_telemetry_batch(
-                    self._events, self._auth, timeout_ms=FINAL_TIMEOUT_MS if self._final else SEND_TIMEOUT_MS)
+                    payload, self._auth, timeout_ms=FINAL_TIMEOUT_MS if self._final else SEND_TIMEOUT_MS)
                 if not isinstance(result, dict) or not result.get("error"):
                     return True
             except Exception:  # nosec B110
@@ -420,13 +423,25 @@ class _TelemetryFlushTask(QgsTask):
                     time.sleep(0.1)
         return False
 
-    def finished(self, _result: bool) -> None:
+    def finished(self, result: bool) -> None:
         self._auth.clear()
+        if not result and not self._final and self._events:
+            requeue = [dict(row, _retried=True) for row in self._events if not row.get("_retried")]
+            if requeue:
+                with _lock:
+                    _batch[:0] = requeue
+                    _trim_locked()
         self._events.clear()
+
+        def _drop(task=self):
+            try:
+                _inflight.remove(task)
+            except ValueError:
+                pass
         try:
-            _inflight.remove(self)
-        except ValueError:
-            pass
+            QTimer.singleShot(0, _drop)
+        except Exception:  # noqa: BLE001
+            _drop()
 
 
 def _start_flush_task(events: list, auth: dict, final: bool = False) -> None:

@@ -85,15 +85,28 @@ def _vector_uri_for(path: str) -> str:
     try:
         from osgeo import gdal
 
-        gdal.UseExceptions()
+        from ..core import security
+
         name = os.path.splitext(os.path.basename(path))[0]
         gpkg = os.path.join(os.path.dirname(path), f"{name}.gpkg")
+        if not security.fits_path(gpkg, len("-journal")):
+            return path
 
         source = gdal.OpenEx(path, gdal.OF_VECTOR)
-        sheets = [source.GetLayer(i) for i in range(source.GetLayerCount())]
-        first = max(sheets, key=lambda sheet: sheet.GetFeatureCount()).GetName() if sheets else None
-        gdal.VectorTranslate(gpkg, source, format="GPKG", layerName=name, layers=[first] if first else None)
-        source = None
+        if source is None:
+            return path
+        try:
+            sheets = [source.GetLayer(i) for i in range(source.GetLayerCount())]
+            first = max(sheets, key=lambda sheet: sheet.GetFeatureCount()).GetName() if sheets else None
+            translated = gdal.VectorTranslate(gpkg, source, format="GPKG", layerName=name,
+                                              layers=[first] if first else None)
+            if translated is None:
+                return path
+            close_dataset(translated)
+            translated = None
+        finally:
+            close_dataset(source)
+            source = None
     except Exception as exc:  # noqa: BLE001
         log_warning(f"GeoPackage conversion skipped for {os.path.basename(path)}: {exc}")
         return path
@@ -162,18 +175,23 @@ def _json_object(text: str, array_key: str) -> dict:
         return json.loads(text)
 
 
+_GEOJSON_WRITE_BATCH = 512
+
+
 def _feature_collection_file(features: list, layer_name: str, subdir: str) -> str:
 
     tmp_dir = create_managed_temp_dir(subdir)
     safe = file_stem(layer_name, "layer")
     path = os.path.join(tmp_dir, f"{safe}.geojson")
+    encode = json.JSONEncoder(separators=(",", ":")).encode
+    total = len(features)
     with open(path, "w", encoding="utf-8") as handle, gc_paused():
-        handle.write('{"type": "FeatureCollection", "features": [')
-        for index, feature in enumerate(features):
-            if index:
-                handle.write(",\n")
-            handle.write(json.dumps(feature))
-            breathe(index)
+        handle.write('{"type":"FeatureCollection","features":[')
+        for start in range(0, total, _GEOJSON_WRITE_BATCH):
+            if start:
+                handle.write(",")
+            handle.write(encode(features[start:start + _GEOJSON_WRITE_BATCH])[1:-1])
+            breathe(start)
         handle.write("]}")
     return path
 
@@ -477,8 +495,9 @@ _TOTAL_TIMEOUT_FACTOR = 3
 
 
 _OSM_RECENT: dict[str, tuple[float, str, bytes]] = {}
+_OSM_RECENT_LOCK = threading.Lock()
 _OSM_RECENT_SECONDS = 600
-_OSM_RECENT_BYTES = 200 * 1024 * 1024
+_OSM_RECENT_BYTES = 32 * 1024 * 1024
 
 _OSM_RECENT_MIN_BYTES = 1024 * 1024
 
@@ -487,30 +506,32 @@ def _osm_recent(query: str):
 
     import time
 
-    entry = _OSM_RECENT.get(query)
-    if entry is None:
-        return None
-    stamped, endpoint, raw = entry
-    if time.monotonic() - stamped > _OSM_RECENT_SECONDS:
-        _OSM_RECENT.pop(query, None)
-        return None
-    return endpoint, raw
+    with _OSM_RECENT_LOCK:
+        entry = _OSM_RECENT.get(query)
+        if entry is None:
+            return None
+        stamped, endpoint, raw = entry
+        if time.monotonic() - stamped > _OSM_RECENT_SECONDS:
+            _OSM_RECENT.pop(query, None)
+            return None
+        return endpoint, raw
 
 
 def _osm_remember(query: str, endpoint: str, raw: bytes) -> None:
     import time
 
     now = time.monotonic()
-    for key, (stamped, _e, _r) in list(_OSM_RECENT.items()):
-        if now - stamped > _OSM_RECENT_SECONDS:
-            _OSM_RECENT.pop(key, None)
     size = len(raw)
     if size > _OSM_RECENT_BYTES or size < _OSM_RECENT_MIN_BYTES:
         return
-    while _OSM_RECENT and sum(len(r) for _s, _e, r in _OSM_RECENT.values()) + size > _OSM_RECENT_BYTES:
-        oldest = min(_OSM_RECENT, key=lambda k: _OSM_RECENT[k][0])
-        _OSM_RECENT.pop(oldest, None)
-    _OSM_RECENT[query] = (now, endpoint, raw)
+    with _OSM_RECENT_LOCK:
+        for key, (stamped, _e, _r) in list(_OSM_RECENT.items()):
+            if now - stamped > _OSM_RECENT_SECONDS:
+                _OSM_RECENT.pop(key, None)
+        while _OSM_RECENT and sum(len(r) for _s, _e, r in _OSM_RECENT.values()) + size > _OSM_RECENT_BYTES:
+            oldest = min(_OSM_RECENT, key=lambda k: _OSM_RECENT[k][0])
+            _OSM_RECENT.pop(oldest, None)
+        _OSM_RECENT[query] = (now, endpoint, raw)
 
 
 
@@ -526,7 +547,7 @@ _MAX_ROUTE_WAYPOINTS = 25
 
 
 
-_PORTAL_PARSERS = frozenset({"data_gouv", "opendatasoft", "ckan", "socrata", "arcgis_hub"})
+_PORTAL_PARSERS = frozenset({"opendatasoft", "ckan", "socrata"})
 
 
 def _open_data_portals() -> dict:

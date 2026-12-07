@@ -38,7 +38,9 @@ from ..core import drafts
 from ..core.settings import account_tag
 from .card_base import reduced_motion
 from .cards_click import PressSurface
-from .font_scale import scale_qss_font_px
+from .confirm_dialog import ask_confirm
+from .font_scale import scale_px_length, scale_qss_font_px
+from .history_popup import group_threads
 from .icons import icon_for, pixmap_for
 from .shared import CHAT_PANEL_OBJECT, released_on
 from .style import (
@@ -53,18 +55,21 @@ from .style import (
     INK_2,
     INK_3,
     LINE,
+    LINE_STRONG,
     MOTION_HOVER_MS,
     MOTION_MOVE_MS,
     PAGE,
     RADIUS_CHIP,
     RADIUS_CONTROL,
+    RED,
     SPACE_TIGHT,
     WEIGHT_MEDIUM,
     accent_color,
+    keyboard_ring,
     qcolor,
     repolish,
 )
-from .widgets import ElidedLabel, plain_tip
+from .widgets import ElidedLabel, IconButton, paint_keyboard_ring, plain_tip
 
 EXPANDED_WIDTH = 240
 COLLAPSED_WIDTH = 36
@@ -80,6 +85,7 @@ _GLYPH = 18
 _GLYPH_SLOT = 20
 _PAD = 8
 _GAP = 8
+_BIN_PX = 26
 _SLIDE_MS = MOTION_MOVE_MS
 
 
@@ -97,14 +103,16 @@ _QSS = scale_qss_font_px(
     f"QLabel#sidebarUpgrade {{ font-size: {FONT_BASE}px; font-weight: {WEIGHT_MEDIUM}; color: {ACCENT_INK};"
     " background: transparent; border: none; }"
     f"QLabel#sidebarMicro {{ font-size: {FONT_MICRO}px; font-weight: {WEIGHT_MEDIUM}; color: {INK_3};"
-    " padding: 4px 8px 8px 8px; background: transparent; border: none; }"
+    " padding: 8px 8px 4px 8px; background: transparent; border: none; }"
+    f"QLabel#sidebarDraft {{ font-size: {FONT_MICRO}px; font-weight: {WEIGHT_MEDIUM}; color: {INK_3};"
+    " padding: 0; background: transparent; border: none; }"
     f"QFrame#sidebarGlide {{ background: {HOVER_ON}; border: none;"
     f" border-radius: {RADIUS_CONTROL}px; }}"
     f"QFrame#sidebarRule {{ background: {LINE}; border: none; max-height: 1px; min-height: 1px; }}"
     "QScrollArea#sidebarScroll { background: transparent; border: none; }"
     "QScrollArea#sidebarScroll > QWidget > QWidget { background: transparent; }"
     "QScrollBar:vertical { background: transparent; width: 6px; margin: 2px 1px; }"
-    f"QScrollBar::handle:vertical {{ background: {LINE}; border-radius: {RADIUS_CHIP}px; min-height: 24px; }}"
+    f"QScrollBar::handle:vertical {{ background: {LINE_STRONG}; border-radius: {RADIUS_CHIP}px; min-height: 24px; }}"
     "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
     "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
 )
@@ -123,14 +131,18 @@ class _Row(PressSurface):
 
 
     hovered = pyqtSignal(object)
+    delete_clicked = pyqtSignal()
 
-    def __init__(self, glyph: str, text: str, role: str = "sidebarNav", parent=None, color=None):
+    def __init__(self, glyph: str, text: str, role: str = "sidebarNav", parent=None, color=None,
+                 deletable: bool = False):
 
         super().__init__(parent, Qt.FocusPolicy.StrongFocus)
         self._glyph_name = glyph
         self._color = color
         self._on = False
-        self.setFixedHeight(ROW_PX)
+        self._hover = False
+        self._copy_visible = True
+        self.setFixedHeight(scale_px_length(ROW_PX))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
@@ -138,9 +150,12 @@ class _Row(PressSurface):
         row = QHBoxLayout(self)
         row.setContentsMargins(_PAD, 0, _PAD, 0)
         row.setSpacing(_GAP)
+        self._row_layout = row
         self._glyph = QLabel(self)
         self._glyph.setFixedSize(_GLYPH_SLOT, _GLYPH_SLOT)
         self._glyph.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if not glyph:
+            self._glyph.hide()
         row.addWidget(self._glyph, 0, Qt.AlignmentFlag.AlignVCenter)
 
 
@@ -152,10 +167,17 @@ class _Row(PressSurface):
         row.addWidget(self._text, 1, Qt.AlignmentFlag.AlignVCenter)
 
         self._draft = QLabel(self.tr("Draft"), self)
-        self._draft.setObjectName("sidebarMicro")
+        self._draft.setObjectName("sidebarDraft")
         self._draft.hide()
         row.addWidget(self._draft, 0, Qt.AlignmentFlag.AlignVCenter)
         self._draft_on = False
+        self._delete = None
+        if deletable:
+            self._delete = IconButton(self, "trash", 14, self.tr("Delete chat"))
+            self._delete.setAccessibleName(self.tr("Delete chat: {title}").format(title=text))
+            self._delete.setFixedSize(_BIN_PX, _BIN_PX)
+            self._delete.clicked.connect(self.delete_clicked.emit)
+            self._delete.hide()
         self.setToolTip(plain_tip(text))
         self._paint_glyph()
 
@@ -166,13 +188,28 @@ class _Row(PressSurface):
         color = self._color if self._color is not None else qcolor(INK_2)
         self._glyph.setPixmap(pixmap_for(self, self._glyph_name, _GLYPH, color))
 
+    def _sync_delete(self) -> None:
+        if self._delete is None:
+            return
+        showing = self._hover and self._copy_visible
+        self._delete.setVisible(showing)
+        if showing:
+            self._delete.move(self.width() - _BIN_PX - 2, (self.height() - _BIN_PX) // 2)
+            self._delete.raise_()
+        right = (_BIN_PX + 4) if showing else _PAD
+        self._row_layout.setContentsMargins(_PAD, 0, right, 0)
+        self._draft.setVisible(self._copy_visible and self._draft_on and not showing)
+
     def set_copy_visible(self, visible: bool) -> None:
-        self._text.setVisible(visible)
-        self._draft.setVisible(visible and self._draft_on)
+        self._copy_visible = bool(visible)
+        self._text.setVisible(self._copy_visible)
+        self._draft.setVisible(self._copy_visible and self._draft_on)
+        self._sync_delete()
 
     def set_draft(self, on: bool) -> None:
         self._draft_on = bool(on)
-        self._draft.setVisible(self._draft_on and self._text.isVisibleTo(self))
+        self._draft.setVisible(self._draft_on and self._copy_visible and not (
+            self._delete is not None and self._delete.isVisibleTo(self)))
         self._describe()
 
     def _describe(self) -> None:
@@ -191,16 +228,26 @@ class _Row(PressSurface):
         self._text.setText(text)
         self.setToolTip(plain_tip(text))
         self.setAccessibleName(text)
+        if self._delete is not None:
+            self._delete.setAccessibleName(self.tr("Delete chat: {title}").format(title=text))
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._sync_delete()
 
     def enterEvent(self, event):  # noqa: N802
         super().enterEvent(event)
+        self._hover = True
         self.hovered.emit(self)
+        self._sync_delete()
         if self._text.objectName() == "sidebarRecent" and not self._on:
             self._text.setProperty("on", True)
             repolish(self._text)
 
     def leaveEvent(self, event):  # noqa: N802
         super().leaveEvent(event)
+        self._hover = False
+        self._sync_delete()
         if self._text.objectName() == "sidebarRecent" and not self._on:
             self._text.setProperty("on", False)
             repolish(self._text)
@@ -220,9 +267,7 @@ class _Row(PressSurface):
         self.update()
 
     def paintEvent(self, event):  # noqa: N802
-
-
-        if self._on or self.hasFocus():
+        if self._on:
             from qgis.PyQt.QtCore import QRectF
             from qgis.PyQt.QtGui import QPainter
 
@@ -235,6 +280,7 @@ class _Row(PressSurface):
             finally:
                 painter.end()
         super().paintEvent(event)
+        paint_keyboard_ring(self, RADIUS_CONTROL)
 
     def changeEvent(self, event):  # noqa: N802
         super().changeEvent(event)
@@ -295,6 +341,7 @@ class ChatSidebar(QWidget):
     new_thread_requested = pyqtSignal()
     search_requested = pyqtSignal()
     thread_selected = pyqtSignal(str)
+    thread_delete_requested = pyqtSignal(str)
     upgrade_requested = pyqtSignal()
     upgrade_shown = pyqtSignal()
 
@@ -306,8 +353,11 @@ class ChatSidebar(QWidget):
         self._collapsed = False
         self._open = False
         self._threads: list = []
+        self._ordered_threads: list = []
+        self._current_project = ""
         self._current_thread = ""
         self._recent_rows: list = []
+        self._section_labels: list = []
         self._shown_threads: list = []
         self._copy: list = []
         self.setFixedWidth(EXPANDED_WIDTH)
@@ -389,7 +439,8 @@ class ChatSidebar(QWidget):
         button.setIcon(icon_for(button, glyph, _GLYPH, qcolor(INK_3)))
         button.setIconSize(self._glyph_size())
         button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        keyboard_ring(button)
         button.setAutoRaise(True)
         button.setToolTip(tooltip)
         button.setAccessibleName(tooltip)
@@ -411,6 +462,7 @@ class ChatSidebar(QWidget):
 
     def set_project(self, path: str) -> None:
 
+        self._current_project = str(path or "")
         name = _project_name(path)
         self._workspace.setText(name or self.tr("Unsaved project"))
 
@@ -424,28 +476,39 @@ class ChatSidebar(QWidget):
 
 
         threads = threads[:MAX_RECENT_ROWS]
-        shown = [(str(i.get("id") or ""), str(i.get("title") or "")) for i in threads]
+        sections = group_threads(threads, self._current_project)
+        ordered = [item for _label, rows in sections for item in rows]
+        shown = [(
+            str(i.get("id") or ""),
+            str(i.get("title") or ""),
+            str(i.get("updated_at") or i.get("updated_at_iso") or ""),
+            str(i.get("project_path") or ""),
+        ) for i in ordered]
         if shown == self._shown_threads and len(self._recent_rows) == len(shown):
             self._threads = threads
+            self._ordered_threads = ordered
             self.set_current_thread(self._current_thread)
             return
         self._threads = threads
-        same_rows = ([i for i, _ in shown] == [i for i, _ in self._shown_threads]
-                     and len(self._recent_rows) == len(shown))
+        self._ordered_threads = ordered
+        same_layout = (
+            [(i[0], i[2], i[3]) for i in shown] == [(i[0], i[2], i[3]) for i in self._shown_threads]
+            and len(self._recent_rows) == len(shown)
+        )
         self._shown_threads = shown
-        if same_rows:
+        if same_layout:
 
 
-            for row, item in zip(self._recent_rows, threads):
+            for row, item in zip(self._recent_rows, ordered):
                 row.set_text(str(item.get("title") or self.tr("Untitled chat")).strip())
             self.set_current_thread(self._current_thread)
             return
-        self._rebuild()
+        self._rebuild(sections)
 
     def set_current_thread(self, thread_id: str) -> None:
         self._current_thread = str(thread_id or "")
         with_drafts = drafts.chats_with_drafts(account_tag())
-        for row, item in zip(self._recent_rows, self._threads):
+        for row, item in zip(self._recent_rows, self._ordered_threads):
             thread = str(item.get("id") or "")
             row.set_on(thread == self._current_thread)
 
@@ -468,27 +531,69 @@ class ChatSidebar(QWidget):
     def threads(self) -> list:
         return list(self._threads)
 
-    def _rebuild(self) -> None:
-        for row in self._recent_rows:
-            self._rows.removeWidget(row)
-            row.hide()
-            row.setParent(None)
-            row.deleteLater()
+    def _rebuild(self, sections: list | None = None) -> None:
+        for widget in (*self._recent_rows, *self._section_labels):
+            self._rows.removeWidget(widget)
+            widget.hide()
+            widget.setParent(None)
+            widget.deleteLater()
         self._recent_rows = []
+        self._section_labels = []
+        if sections is None:
+            sections = group_threads(self._threads, self._current_project)
+        self._ordered_threads = [item for _label, rows in sections for item in rows]
         at = self._recents_at
-        for item in self._threads:
-            thread_id = str(item.get("id") or "")
-            title = str(item.get("title") or self.tr("Untitled chat")).strip()
-            row = _Row("", title, "sidebarRecent", self._host)
-            row.clicked.connect(lambda _c=False, t=thread_id: self.thread_selected.emit(t))
-            row.hovered.connect(self._host.glide_to)
-            row.set_on(thread_id == self._current_thread)
-            row.set_copy_visible(not self._collapsed)
-            self._rows.insertWidget(at, row)
-            self._recent_rows.append(row)
+        for label, items in sections:
+            head = QLabel(label, self._host)
+            head.setObjectName("sidebarMicro")
+            head.setVisible(not self._collapsed)
+            self._rows.insertWidget(at, head)
+            self._section_labels.append(head)
             at += 1
+            for item in items:
+                thread_id = str(item.get("id") or "")
+                title = str(item.get("title") or self.tr("Untitled chat")).strip()
+                row = _Row("", title, "sidebarRecent", self._host, deletable=True)
+                row.clicked.connect(lambda _c=False, t=thread_id: self.thread_selected.emit(t))
+                row.delete_clicked.connect(lambda t=thread_id: self._on_delete(t))
+                row.hovered.connect(self._host.glide_to)
+                row.set_on(thread_id == self._current_thread)
+                row.set_copy_visible(not self._collapsed)
+                row.setVisible(not self._collapsed)
+                self._rows.insertWidget(at, row)
+                self._recent_rows.append(row)
+                at += 1
         self.set_current_thread(self._current_thread)
-        self._recents_label.setVisible(bool(self._threads) and not self._collapsed)
+        self._recents_label.setVisible(False)
+
+    def _on_delete(self, thread_id: str) -> None:
+
+        title = next((str(t.get("title") or "") for t in self._threads
+                      if str(t.get("id") or "") == thread_id), "")
+        host = self.window()
+        if not ask_confirm(
+            host,
+            window_title=self.tr("Delete chat"),
+            title=self.tr("Delete chat?"),
+            points=(("trash", self.tr('This deletes "{title}" and the project versions saved with it. '
+                                      "It cannot be undone.").format(title=title or self.tr("Untitled chat"))),),
+            cancel_text=self.tr("Cancel"),
+            confirm_text=self.tr("Delete chat"),
+            glyph="trash",
+            accent=RED,
+            danger=True,
+        ):
+            return
+        self._threads = [t for t in self._threads if str(t.get("id") or "") != thread_id]
+        sections = group_threads(self._threads, self._current_project)
+        self._shown_threads = [(
+            str(i.get("id") or ""),
+            str(i.get("title") or ""),
+            str(i.get("updated_at") or i.get("updated_at_iso") or ""),
+            str(i.get("project_path") or ""),
+        ) for _label, rows in sections for i in rows]
+        self._rebuild(sections)
+        self.thread_delete_requested.emit(thread_id)
 
     def host_is_wide(self) -> bool:
 
@@ -545,7 +650,9 @@ class ChatSidebar(QWidget):
             if isinstance(widget, _Row):
                 widget.set_copy_visible(show_copy)
             else:
-                widget.setVisible(show_copy and bool(self._threads))
+                widget.setVisible(False)
+        for head in self._section_labels:
+            head.setVisible(show_copy)
         for row in self._recent_rows:
             row.set_copy_visible(show_copy)
             row.setVisible(show_copy)
@@ -553,6 +660,11 @@ class ChatSidebar(QWidget):
         self._mark.setVisible(show_copy)
         self._fold_btn.setVisible(show_copy)
         self._expand_btn.setVisible(not show_copy)
+
+    def hideEvent(self, event):  # noqa: N802
+        self._slide.stop()
+        self._host._anim.stop()
+        super().hideEvent(event)
 
 
 def install_sidebar(panel) -> ChatSidebar:

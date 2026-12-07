@@ -17,12 +17,13 @@ from __future__ import annotations
 
 from qgis.PyQt.QtCore import QEvent, QObject, QSize, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QCursor, QPixmap
-from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from .cards_click import PressSurface
+from .font_scale import scale_px_length
 from .icons import pixmap_for
 from .shared import event_pos
-from .style import _BTN_THUMB_CLOSE, HAIRLINE_STRONG, HIT_PX, HOVER, SPACE_TIGHT, repolish
+from .style import _BTN_THUMB_CLOSE, HAIRLINE_STRONG, HIT_PX, HOVER, ON_ACCENT, SPACE_TIGHT, repolish
 from .widgets import ElidedLabel, IconButton
 
 CARD_RADIUS = 12
@@ -118,7 +119,7 @@ class AttachCard(PressSurface):
         self._frame = QFrame(self)
         self._frame.setObjectName("attachCard")
         self._frame.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self._frame.setFixedHeight(CARD_HEIGHT)
+        self._frame.setMinimumHeight(scale_px_length(CARD_HEIGHT))
         self._frame.setProperty("clickable", self._clickable)
         if self._clickable:
             self._frame.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -149,8 +150,9 @@ class AttachCard(PressSurface):
         self._name_label.setMaximumWidth(NAME_MAX_WIDTH)
         self._name_label.setMinimumWidth(min(NAME_MIN_WIDTH, 40))
         lines.addWidget(self._name_label)
-        self._kind_label = QLabel(str(kind or ""), self._frame)
+        self._kind_label = ElidedLabel(str(kind or ""), self._frame)
         self._kind_label.setObjectName("attachKind")
+        self._kind_label.setMaximumWidth(NAME_MAX_WIDTH)
         lines.addWidget(self._kind_label)
         row.addLayout(lines, 1)
 
@@ -165,14 +167,14 @@ class AttachCard(PressSurface):
         self._reveal = None
         if self._closable:
             self._close = IconButton(self, None, 10, self.tr("Remove"), CLOSE_QSS)
-            self._close.set_icon("close", 10, QColor(255, 255, 255))
+            self._close.set_icon("close", 10, QColor(ON_ACCENT))
             self._close.setFixedSize(CLOSE_HIT, CLOSE_HIT)
             self._close.clicked.connect(self.removed.emit)
             self._close.raise_()
 
 
             self._reveal = HoverReveal(self, self._close)
-        self.setFixedHeight(CARD_HEIGHT + overhang)
+        self.setMinimumHeight(scale_px_length(CARD_HEIGHT) + overhang)
 
 
 
@@ -187,7 +189,9 @@ class AttachCard(PressSurface):
 
     def focusOutEvent(self, event):  # noqa: N802
         super().focusOutEvent(event)
-        if self._close is not None and not self.underMouse():
+        focus = QApplication.focusWidget()
+        inside = focus is not None and (focus is self or self.isAncestorOf(focus))
+        if self._close is not None and not self.underMouse() and not inside:
             self._close.hide()
 
     def keyPressEvent(self, event):  # noqa: N802
@@ -214,7 +218,7 @@ class AttachCard(PressSurface):
     def sizeHint(self) -> QSize:  # noqa: N802
         hint = self._frame.sizeHint()
         overhang = CLOSE_OVERHANG if self._closable else 0
-        return QSize(hint.width() + overhang, CARD_HEIGHT + overhang)
+        return QSize(hint.width() + overhang, max(scale_px_length(CARD_HEIGHT), hint.height()) + overhang)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self.sizeHint()

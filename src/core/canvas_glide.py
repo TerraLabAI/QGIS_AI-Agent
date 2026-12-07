@@ -27,6 +27,8 @@ from contextlib import contextmanager
 from qgis.core import QgsRectangle
 from qgis.PyQt.QtCore import QElapsedTimer, QEvent, QObject, Qt, QTimer
 
+from . import switches
+from .host_platform import prefers_reduced_motion
 from .logger import log_warning
 from .qt_compat import disconnect_quietly, enum_member
 
@@ -37,9 +39,9 @@ from .qt_compat import disconnect_quietly, enum_member
 
 
 RHO = 1.42
-SPEED = 0.9
-MIN_MS = 1000
-MAX_MS = 3000
+SPEED = 1.05
+MIN_MS = 420
+MAX_MS = 2200
 FRAME_MS = 16
 
 
@@ -48,16 +50,18 @@ RENDER_WAIT_MS = 1500
 
 
 OVERVIEW_WAIT_MS = 500
-OVERVIEW_PIXEL_RATIO = 0.25
+OVERVIEW_PIXEL_RATIO = 0.35
 
 
 
 
 
-WAYPOINTS = (0.5, 0.75)
+
+WAYPOINTS = (0.45, 0.75)
+APEX_PIXEL_RATIO = 0.6
 WAYPOINT_PIXEL_RATIO = 1.0
 
-WAYPOINT_MIN_LENGTH = 1.5
+WAYPOINT_MIN_LENGTH = 1.2
 
 OVERLAY_Z = 900
 
@@ -147,8 +151,15 @@ class Picture:
         return picture
 
 
+def _motion_off() -> bool:
+
+    return prefers_reduced_motion() or not switches.on("motion")
+
+
 def take(canvas) -> Picture | None:
 
+    if _motion_off():
+        return None
     try:
         picture = Picture(canvas)
     except Exception as exc:  # noqa: BLE001
@@ -170,7 +181,7 @@ def start(canvas, picture: Picture | None) -> None:
 
 
     global _active
-    if picture is None:
+    if picture is None or _motion_off():
         stop()
         return
     try:
@@ -241,6 +252,8 @@ class Glide:
         self.under: list[dict] = []
         self.job = None
         scene = canvas.scene()
+        if scene is None:
+            raise RuntimeError("Map canvas has no scene")
         for item in (self.ground, self.old):
             scene.addItem(item)
             item.setPos(*self.origin)
@@ -253,10 +266,14 @@ class Glide:
         self.clock: QElapsedTimer | None = None
         self.waited = _started()
         canvas.mapCanvasRefreshed.connect(self._on_rendered)
-        self.timer = QTimer()
+        self.timer = QTimer(canvas)
         self.timer.setInterval(FRAME_MS)
         self.timer.timeout.connect(self._frame)
         self.timer.start()
+        try:
+            canvas.destroyed.connect(stop)
+        except (TypeError, RuntimeError):
+            pass
 
         self._draw_under()
 
@@ -287,8 +304,15 @@ class Glide:
                 except (TypeError, RuntimeError):
                     pass
             item = layer["item"]
-            if item is not None and item.scene() is not None:
-                item.scene().removeItem(item)
+            if item is not None:
+                try:
+                    from .qt_compat import qt_deleted
+                    if not qt_deleted(item):
+                        scene = item.scene()
+                        if scene is not None:
+                            scene.removeItem(item)
+                except RuntimeError:
+                    pass
 
     def _draw_under(self) -> None:
 
@@ -319,12 +343,13 @@ class Glide:
 
 
         highest = max((self.path.at(i / 40) for i in range(41)), key=lambda view: view.width())
-        for view in (highest, *(self.path.at(_ease(t)) for t in WAYPOINTS)):
-            self._render(view, WAYPOINT_PIXEL_RATIO)
+        self._render(highest, APEX_PIXEL_RATIO)
+        for t in WAYPOINTS:
+            self._render(self.path.at(_ease(t)), WAYPOINT_PIXEL_RATIO)
 
     def _z(self, extent: QgsRectangle, pixel_ratio: float) -> float:
 
-        ground_per_pixel = extent.width() / (self.width * max(pixel_ratio, 0.01))
+        ground_per_pixel = max(1e-12, extent.width() / (max(1, self.width) * max(pixel_ratio, 0.01)))
         return OVERLAY_Z + 2 - 0.01 * math.log2(ground_per_pixel)
 
     def _render(self, extent: QgsRectangle, pixel_ratio: float):
@@ -349,8 +374,10 @@ class Glide:
     def _on_under(self, layer: dict) -> None:
         from qgis.PyQt.QtGui import QPixmap
 
+        from .qt_compat import qt_deleted
+
         job, layer["job"] = layer["job"], None
-        if job is None or layer not in self.under:
+        if job is None or layer not in self.under or qt_deleted(self.canvas):
             return
         gate = job is self.job
         if gate:
@@ -358,7 +385,7 @@ class Glide:
         image = job.renderedImage()
         if not image.isNull() and image.width() > 0:
             pixmap = QPixmap.fromImage(image)
-            pixmap.setDevicePixelRatio(image.width() / self.width)
+            pixmap.setDevicePixelRatio(image.width() / max(1, self.width))
             scene = self.canvas.scene()
             if scene is None:
                 return
@@ -402,6 +429,15 @@ class Glide:
 
     def _depart(self) -> None:
 
+        from .qt_compat import qt_deleted
+
+        if qt_deleted(self.canvas):
+            stop()
+            return
+        scene = self.canvas.scene()
+        if scene is None:
+            stop()
+            return
         if self.drawn:
             disconnect_quietly(self.canvas, "mapCanvasRefreshed", self._on_rendered)
         for layer in self.under:
@@ -412,7 +448,7 @@ class Glide:
 
         z = self._z(self.after, pixmap.devicePixelRatio()) + 1e-6 if self.drawn else OVERLAY_Z + 0.1
         self.new = _smooth(self._pixmap_item(pixmap), z)
-        self.canvas.scene().addItem(self.new)
+        scene.addItem(self.new)
         self.clock = _started()
         self._frame()
 
@@ -466,19 +502,32 @@ class Glide:
             QTimer.singleShot(0, _active._maybe_depart)
 
     def finish(self) -> None:
+        from .qt_compat import qt_deleted
+
         try:
-            self.timer.stop()
+            if not qt_deleted(self.timer):
+                self.timer.stop()
+
+                self.timer.deleteLater()
         except RuntimeError:
             pass
-        for widget in (self.canvas, self.canvas.viewport()):
+        if not qt_deleted(self.canvas):
             try:
-                widget.removeEventFilter(self.hands)
+                vp = self.canvas.viewport()
             except RuntimeError:
-                pass
-        disconnect_quietly(self.canvas, "mapCanvasRefreshed", self._on_rendered)
+                vp = None
+            for widget in (self.canvas, vp):
+                if widget is None or qt_deleted(widget):
+                    continue
+                try:
+                    widget.removeEventFilter(self.hands)
+                except RuntimeError:
+                    pass
+            disconnect_quietly(self.canvas, "mapCanvasRefreshed", self._on_rendered)
+            disconnect_quietly(self.canvas, "destroyed", stop)
         self._drop_under()
         for item in (self.new, self.old, self.ground):
-            if item is None:
+            if item is None or qt_deleted(item):
                 continue
             try:
                 scene = item.scene()

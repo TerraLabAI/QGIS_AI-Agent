@@ -249,8 +249,6 @@ def descendants(root: QWidget) -> list[QWidget]:
 def plugin_candidates(name: str) -> list[str]:
     normalized = (name or "").strip()
     lower = normalized.lower().replace("_", "-")
-    if lower in ("ai-edit", "aiedit", "ai edit"):
-        return list(siblings.AI_EDIT.folders)
     if lower in ("ai-segmentation", "aisegmentation", "ai segmentation", "ai-segment"):
         return list(siblings.AI_SEGMENTATION.folders)
     candidates = [normalized]

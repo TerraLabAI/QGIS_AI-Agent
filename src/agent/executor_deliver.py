@@ -504,7 +504,14 @@ class _ExecutorDeliver:
                                  prompt=self._prompts.get(run_id, ""), fork=False)
         with stalls.probe("snapshot.backups"):
             mutates = guards.mutates_data(name)
-            if danger == Danger.DESTRUCTIVE or mutates:
+
+
+
+
+
+
+            runs_processing = getattr(spec(name), "processing", None) is not None
+            if mutates or (danger == Danger.DESTRUCTIVE and runs_processing):
                 snapshot.backup_targets(args)
             if name == CODE_TOOL and ce.RANK.get(code_grant, ce.RANK[ce.ASK]) >= ce.RANK[ce.FW]:
 
@@ -669,7 +676,8 @@ class _ExecutorDeliver:
         try:
             layer_ids = self._call_layers(args, result)
             paths = written_paths(name, args, result)
-            entry = journal.after_call(QgsProject.instance(), name, args, before, layer_ids, paths, ok)
+            entry = journal.after_call(QgsProject.instance(), name, args, before, layer_ids, paths, ok,
+                                       self._snapshots.get(run_id))
             cap = int(limits.current("CHECKPOINT_LOG_CALLS"))
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Run log entry for {name} not kept: {exc}")

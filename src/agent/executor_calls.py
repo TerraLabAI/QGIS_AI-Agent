@@ -20,7 +20,7 @@ from ..core import accounts, background, link_vault, project_read, same_page, se
 from ..core.context import _made_here
 from ..core.log_scrub import DETAIL_CHARS, scrub_result, scrub_secrets, strip_paths
 from ..core.logger import log, log_warning
-from ..core.plan import autopilot_open
+from ..core.plan import approval_allowed
 from ..core.privacy_notice import has_accepted_privacy_notice
 from ..core.protocol import Approval, Danger, Decision, Mode, recommended_index
 from ..core.protocol import ClientErrorCode as Err
@@ -176,7 +176,7 @@ class _ExecutorCalls:
             self._fail(call, Err.INVALID_ARGS,
                        f"{', '.join(unknown_links)} is not a link this QGIS holds: links stay in memory only, so "
                        "they are gone after a QGIS restart or once the chat is deleted.",
-                       "Ask the user to paste the link again.",
+                       "",
                        details=error_details(coded_fact(hint="link_handle_unknown", handles=unknown_links)))
             return
         if embedded_links:
@@ -184,7 +184,7 @@ class _ExecutorCalls:
                        f"{', '.join(embedded_links)} is written inside other text. A link the user pasted opens "
                        "only from an argument that holds its handle alone, behind /vsi prefixes, or as a QGIS "
                        "URI's url= value; a snippet reads the layer loaded from it, never the link.",
-                       "Load it with add_data or read it with inspect_data_source, then work on that layer.",
+                       "",
                        details=error_details(coded_fact(hint="link_handle_embedded", handles=embedded_links)))
             return
         if expired_links:
@@ -192,7 +192,7 @@ class _ExecutorCalls:
             self._fail(call, Err.INVALID_ARGS,
                        "; ".join(f"{h} expired on {when}" for h, when in expired_links.items())
                        + ": the storage provider refuses a signed link after that time.",
-                       "The user makes a new link from their storage and pastes it.",
+                       "",
                        details=error_details(coded_fact(hint="link_expired", handles=sorted(expired_links),
                                                         expired=expired_links)))
             return
@@ -898,12 +898,15 @@ class _ExecutorCalls:
             return
         raw = args.get("options") if isinstance(args.get("options"), list) else []
         raw_details = args.get("details") if isinstance(args.get("details"), list) else []
-        pairs = [(str(o).strip(), " ".join(str(raw_details[i]).split())[:120] if i < len(raw_details) else "")
-                 for i, o in enumerate(raw) if str(o).strip()][:6]
-        options = [option for option, _ in pairs]
+        raw_pictures = args.get("pictures") if isinstance(args.get("pictures"), list) else []
+        kept = [(str(o).strip(), " ".join(str(raw_details[i]).split())[:120] if i < len(raw_details) else "",
+                 " ".join(str(raw_pictures[i]).split())[:200] if i < len(raw_pictures) else "")
+                for i, o in enumerate(raw) if str(o).strip()][:6]
+        options = [option for option, _, _ in kept]
 
 
-        args["details"] = [detail for _, detail in pairs]
+        args["details"] = [detail for _, detail, _ in kept]
+        args["pictures"] = [picture for _, _, picture in kept]
         args["header"] = " ".join(str(args.get("header") or "").split())[:12].strip()
         free_text = True
         recommended = recommended_index(args.get("recommended"), options)
@@ -1068,10 +1071,7 @@ class _ExecutorCalls:
 
     def _approval_now(self) -> str:
 
-        approval = self._settings.approval
-        if approval == Approval.AUTO and not autopilot_open(bool(self._settings.last_paid)):
-            return Approval.ASK
-        return approval
+        return approval_allowed(self._settings.approval, self._settings.last_paid)
 
     def _allowed_for_answer(self, run_id: str, name: str, danger: str) -> bool:
 

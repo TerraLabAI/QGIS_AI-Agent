@@ -61,6 +61,11 @@ _parts: dict[str, list[str]] = {}
 _run_thread: dict[str, str] = {}
 
 
+def _text(url) -> str:
+
+    return url if isinstance(url, str) else ""
+
+
 def _host(parts) -> str:
     return (parts.hostname or "").lower().rstrip(".")
 
@@ -233,7 +238,7 @@ def secret_links(text: str) -> list[tuple[int, int, str]]:
 
 
     found = []
-    for match in _URL_RE.finditer(text or ""):
+    for match in _URL_RE.finditer(_text(text)):
         url, tail = _split_url(match)
         if carries_secret(url):
             found.append((match.start(), match.end() - len(tail), url))
@@ -243,7 +248,7 @@ def secret_links(text: str) -> list[tuple[int, int, str]]:
 def file_name(url: str) -> str:
 
     try:
-        parts = urlsplit(url)
+        parts = urlsplit(_text(url))
     except ValueError:
         return ""
     if _under(_host(parts), SHARE_HOSTS):

@@ -133,36 +133,149 @@ class RedirectRow(RailRow):
         return super().natural_width() + 12 + C.px(_ROW_PAD)
 
 
+class _Segment(Pressable):
+
+
+    picked = pyqtSignal(str)
+
+    def __init__(self, key: str, text: str, glyph: str, parent=None):
+        super().__init__(
+            parent,
+            radius=C.px(7),
+            rest=lambda: C.T.bg if self._active else None,
+            hover=lambda: C.T.bg if self._active else C.T.hover,
+            press=lambda: C.T.bg if self._active else C.T.press,
+        )
+        self.key = key
+        self._glyph_name = glyph
+        self._active = False
+        self.setFixedHeight(C.px(28))
+        row = QHBoxLayout(self)
+        row.setContentsMargins(C.px(8), 0, C.px(8), 0)
+        row.setSpacing(C.px(6))
+        row.addStretch(1)
+        self._icon = QLabel(self)
+        self._icon.setStyleSheet("background: transparent;")
+        self._icon.setFixedSize(14, 14)
+        row.addWidget(self._icon, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._label = QLabel(text, self)
+        row.addWidget(self._label, 0, Qt.AlignmentFlag.AlignVCenter)
+        row.addStretch(1)
+        labels_through(self)
+        self.setAccessibleName(text)
+        self.clicked.connect(lambda: self.picked.emit(self.key))
+        self._sync()
+
+    def set_active(self, active: bool) -> None:
+        if self._active != bool(active):
+            self._active = bool(active)
+            self._sync()
+            self.update()
+
+    def _sync(self) -> None:
+        ink = C.T.text if self._active else C.T.text_2
+        weight = C.MEDIUM if self._active else 400
+        self._label.setStyleSheet(C.text_qss(C.SMALL_PX, ink, weight))
+        self._icon.setPixmap(pixmap_for(self._icon, C.line_glyph(self._glyph_name), 14, QColor(ink)))
+
+    def paintEvent(self, event):  # noqa: N802
+        super().paintEvent(event)
+        if self._active:
+            from qgis.PyQt.QtCore import QRectF
+            from qgis.PyQt.QtGui import QPainter, QPen
+
+            painter = QPainter(self)
+            try:
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                painter.setPen(QPen(QColor(C.T.border), 1))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), C.px(7), C.px(7))
+            finally:
+                painter.end()
+
+
+class _PlaceSwitch(QFrame):
+
+
+    switched = pyqtSignal(str)
+
+    def __init__(self, places: list, active: str, parent=None):
+        super().__init__(parent)
+        self.setObjectName("libraryPlaceSwitch")
+        self.setStyleSheet(
+            f"QFrame#libraryPlaceSwitch {{ background: {C.T.panel}; border: 1px solid {C.T.border};"
+            f" border-radius: {C.px(10)}px; }}"
+        )
+        row = QHBoxLayout(self)
+        row.setContentsMargins(C.px(3), C.px(3), C.px(3), C.px(3))
+        row.setSpacing(C.px(2))
+        self._segments: dict[str, _Segment] = {}
+        for key, glyph, text in places:
+            seg = _Segment(key, text, glyph, self)
+            seg.picked.connect(self.switched.emit)
+            row.addWidget(seg, 1)
+            self._segments[key] = seg
+        self.set_active(active)
+
+    def set_active(self, key: str) -> None:
+        for seg_key, seg in self._segments.items():
+            seg.set_active(seg_key == key)
+
+
 class LibraryRail(QFrame):
 
 
     selected = pyqtSignal(str)
 
-    def __init__(self, place: tuple, groups: list, parent=None, looks: dict | None = None):
+    def __init__(self, place: tuple, groups: list, parent=None, looks: dict | None = None,
+                 places: list | None = None):
         super().__init__(parent)
         self.setObjectName("librarySidebar")
-        self.setStyleSheet(f"QFrame#librarySidebar {{ background: {C.T.rail}; border: none; }}")
+        self.setStyleSheet(f"QFrame#librarySidebar {{ background: {C.T.rail}; border-right: 1px solid {C.T.border}; }}")
         self._rows: dict = {}
         col = QVBoxLayout(self)
         col.setContentsMargins(C.px(_RAIL_PAD), C.px(12), C.px(_RAIL_PAD), C.px(12))
         col.setSpacing(C.px(2))
         self._col = col
         key, _glyph, text = place
-        self._places: list = [key]
-        self._names = {key: text}
-        self._groups: dict = {key: []}
+        all_places = list(places) if places else [place]
+        self._places: list = [p[0] for p in all_places]
+        self._names = {p[0]: p[2] for p in all_places}
+        self._groups: dict = {p[0]: [] for p in all_places}
         self._owner: dict = {}
         self._active = key
-
-
-        col.addWidget(self._row(key, self.tr("Home"), "home"))
-        col.addSpacing(C.px(8))
+        self._switch: _PlaceSwitch | None = None
+        if len(all_places) > 1:
+            self._switch = _PlaceSwitch(all_places, key, self)
+            self._switch.switched.connect(self.selected.emit)
+            col.addWidget(self._switch)
+            col.addSpacing(C.px(10))
+        self._home_row = self._row(key, self.tr("Home"), "home")
+        col.addWidget(self._home_row)
+        col.addSpacing(C.px(6))
         self._first_group = col.count()
         col.addStretch(1)
         self.set_groups(key, groups, looks)
 
+    def set_place(self, place: str) -> None:
+
+        if place not in self._groups:
+            return
+        old = self._home_row.key
+        if old in self._rows and self._rows[old] is self._home_row:
+            del self._rows[old]
+        self._home_row.key = place
+        self._rows[place] = self._home_row
+        self._active = place
+        if self._switch is not None:
+            self._switch.set_active(place)
+        self._show_active()
+        self._fit_width()
+
     def add_redirect(self, key: str, glyph: str, text: str) -> None:
 
+        if self._switch is not None:
+            return
         rule = QFrame(self)
         rule.setFixedHeight(1)
         rule.setStyleSheet(f"background: {C.T.border}; border: none;")
@@ -189,6 +302,8 @@ class LibraryRail(QFrame):
             return
         looks = looks or {}
         for key in self._groups[place]:
+            if self._owner.get(key) != place:
+                continue
             row = self._rows.pop(key, None)
             self._owner.pop(key, None)
             if row is not None:
@@ -213,12 +328,11 @@ class LibraryRail(QFrame):
     def set_current(self, key: str) -> None:
 
 
-        for row_key, row in self._rows.items():
-            row.set_current(row_key == key)
         place = self._owner.get(key, key if key in self._groups else "")
         if place and place != self._active:
-            self._active = place
-            self._show_active()
+            self.set_place(place)
+        for row_key, row in self._rows.items():
+            row.set_current(row_key == key)
 
     def place(self) -> str:
         return self._active
@@ -226,7 +340,9 @@ class LibraryRail(QFrame):
     def _show_active(self) -> None:
         for place, keys in self._groups.items():
             for key in keys:
-                self._rows[key].setVisible(place == self._active)
+                row = self._rows.get(key)
+                if row is not None:
+                    row.setVisible(place == self._active)
 
     def keys(self) -> list:
         return list(self._rows)

@@ -28,7 +28,8 @@
 
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QEvent, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QSize, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtGui import QColor, QGuiApplication
 from qgis.PyQt.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -39,11 +40,12 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from ..icons import icon_for
 from ..shared import tr
 from ..widgets import FlowLayout
 from . import common as C
 from .common import escape, link_html, source_rows
-from .parts import Breadcrumb, InfoTable, PageHeader, label, primary_button, section_title
+from .parts import Breadcrumb, InfoTable, PageHeader, label, primary_button, secondary_button, section_title
 from .pictures import PictureView, wear_square_mark
 from .pressable import Pressable, labels_through
 from .slider import SliderView
@@ -85,11 +87,11 @@ class PromptCard(QFrame):
         super().__init__(parent)
         self.setObjectName("promptCard")
         self.setStyleSheet(
-            f"QFrame#promptCard {{ background: transparent; border: 1px solid {C.T.border};"
+            f"QFrame#promptCard {{ background: {C.T.panel}; border: 1px solid {C.T.border};"
             f" border-radius: {C.px(C.RADIUS_HERO)}px; }}")
         self._prompt = str(prompt or "")
         col = QVBoxLayout(self)
-        col.setContentsMargins(C.px(C.SPACE_2), C.px(C.SPACE_2), C.px(C.SPACE_2), C.px(C.SPACE_2))
+        col.setContentsMargins(C.px(C.SPACE_2 + 2), C.px(C.SPACE_2), C.px(C.SPACE_2 + 2), C.px(C.SPACE_2))
         col.setSpacing(C.px(C.SPACE_1))
         col.addWidget(label(self, tr("What you type"), C.SMALL_PX, C.T.text_2, C.MEDIUM))
         text = label(self, self._prompt, C.READ_PX, C.T.text, wrap=True)
@@ -98,10 +100,10 @@ class PromptCard(QFrame):
         if attach:
             col.addSpacing(C.px(4))
             col.addWidget(self._attached(attach))
-        col.addSpacing(C.px(4))
+        col.addSpacing(C.px(6))
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(C.px(4))
+        row.setSpacing(C.px(8))
         if sources:
             row.addWidget(label(self, tr("Uses"), C.BODY_PX, C.T.text_2), 0, Qt.AlignmentFlag.AlignVCenter)
             for source in sources[:_CARD_SOURCES]:
@@ -109,9 +111,31 @@ class PromptCard(QFrame):
                 chip.clicked.connect(lambda _c=False, k=chip.key: self.connector_requested.emit(k))
                 row.addWidget(chip, 0, Qt.AlignmentFlag.AlignVCenter)
         row.addStretch(1)
+        self._copy = secondary_button(self, f" {tr('Copy')}")
+        self._copy.setIcon(icon_for(self._copy, C.line_glyph("copy"), 14, QColor(C.T.text)))
+        self._copy.setIconSize(QSize(14, 14))
+        self._copy.setToolTip(tr("Copy prompt to clipboard"))
+        self._copy.clicked.connect(self._on_copy)
+        self._copy_reset = QTimer(self)
+        self._copy_reset.setSingleShot(True)
+        self._copy_reset.setInterval(1600)
+        self._copy_reset.timeout.connect(self._reset_copy)
+        row.addWidget(self._copy, 0, Qt.AlignmentFlag.AlignVCenter)
         use.setParent(self)
         row.addWidget(use, 0, Qt.AlignmentFlag.AlignVCenter)
         col.addLayout(row)
+
+    def _on_copy(self) -> None:
+        clip = QGuiApplication.clipboard()
+        if clip is not None:
+            clip.setText(self._prompt)
+        self._copy.setText(f" {tr('Copied')}")
+        self._copy.setIcon(icon_for(self._copy, C.line_glyph("check"), 14, QColor(C.T.text)))
+        self._copy_reset.start()
+
+    def _reset_copy(self) -> None:
+        self._copy.setText(f" {tr('Copy')}")
+        self._copy.setIcon(icon_for(self._copy, C.line_glyph("copy"), 14, QColor(C.T.text)))
 
     def _attached(self, attach) -> QWidget:
 

@@ -34,7 +34,7 @@ from qgis.PyQt.QtWidgets import (
 from . import style as S
 from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
-from .settings_pages import GHOST_BTN_QSS, PRIMARY_BTN_QSS
+from .settings_pages import DANGER_GHOST_BTN_QSS, GHOST_BTN_QSS, PRIMARY_BTN_QSS
 from .shared import available_screen_rect, exec_dialog, tr
 from .style import (
     CARD_PADDING,
@@ -76,7 +76,8 @@ class ConfirmDialog(QDialog):
     def __init__(self, parent=None, *, title: str, confirm_text: str,
                  points=(), note: str = "", cancel_text: str = "",
                  glyph: str = "", accent: str = "", window_title: str = "",
-                 object_name: str = "confirmDialog", confirm_is_default: bool = False):
+                 object_name: str = "confirmDialog", confirm_is_default: bool = False,
+                 danger: bool = False):
         super().__init__(parent)
         S.with_platform_font(self)
         self.setObjectName(object_name)
@@ -90,6 +91,8 @@ class ConfirmDialog(QDialog):
 
         self._text_width = self._width - 2 * SIDE_PAD - scale_px_length(BADGE_PX) - ROW_SPACING
         self.setFixedWidth(self._width)
+        if available is not None:
+            self.setMaximumHeight(max(240, available.height() - 48))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -102,8 +105,9 @@ class ConfirmDialog(QDialog):
         for point in points:
             body.addWidget(self._build_row(*point))
         if note:
-            body.addSpacing(SPACE_TIGHT)
-            body.addWidget(self._build_note(note))
+            if points:
+                body.addSpacing(SPACE_TIGHT)
+            body.addWidget(self._build_note(note, indented=bool(points)))
         layout.addLayout(body)
 
         rule = QFrame(self)
@@ -119,13 +123,17 @@ class ConfirmDialog(QDialog):
         self.cancel_button = QPushButton(cancel_text or tr("Cancel"), self)
         self.cancel_button.setObjectName(f"{object_name}Cancel")
         self.cancel_button.setStyleSheet(GHOST_BTN_QSS)
+        S.keyboard_ring(self.cancel_button)
         self.cancel_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.cancel_button.setAutoDefault(not confirm_is_default)
         self.cancel_button.clicked.connect(self.reject)
         footer.addWidget(self.cancel_button)
         self.confirm_button = QPushButton(confirm_text, self)
         self.confirm_button.setObjectName(f"{object_name}Confirm")
-        self.confirm_button.setStyleSheet(PRIMARY_BTN_QSS)
+        self.confirm_button.setStyleSheet(DANGER_GHOST_BTN_QSS if danger else PRIMARY_BTN_QSS)
+        S.keyboard_ring(self.confirm_button)
         self.confirm_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.confirm_button.setAutoDefault(confirm_is_default)
         self.confirm_button.clicked.connect(self.accept)
         footer.addWidget(self.confirm_button)
         layout.addLayout(footer)
@@ -187,28 +195,31 @@ class ConfirmDialog(QDialog):
         line.addLayout(words, 1)
         return row
 
-    def _build_note(self, note: str) -> QLabel:
+    def _build_note(self, note: str, indented: bool = True) -> QLabel:
         label = QLabel(note, self)
         label.setObjectName("confirmDialogNote")
         label.setTextFormat(Qt.TextFormat.PlainText)
         label.setWordWrap(True)
         label.setIndent(0)
 
-
-        indent = scale_px_length(BADGE_PX) + ROW_SPACING
+        indent = (scale_px_length(BADGE_PX) + ROW_SPACING) if indented else 0
+        width = self._width - 2 * SIDE_PAD
         label.setStyleSheet(scale_qss_font_px(
             f"font-size: {FONT_BODY}px; color: {S.INK_3}; background: transparent;"
             f" margin-left: {indent}px;"))
-        label.setFixedWidth(self._text_width + indent)
+        label.setFixedWidth(width)
         label.ensurePolished()
-        label.setMinimumHeight(label.heightForWidth(self._text_width + indent))
+        label.setMinimumHeight(label.heightForWidth(width))
         return label
 
 
 def ask_confirm(parent=None, **options) -> bool:
 
+    from ..core.qt_compat import qt_deleted
+
     dialog = ConfirmDialog(parent, **options)
     try:
         return exec_dialog(dialog) == QDialog.DialogCode.Accepted
     finally:
-        dialog.deleteLater()
+        if not qt_deleted(dialog):
+            dialog.deleteLater()

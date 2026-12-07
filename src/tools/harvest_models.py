@@ -16,7 +16,6 @@ import re
 import time
 import uuid
 
-import processing
 from qgis.core import (
     Qgis,
     QgsApplication,
@@ -51,25 +50,11 @@ from ..core import layer_order, limits
 from ..core.layer_release import PROCESSING_TASKS, sweep_consumed_tasks, sync_with_qgis
 from ..core.logger import log, log_warning
 from ..core.output_paths import avoid_reserved_name, gpkg_table_target
+from ..core.qgis_plugins import QGIS_PROVIDERS, algorithm_refusal
 from ..core.security import expand_path, validate_path
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
-from . import guards
 from ._compat import enum_value
 from ._layers import resolve_layer
-from .core_tools import _runs_a_script
-from .processing_decisions import _threadable
-from .processing_destinations import _destination_names, _output_names
-from .processing_guards import _gone_input_check, crash_refusal
-from .processing_run import (
-    _POLL_INTERVAL_S,
-    _cancel_task,
-    _heavy_inputs,
-    _process_outputs,
-    _run_processing,
-    offered_inputs,
-    prepare_remote_rasters,
-    take_prepared_inputs,
-)
 
 
 
@@ -91,6 +76,8 @@ def _model_plan(args: dict) -> tuple[str, list]:
 
 def _prepare_batch(args: dict):
 
+    from .processing_run import prepare_remote_rasters
+
     try:
         alg = QgsApplication.processingRegistry().algorithmById(_resolve_algorithm_id(args["algorithm"]))
     except (_SpecError, KeyError):
@@ -99,6 +86,8 @@ def _prepare_batch(args: dict):
 
 
 def _prepare_model(args: dict):
+
+    from .processing_run import prepare_remote_rasters
 
     model = str(args.get("model") or "").strip()
     alg = _model_from_file(model)[0] if model.lower().endswith(".model3") else _registered_model(model)[0]
@@ -240,11 +229,18 @@ def _resolve_algorithm_id(hint: str) -> str:
     wanted = hint.strip()
     registered = registry.algorithmById(wanted)
     if registered is not None:
+        refused = algorithm_refusal(registered)
+        if refused:
+            raise _SpecError(refused, hint="algorithm_not_on_list")
         return registered.id()
+
+
 
     ranked: tuple = ([], [], [])
     key = wanted.lower()
     for algorithm in registry.algorithms():
+        if algorithm.provider() is None or algorithm.provider().id() not in QGIS_PROVIDERS:
+            continue
         rank = _hint_rank(algorithm, key)
         if rank is not None:
             ranked[rank].append(algorithm)
@@ -826,6 +822,8 @@ def _main_thread_entry(algorithm_id: str, index: int, parameters, layer_name, en
         return {"index": index, "status": "skipped",
                 "message": f"Batch budget of {budget:g}s exhausted before this run started"}
     began = time.monotonic()
+    from .processing_run import _run_processing, offered_inputs
+
     with offered_inputs(prepared or {}):
         outcome = _run_processing({"algorithm_id": algorithm_id, "parameters": parameters, "output_name": layer_name})
     line = {"index": index, "seconds": round(time.monotonic() - began, 2)}
@@ -847,12 +845,20 @@ def _main_thread_entry(algorithm_id: str, index: int, parameters, layer_name, en
 
 
 def _execute_processing_batch(args: dict) -> dict:
+    from . import guards
+    from .core_tools import _runs_a_script
+    from .processing_decisions import _threadable
+    from .processing_guards import _gone_input_check
+    from .processing_run import take_prepared_inputs
+
 
     prepared = take_prepared_inputs()
     try:
         algorithm_id = _resolve_algorithm_id(args["algorithm"])
     except _SpecError as e:
-        return tool_error(str(e), "INVALID_ARGS", hint=e.hint or "algorithm_hint_unresolved", **e.facts)
+
+        code = "PERMISSION_DENIED" if e.hint == "algorithm_not_on_list" else "INVALID_ARGS"
+        return tool_error(str(e), code, hint=e.hint or "algorithm_hint_unresolved", **e.facts)
     parameters_list = args["parameters_list"]
 
 
@@ -998,6 +1004,7 @@ class _BatchRun:
 
 
     def __init__(self, alg, algorithm_id: str, parameters_list: list, timeout=None, names=None, prepared=None):
+        from .processing_destinations import _destination_names
 
         self.alg = alg
 
@@ -1028,6 +1035,7 @@ class _BatchRun:
                       "started_at": time.strftime("%H:%M:%S"), "sequence": self}
 
     def start(self) -> dict:
+        from .processing_run import _POLL_INTERVAL_S
 
         sweep_consumed_tasks()
         PROCESSING_TASKS[self.task_id] = self.entry
@@ -1119,6 +1127,7 @@ class _BatchRun:
 
     def _files(self, parameters) -> tuple[set, set]:
 
+        from .processing_destinations import _output_names
 
         writes: set = set()
         reads: set = set()
@@ -1155,6 +1164,8 @@ class _BatchRun:
 
 
 
+        from .processing_run import _cancel_task
+
         self.stopped = True
         running, self.running = self.running, {}
         for task_id, (index, started, writes, reads) in running.items():
@@ -1181,6 +1192,8 @@ class _BatchRun:
 
     def _start(self, index: int, parameters, writes=frozenset(), reads=frozenset()) -> bool:
 
+
+        from .processing_run import _cancel_task, _run_processing, offered_inputs
 
         if not isinstance(parameters, dict):
             self.results.append({"index": index, "status": "error",
@@ -1444,6 +1457,11 @@ def _registered_model(given: str):
 
 
 def _run_model(args: dict) -> dict:
+    from .processing_decisions import _threadable
+    from .processing_destinations import _destination_names, _output_names
+    from .processing_guards import _gone_input_check, crash_refusal
+    from .processing_run import _heavy_inputs, _process_outputs, _run_processing
+
     model = str(args["model"]).strip()
     parameters = dict(args.get("parameters") or {})
     file_alg = None
@@ -1456,6 +1474,9 @@ def _run_model(args: dict) -> dict:
         alg, model = _registered_model(model)
         if alg is None:
             return tool_error(f"Model not found: {model!r}", "INVALID_ARGS", hint="model_not_registered")
+    refused = algorithm_refusal(alg)
+    if refused:
+        return tool_error(refused, "PERMISSION_DENIED", hint="algorithm_not_on_list")
 
 
 
@@ -1526,6 +1547,8 @@ def _run_model(args: dict) -> dict:
 
     feedback = QgsProcessingFeedback()
     try:
+        import processing
+
         result = processing.run(file_alg, parameters, feedback=feedback)
     except Exception as e:
         return tool_error(f"Model run failed: {e}", "EXECUTION_FAILED", hint="model_run_failed")

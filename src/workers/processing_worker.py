@@ -25,13 +25,24 @@ import time
 import traceback
 
 
+def _replace_retry(src: str, dst: str) -> None:
+    for attempt in range(6):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt == 5:
+                raise
+            time.sleep(0.03 * (2 ** attempt))
+
+
 def _write(path: str, value: dict) -> None:
     temporary = path + ".partial"
     with open(temporary, "w", encoding="utf-8") as handle:
         json.dump(value, handle, ensure_ascii=True, default=str)
         handle.flush()
         os.fsync(handle.fileno())
-    os.replace(temporary, path)
+    _replace_retry(temporary, path)
 
 
 def _plain(value):
@@ -92,7 +103,7 @@ class _Progress:
         try:
             with open(self.path + ".partial", "w", encoding="utf-8") as handle:
                 handle.write(str(int(value)))
-            os.replace(self.path + ".partial", self.path)
+            _replace_retry(self.path + ".partial", self.path)
         except (OSError, ValueError):
             pass
 

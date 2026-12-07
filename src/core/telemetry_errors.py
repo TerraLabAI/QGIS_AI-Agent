@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import collections
 import functools
 import hashlib
 import os
@@ -86,6 +87,24 @@ def innermost_frame(error: BaseException) -> str:
         return ""
 
 
+
+_RECENT_ERRORS: collections.deque = collections.deque(maxlen=5)
+_TRACE_LINES = 14
+
+
+def recent_errors_text() -> str:
+
+    return "\n\n".join(_RECENT_ERRORS)
+
+
+def _keep_recent(error: BaseException) -> None:
+    try:
+        lines = "".join(traceback.format_exception(type(error), error, error.__traceback__)).splitlines()
+        _RECENT_ERRORS.append(scrub_secrets(scrub_user_paths("\n".join(lines[-_TRACE_LINES:]))))
+    except Exception:  # nosec B110
+        pass
+
+
 def report_exception(error: BaseException, stage: str, module: str = "", run_id: str = "",
                      slot: str = "") -> None:
 
@@ -95,6 +114,7 @@ def report_exception(error: BaseException, stage: str, module: str = "", run_id:
         error._ai_agent_reported = True
     except Exception:  # nosec B110
         pass
+    _keep_recent(error)
     code = error.__class__.__name__ or "Exception"
     fingerprint = short_traceback_hash(error)
     where = innermost_frame(error)
@@ -122,14 +142,15 @@ def slot_guard(stage: str):
                     run_id = self.current_run_id()
                 except Exception:  # nosec B110
                     pass
-                report_exception(error, stage, function.__module__, run_id)
+                report_exception(error, stage, function.__module__, run_id,
+                                 slot=getattr(function, "__name__", ""))
                 return None
         return wrapped
     return decorator
 
 
-_PLUGIN_DIR = os.path.normcase(os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + os.sep)
-_PLUGINS_ROOT = os.path.dirname(_PLUGIN_DIR.rstrip(os.sep)) + os.sep
+_PLUGIN_DIR = os.path.normcase(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + os.sep)
+_PLUGINS_ROOT = os.path.normcase(os.path.dirname(_PLUGIN_DIR.rstrip(os.sep)) + os.sep)
 _hooks: dict = {}
 _reporting = threading.local()
 
@@ -173,6 +194,17 @@ def _report_uncaught(error: BaseException | None) -> None:
         _reporting.busy = False
 
 
+def _stray_clock(exc_type) -> bool:
+
+
+
+    try:
+        return any(c.__name__ == "CodeTimeout" and c.__module__.endswith(".tools.code_clock")
+                   for c in exc_type.__mro__)
+    except Exception:  # nosec B110
+        return False
+
+
 def install_excepthooks() -> None:
 
     if _hooks:
@@ -180,6 +212,8 @@ def install_excepthooks() -> None:
     previous_sys, previous_thread = sys.excepthook, threading.excepthook
 
     def sys_hook(exc_type, exc, tb):
+        if _stray_clock(exc_type):
+            return
         try:
             previous_sys(exc_type, exc, tb)
         finally:

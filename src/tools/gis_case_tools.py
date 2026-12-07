@@ -48,12 +48,13 @@ from ..core.host_platform import retry_file_op
 from ..core.numbers import as_float
 from ..core.policy import create_managed_temp_dir
 from ..core.qt_compat import enum_member, field_type
-from ..core.security import fits_path, validate_path
+from ..core.security import fits_path, refused_share, validate_path
+from ..core.snapshot_files import _sqlite_copy as _snapshot_sqlite_copy
 from ..core.text_encoding import ansi_encoding
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
 from . import facade
 from ._layers import layer_not_found, resolve_layer, source_gone_error
-from .data_geocoding import _BACKEND_GEOCODE_BATCH_MAX, _geocode_one_address
+from .data_geocoding import _geocode_addresses_batch, _geocode_addresses_fallback
 from .layer_io_tools import _add_raster_layer
 from .layer_lookup import require_raster
 from .processing_crs_checks import _utm_authid
@@ -459,10 +460,14 @@ def _package_project_snapshot(args: dict) -> dict:
             hint="package_project_not_saved",
         )
     output = os.path.abspath(os.path.expanduser(args["output_path"]))
+    if refused_share(output):
+        return tool_error(validate_path(output, write=True), "INVALID_ARGS")
     if not output.lower().endswith(".zip") and (os.path.isdir(output) or not os.path.splitext(output)[1]):
 
         stem = os.path.splitext(os.path.basename(project_path))[0] or "project"
-        output = os.path.join(output, f"{stem}.zip")
+        from ..core.output_paths import free_name
+
+        output = free_name(os.path.join(output, f"{stem}.zip"))
     error = validate_path(output, write=True)
     if error:
         return tool_error(error, "INVALID_ARGS")
@@ -522,17 +527,13 @@ def _sqlite_copy(path: str, beside: str) -> str:
 
 
     try:
-        source = sqlite3.connect(path)
-        try:
-            target = sqlite3.connect(beside)
-            try:
-                source.backup(target)
-            finally:
-                target.close()
-        finally:
-            source.close()
+        _snapshot_sqlite_copy(path, beside)
         return beside
-    except sqlite3.Error:
+    except InterruptedError:
+        with contextlib.suppress(OSError):
+            os.unlink(beside)
+        raise
+    except (OSError, sqlite3.Error):
         with contextlib.suppress(OSError):
             os.unlink(beside)
         return path
@@ -727,7 +728,7 @@ def _is_line_layer(layer) -> bool:
         return QgsWkbTypes.geometryType(layer.wkbType()) == enum_member(QgsWkbTypes, "GeometryType", "LineGeometry")
     except AttributeError:
         from qgis.core import Qgis
-        return layer.geometryType() == Qgis.GeometryType.Line
+        return layer.geometryType() == enum_member(Qgis, "GeometryType", "Line")
 
 
 def _guess_road_layer():
@@ -935,7 +936,8 @@ def _get_isochrone(args: dict) -> dict:
     to_metric = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"), metric, QgsProject.instance())
     origins = [to_metric.transform(QgsPointXY(float(p["lon"]), float(p["lat"]))) for p in points]
     try:
-        director = QgsVectorLayerDirector(network, -1, "", "", "", QgsVectorLayerDirector.Direction.DirectionBoth)
+        both = enum_member(QgsVectorLayerDirector, "Direction", "DirectionBoth")
+        director = QgsVectorLayerDirector(network, -1, "", "", "", both)
         director.addStrategy(QgsNetworkDistanceStrategy())
         builder = QgsGraphBuilder(metric, True, 0.0)
         tied = director.makeGraph(builder, origins)
@@ -1161,29 +1163,31 @@ def _write_profile_png(series: list[dict]) -> str:
     from qgis.PyQt.QtGui import QColor, QImage, QPainter, QPen
 
     path = os.path.join(create_managed_temp_dir("elevation-profile"), "profile.png")
-    image = QImage(1000, 360, QImage.Format.Format_ARGB32)
+    image = QImage(1000, 360, enum_member(QImage, "Format", "Format_ARGB32"))
     image.fill(QColor("white"))
     painter = QPainter(image)
-    painter.setPen(QPen(QColor("#345a8a"), 2))
-    values = [row["elevation"] for row in series if row["elevation"] is not None]
-    if values:
-        lo, hi = min(values), max(values)
-        span = hi - lo or 1.0
-        previous = None
-        for index, row in enumerate(series):
-            value = row["elevation"]
-            if value is None:
-                previous = None
-                continue
-            x = 40 + index * 920 / max(1, len(series) - 1)
-            y = 320 - (value - lo) * 280 / span
-            if previous is not None:
-                painter.drawLine(QPointF(previous[0], previous[1]), QPointF(x, y))
-            previous = (x, y)
-    painter.setPen(QPen(QColor("#222"), 1))
-    painter.drawLine(40, 320, 960, 320)
-    painter.drawLine(40, 40, 40, 320)
-    painter.end()
+    try:
+        painter.setPen(QPen(QColor("#345a8a"), 2))
+        values = [row["elevation"] for row in series if row["elevation"] is not None]
+        if values:
+            lo, hi = min(values), max(values)
+            span = hi - lo or 1.0
+            previous = None
+            for index, row in enumerate(series):
+                value = row["elevation"]
+                if value is None:
+                    previous = None
+                    continue
+                x = 40 + index * 920 / max(1, len(series) - 1)
+                y = 320 - (value - lo) * 280 / span
+                if previous is not None:
+                    painter.drawLine(QPointF(previous[0], previous[1]), QPointF(x, y))
+                previous = (x, y)
+        painter.setPen(QPen(QColor("#222"), 1))
+        painter.drawLine(40, 320, 960, 320)
+        painter.drawLine(40, 40, 40, 320)
+    finally:
+        painter.end()
     image.save(path, "PNG")
     return path
 
@@ -1252,7 +1256,15 @@ def _check_topology(args: dict) -> dict:
                           "INVALID_ARGS", hint="topology_tolerance_distance")
 
 
-    count = layer.featureCount()
+    from ..core import layer_order
+    if layer_order.source_gone(layer):
+        return tool_error(f"{layer.name()!r} has no readable data source. Nothing was checked.",
+                          "INVALID_ARGS", hint="layer_source_gone", layer=layer.name())
+    if layer_order.is_web_vector(layer):
+        return tool_error(
+            f"{layer.name()!r} is read over the network; copy a local subset before checking topology.",
+            "INVALID_ARGS", hint="topology_remote_layer", layer=layer.name())
+    count = layer_order.feature_count_of(layer)
     if isinstance(count, int) and count > MAX_TOPOLOGY_FEATURES:
         return tool_error(
             f"{layer.name()!r} holds {count:,} {kind}s, past the {MAX_TOPOLOGY_FEATURES:,} this check "
@@ -1265,6 +1277,13 @@ def _check_topology(args: dict) -> dict:
     budget = VertexBudget()
     features = []
     for feature in layer.getFeatures(feature_request(attributes=[])):
+        if len(features) >= MAX_TOPOLOGY_FEATURES:
+            return tool_error(
+                f"{layer.name()!r} holds more than {MAX_TOPOLOGY_FEATURES:,} {kind}s, past the limit this check "
+                "compares in one call. Nothing was checked.",
+                "INVALID_ARGS",
+                hint="topology_too_many_features", count=MAX_TOPOLOGY_FEATURES + 1,
+                cap=MAX_TOPOLOGY_FEATURES, kind=kind)
         if feature.geometry().isEmpty():
             continue
         too_big = budget.oversize(feature.geometry())
@@ -1287,12 +1306,14 @@ def _check_topology(args: dict) -> dict:
                 index.addFeature(feature)
         floor = _sliver_area(tolerance, features) if ("overlaps" in checks or "gaps" in checks) else 0.0
         if "overlaps" in checks:
-            overlaps = _topology_overlaps(features, index, budget)
+            overlaps = _topology_overlaps(features, index, budget, limit)
             out["overlap_count"] = len(overlaps)
             out["overlaps"] = overlaps[:limit]
             _split_slivers(out, "overlaps", overlaps, len(overlaps), floor)
+        valid_flags: dict[int, bool] | None = None
         if "gaps" in checks:
-            union = QgsGeometry.unaryUnion(_valid_geometries(features, budget))
+            valid_geoms, valid_flags = _valid_geometries(features, budget)
+            union = QgsGeometry.unaryUnion(valid_geoms)
             out["gap_count"], out["gaps"] = _interior_holes(union, limit)
             out["gap_note"] = "Gaps are enclosed holes in the combined polygon coverage."
             _split_slivers(out, "gaps", out["gaps"], len(out["gaps"]), floor)
@@ -1314,7 +1335,7 @@ def _check_topology(args: dict) -> dict:
             out["multipart_count"] = len(multipart)
             out["multipart"] = multipart[:limit]
         if "validity" in checks:
-            out["validity"] = _topology_validity(features, limit, budget)
+            out["validity"] = _topology_validity(features, limit, budget, valid_flags)
     except _TopologyStop as stop:
         return tool_error(
             f"check_topology stopped during {stop.rule} to keep QGIS responsive "
@@ -1325,7 +1346,8 @@ def _check_topology(args: dict) -> dict:
     return out
 
 
-def _valid_geometries(features, budget) -> list:
+def _valid_geometries(features, budget) -> tuple[list, dict[int, bool]]:
+
 
 
 
@@ -1333,33 +1355,49 @@ def _valid_geometries(features, budget) -> list:
 
 
     geometries = []
+    valid_flags: dict[int, bool] = {}
     for feature in features:
         _tick(budget, "gaps")
         geometry = feature.geometry()
         try:
-            valid = geometry.isGeosValid()
+            valid = bool(geometry.isGeosValid())
         except Exception:  # noqa: BLE001
             valid = False
+        valid_flags[feature.id()] = valid
         geometries.append(geometry if valid else geometry.makeValid())
-    return geometries
+    return geometries, valid_flags
 
 
-def _topology_overlaps(features, index, budget) -> list[dict]:
-    by_id = {feature.id(): feature for feature in features}
+def _topology_overlaps(features, index, budget, limit: int | None = None) -> list[dict]:
+    geoms = {feature.id(): feature.geometry() for feature in features}
     overlaps = []
+    create_engine = QgsGeometry.createGeometryEngine
     for feature in features:
-        for other_id in index.intersects(feature.geometry().boundingBox()):
-            if other_id <= feature.id():
-                continue
-            other = by_id.get(other_id)
-            if other is None:
-                continue
+        fid = feature.id()
+        geometry = geoms[fid]
+        candidates = [other_id for other_id in index.intersects(geometry.boundingBox())
+                      if other_id > fid and other_id in geoms]
+        if not candidates:
+            continue
+        engine = create_engine(geometry.constGet())
+        if engine is not None:
+            engine.prepareGeometry()
+        for other_id in candidates:
             _tick(budget, "overlaps")
-            intersection = feature.geometry().intersection(other.geometry())
+            other_geometry = geoms[other_id]
+            if engine is not None:
+                other_const = other_geometry.constGet()
+
+
+                if other_const is not None and not engine.relatePattern(other_const, "2********"):
+                    continue
+            intersection = geometry.intersection(other_geometry)
             area = intersection.area() if not intersection.isEmpty() else 0.0
             if area > 0:
-                overlaps.append({"feature_ids": [feature.id(), other.id()], "area": round(area, 6),
-                                 "wkt": intersection.asWkt(6)})
+                entry = {"feature_ids": [fid, other_id], "area": round(area, 6)}
+                if limit is None or len(overlaps) < limit:
+                    entry["wkt"] = intersection.asWkt(6)
+                overlaps.append(entry)
     return overlaps
 
 
@@ -1395,19 +1433,39 @@ def _topology_duplicates(features, budget) -> list[list[int]]:
 
 
 
+
+
     buckets: dict[tuple, list] = {}
+    bucket_wkbs: dict[tuple, dict[bytes, list[int]]] = {}
     for feature in features:
         _tick(budget, "duplicates")
         geometry = feature.geometry()
         box = geometry.boundingBox()
-        clusters = buckets.setdefault((box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()), [])
+        key = (box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum())
+        clusters = buckets.get(key)
+        if clusters is None:
+            buckets[key] = [(geometry, [feature.id()])]
+            continue
+        wkb_map = bucket_wkbs.get(key)
+        if wkb_map is None:
+            first_geom, first_ids = clusters[0]
+            wkb_map = {bytes(first_geom.asWkb()): first_ids}
+            bucket_wkbs[key] = wkb_map
+        wkb = bytes(geometry.asWkb())
+        same_wkb = wkb_map.get(wkb)
+        if same_wkb is not None:
+            same_wkb.append(feature.id())
+            continue
         for first, ids in clusters:
             _tick(budget, "duplicates")
             if first.isGeosEqual(geometry):
                 ids.append(feature.id())
+                wkb_map[wkb] = ids
                 break
         else:
-            clusters.append((geometry, [feature.id()]))
+            ids = [feature.id()]
+            clusters.append((geometry, ids))
+            wkb_map[wkb] = ids
     return [ids for clusters in buckets.values() for _first, ids in clusters if len(ids) > 1]
 
 
@@ -1463,18 +1521,19 @@ def _topology_dangles(features, index, tolerance: float, limit: int, budget) -> 
             continue
         x, y = key
         reach = tolerance if tolerance > 0 else 1e-10 * max(1.0, abs(x), abs(y))
-        point = QgsGeometry.fromPointXY(QgsPointXY(x, y))
         near = [part for i, part in enumerate(parts_of.get(fid, ())) if i != position]
         for other_id in index.intersects(QgsRectangle(x - reach, y - reach, x + reach, y + reach)):
             if other_id != fid and other_id in geometry_of:
                 near.append(geometry_of[other_id])
         connected = False
-        for geometry in near:
-            _tick(budget, "dangles")
-            distance = geometry.distance(point)
-            if 0 <= distance <= reach:
-                connected = True
-                break
+        if near:
+            point = QgsGeometry.fromPointXY(QgsPointXY(x, y))
+            for geometry in near:
+                _tick(budget, "dangles")
+                distance = geometry.distance(point)
+                if 0 <= distance <= reach:
+                    connected = True
+                    break
         if connected:
             continue
         count += 1
@@ -1483,7 +1542,7 @@ def _topology_dangles(features, index, tolerance: float, limit: int, budget) -> 
     return count, dangles
 
 
-def _topology_validity(features, limit: int, budget) -> dict:
+def _topology_validity(features, limit: int, budget, valid_flags: dict[int, bool] | None = None) -> dict:
 
 
 
@@ -1494,16 +1553,21 @@ def _topology_validity(features, limit: int, budget) -> dict:
     count = 0
     for feature in features:
         _tick(budget, "validity")
+        fid = feature.id()
         geometry = feature.geometry()
-        try:
-            if geometry.isGeosValid():
+        if valid_flags is not None and fid in valid_flags:
+            if valid_flags[fid]:
                 continue
-        except Exception:  # noqa: BLE001  # nosec B110
-            pass
+        else:
+            try:
+                if geometry.isGeosValid():
+                    continue
+            except Exception:  # noqa: BLE001  # nosec B110
+                pass
         count += 1
         if len(invalid) < limit:
             reasons = _invalid_reasons(geometry)
-            invalid.append({"fid": feature.id(), "reason": "; ".join(reasons) or "invalid geometry"})
+            invalid.append({"fid": fid, "reason": "; ".join(reasons) or "invalid geometry"})
     return {
         "invalid_count": count,
         "invalid": invalid,
@@ -1586,7 +1650,13 @@ def _read_geocode_rows(layer, index: int):
     seen: dict = {}
     rows_by_address: dict = {}
     over_cap = False
+    scanned = 0
+    max_rows = max(MAX_GEOCODE_ADDRESSES * 20, 100_000)
     for feature in layer.getFeatures(request):
+        scanned += 1
+        if scanned > max_rows:
+            over_cap = True
+            break
         value = str(feature[index] or "").strip()
         if not value:
             continue
@@ -1717,65 +1787,25 @@ class _GeocodeLayerTask(QgsTask):
         self.run_token = layer_order.current_run()
 
     def run(self):
+        total = max(1, len(self.addresses))
 
+        def _report(done: int, matched: int) -> None:
+            pct = int(done * 100 / total)
+            self.setProgress(pct)
+            state = _GEOCODE_LAYER_TASKS.get(self.task_id)
+            if state is not None and state.get("status") == "running":
+                state["progress"] = pct
+                state["matched"] = matched
 
-
-
-
-
-
-
-        own_host, through_backend = True, 0
-
-        def ask(query: str):
-            nonlocal own_host, through_backend
-            hit, own_failed = _geocode_one_address(query, own_host)
-            if own_failed:
-                own_host = False
-            if not own_host:
-                through_backend += 1
-            return hit
-
-        for number, address in enumerate(self.addresses, 1):
-            if self.isCanceled():
-                return False
-            if not own_host and through_backend >= _BACKEND_GEOCODE_BATCH_MAX:
-
-
-
-                self.skipped += 1
-                reason = (
-                    "not geocoded: the geocoding service was unreachable and the fallback is "
-                    f"limited to {_BACKEND_GEOCODE_BATCH_MAX} addresses per run"
-                )
-                self.results.append({"address": address, "error": reason})
-                continue
-            try:
-                hit = ask(address)
-                matched_as = None
-                if not hit:
-
-
-                    for relaxed in _relaxed_queries(address):
-                        if self.isCanceled():
-                            return False
-                        if not own_host and through_backend >= _BACKEND_GEOCODE_BATCH_MAX:
-                            break
-                        hit = ask(relaxed)
-                        if hit:
-                            matched_as = relaxed
-                            break
-                if hit:
-                    row = {"address": address, "lat": hit["lat"], "lon": hit["lon"],
-                           "display_name": hit.get("display_name")}
-                    if matched_as:
-                        row["matched_as"] = matched_as
-                    self.results.append(row)
-                else:
-                    self.results.append({"address": address, "error": "not found"})
-            except Exception as exc:
-                self.results.append({"address": address, "error": str(exc)})
-            self.setProgress(number * 100 / max(1, len(self.addresses)))
+        batched = _geocode_addresses_batch(self.addresses, _relaxed_queries, self.isCanceled, _report)
+        if self.isCanceled():
+            return False
+        if batched is None:
+            batched = _geocode_addresses_fallback(self.addresses, _relaxed_queries, self.isCanceled, _report)
+        if batched is None or self.isCanceled():
+            return False
+        self.results, self.skipped = batched
+        _report(len(self.addresses), sum(1 for r in self.results if "lat" in r))
         return True
 
     def finished(self, result):
@@ -1977,7 +2007,7 @@ def _get_geocode_layer_status(args: dict) -> dict:
         return tool_error(f"Geocode task not found: {args['task_id']}", "INVALID_ARGS")
     result = dict(state)
     if result["status"] == "running":
-        result["progress"] = None
+        result.setdefault("progress", 0)
     return result
 
 

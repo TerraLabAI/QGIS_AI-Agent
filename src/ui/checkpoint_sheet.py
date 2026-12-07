@@ -63,10 +63,12 @@ from .icons import icon_for
 from .popover_rows import _POPOVER_QSS, _ROW_PAD_X, _ROW_PAD_Y
 from .shared import paint_styled_ground, released_on, round_popup_corners, screen_area_at
 from .style import (
+    FIELD,
     FONT_BODY,
     FONT_HINT,
     FONT_MICRO,
     HAIRLINE,
+    HOVER_ON,
     INK,
     INK_2,
     INK_3,
@@ -80,6 +82,7 @@ from .style import (
     SURFACE,
     WEIGHT_MEDIUM,
     hover_pill,
+    qcolor,
 )
 
 SHEET_WIDTH = 360
@@ -108,7 +111,7 @@ _SHEET_QSS = _POPOVER_QSS + scale_qss_font_px(
     " background: transparent; }"
     f'QLabel#versionVerb[hot="true"] {{ color: {INK}; }}'
     f"QLabel#versionCurrent {{ font-size: {FONT_MICRO}px; font-weight: {WEIGHT_MEDIUM}; color: {INK};"
-    f" background: {HAIRLINE}; border-radius: {RADIUS_CHIP}px; padding: 4px 8px; }}"
+    f" background: {FIELD}; border-radius: {RADIUS_CHIP}px; padding: 2px 8px; }}"
     f"QLabel#versionNow {{ font-size: {FONT_MICRO}px; font-weight: {WEIGHT_MEDIUM}; color: {INK};"
     " background: transparent; }"
     f"QFrame#checkpointRule {{ background: {HAIRLINE}; border: none;"
@@ -466,10 +469,19 @@ class _VersionRow(PressSurface):
 
     def leaveEvent(self, event):  # noqa: N802
         self._hover = False
+        self._down = False
         self._sync_hot()
         super().leaveEvent(event)
 
+    def mousePressEvent(self, event):  # noqa: N802
+        if self.restorable and self.isEnabled() and event.button() == Qt.MouseButton.LeftButton:
+            self._down = True
+            self.update()
+        super().mousePressEvent(event)
+
     def mouseReleaseEvent(self, event):  # noqa: N802
+        self._down = False
+        self.update()
         if self.restorable and released_on(self, event):
             self.click()
             return
@@ -481,7 +493,7 @@ class _VersionRow(PressSurface):
             try:
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
                 painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(hover_pill()))
+                painter.setBrush(QBrush(qcolor(HOVER_ON) if getattr(self, "_down", False) else hover_pill()))
                 painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5),
                                         RADIUS_CONTROL, RADIUS_CONTROL)
             finally:
@@ -852,7 +864,7 @@ class CheckpointSheet(QFrame):
             at = enabled.index(self._focus) if self._focus in enabled else -1
             self._set_focus(enabled[(at + step) % len(enabled)])
             return
-        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self._focus in enabled:
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space) and self._focus in enabled:
             self._rows[self._focus].click()
             return
         super().keyPressEvent(event)

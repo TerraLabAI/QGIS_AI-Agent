@@ -192,9 +192,19 @@ class _Lookup:
     def wait(self, seconds: float) -> bool:
         return self._done.wait(max(0.0, seconds))
 
-    def result(self) -> list:
+    def result(self, timeout: float | None = None, stop: threading.Event | None = None) -> list:
 
-        self._done.wait()
+        deadline = None if timeout is None else time.monotonic() + max(0.1, float(timeout))
+        while not self._done.is_set():
+            if stop is not None and stop.is_set():
+                raise WsConnectionLost("closed while connecting")
+            if deadline is not None:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise socket.gaierror("DNS lookup timed out")
+                self._done.wait(min(0.05, left))
+            else:
+                self._done.wait(0.05)
         if self._error is not None:
             raise self._error
         return list(self._infos)
@@ -382,6 +392,7 @@ class WsConnection:
         self._queued_bytes = 0
         self._closing_since: float | None = None
         self._close_sent = False
+        self._sent_close = (1000, "")
 
 
         self.closed_by = "none"
@@ -483,9 +494,12 @@ class WsConnection:
         box: list = []
         worker = threading.Thread(target=lambda: box.append(ask()), name="terralab-proxy-lookup", daemon=True)
         worker.start()
+        deadline = time.monotonic() + max(2.0, float(self.connect_timeout))
         while worker.is_alive():
             if self._stop.is_set():
                 raise WsConnectionLost("closed while connecting")
+            if time.monotonic() >= deadline:
+                return None
             worker.join(0.05)
         return box[0] if box else None
 
@@ -552,7 +566,7 @@ class WsConnection:
                     raise
                 except OSError as exc:
                     try:
-                        lookup.result()
+                        lookup.result(timeout=self.connect_timeout, stop=self._stop)
                     except socket.gaierror as dns_exc:
                         failure = dns_exc
                         continue
@@ -708,13 +722,18 @@ class WsConnection:
         try:
             token = proof() if scheme else b""
             remembered = handshake is not None
+
+
+            send_basic = bool(user) and not (bool(ws_sspi.pick(ws_sspi.SCHEMES)) and handshake is None)
+            basic_sent = False
             for _ in range(_PROXY_AUTH_ROUNDS):
                 lines = [f"CONNECT {authority} HTTP/1.1", f"Host: {authority}", "Proxy-Connection: Keep-Alive"]
                 if handshake is not None:
                     lines.append(f"Proxy-Authorization: {scheme} " + base64.b64encode(token).decode("ascii"))
-                elif user:
+                elif send_basic and user:
                     basic = base64.b64encode(f"{user}:{password}".encode()).decode("ascii")
                     lines.append("Proxy-Authorization: Basic " + basic)
+                    basic_sent = True
                 try:
                     sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("ascii"))
                 except OSError as exc:
@@ -749,6 +768,12 @@ class WsConnection:
                 if handshake is None:
                     scheme = "" if held else ws_sspi.pick(offers)
                     if not scheme:
+                        if user and not basic_sent and "basic" in offers:
+
+                            send_basic = True
+                            sock.close()
+                            sock = dial()
+                            continue
                         break
                     kept = self._proxy_body_read(reader, headers, start, deadline)
                     token = proof()
@@ -801,6 +826,9 @@ class WsConnection:
                 total += size
             return False
         length = headers.get("content-length", "")
+        if not length:
+
+            return "keep-alive" in stays and not reader.buf
         if not length.isdigit() or int(length) > _PROXY_BODY_MAX:
             return False
         skip(int(length))
@@ -1129,6 +1157,7 @@ class WsConnection:
         if self._close_sent:
             return
         self._close_sent = True
+        self._sent_close = (code, reason)
         self._closing_since = time.monotonic()
         try:
             self._enqueue(OP_CLOSE, close_payload(code, reason))
@@ -1230,7 +1259,9 @@ class WsConnection:
                     fin, compressed, opcode, payload = read_frame_ext(self._reader, False, deflate is not None)
                 except WsConnectionLost as exc:
                     if self._close_sent:
-                        code, reason = 1000, ""
+
+
+                        code, reason = self._sent_close
                         self.closed_by = "plugin"
                     else:
                         failed_send = self._settled_send_error()
@@ -1241,7 +1272,9 @@ class WsConnection:
                 self._ping_sent_at = None
                 if opcode == OP_CLOSE:
                     code, reason = parse_close(payload)
-                    self.closed_by = "plugin" if self._close_sent else "server"
+
+                    ours = self._close_sent and code == self._sent_close[0]
+                    self.closed_by = "plugin" if ours else "server"
                     if not self._close_sent:
                         self._close_sent = True
                         try:
@@ -1474,13 +1507,26 @@ if _QT_AVAILABLE:
 
 
             thread = self._thread
-            if thread is None:
-                return
-            self._set_state("closing")
-            thread.conn.close(code, reason)
-            if wait_ms > 0 and thread.isRunning() and not thread.wait(int(wait_ms)):
-                thread.conn.abort()
-                thread.wait(1000)
+            if thread is not None:
+                self._set_state("closing")
+                thread.conn.close(code, reason)
+                if wait_ms > 0 and thread.isRunning() and not thread.wait(int(wait_ms)):
+                    thread.conn.abort()
+                    thread.wait(1000)
+            if wait_ms > 0 and self._retired:
+
+                for old in list(self._retired):
+                    try:
+                        old.conn.abort()
+                        if old.isRunning():
+                            old.wait(min(int(wait_ms), 1000))
+                        if old.isFinished():
+                            if old in self._retired:
+                                self._retired.remove(old)
+                            old.deleteLater()
+                    except RuntimeError:
+                        if old in self._retired:
+                            self._retired.remove(old)
 
         def _retire(self, thread) -> None:
             thread.conn.abort()
@@ -1518,14 +1564,27 @@ if _QT_AVAILABLE:
             self.connect_failed.emit(kind, message, status)
 
         def _on_disconnected(self, thread, code: int, reason: str):
-            thread.wait(1000)
 
 
-            thread.finished.connect(thread.deleteLater)
-            if thread.isFinished():
-                thread.deleteLater()
+            def _reap(t=thread):
+                if t in self._retired:
+                    self._retired.remove(t)
+                try:
+                    t.deleteLater()
+                except RuntimeError:
+                    pass
+
+            try:
+                thread.finished.connect(_reap)
+                finished = thread.isFinished()
+            except RuntimeError:
+                finished = True
+            if finished:
+                _reap()
+            elif thread not in self._retired:
+                self._retired.append(thread)
             if thread is not self._thread:
-                if thread in self._retired:
+                if finished and thread in self._retired:
                     self._retired.remove(thread)
                 return
             self._thread = None

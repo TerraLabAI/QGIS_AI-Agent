@@ -219,25 +219,38 @@ class ExampleRow(PictureHover, Pressable):
 
 
     def __init__(self, case, parent=None):
-        super().__init__(parent, radius=C.RADIUS_TILE, hover=lambda: None, press=lambda: None)
+        super().__init__(parent, radius=C.RADIUS_TILE)
         self.case = case
         self._title_text = str(case.title or "")
+        self._note_text = str(case.outcome or "")
         self.setAccessibleName(self._title_text)
-        self.setAccessibleDescription(str(case.outcome or ""))
+        self.setAccessibleDescription(self._note_text)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.setMouseTracking(True)
         row = QHBoxLayout(self)
-        row.setContentsMargins(0, C.px(_ROW_PAD), C.px(C.SPACE_1), C.px(_ROW_PAD))
+        row.setContentsMargins(C.px(6), C.px(_ROW_PAD), C.px(10), C.px(_ROW_PAD))
         row.setSpacing(C.px(C.SPACE_2))
         self._picture = tile_picture(case, self, self, C.px(10))
-        self._picture.setAccessibleName(str(case.outcome or ""))
+        self._picture.setAccessibleName(self._note_text)
         self._picture.setFixedSize(C.px(ROW_THUMB_W), round(C.px(ROW_THUMB_W) * 9 / 16))
         row.addWidget(self._picture, 0, Qt.AlignmentFlag.AlignVCenter)
+        words = QVBoxLayout()
+        words.setContentsMargins(0, 0, 0, 0)
+        words.setSpacing(C.px(2))
+        words.addStretch(1)
         self._title = QLabel(self)
         self._title.setStyleSheet(C.text_qss(C.CAPTION_PX, C.T.text, C.MEDIUM))
         self._title.setTextFormat(Qt.TextFormat.PlainText)
         self._title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        row.addWidget(self._title, 1, Qt.AlignmentFlag.AlignVCenter)
+        words.addWidget(self._title)
+        self._note = QLabel(self)
+        self._note.setStyleSheet(C.text_qss(C.SMALL_PX, C.T.text_2))
+        self._note.setTextFormat(Qt.TextFormat.PlainText)
+        self._note.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self._note.setVisible(bool(self._note_text))
+        words.addWidget(self._note)
+        words.addStretch(1)
+        row.addLayout(words, 1)
         labels_through(self)
         self.setFixedHeight(self._picture.height() + 2 * C.px(_ROW_PAD))
         self._laid_width = -1
@@ -256,7 +269,11 @@ class ExampleRow(PictureHover, Pressable):
         if width == self._laid_width:
             return
         self._laid_width = width
-        room = max(1, width - C.px(ROW_THUMB_W) - C.px(C.SPACE_2) - C.px(C.SPACE_1))
+        room = max(1, width - C.px(ROW_THUMB_W) - C.px(C.SPACE_2) - C.px(16))
         self._title.ensurePolished()
         first, second = elide_two_lines(self._title.fontMetrics(), self._title_text, room)
         self._title.setText(first + ("\n" + second if second else ""))
+        if self._note_text:
+            self._note.ensurePolished()
+            self._note.setText(self._note.fontMetrics().elidedText(
+                " ".join(self._note_text.split()), Qt.TextElideMode.ElideRight, room))

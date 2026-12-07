@@ -41,6 +41,7 @@ import os
 from collections.abc import Iterable
 
 from qgis.core import (
+    QgsCoordinateReferenceSystem,
     QgsProject,
     QgsRasterLayer,
     QgsVectorLayer,
@@ -479,6 +480,25 @@ def _build_report(snapshot, written, view, call_warnings=(), diff=None, working=
             if isinstance(raw, dict):
                 report["layers_removed"].append({"id": str(raw.get("id") or ""),
                                                  "name": str(raw.get("name") or "")})
+        for raw in _listed(diff.get("project_changes")):
+            if isinstance(raw, dict) and raw.get("what") == "crs":
+                before_id = str(raw.get("before") or "").strip()
+                after_id = str(raw.get("after") or "").strip()
+                if before_id and after_id and before_id != after_id:
+                    def _crs_desc(code: str) -> str:
+                        try:
+                            c = QgsCoordinateReferenceSystem(code)
+                            return str(c.description() or "") if c.isValid() else ""
+                        except Exception:  # noqa: BLE001
+                            return ""
+
+                    report["project_crs_change"] = {
+                        "before": before_id,
+                        "before_name": _crs_desc(before_id),
+                        "after": after_id,
+                        "after_name": _crs_desc(after_id),
+                    }
+                    break
 
     ordered: list[str] = []
     if diff is not None:

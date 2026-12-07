@@ -26,6 +26,8 @@
 
 
 
+
+
 from __future__ import annotations
 
 import contextlib
@@ -113,7 +115,7 @@ def set_basemaps(rows, authoritative: bool = False) -> None:
     global _basemaps
     cleaned = []
     seen = set()
-    for row in (rows or [])[:_MAX_BASEMAPS]:
+    for row in rows[:_MAX_BASEMAPS] if isinstance(rows, list) else []:
         clean = _clean_basemap(row)
         if clean is not None and clean["id"] not in seen:
             seen.add(clean["id"])
@@ -222,7 +224,7 @@ def set_overpass_mirrors(urls) -> None:
     global _mirrors
     kept = []
     seen = set()
-    for url in (urls or [])[:_MAX_MIRRORS]:
+    for url in urls[:_MAX_MIRRORS] if isinstance(urls, list) else []:
         if not isinstance(url, str) or not _mirror_allowed(url):
             _log_dropped_mirror(url)
             continue
@@ -376,7 +378,7 @@ def set_plugin_roster(rows) -> None:
     global _roster
     cleaned = []
     seen = set()
-    for row in (rows or [])[:_MAX_ROSTER_ROWS]:
+    for row in rows[:_MAX_ROSTER_ROWS] if isinstance(rows, list) else []:
         clean = _clean_roster_row(row)
         if clean is not None and clean["product_id"] not in seen:
             seen.add(clean["product_id"])
@@ -388,6 +390,46 @@ def set_plugin_roster(rows) -> None:
 def plugin_roster() -> dict:
 
     return {row["product_id"]: dict(row) for row in _roster}
+
+
+_MAX_CAPABILITIES = 40
+_capabilities: list = []
+
+
+def _clean_capability(row) -> dict | None:
+
+    if not isinstance(row, dict):
+        return None
+
+    def text(key: str, cap: int) -> str:
+        return str(row.get(key) or "").strip()[:cap]
+
+    def items(key: str):
+        value = row.get(key)
+        return value if isinstance(value, list) else []
+
+    includes = []
+    for part in items("includes"):
+        if isinstance(part, dict) and str(part.get("name") or "").strip():
+            includes.append({"glyph": str(part.get("glyph") or "")[:40], "name": str(part["name"]).strip()[:60]})
+    out = {"id": text("id", 64), "name": text("name", 60), "line": text("line", 120), "about": text("about", 600),
+           "glyph": text("glyph", 40), "mark": text("mark", 24), "tone": text("tone", 24), "includes": includes[:24],
+           "examples": [str(e)[:64] for e in items("examples") if isinstance(e, str) and e][:4],
+           "tools": [str(t)[:64] for t in items("tools") if isinstance(t, str) and t][:8]}
+    return out if out["id"] and out["name"] else None
+
+
+def set_capabilities(rows) -> None:
+
+    global _capabilities
+    if isinstance(rows, list):
+        _capabilities = [row for row in map(_clean_capability, rows[:_MAX_CAPABILITIES]) if row]
+
+
+def capabilities() -> list:
+    return [dict(row, examples=list(row["examples"]), tools=list(row["tools"]),
+                 includes=[dict(p) for p in row["includes"]])
+            for row in _capabilities]
 
 
 def theme_licence(key: str) -> dict | None:
@@ -476,6 +518,9 @@ def apply_session(session: dict) -> None:
     licences = session.get("source_licences")
     if isinstance(licences, list):
         set_source_licences(licences)
+    rows = session.get("capabilities")
+    if isinstance(rows, list) and rows:
+        set_capabilities(rows)
     roster = session.get("plugin_roster")
     if isinstance(roster, list) and roster:
         set_plugin_roster(roster)

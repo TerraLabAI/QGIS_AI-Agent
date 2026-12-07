@@ -36,7 +36,6 @@ from qgis.core import (
     QgsRelation,
     QgsVectorFileWriter,
     QgsVectorLayer,
-    QgsVectorLayerFeatureSource,
 )
 from qgis.PyQt.QtXml import QDomDocument
 
@@ -45,8 +44,8 @@ from ..core.background import heartbeat, run_on_main_thread
 from ..core.host_platform import release_pooled_handles, remove_quietly, retry_file_op
 from ..core.layer_order import blocks_write, write_blocked_by
 from ..core.logger import log_warning
-from ..core.output_paths import safe_file_name
-from ..core.security import fits_path, validate_path
+from ..core.output_paths import free_name, safe_file_name
+from ..core.security import fits_path, refused_share, validate_path
 from ..core.tool_registry import tool_error
 from ._layers import source_gone_error
 
@@ -118,11 +117,13 @@ def snapshot(args: dict) -> dict:
     project_path = project.fileName() or ""
     stem = os.path.splitext(os.path.basename(project_path))[0] if project_path else "project"
     output = os.path.abspath(os.path.expanduser(args["output_path"]))
+    if refused_share(output):
+        return tool_error(validate_path(output, write=True), "INVALID_ARGS")
     extension = os.path.splitext(output)[1].lower()
     if os.path.isdir(output) or not extension:
-        output = os.path.join(output, f"{safe_file_name(stem, 'project')}.gpkg")
+        output = free_name(os.path.join(output, f"{safe_file_name(stem, 'project')}.gpkg"))
     elif extension != ".gpkg":
-        output = os.path.splitext(output)[0] + ".gpkg"
+        output = free_name(os.path.splitext(output)[0] + ".gpkg")
     error = validate_path(output, write=True)
     if error:
         return tool_error(error, "INVALID_ARGS")
@@ -149,15 +150,21 @@ def snapshot(args: dict) -> dict:
         entry = {"id": layer.id(), "name": layer.name()}
         if isinstance(layer, QgsVectorLayer) and layer.providerType() in _WRITTEN_PROVIDERS and (
                 layer.providerType() in ("memory", "virtual") or _is_local_file(path)):
-            entry.update(kind="table", table=_table_name(layer.name(), taken),
-                         source=QgsVectorLayerFeatureSource(layer), fields=layer.fields(),
-                         wkb=layer.wkbType(), crs=QgsCoordinateReferenceSystem(layer.crs()),
-                         keep_fid=layer.providerType() == "ogr" and path.lower().endswith(".gpkg"))
+            from .layer_lookup import safe_feature_source
+            src, _err = safe_feature_source(layer)
+            if src is None:
+                entry.update(kind="kept", why="layer source is invalid or missing")
+            else:
+                entry.update(kind="table", table=_table_name(layer.name(), taken),
+                             source=src, fields=layer.fields(),
+                             wkb=layer.wkbType(), crs=QgsCoordinateReferenceSystem(layer.crs()),
+                             keep_fid=layer.providerType() == "ogr" and path.lower().endswith(".gpkg"))
         elif isinstance(layer, QgsRasterLayer) and layer.providerType() == "gdal" and _is_local_file(path):
+            from ..core.qt_compat import enum_member
             why = _raster_fits(layer)
             entry.update(kind="raster_table" if not why else "raster_beside", path=path, why=why,
                          table=_table_name(layer.name(), taken),
-                         byte=layer.dataProvider().dataType(1) == Qgis.DataType.Byte)
+                         byte=layer.dataProvider().dataType(1) == enum_member(Qgis, "DataType", "Byte"))
         else:
             entry.update(kind="kept", why="a web or database source stays an address" if not _is_local_file(path)
                          else "this layer type is not written into a GeoPackage; it keeps its file")

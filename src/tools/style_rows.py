@@ -30,7 +30,6 @@ from qgis.core import (
     QgsFeatureRequest,
     QgsFeedback,
     QgsGeometry,
-    QgsVectorLayerFeatureSource,
 )
 from qgis.PyQt.QtCore import QLocale, QVariant
 
@@ -44,6 +43,9 @@ from .harvest_remote import _arcgis_describe
 
 
 _NUMERIC_NULL_TYPES = frozenset({1, 2, 3, 4, 5, 6})
+_NON_NULL_TYPES = frozenset({str, int, float, bool})
+_MISSING = object()
+_LOCALE_TLS = threading.local()
 
 
 def type_code(kind) -> int:
@@ -53,12 +55,19 @@ def type_code(kind) -> int:
 
 def is_null(value) -> bool:
 
-    return value is None or (isinstance(value, QVariant) and value.isNull())
+    if value is None:
+        return True
+    if type(value) in _NON_NULL_TYPES:
+        return False
+    return isinstance(value, QVariant) and value.isNull()
 
 
 def _c_locale():
-    locale = QLocale.c()
-    locale.setNumberOptions(enum_member(QLocale, "NumberOption", "RejectGroupSeparator"))
+    locale = getattr(_LOCALE_TLS, "c_locale", None)
+    if locale is None:
+        locale = QLocale.c()
+        locale.setNumberOptions(enum_member(QLocale, "NumberOption", "RejectGroupSeparator"))
+        _LOCALE_TLS.c_locale = locale
     return locale
 
 
@@ -73,6 +82,14 @@ def qt_double(value, null_reads_zero: bool = False):
 
     if value is None:
         return 0.0 if null_reads_zero else None
+    kind = type(value)
+    if kind is float:
+        return value
+    if kind is int or kind is bool:
+        return float(value)
+    if kind is str:
+        number, ok = _c_locale().toDouble(value)
+        return float(number) if ok else None
     if isinstance(value, QVariant):
         if value.isNull():
             return 0.0 if (null_reads_zero or type_code(value.type()) in _NUMERIC_NULL_TYPES) else None
@@ -87,7 +104,11 @@ def qt_double(value, null_reads_zero: bool = False):
 
 def _distinct_key(value):
 
-    if is_null(value):
+    if value is None:
+        return _NULL
+    if type(value) in _NON_NULL_TYPES:
+        return value
+    if isinstance(value, QVariant) and value.isNull():
         return _NULL
     try:
         hash(value)
@@ -158,7 +179,11 @@ class Read:
         feedback = background.prime(QgsFeedback())
         if hasattr(request, "setFeedback"):
             request.setFeedback(feedback)
-        return {"source": QgsVectorLayerFeatureSource(self._layer), "request": request, "feedback": feedback,
+        from .layer_lookup import safe_feature_source
+        source, err = safe_feature_source(self._layer)
+        if err:
+            return err
+        return {"source": source, "request": request, "feedback": feedback,
                 "jobs": self.jobs, "context": self.context, "expressions": self._expressions,
                 "service": self._service()}
 
@@ -205,17 +230,17 @@ class _Row:
         self.expressions = expressions
 
     def value(self, key):
-        try:
-            return self.values[key]
-        except KeyError:
-            pass
+        values = self.values
+        val = values.get(key, _MISSING)
+        if val is not _MISSING:
+            return val
         if key[0] == "f":
-            value = self.feature[key[1]]
+            val = self.feature[key[1]]
         else:
             self.context.setFeature(self.feature)
-            value = self.expressions[key[1]].evaluate(self.context)
-        self.values[key] = value
-        return value
+            val = self.expressions[key[1]].evaluate(self.context)
+        values[key] = val
+        return val
 
 
 def read(spec: dict) -> dict:
@@ -260,6 +285,194 @@ def read(spec: dict) -> dict:
     return out["facts"]
 
 
+def _single_field_column(jobs: dict) -> int | None:
+
+    col = None
+    for job in jobs.values():
+        if type(job) not in _DIRECT_VALUE_JOBS:
+            return None
+        key = job.key
+        if key[0] != "f":
+            return None
+        if col is None:
+            col = key[1]
+        elif col != key[1]:
+            return None
+    return col
+
+
+def _fetch_categorized(features, feature, col: int, distinct: Distinct, freq: Frequencies,
+                       nulls: Nulls, halted_is_set) -> bool:
+
+    next_feature = features.nextFeature
+    breathe_every = background.BREATHE_EVERY
+    breathe = background.breathe
+    seen = distinct.seen
+    most = distinct.most
+    counted = distinct.counted
+    counts = freq.counts
+    freq_rows = freq.rows
+    scanned = freq.scanned
+    null_count = nulls.count
+    non_null = _NON_NULL_TYPES
+    dist_on = True
+    freq_on = True
+    index = 0
+    while next_feature(feature):
+        if (index & 63) == 0 and halted_is_set():
+            return False
+        value = feature[col]
+        kind = type(value)
+        if kind is str:
+            if dist_on:
+                if index >= counted and len(seen) > most:
+                    dist_on = False
+                elif value not in seen:
+                    seen[value] = value
+            if freq_on:
+                if index >= freq_rows:
+                    freq_on = False
+                else:
+                    counts[value] = counts.get(value, 0) + 1
+                    scanned += 1
+        elif value is None:
+            null_count += 1
+            if dist_on:
+                if index >= counted and len(seen) > most:
+                    dist_on = False
+                elif _NULL not in seen:
+                    seen[_NULL] = value
+            if freq_on:
+                if index >= freq_rows:
+                    freq_on = False
+                else:
+                    counts["None"] = counts.get("None", 0) + 1
+                    scanned += 1
+        elif kind in non_null:
+            if dist_on:
+                if index >= counted and len(seen) > most:
+                    dist_on = False
+                elif value not in seen:
+                    seen[value] = value
+            if freq_on:
+                if index >= freq_rows:
+                    freq_on = False
+                else:
+                    text = str(value)
+                    counts[text] = counts.get(text, 0) + 1
+                    scanned += 1
+        else:
+            if isinstance(value, QVariant) and value.isNull():
+                null_count += 1
+            if dist_on:
+                if index >= counted and len(seen) > most:
+                    dist_on = False
+                else:
+                    key = _distinct_key(value)
+                    if key not in seen:
+                        seen[key] = value
+            if freq_on:
+                if index >= freq_rows:
+                    freq_on = False
+                else:
+                    text = str(value)
+                    counts[text] = counts.get(text, 0) + 1
+                    scanned += 1
+        index += 1
+        if index % breathe_every == 0:
+            breathe(index)
+    freq.scanned = scanned
+    nulls.count = null_count
+    return True
+
+
+def _fetch_graduated(features, feature, col: int, doubles: Doubles, nulls: Nulls,
+                     halted_is_set) -> bool:
+
+    next_feature = features.nextFeature
+    breathe_every = background.BREATHE_EVERY
+    breathe = background.breathe
+    keep = doubles.keep
+    extremes = doubles.extremes
+    zero = doubles.zero
+    append = doubles.values.append
+    low = doubles.low
+    high = doubles.high
+    null_count = nulls.count
+    non_null = _NON_NULL_TYPES
+    index = 0
+    while next_feature(feature):
+        if (index & 63) == 0 and halted_is_set():
+            return False
+        value = feature[col]
+        kind = type(value)
+        if kind is float:
+            if keep:
+                append(value)
+            if extremes:
+                if low is None:
+                    low = high = value
+                elif type(low) is float or type(low) is int:
+                    if value < low:
+                        low = value
+                    if value > high:
+                        high = value
+                else:
+                    try:
+                        if value < low:
+                            low = value
+                        if value > high:
+                            high = value
+                    except TypeError:
+                        pass
+        elif kind is int:
+            if keep:
+                append(float(value))
+            if extremes:
+                if low is None:
+                    low = high = value
+                elif type(low) is int or type(low) is float:
+                    if value < low:
+                        low = value
+                    if value > high:
+                        high = value
+                else:
+                    try:
+                        if value < low:
+                            low = value
+                        if value > high:
+                            high = value
+                    except TypeError:
+                        pass
+        elif value is None:
+            null_count += 1
+            if keep and zero:
+                append(0.0)
+        else:
+            if keep:
+                number = qt_double(value, zero)
+                if number is not None:
+                    append(number)
+            val_null = kind not in non_null and isinstance(value, QVariant) and value.isNull()
+            if val_null:
+                null_count += 1
+            elif extremes:
+                try:
+                    if low is None or value < low:
+                        low = value
+                    if high is None or value > high:
+                        high = value
+                except TypeError:
+                    pass
+        index += 1
+        if index % breathe_every == 0:
+            breathe(index)
+    doubles.low = low
+    doubles.high = high
+    nulls.count = null_count
+    return True
+
+
 def _fetch(spec: dict, source, request, halted) -> dict:
 
 
@@ -267,28 +480,84 @@ def _fetch(spec: dict, source, request, halted) -> dict:
 
 
     jobs = spec["jobs"]
-    row = _Row(spec["context"], spec["expressions"])
     features = None
     try:
         for job in jobs.values():
             job.start()
         features = source.getFeatures(request)
         feature = QgsFeature()
-        row.feature = feature
         active = list(jobs.values())
+        next_feature = features.nextFeature
+        halted_is_set = halted.is_set
+        breathe_every = background.BREATHE_EVERY
+        breathe = background.breathe
+        shared_col = _single_field_column(jobs)
         index = 0
-        while features.nextFeature(feature):
-            if halted.is_set():
-                return {}
-            row.values.clear()
-            wanting = [job for job in active if job.take(index, row)]
-            if len(wanting) != len(active):
-                active = wanting
-                if not active:
-                    break
-            index += 1
-            if index % background.BREATHE_EVERY == 0:
-                background.breathe(index)
+        if shared_col is not None:
+            by_type = {type(job): job for job in active} if len(active) in (2, 3) else {}
+            if (len(active) == 3 and len(by_type) == 3
+                    and Distinct in by_type and Frequencies in by_type and Nulls in by_type
+                    and not by_type[Nulls].test):
+                if not _fetch_categorized(features, feature, shared_col,
+                                          by_type[Distinct], by_type[Frequencies], by_type[Nulls],
+                                          halted_is_set):
+                    return {}
+            elif (len(active) == 2 and len(by_type) == 2
+                    and Doubles in by_type and Nulls in by_type
+                    and not by_type[Nulls].test):
+                if not _fetch_graduated(features, feature, shared_col,
+                                        by_type[Doubles], by_type[Nulls], halted_is_set):
+                    return {}
+            else:
+                takes = [job.take_value for job in active]
+                while takes and next_feature(feature):
+                    if (index & 63) == 0 and halted_is_set():
+                        return {}
+                    value = feature[shared_col]
+                    if len(takes) == 1:
+                        if not takes[0](index, value):
+                            break
+                    else:
+                        kept = None
+                        for pos, take_fn in enumerate(takes):
+                            if take_fn(index, value):
+                                if kept is not None:
+                                    kept.append(take_fn)
+                            elif kept is None:
+                                kept = takes[:pos]
+                        if kept is not None:
+                            takes = kept
+                            if not takes:
+                                break
+                    index += 1
+                    if index % breathe_every == 0:
+                        breathe(index)
+        else:
+            row = _Row(spec["context"], spec["expressions"])
+            row.feature = feature
+            values_clear = row.values.clear
+            while active and next_feature(feature):
+                if (index & 63) == 0 and halted_is_set():
+                    return {}
+                values_clear()
+                if len(active) == 1:
+                    if not active[0].take(index, row):
+                        break
+                else:
+                    kept = None
+                    for pos, job in enumerate(active):
+                        if job.take(index, row):
+                            if kept is not None:
+                                kept.append(job)
+                        elif kept is None:
+                            kept = active[:pos]
+                    if kept is not None:
+                        active = kept
+                        if not active:
+                            break
+                index += 1
+                if index % breathe_every == 0:
+                    breathe(index)
         if halted.is_set():
             return {}
         return {name: job.result() for name, job in jobs.items()}
@@ -392,12 +661,23 @@ class Distinct(_Job):
         self.key, self.most, self.counted = key, most, counted
         self.seen: dict = {}
 
+    def take_value(self, index, value):
+        if index >= self.counted and len(self.seen) > self.most:
+            return False
+        seen = self.seen
+        if type(value) in _NON_NULL_TYPES:
+            if value not in seen:
+                seen[value] = value
+        else:
+            key = _distinct_key(value)
+            if key not in seen:
+                seen[key] = value
+        return True
+
     def take(self, index, row):
         if index >= self.counted and len(self.seen) > self.most:
             return False
-        value = row.value(self.key)
-        self.seen.setdefault(_distinct_key(value), value)
-        return True
+        return self.take_value(index, row.value(self.key))
 
     def result(self):
         return list(self.seen.values())
@@ -414,13 +694,19 @@ class Frequencies(_Job):
         self.counts: dict = {}
         self.scanned = 0
 
+    def take_value(self, index, value):
+        if index >= self.rows:
+            return False
+        text = value if type(value) is str else str(value)
+        counts = self.counts
+        counts[text] = counts.get(text, 0) + 1
+        self.scanned += 1
+        return True
+
     def take(self, index, row):
         if index >= self.rows:
             return False
-        text = str(row.value(self.key))
-        self.counts[text] = self.counts.get(text, 0) + 1
-        self.scanned += 1
-        return True
+        return self.take_value(index, row.value(self.key))
 
     def result(self):
         return {"counts": self.counts, "scanned": self.scanned}
@@ -459,13 +745,18 @@ class Numbers(_Job):
         self.key, self.rows, self.number = key, rows, number
         self.values: list = []
 
-    def take(self, index, row):
+    def take_value(self, index, value):
         if index >= self.rows:
             return False
-        number = self.number(row.value(self.key))
+        number = self.number(value)
         if number is not None:
             self.values.append(number)
         return True
+
+    def take(self, index, row):
+        if index >= self.rows:
+            return False
+        return self.take_value(index, row.value(self.key))
 
     def result(self):
         return self.values
@@ -486,19 +777,66 @@ class Doubles(_Job):
         self.values: list = []
         self.low = self.high = None
 
-    def take(self, index, row):
-        value = row.value(self.key)
+    def take_value(self, index, value):
+        kind = type(value)
+        if kind is float:
+            if self.keep:
+                self.values.append(value)
+            if self.extremes:
+                low = self.low
+                if low is None:
+                    self.low = self.high = value
+                elif type(low) is float or type(low) is int:
+                    if value < low:
+                        self.low = value
+                    if value > self.high:
+                        self.high = value
+                else:
+                    try:
+                        if value < low:
+                            self.low = value
+                        if value > self.high:
+                            self.high = value
+                    except TypeError:
+                        pass
+            return True
+        if kind is int:
+            if self.keep:
+                self.values.append(float(value))
+            if self.extremes:
+                low = self.low
+                if low is None:
+                    self.low = self.high = value
+                elif type(low) is int or type(low) is float:
+                    if value < low:
+                        self.low = value
+                    if value > self.high:
+                        self.high = value
+                else:
+                    try:
+                        if value < low:
+                            self.low = value
+                        if value > self.high:
+                            self.high = value
+                    except TypeError:
+                        pass
+            return True
         if self.keep:
             number = qt_double(value, self.zero)
             if number is not None:
                 self.values.append(number)
         if self.extremes and not is_null(value):
-            with contextlib.suppress(TypeError):
+            try:
                 if self.low is None or value < self.low:
                     self.low = value
                 if self.high is None or value > self.high:
                     self.high = value
+            except TypeError:
+                pass
         return True
+
+    def take(self, index, row):
+        return self.take_value(index, row.value(self.key))
 
     def result(self):
         low = 0.0 if self.low is None else (qt_double(self.low) or 0.0)
@@ -515,11 +853,18 @@ class Nulls(_Job):
         self.key, self.test = key, test
         self.count = 0
 
-    def take(self, index, row):
-        value = row.value(self.key)
-        if (not is_null(value) and bool(value)) if self.test else is_null(value):
+    def take_value(self, index, value):
+        if self.test:
+            if not is_null(value) and bool(value):
+                self.count += 1
+        elif value is None or (
+            type(value) not in _NON_NULL_TYPES and isinstance(value, QVariant) and value.isNull()
+        ):
             self.count += 1
         return True
+
+    def take(self, index, row):
+        return self.take_value(index, row.value(self.key))
 
     def result(self):
         return self.count
@@ -612,15 +957,22 @@ class MinMax(_Job):
         self.key = key
         self.low = self.high = None
 
-    def take(self, index, row):
-        value = row.value(self.key)
-        if not is_null(value):
+    def take_value(self, index, value):
+        kind = type(value)
+        if kind is float or kind is int:
+            number = value if kind is float else float(value)
+        elif not is_null(value):
             number = float(value)
-            if self.low is None or number < self.low:
-                self.low = number
-            if self.high is None or number > self.high:
-                self.high = number
+        else:
+            return True
+        if self.low is None or number < self.low:
+            self.low = number
+        if self.high is None or number > self.high:
+            self.high = number
         return True
+
+    def take(self, index, row):
+        return self.take_value(index, row.value(self.key))
 
     def result(self):
         return self.low, self.high
@@ -692,17 +1044,35 @@ class Touching(_Job):
             return None
         boxes = sorted(self.features.items(), key=lambda item: item[1][1][0])
         pairs = set()
+        classes = self.classes
+        budget = self.budget
         for i, (fid, (geometry, (_x0, y0, x1, y1))) in enumerate(boxes):
+            a = classes[fid]
+            engine = None
             for other, (other_geometry, (ox0, oy0, _ox1, oy1)) in boxes[i + 1:]:
                 if ox0 > x1:
                     break
                 if oy0 > y1 or oy1 < y0:
                     continue
-                a, b = self.classes[fid], self.classes[other]
+                b = classes[other]
                 if a == b:
                     continue
-                if self.budget.exhausted() == "time":
+                pair = (a, b) if fid < other else (b, a)
+                if pair in pairs:
+                    continue
+                if budget.exhausted() == "time":
                     return None
-                if geometry.intersects(other_geometry):
-                    pairs.add((a, b) if fid < other else (b, a))
+                if engine is None:
+                    const = geometry.constGet()
+                    if const is not None:
+                        engine = QgsGeometry.createGeometryEngine(const)
+                        engine.prepareGeometry()
+                other_const = other_geometry.constGet() if engine is not None else None
+                touches = (engine.intersects(other_const) if other_const is not None
+                           else geometry.intersects(other_geometry))
+                if touches:
+                    pairs.add(pair)
         return pairs
+
+
+_DIRECT_VALUE_JOBS = frozenset({Distinct, Frequencies, Numbers, Doubles, Nulls, MinMax})

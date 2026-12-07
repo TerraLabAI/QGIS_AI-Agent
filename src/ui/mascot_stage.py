@@ -361,8 +361,8 @@ class MascotStage(QObject):
         self.sync()
         if self._where != OFFER:
             return
-        if moment == "copied":
-            self.mascot.fire("offer.copied", self._offer_look())
+        if moment == "sent":
+            self.mascot.fire("offer.sent", self._offer_look())
             return
         self.rest()
         self.mascot.fire(f"offer.{moment}.hello", self._offer_look())

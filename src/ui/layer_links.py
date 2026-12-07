@@ -45,8 +45,8 @@ from __future__ import annotations
 import os
 import re
 
-from qgis.PyQt.QtCore import QPoint, QRectF, QSize, Qt, pyqtSignal
-from qgis.PyQt.QtGui import QPainter, QPainterPath
+from qgis.PyQt.QtCore import QPoint, QRectF, QSize, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtGui import QPainter, QPainterPath, QPen
 from qgis.PyQt.QtWidgets import QMenu, QSizePolicy, QWidget
 
 from ..core.host_platform import resolved
@@ -63,6 +63,9 @@ from .layer_icons import follows_layers, layer_name, resolve_layer
 from .markdown_view import GONE_SCHEME
 from .shared import popup_menu, released_on, tr
 from .style import (
+    ACCENT,
+    ACCENT_BORDER,
+    ACCENT_INK,
     CHIP_PX,
     FIELD,
     FONT_HINT,
@@ -71,12 +74,15 @@ from .style import (
     INK,
     INK_2,
     INK_3,
+    LINE,
     RADIUS_CHIP,
     RED,
     SPACE_CARD,
     SPACE_TIGHT,
+    is_keyboard_focused,
     medium_font_weight,
     qcolor,
+    track_keyboard_focus,
 )
 
 ACTION_SHOW = "show"
@@ -140,13 +146,18 @@ def _glyph_from_project(layer_id: str) -> str:
     try:
         from qgis.core import QgsRasterLayer, QgsVectorLayer, QgsWkbTypes
 
+        from ..core.layer_order import is_backdrop
+
+        if is_backdrop(layer):
+            return "globe"
         if isinstance(layer, QgsRasterLayer):
             return "raster"
         if isinstance(layer, QgsVectorLayer):
+            from ..core.qt_compat import enum_member
             return {
-                QgsWkbTypes.GeometryType.PointGeometry: "points",
-                QgsWkbTypes.GeometryType.LineGeometry: "polyline",
-                QgsWkbTypes.GeometryType.PolygonGeometry: "polygon",
+                enum_member(QgsWkbTypes, "GeometryType", "PointGeometry"): "points",
+                enum_member(QgsWkbTypes, "GeometryType", "LineGeometry"): "polyline",
+                enum_member(QgsWkbTypes, "GeometryType", "PolygonGeometry"): "polygon",
             }.get(layer.geometryType(), "table")
     except Exception:  # noqa: BLE001
         return _FALLBACK_GLYPH
@@ -156,15 +167,17 @@ def _glyph_from_project(layer_id: str) -> str:
 def _glyph_name(item: dict) -> str:
 
 
+    layer_id = str(item.get("id") or "")
     kind = str(item.get("kind") or "").strip().lower()
     geometry = str(item.get("geometry") or "").strip().lower()
     if kind == "raster":
-        return "raster"
+        live = _glyph_from_project(layer_id)
+        return live if live == "globe" else "raster"
     for key in (geometry, kind):
         glyph = _GEOMETRY_GLYPHS.get(key)
         if glyph and glyph != "layers":
             return glyph
-    return _glyph_from_project(str(item.get("id") or ""))
+    return _glyph_from_project(layer_id)
 
 
 def _name_font(px: int = FONT_HINT, weight: int = 500):
@@ -225,7 +238,7 @@ class _Chip(PressSurface):
 
 
     def __init__(self, glyph: str = "", glyph_ink: str = INK_2, parent=None):
-        super().__init__(parent)
+        super().__init__(parent, focus=Qt.FocusPolicy.TabFocus)
         self.glyph = glyph
         self._glyph_ink = glyph_ink
         self._trailing = ""
@@ -238,6 +251,7 @@ class _Chip(PressSurface):
 
 
         self._size_hint: QSize | None = None
+        track_keyboard_focus(self)
 
     def set_parts(self, parts) -> None:
 
@@ -281,11 +295,21 @@ class _Chip(PressSurface):
             painter = QPainter(self)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
             path = QPainterPath()
-            path.addRoundedRect(QRectF(self.rect()), RADIUS_CHIP, RADIUS_CHIP)
-            painter.fillPath(path, qcolor(HOVER_ON if self._hover and self.isEnabled() else FIELD))
+            rect_f = QRectF(self.rect())
+            path.addRoundedRect(rect_f, RADIUS_CHIP, RADIUS_CHIP)
+            hot = self._hover and self.isEnabled()
+            painter.fillPath(path, qcolor(HOVER_ON if hot else FIELD))
+            if is_keyboard_focused(self) and self.isEnabled():
+                ring = QPainterPath()
+                ring.addRoundedRect(rect_f.adjusted(0.75, 0.75, -0.75, -0.75), RADIUS_CHIP, RADIUS_CHIP)
+                painter.strokePath(ring, QPen(qcolor(ACCENT), 1.5))
+            else:
+                border = QPainterPath()
+                border.addRoundedRect(rect_f.adjusted(0.5, 0.5, -0.5, -0.5), RADIUS_CHIP, RADIUS_CHIP)
+                painter.strokePath(border, QPen(qcolor(ACCENT_BORDER if hot else LINE), 1.0))
             x = _CHIP_PAD_PX
             if self.glyph:
-                ink = self._glyph_ink if self.isEnabled() else INK_3
+                ink = (ACCENT_INK if hot else self._glyph_ink) if self.isEnabled() else INK_3
                 pixmap = pixmap_for(self, self.glyph, _GLYPH_PX, qcolor(ink))
                 painter.drawPixmap(QPoint(int(x), (self.height() - _GLYPH_PX) // 2), pixmap)
                 x += _GLYPH_PX + _PART_GAP_PX
@@ -324,6 +348,9 @@ class _Chip(PressSurface):
         super().mouseReleaseEvent(event)
 
 
+_PEEK_DELAY_MS = 160
+
+
 class _LayerChip(_Chip):
 
 
@@ -344,8 +371,54 @@ class _LayerChip(_Chip):
         self.in_project = False
         self._font = _name_font()
         self._count_font = mono_font(FONT_HINT, 500)
+        self._peek = None
+        self._peek_timer = QTimer(self)
+        self._peek_timer.setSingleShot(True)
+        self._peek_timer.setInterval(_PEEK_DELAY_MS)
+        self._peek_timer.timeout.connect(self._peek_now)
         self.follow_project()
-        self.clicked.connect(lambda: self.action_requested.emit(self.layer_id, ACTION_SHOW))
+        self.clicked.connect(self._on_clicked)
+
+    def _on_clicked(self) -> None:
+        self._hide_peek()
+        self.action_requested.emit(self.layer_id, ACTION_SHOW)
+
+    def _peek_now(self) -> None:
+        if not self._hover or not self.isEnabled() or not self.in_project or not self.layer_id:
+            return
+        from . import map_preview
+
+        if self._peek is None:
+            self._peek = map_preview.Outline("peek")
+        try:
+            self._peek.show({"layer_id": self.layer_id, "fids": None})
+        except Exception as exc:  # noqa: BLE001
+            from ..core.logger import log_warning
+
+            log_warning(f"Hover outline not shown: {exc}")
+
+    def _hide_peek(self) -> None:
+        self._peek_timer.stop()
+        if self._peek is not None:
+            try:
+                self._peek.hide()
+            except Exception as exc:  # noqa: BLE001
+                from ..core.logger import log_warning
+
+                log_warning(f"Hover outline not hidden: {exc}")
+
+    def enterEvent(self, event):  # noqa: N802
+        super().enterEvent(event)
+        if self.isEnabled() and self.in_project and self.layer_id:
+            self._peek_timer.start()
+
+    def leaveEvent(self, event):  # noqa: N802
+        self._hide_peek()
+        super().leaveEvent(event)
+
+    def hideEvent(self, event):  # noqa: N802
+        self._hide_peek()
+        super().hideEvent(event)
 
     def follow_project(self, gone=frozenset()) -> None:
 
@@ -359,6 +432,8 @@ class _LayerChip(_Chip):
             return
         self._shown_name = (name,)
         self.in_project = name is not None
+        if not self.in_project:
+            self._hide_peek()
         if name:
             self.layer_name = name
         self.setEnabled(self.in_project and self.what != "removed")
@@ -425,20 +500,20 @@ class _LayerChip(_Chip):
             return self.tr("This layer is no longer in the project.")
         if self.what == "added":
             if self.features == 1:
-                return self.tr("New layer, 1 feature. Click to select it.")
+                return self.tr("New layer, 1 feature. Click to highlight or glide to it on the map.")
             if self.features is not None:
-                return self.tr("New layer, %n features. Click to select it.", "",
+                return self.tr("New layer, %n features. Click to highlight or glide to it on the map.", "",
                                int(self.features))
-            return self.tr("New layer. Click to select it in the Layers panel.")
+            return self.tr("New layer. Click to highlight or glide to it on the map.")
         if self.added or self.removed:
             if abs(self.delta) == 1:
-                return self.tr("{n:+d} feature. Click to select it in the Layers panel.").format(n=self.delta)
-            return self.tr("{n:+d} features. Click to select it in the Layers panel.").format(n=self.delta)
+                return self.tr("{n:+d} feature. Click to highlight or glide to it on the map.").format(n=self.delta)
+            return self.tr("{n:+d} features. Click to highlight or glide to it on the map.").format(n=self.delta)
         if self.what == "crs":
-            return self.tr("Its CRS changed. Click to select it in the Layers panel.")
+            return self.tr("Its CRS changed. Click to highlight or glide to it on the map.")
         if self.what == "file":
-            return self.tr("Written to disk. Click to select it in the Layers panel.")
-        return self.tr("Click to select it in the Layers panel.")
+            return self.tr("Written to disk. Click to highlight or glide to it on the map.")
+        return self.tr("Click to highlight or glide to it on the map.")
 
     def _chip_layer(self):
         if self.what == "removed" or not self.layer_id or not self.in_project:

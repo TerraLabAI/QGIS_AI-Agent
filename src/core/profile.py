@@ -346,7 +346,6 @@ def add_memory_note(settings, text: str, source: str = "ai", kind: str = "",
 
 
 
-
     if source == "ai":
         neighbours = [n for n in notes if _same_scope(n, scope_now, project_now)]
         if similar_note(neighbours, clean) is not None:

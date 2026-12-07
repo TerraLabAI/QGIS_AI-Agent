@@ -44,7 +44,13 @@ _TOTAL_TIMEOUT_FACTOR = 3
 
 _MAX_BYTES = 40 * 1024 * 1024
 _MODES = {"quantile": "Quantile", "equal_interval": "EqualInterval", "jenks": "Jenks", "pretty": "Pretty"}
-_DEFAULT_RAMPS = ("Viridis", "Blues", "Spectral")
+
+
+def _default_ramps() -> list:
+    from ..core import tool_rules
+
+    ramps = tool_rules.section("cartography").get("default_ramps")
+    return list(ramps) if isinstance(ramps, list) else []
 
 
 def _slug(text: str) -> str:
@@ -59,7 +65,7 @@ def _classify(layer, field: str, classes: int, mode_name: str, ramp_name: str):
 
     symbol = QgsSymbol.defaultSymbol(layer.geometryType())
     ramp = None
-    for name in ([ramp_name] if ramp_name else []) + list(_DEFAULT_RAMPS):
+    for name in ([ramp_name] if ramp_name else []) + _default_ramps():
         ramp = QgsStyle.defaultStyle().colorRamp(name)
         if ramp is not None:
             break

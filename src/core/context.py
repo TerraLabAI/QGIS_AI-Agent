@@ -23,7 +23,7 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QCoreApplication
 
-from . import ground, siblings, tuning
+from . import ground, siblings, tuning, zone_of_interest
 
 
 
@@ -40,6 +40,7 @@ from .context_layers import (
     project_measure,
     rich_card,
     selected_count,
+    transform_ops_key,
     view_area_km2,
     view_bbox_4326,
 )
@@ -95,6 +96,35 @@ def plugins_present() -> dict:
             "quickmapservices": quickmapservices_started()}
 
 
+
+PROVIDERS_MAX = 40
+
+
+def covered_providers() -> list:
+
+
+
+
+
+
+
+    from qgis.core import QgsApplication
+
+    from .served_state import get_qgis_plugins
+
+    started = set(getattr(qgis.utils, "plugins", None) or {})
+    wanted = {str(provider) for row in get_qgis_plugins()
+              if started & {str(f) for f in (row.get("folders") or [row.get("folder")]) if f}
+              for provider in row.get("providers") or ()}
+    registry = QgsApplication.processingRegistry()
+    out = []
+    for provider_id in sorted(wanted):
+        provider = registry.providerById(provider_id)
+        if provider is not None and provider.isActive() and provider.algorithms():
+            out.append(provider_id)
+    return out[:PROVIDERS_MAX]
+
+
 def ai_segmentation_panel() -> dict | None:
 
 
@@ -124,6 +154,17 @@ def ai_segmentation_panel() -> dict | None:
     if state.get("zone_wkt"):
         out["zone_set"] = True
     return out or None
+
+
+def project_zone(project) -> dict | None:
+
+
+    held = zone_of_interest.read_zone(project)
+    if held is None:
+        return None
+    layer = project.mapLayer(held.layer_id) if held.layer_id else None
+    return {"layer_id": held.layer_id, "layer_name": layer.name() if layer is not None else "",
+            "area_km2": round(held.area_km2(), 3), **({"label": held.label[:80]} if held.label else {})}
 
 
 def clean_chips(chips) -> list[dict]:
@@ -160,31 +201,6 @@ def _temporal_range(canvas) -> dict | None:
         return {"begin": begin.toString("yyyy-MM-dd HH:mm"), "end": end.toString("yyyy-MM-dd HH:mm")}
     except Exception:  # nosec B110
         return None
-
-
-def _slash_case(path: str) -> str:
-
-    return os.path.normcase(path).replace("\\", "/").rstrip("/")
-
-
-def _home_relative_dir(text: str) -> str:
-
-
-
-
-
-
-    if not text:
-        return ""
-    home = os.path.expanduser("~")
-
-
-    here, root = _slash_case(text), _slash_case(home)
-    if here == root:
-        return "~"
-    if here.startswith(root + "/"):
-        return "~" + text[len(home):]
-    return text
 
 
 
@@ -310,7 +326,8 @@ def _tree_selected_ids(iface) -> set:
     return ids if len(ids) > 1 else set()
 
 
-def _place_against_view(record: dict, rect, extent_rect, canvas_box, canvas_crs, project) -> None:
+def _place_against_view(record: dict, rect, extent_rect, canvas_box, canvas_crs, project,
+                        ops_key: tuple | None = None) -> None:
 
     where = view_of(rect, extent_rect)
     if not where:
@@ -319,7 +336,8 @@ def _place_against_view(record: dict, rect, extent_rect, canvas_box, canvas_crs,
     if where != "out" or not canvas_box or canvas_crs is None:
         return
     try:
-        box = view_bbox_4326(QgsRectangle(rect["xmin"], rect["ymin"], rect["xmax"], rect["ymax"]), canvas_crs, project)
+        box = view_bbox_4326(QgsRectangle(rect["xmin"], rect["ymin"], rect["xmax"], rect["ymax"]),
+                             canvas_crs, project, ops_key)
     except Exception:  # noqa: BLE001
         box = None
     offset = offset_from_view(canvas_box, box)
@@ -327,7 +345,7 @@ def _place_against_view(record: dict, rect, extent_rect, canvas_box, canvas_crs,
         record["view_km"], record["view_dir"] = offset
 
 
-def _canvas_facts(iface, project) -> tuple:
+def _canvas_facts(iface, project, ops_key: tuple | None = None) -> tuple:
 
 
 
@@ -365,7 +383,7 @@ def _canvas_facts(iface, project) -> tuple:
 
 
                 canvas_block["area_km2"] = area
-            box = view_bbox_4326(extent, canvas_crs, project)
+            box = view_bbox_4326(extent, canvas_crs, project, ops_key)
             if box is not None:
 
 
@@ -380,7 +398,7 @@ def _canvas_facts(iface, project) -> tuple:
 
 
 def _layer_items(all_layers: list, root, ambiguous: set, places: dict, tree_ids: set, canvas_crs, project,
-                 thread_id: str, omit_selection=frozenset()) -> list[dict]:
+                 thread_id: str, omit_selection=frozenset(), ops_key: tuple | None = None) -> list[dict]:
 
 
 
@@ -396,7 +414,9 @@ def _layer_items(all_layers: list, root, ambiguous: set, places: dict, tree_ids:
         nodes = {}
     for lid, layer in all_layers:
         try:
-            record = layer_record(layer, nodes.get(lid), ambiguous)
+
+            provider = layer.dataProvider() if isinstance(layer, QgsVectorLayer) else None
+            record = layer_record(layer, nodes.get(lid), ambiguous, provider)
         except Exception as exc:
             name_attr = getattr(layer, "name", None)
             name = name_attr() if callable(name_attr) else lid
@@ -424,7 +444,7 @@ def _layer_items(all_layers: list, root, ambiguous: set, places: dict, tree_ids:
                 record["group"] = place["group"]
             if not place["group_visible"]:
                 record["group_visible"] = False
-        rect = layer_extent_rect(layer, canvas_crs, project) if layer is not None else None
+        rect = layer_extent_rect(layer, canvas_crs, project, provider, ops_key) if layer is not None else None
         items.append({"id": lid, "layer": layer, "record": record, "extent": rect,
                       "by_agent": _made_here(layer, thread_id)})
     return items
@@ -466,7 +486,7 @@ def _detail_choice(items: list, chips, tree_ids: set, text: str, active_id, exte
 
 
 def _detailed_records(detailed_ids: list, by_id: dict, rich_ids: set, active, canvas_crs, project,
-                      extent_rect, canvas_box) -> list[dict]:
+                      extent_rect, canvas_box, ops_key: tuple | None = None) -> list[dict]:
 
     layers_out = []
     for lid in detailed_ids:
@@ -474,11 +494,11 @@ def _detailed_records(detailed_ids: list, by_id: dict, rich_ids: set, active, ca
         record = dict(it["record"])
         if lid in rich_ids and it["layer"] is not None:
             is_active = active is not None and lid == active.id()
-            record.update(rich_card(it["layer"], project, is_active))
+            record.update(rich_card(it["layer"], project, is_active, ops_key))
         if it["by_agent"]:
             record["by_agent"] = True
         if record.get("source_kind") not in _NO_VIEW_KINDS:
-            _place_against_view(record, it["extent"], extent_rect, canvas_box, canvas_crs, project)
+            _place_against_view(record, it["extent"], extent_rect, canvas_box, canvas_crs, project, ops_key)
         layers_out.append(record)
 
 
@@ -570,7 +590,8 @@ def build_context(chips: list | None = None, text: str = "", thread_id: str = ""
     root = project.layerTreeRoot()
     all_layers_full = list(project.mapLayers().items())
 
-    canvas_block, canvas_scale, canvas_crs, extent_rect, active, active_name = _canvas_facts(iface, project)
+    ops_key = transform_ops_key(project)
+    canvas_block, canvas_scale, canvas_crs, extent_rect, active, active_name = _canvas_facts(iface, project, ops_key)
 
 
 
@@ -588,13 +609,13 @@ def build_context(chips: list | None = None, text: str = "", thread_id: str = ""
     all_layers = _capped_layers(all_layers_full, places,
                                 active.id() if active is not None else None)
     items = _layer_items(all_layers, root, ambiguous, places, tree_ids, canvas_crs, project, thread_id,
-                         omit_selection)
+                         omit_selection, ops_key)
 
     active_id = active.id() if active is not None else None
     detailed_ids, rest_ids, rich_ids = _detail_choice(items, chips, tree_ids, text, active_id, extent_rect)
     by_id = {it["id"]: it for it in items}
     layers_out = _detailed_records(detailed_ids, by_id, rich_ids, active, canvas_crs, project, extent_rect,
-                                   canvas_block.get("extent_4326"))
+                                   canvas_block.get("extent_4326"), ops_key)
 
     layouts = _layout_names(project)
     project_path = project.fileName() or ""
@@ -614,7 +635,8 @@ def build_context(chips: list | None = None, text: str = "", thread_id: str = ""
 
 
         "project_file": os.path.basename(project_path) if project_path else "",
-        "project_folder": _home_relative_dir(os.path.dirname(project_path)) if project_path else "",
+
+        "project_folder": os.path.dirname(project_path) if project_path else "",
         "project_subfolders": _project_subfolders(os.path.dirname(project_path)) if project_path else [],
 
         **({"project_key": key} if key else {}),
@@ -627,9 +649,15 @@ def build_context(chips: list | None = None, text: str = "", thread_id: str = ""
 
         "layer_detail": "relevant",
     }
+    providers = covered_providers()
+    if providers:
+        context["plugin_providers"] = providers
     panel = ai_segmentation_panel()
     if panel:
         context["ai_segmentation_panel"] = panel
+    zone = project_zone(project)
+    if zone:
+        context["zone_of_interest"] = zone
     measure = project_measure(project)
     if measure:
         context["project_measure"] = measure
@@ -679,26 +707,37 @@ def mention_candidates() -> list[dict]:
 
     project = QgsProject.instance()
     out: list[dict] = []
+    ordered: list = []
+    depths, groups = {}, {}
+    parent_info: dict = {}
     try:
-        ordered = [n.layer() for n in project.layerTreeRoot().findLayers() if n.layer() is not None]
+
+        for node in project.layerTreeRoot().findLayers():
+            layer = node.layer()
+            if layer is not None:
+                ordered.append(layer)
+            parent = node.parent()
+            if parent is None:
+                depths[node.layerId()] = 0
+                groups[node.layerId()] = ""
+                continue
+            pkey = id(parent)
+            info = parent_info.get(pkey)
+            if info is None:
+                depth, cursor, names = 0, parent, []
+
+
+                while cursor is not None and cursor.parent() is not None:
+                    depth += 1
+                    names.append(cursor.name())
+                    cursor = cursor.parent()
+                info = (depth, " / ".join(reversed(names)))
+                parent_info[pkey] = info
+            depths[node.layerId()], groups[node.layerId()] = info
     except Exception:  # nosec B110
-        ordered = []
+        pass
     seen = {layer.id() for layer in ordered}
     ordered.extend(layer for layer in project.mapLayers().values() if layer.id() not in seen)
-    depths, groups = {}, {}
-    try:
-        for node in project.layerTreeRoot().findLayers():
-            depth, parent, names = 0, node.parent(), []
-
-
-            while parent is not None and parent.parent() is not None:
-                depth += 1
-                names.append(parent.name())
-                parent = parent.parent()
-            depths[node.layerId()] = depth
-            groups[node.layerId()] = " / ".join(reversed(names))
-    except Exception:  # nosec B110
-        depths, groups = {}, {}
     for layer in ordered[:MAX_LAYERS]:
         out.append({"kind": "layer", "label": layer.name(), "value": layer.id(),
                     "detail": layer_geometry_label(layer), "depth": depths.get(layer.id(), 0),

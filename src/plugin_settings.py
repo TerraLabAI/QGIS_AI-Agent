@@ -60,7 +60,8 @@ def open_settings_dialog(plugin, page: str = ""):
     else:
         info["error"], info["error_code"] = tr("Sign in to see your account."), "SIGNED_OUT"
     values = {"mode": settings.mode, "approval": settings.approval, "server_url": settings.server_url,
-              "settings": settings}
+              "settings": settings,
+              "chat_open": plugin.controller is not None and plugin.controller.has_chat()}
     dialog = SettingsDialog(plugin.iface.mainWindow(), info, values)
     dialog.telemetry_toggled.connect(telemetry.set_telemetry_enabled)
 
@@ -79,6 +80,7 @@ def open_settings_dialog(plugin, page: str = ""):
 
     dialog.prompt_chosen.connect(lambda text, chip=None: take_settings_prompt(plugin, text, chip))
     dialog.example_chosen.connect(lambda slug: settings_example_chosen(plugin, slug))
+    dialog.export_chat_requested.connect(lambda d=dialog: export_chat_from_settings(plugin, d))
 
 
 
@@ -124,6 +126,18 @@ def open_settings_dialog(plugin, page: str = ""):
                     pass
             disconnect_quietly(account, "account_failed")
         dialog.deleteLater()
+
+
+def export_chat_from_settings(plugin, dialog) -> None:
+
+    if plugin.controller is None:
+        return
+    try:
+        paths = plugin.controller.export_chat(dialog)
+    except OSError as exc:
+        dialog.show_chat_exported([], exc.strerror or str(exc))
+        return
+    dialog.show_chat_exported(paths)
 
 
 def open_plans_from_settings(plugin, dialog) -> None:

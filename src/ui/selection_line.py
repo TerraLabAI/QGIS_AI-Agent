@@ -18,7 +18,7 @@ from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
 from ..core.qt_compat import disconnect_quietly, qgis_iface
 from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
-from .style import FONT_HINT, INK_2, INK_3, SPACE_TIGHT
+from .style import FONT_HINT, HIT_PX, HOVER, HOVER_ON, INK_2, INK_3, RADIUS_CHIP, SPACE_TIGHT
 from .widgets import ElidedLabel, IconButton
 
 
@@ -27,8 +27,11 @@ MAX_FROZEN_IDS = 50_000
 _GLYPH = "lu.square-dashed-mouse-pointer"
 _GLYPH_PX = 14
 _TEXT_QSS = scale_qss_font_px(f"font-size: {FONT_HINT}px; color: {INK_2}; background: transparent; border: none;")
-_CLOSE_QSS = ("QToolButton { border: none; background: transparent; padding: 0; }"
-              "QToolButton:hover { background: transparent; }")
+_CLOSE_QSS = (
+    f"QToolButton {{ border: none; background: transparent; padding: 0; border-radius: {RADIUS_CHIP}px; }}"
+    f"QToolButton:hover {{ background: {HOVER}; }}"
+    f"QToolButton:pressed {{ background: {HOVER_ON}; }}"
+)
 
 
 def selection_words(layer: str, count: int) -> str:
@@ -90,7 +93,7 @@ class SelectionLine(QWidget):
         self._text.setStyleSheet(_TEXT_QSS)
         row.addWidget(self._text, 1, Qt.AlignmentFlag.AlignVCenter)
         self._close = IconButton(self, None, 12, self.tr("Leave the selection out of this message"), _CLOSE_QSS)
-        self._close.setFixedSize(scale_px_length(18), scale_px_length(18))
+        self._close.setFixedSize(scale_px_length(HIT_PX), scale_px_length(HIT_PX))
         self._close.clicked.connect(self._leave_out)
 
 

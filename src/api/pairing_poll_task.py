@@ -87,8 +87,11 @@ class PairingPollTask(QgsTask):
 
     def is_active(self) -> bool:
         try:
-            return self.status() in (QgsTask.TaskStatus.Running, QgsTask.TaskStatus.Queued,
-                                     QgsTask.TaskStatus.OnHold)
+            from ..core.qt_compat import enum_member
+            active = (enum_member(QgsTask, "TaskStatus", "Running"),
+                      enum_member(QgsTask, "TaskStatus", "Queued"),
+                      enum_member(QgsTask, "TaskStatus", "OnHold"))
+            return self.status() in active
         except Exception:
             return False
 

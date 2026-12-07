@@ -707,11 +707,21 @@ def _start_whole(plan: dict, picture: dict) -> None:
 
     image = QImage(device["width"], device["height"], enum_member(
         QImage, "Format", "Format_ARGB32" if flat else "Format_ARGB32_Premultiplied"))
+    if image.isNull():
+        picture["errors"] = ["not enough memory to allocate page image"]
+        picture["done"].set()
+        _next(plan)
+        return
 
     image.setDotsPerMeterX(device["dpm"])
     image.setDotsPerMeterY(device["dpm"])
     image.fill(0)
     painter = QPainter(image)
+    if not painter.isActive():
+        picture["errors"] = ["could not start painter for page image"]
+        picture["done"].set()
+        _next(plan)
+        return
     if not flat:
         painter.translate(device["tx"] - device["left"], device["ty"] - device["top"])
         painter.scale(device["scale"], device["scale"])

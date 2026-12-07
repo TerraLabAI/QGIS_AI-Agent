@@ -49,7 +49,8 @@
 
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QCoreApplication, QEvent, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, QRectF, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtGui import QColor, QPainter, QPen
 from qgis.PyQt.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -64,6 +65,7 @@ from qgis.PyQt.QtWidgets import (
 from ..core import catalog, source_rows
 from ..core.numbers import as_int
 from ..core.served_state import get_connectors
+from .icons import pixmap_for
 from .library import common as C
 from .library.cards import has_picture
 from .library.common import escape
@@ -74,11 +76,38 @@ from .library.pressable import Pressable, labels_through, mouse_through
 from .mention_search import fold
 from .style import SPACE_TIGHT
 
+LOCAL_KEY = "__local__"
 POPULAR_KEY = "__popular__"
 NATIONAL_KEY = "national"
 
 
 _CATEGORY_ORDER = ("worldwide", "national", "imagery", "terrain", "nature", "people", "catalogs")
+
+
+def _category_fallback(key: str) -> str:
+    return {
+        "worldwide": _tr("Worldwide"),
+        "national": _tr("By country"),
+        "imagery": _tr("Satellite & imagery"),
+        "terrain": _tr("Elevation & terrain"),
+        "nature": _tr("Nature & climate"),
+        "people": _tr("Population & census"),
+        "catalogs": _tr("Open catalogs"),
+    }.get(key, key.replace("_", " ").capitalize())
+
+
+
+_TOPIC_SYNONYMS = {
+    "buildings": ("building", "buildings", "footprint", "bd topo", "overture", "batiment"),
+    "satellite": ("satellite", "sentinel", "imagery", "ortho", "landsat", "aerial", "stac"),
+    "elevation": ("elevation", "dem", "mnt", "lidar", "terrain", "slope", "hillshade", "bathymetry"),
+    "parcels": ("parcel", "parcels", "cadastre", "cadastral", "plu", "zoning", "urbanisme", "land use"),
+    "roads": ("road", "roads", "street", "transport", "highway", "network", "transit"),
+    "water": ("water", "hydro", "hydrology", "hydrography", "river", "flood", "watershed", "ocean", "marine", "eau"),
+    "nature": ("nature", "forest", "biodiversity", "protected", "natura", "habitat", "ecology", "park", "wetland"),
+    "hazards": ("hazard", "hazards", "flood", "wildfire", "fire", "seismic", "earthquake", "landslide", "risk"),
+    "population": ("population", "census", "demographics", "worldpop", "inhabitants", "people"),
+}
 
 _BOX_PX = 36
 
@@ -146,6 +175,27 @@ def cases_of(key: str, cases) -> list:
     return sorted(mine, key=lambda c: (getattr(c, "listed", True), not has_picture(c)))
 
 
+def local_sources(sources) -> list:
+
+    country, language = source_rows.user_place()
+    if not country:
+        return []
+    code = str(country).upper()
+    hits = []
+    for row in sources or []:
+        if str(row.get("category") or "") != NATIONAL_KEY:
+            continue
+        c_one = str(row.get("country") or "").upper()
+        c_many = {str(c).upper() for c in (row.get("countries") or [])
+                  if str(c) and str(c).lower() != "global"}
+        if c_one == code or code in c_many:
+            hits.append(row)
+    return sorted(
+        hits,
+        key=lambda r: (0 if _popular(r) else 1, _popular(r), source_rows.relevance(r, code, language)),
+    )
+
+
 def shelves(sources) -> list:
 
 
@@ -160,7 +210,7 @@ def shelves(sources) -> list:
         key = str(row.get("category") or "")
         if key and key not in labels:
             order.append(key)
-            labels[key] = str(row.get("category_label") or key)
+            labels[key] = str(row.get("category_label") or "").strip() or _category_fallback(key)
     served = [key for key in catalog.shelf_order() if key in labels]
     if served:
         order = served + [key for key in order if key not in served]
@@ -169,6 +219,9 @@ def shelves(sources) -> list:
         order = ([key for key in _CATEGORY_ORDER if key in labels]
                  + [key for key in order if key not in _CATEGORY_ORDER])
     out = []
+    if local_sources(sources):
+        code, _lang = source_rows.user_place()
+        out.append((LOCAL_KEY, _tr("In {country}").format(country=country_name(code))))
     if any(_popular(r) for r in sources or []):
         out.append((POPULAR_KEY, _tr("Popular")))
     return out + [(key, labels[key]) for key in order]
@@ -185,6 +238,8 @@ def _by_relevance(rows: list) -> list:
 
 def section_rows(sources, key: str) -> list:
 
+    if key == LOCAL_KEY:
+        return local_sources(sources)
     if key == POPULAR_KEY:
         return sorted((r for r in sources if _popular(r)), key=_popular)
     return _by_relevance([r for r in sources if str(r.get("category") or "") == key])
@@ -319,24 +374,37 @@ def mark_box(parent: QWidget, row: dict, box: int = _BOX_PX, radius: int = 8) ->
     return mark
 
 
+def _card_meta(row: dict) -> str:
+
+    count = as_int(row.get("datasets") or 0, 0)
+    if count == 1:
+        return _tr("1 dataset")
+    if count > 1:
+        return _tr("{n} datasets").format(n=C.ui_locale().toString(int(count)))
+    return short_licence(row.get("licence"))
+
+
 class SourceCard(Pressable):
 
 
 
-
-
-
-    def __init__(self, row: dict, parent=None, note: str | None = None, words: tuple = ()):
+    def __init__(self, row: dict, parent=None, note: str | None = None, words: tuple = (),
+                 hide_country: str = ""):
         super().__init__(parent, radius=C.RADIUS_TILE)
         self.key = str(row.get("id") or "")
         self._name_text = str(row.get("name") or self.key)
-        default = str(row.get("tagline") or "").strip() or str(row.get("coverage") or "").strip()
+        tagline = str(row.get("tagline") or "").strip()
+        coverage = str(row.get("coverage") or "").strip()
+        meta = _card_meta(row)
+        default = tagline or coverage or meta
+        if hide_country and default.casefold() == hide_country.casefold():
+            default = meta or default
         self._note_text = default if note is None else str(note)
         self._words = tuple(w for w in words if w)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.setFixedHeight(C.px(_CARD_H))
+        self.setFixedHeight(C.px(_CARD_H + 4))
         line = QHBoxLayout(self)
-        line.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
+        line.setContentsMargins(C.px(12), 0, C.px(10), 0)
         line.setSpacing(C.px(12))
         line.addWidget(mark_box(self, row, _BOX_PX), 0, Qt.AlignmentFlag.AlignVCenter)
         text = QVBoxLayout()
@@ -353,9 +421,25 @@ class SourceCard(Pressable):
             text.addWidget(widget)
         text.addStretch(1)
         line.addLayout(text, 1)
+        self._chevron = QLabel(self)
+        self._chevron.setPixmap(pixmap_for(self._chevron, C.line_glyph("chevron_right"), 14, QColor(C.T.text_2)))
+        self._chevron.setStyleSheet("background: transparent;")
+        line.addWidget(self._chevron, 0, Qt.AlignmentFlag.AlignVCenter)
         labels_through(self)
         self.setAccessibleName(self._name_text)
         self._laid = -1
+
+    def paintEvent(self, event):  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setPen(QPen(QColor(C.T.border), 1))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5),
+                                    C.px(C.RADIUS_TILE), C.px(C.RADIUS_TILE))
+        finally:
+            painter.end()
 
     def set_card_width(self, width: int) -> None:
         width = max(1, int(width))
@@ -363,7 +447,7 @@ class SourceCard(Pressable):
         if width == self._laid:
             return
         self._laid = width
-        room = max(1, width - C.px(_BOX_PX) - C.px(12) - 2 * C.px(C.EDGE))
+        room = max(1, width - C.px(_BOX_PX) - C.px(12) - C.px(22) - C.px(24))
         for widget, value in ((self._name, self._name_text), (self._note, self._note_text)):
 
             widget.ensurePolished()
@@ -390,6 +474,60 @@ def _strong(text: str, words: tuple) -> str:
     return "".join(out)
 
 
+class _AutoAccessCard(QFrame):
+
+
+
+    def __init__(self, parent=None, watch=None):
+        super().__init__(parent)
+        self.setObjectName("dataAutoCard")
+        self.setStyleSheet(
+            f"QFrame#dataAutoCard {{ background: {C.T.panel}; border: 1px solid {C.T.border};"
+            f" border-radius: {C.px(C.RADIUS_TILE)}px; }}"
+        )
+        row = QHBoxLayout(self)
+        row.setContentsMargins(C.px(12), C.px(10), C.px(14), C.px(10))
+        row.setSpacing(C.px(10))
+        seat = QWidget(self)
+        seat.setStyleSheet("background: transparent;")
+        seat_w, seat_h = C.px(42), C.px(44)
+        seat.setFixedSize(seat_w, seat_h)
+        from ..core import mascot as mascot_table
+        from .mascot import GAZE, Mascot
+
+        self._mascot = Mascot(seat, mascot_table.BUILT_IN)
+        if watch is not None:
+            self._mascot.set_watch(watch)
+        self._mascot.set_mode(GAZE)
+        self._mascot.put(seat_w / 2.0, seat_h - C.px(3), C.px(31))
+        self._mascot.show()
+        row.addWidget(seat, 0, Qt.AlignmentFlag.AlignVCenter)
+        words = QVBoxLayout()
+        words.setContentsMargins(0, 0, 0, 0)
+        words.setSpacing(2)
+        words.addWidget(label(
+            self, _tr("AI Agent accesses these sources automatically"), C.BODY_PX, C.T.text, C.MEDIUM, wrap=True,
+        ))
+        words.addWidget(label(
+            self,
+            _tr("Nothing to connect or configure. Just ask for what you need in chat."),
+            C.SMALL_PX, C.T.text_2, wrap=True,
+        ))
+        row.addLayout(words, 1)
+        self._stats = QLabel("", self)
+        self._stats.setStyleSheet(C.qss(
+            f"QLabel {{ background: {C.T.bg}; color: {C.T.text_2}; border: 1px solid {C.T.border};"
+            f" border-radius: {C.px(8)}px; padding: {C.px(4)}px {C.px(10)}px;"
+            f" font-size: {C.SMALL_PX}px; }}"
+        ))
+        self._stats.hide()
+        row.addWidget(self._stats, 0, Qt.AlignmentFlag.AlignVCenter)
+
+    def set_stats(self, text: str) -> None:
+        self._stats.setText(text)
+        self._stats.setVisible(bool(text))
+
+
 class ConnectorsPage(QWidget):
 
 
@@ -397,6 +535,7 @@ class ConnectorsPage(QWidget):
     section_opened = pyqtSignal(str)
     crumb_requested = pyqtSignal(int)
     ask_requested = pyqtSignal(str)
+    prompt_chosen = pyqtSignal(str, object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -436,7 +575,11 @@ class ConnectorsPage(QWidget):
         self._search.textChanged.connect(self._on_search)
         self._header = PageHeader(body, self.tr("Data sources"), "", self._search)
         self._page.addWidget(self._header)
-        self._page.addSpacing(C.px(C.SPACE_5))
+        self._page.addSpacing(C.px(C.SPACE_3))
+        self._auto_card = _AutoAccessCard(body, watch=self)
+        self._auto_card_wrap = edge(self._auto_card)
+        self._page.addWidget(self._auto_card_wrap)
+        self._page.addSpacing(C.px(C.SPACE_4))
 
         self._list = QWidget(body)
         self._list_col = QVBoxLayout(self._list)
@@ -474,23 +617,33 @@ class ConnectorsPage(QWidget):
 
     def _subtitle(self) -> str:
         if not self._section:
-            return self._figures_line()
+            return ""
         count = len(section_rows(self._sources, self._section))
-        return self.tr("%n sources", "", count)
+        return self.tr("1 source") if count == 1 else self.tr("%n sources", "", count)
 
-    def _figures_line(self) -> str:
-
-
+    def _stats_pill(self) -> str:
 
         rows = self._sources
+        if not rows:
+            return ""
         datasets = sum(int(r.get("datasets") or 0) for r in rows)
-        countries = {str(c).upper() for r in rows for c in (r.get("countries") or [])
-                     if str(c) and str(c).lower() != "global"}
         locale = C.ui_locale()
-        return self.tr("{sources} sources the AI agent finds and loads by itself: "
-                       "{datasets} datasets in {countries} countries.").format(
-            sources=locale.toString(len(rows)), datasets=locale.toString(int(datasets)),
-            countries=locale.toString(len(countries)))
+        parts = [
+            self.tr("1 source") if len(rows) == 1 else self.tr("%n sources", "", len(rows)),
+        ]
+        if datasets > 0:
+            parts.append(
+                self.tr("1 dataset") if datasets == 1
+                else self.tr("{n} datasets").format(n=locale.toString(int(datasets)))
+            )
+        return " · ".join(parts)
+
+    def _search_placeholder(self) -> str:
+        datasets = sum(int(r.get("datasets") or 0) for r in self._sources)
+        if datasets > 0:
+            return self.tr("Search {n} datasets, sources or a country").format(
+                n=C.ui_locale().toString(int(datasets)))
+        return self.tr("Search sources, datasets or a country")
 
     def _on_search(self, _text: str) -> None:
         self._paint()
@@ -557,11 +710,20 @@ class ConnectorsPage(QWidget):
         if not query:
             return True
         hay = " ".join(str(row.get(key) or "") for key in
-                       ("name", "tagline", "category_label", "summary", "licence",
+                       ("name", "tagline", "category", "category_label", "summary", "licence",
                         "coverage", "region_label")).lower()
-        hay += " " + " ".join(str(k) for k in (row.get("kinds") or []))
+        hay += " " + " ".join(str(k) for k in (row.get("kinds") or [])).lower()
         hay += " " + " ".join(country_name(c).lower() for c in (row.get("countries") or []))
-        return all(word in hay for word in query.split())
+        if row.get("country"):
+            hay += " " + country_name(str(row.get("country"))).lower()
+        for word in query.split():
+            alts = _TOPIC_SYNONYMS.get(word)
+            if alts:
+                if not any(alt in hay for alt in alts):
+                    return False
+            elif word not in hay:
+                return False
+        return True
 
     def clear_search(self) -> bool:
 
@@ -591,7 +753,10 @@ class ConnectorsPage(QWidget):
             self._header.set_hero(not self._section)
             self._header.set_text(self.section_label() if self._section else self.tr("Data sources"),
                                   self._subtitle() if self._sources else "")
+            self._search.setPlaceholderText(self._search_placeholder())
             query = self._query()
+            self._auto_card.set_stats(self._stats_pill())
+            self._auto_card_wrap.setVisible(not self._section and not query and bool(self._sources))
             hits = self._hits if query and query == self._hits_query else []
             if query:
                 found = self._search_rows(query, hits)
@@ -639,11 +804,17 @@ class ConnectorsPage(QWidget):
     def _home_section(self, key: str, text: str, rows: list) -> None:
 
         holder = self._holder()
-        head = SectionHead(text, holder)
-        head.setObjectName("sourcesSection")
-        head.clicked.connect(lambda _c=False, k=key: self.section_opened.emit(k))
-        holder.layout().addWidget(head)
-        holder.layout().addWidget(self._grid(rows, holder))
+        total = len(section_rows(self._sources, key))
+        if total > len(rows) or key == NATIONAL_KEY:
+            more = self.tr("See all (%n)", "", total) if total > len(rows) else ""
+            head = SectionHead(text, holder, more=more)
+            head.setObjectName("sourcesSection")
+            head.clicked.connect(lambda _c=False, k=key: self.section_opened.emit(k))
+            holder.layout().addWidget(head)
+        else:
+            holder.layout().addWidget(section_title(holder, text))
+        hide_country = country_name(source_rows.user_place()[0]) if key == LOCAL_KEY else ""
+        holder.layout().addWidget(self._grid(rows, holder, hide_country=hide_country))
 
     def _paint_countries(self, rows: list) -> None:
 
@@ -666,9 +837,10 @@ class ConnectorsPage(QWidget):
                     self._grids.append((grid, [grid.itemAt(i).widget() for i in range(grid.count())]))
                     holder.layout().addWidget(host)
 
-    def _add_card(self, grid, host, row: dict, index: int, note=None, words: tuple = ()) -> None:
+    def _add_card(self, grid, host, row: dict, index: int, note=None, words: tuple = (),
+                  hide_country: str = "") -> None:
         key = str(row.get("id") or "")
-        card = SourceCard(row, host, note, words)
+        card = SourceCard(row, host, note, words, hide_country=hide_country)
         card.clicked.connect(lambda _c=False, k=key: self.connector_opened.emit(k))
         grid.addWidget(card, index // self._cols, index % self._cols)
         self._cards.append(card)
@@ -686,7 +858,7 @@ class ConnectorsPage(QWidget):
         if self.receivers(self.ask_requested) > 0:
             actions.append((self.tr("Try in chat"), lambda q=query: self.ask_requested.emit(q)))
         self._list_col.addWidget(EmptyState(
-            self._list, query, self.tr("No source matches. The AI agent may still find the data."), actions))
+            self._list, query, self.tr("No source matches. AI Agent may still find the data."), actions))
 
     def _clear_and_focus(self) -> None:
         self.clear_search()
@@ -698,19 +870,47 @@ class ConnectorsPage(QWidget):
         by_id = {str(r.get("id")): r for r in self._sources}
         by_id[OTHER_KEY] = other_row()
         holder = self._holder()
-        holder.layout().addWidget(section_title(holder, self.tr("Datasets")))
+        head_row = QWidget(holder)
+        head_lay = QHBoxLayout(head_row)
+        head_lay.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
+        head_lay.setSpacing(C.px(C.SPACE_2))
+        head_lay.addWidget(label(head_row, self.tr("Datasets"), C.SECTION_PX, C.T.text, C.MEDIUM), 0,
+                           Qt.AlignmentFlag.AlignVCenter)
+        head_lay.addStretch(1)
+        head_lay.addWidget(
+            label(head_row, self.tr("Click any dataset to load in chat"), C.SMALL_PX, C.T.text_2),
+            0, Qt.AlignmentFlag.AlignVCenter,
+        )
+        holder.layout().addWidget(head_row)
         host = QWidget(holder)
         grid = self._grid_layout(host)
         country, language = source_rows.user_place()
         hits = sorted(hits, key=lambda r: source_rows.relevance(r, country, language)[:2])
         for index, row in enumerate(hits):
-            family = by_id.get(str(row.get("family") or "")) or {}
+            family_id = str(row.get("family") or "")
+            family = by_id.get(family_id) or {}
             card = DatasetHit(row, family, C.accent_of(family.get("category")), host)
-            card.clicked.connect(lambda _c=False, k=card.family: self.connector_opened.emit(k))
+            card.clicked.connect(
+                lambda _c=False, r=dict(row), f=dict(family), fid=family_id: self._on_dataset_hit(r, f, fid)
+            )
             grid.addWidget(card, index // self._cols, index % self._cols)
             self._cards.append(card)
         self._grids.append((grid, [grid.itemAt(i).widget() for i in range(grid.count())]))
         holder.layout().addWidget(host)
+
+    def _on_dataset_hit(self, row: dict, family: dict, family_id: str) -> None:
+
+        title = str(row.get("title") or row.get("id") or "").strip()
+        prompt = str(row.get("example") or "").strip()
+        if not prompt and title:
+            prompt = self.tr("Load {dataset} for my current map area").format(dataset=title)
+        chip = ({"kind": "source", "label": str(family.get("name") or family_id),
+                 "value": family_id, "glyph": str(family.get("glyph") or "globe")}
+                if family_id and family_id != OTHER_KEY else {})
+        if prompt and self.receivers(self.prompt_chosen) > 0:
+            self.prompt_chosen.emit(prompt, chip)
+        elif family_id:
+            self.connector_opened.emit(family_id)
 
     @staticmethod
     def _grid_layout(host: QWidget) -> QGridLayout:
@@ -721,11 +921,11 @@ class ConnectorsPage(QWidget):
         grid.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         return grid
 
-    def _grid(self, rows: list, parent: QWidget) -> QWidget:
+    def _grid(self, rows: list, parent: QWidget, hide_country: str = "") -> QWidget:
         host = QWidget(parent)
         grid = self._grid_layout(host)
         for index, row in enumerate(rows):
-            self._add_card(grid, host, row, index)
+            self._add_card(grid, host, row, index, hide_country=hide_country)
         self._grids.append((grid, [grid.itemAt(i).widget() for i in range(grid.count())]))
         return host
 
@@ -767,6 +967,8 @@ class ConnectorsPage(QWidget):
         card_w = max(1, (inner - (cols - 1) * gap) // cols)
         for card in self._cards:
             card.set_card_width(card_w)
+        if self._auto_card._stats.text():
+            self._auto_card._stats.setVisible(inner >= C.px(560))
 
     def eventFilter(self, obj, event):  # noqa: N802
         if obj is self._scroll.viewport() and event.type() == QEvent.Type.Resize:

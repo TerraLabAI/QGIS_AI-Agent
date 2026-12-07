@@ -41,15 +41,12 @@ from .settings_pages import GHOST_BTN_QSS
 from .shared import available_screen_rect
 from .style import (
     DIALOG_PADDING,
-    FONT_BASE,
     FONT_BODY,
     FONT_HEADING,
     FONT_HINT,
     INK,
     INK_2,
     ON_OFFER,
-    PANEL_TEXT,
-    RADIUS_CONTROL,
     SPACE_CARD,
     SPACE_OUTER,
     SPACE_STAGE,
@@ -139,6 +136,8 @@ class ConnectDialog(QDialog):
         available = available_screen_rect(self)
         cap_w = (available.width() - 48) if available is not None else scale_px_length(420)
         self.setFixedWidth(max(300, min(scale_px_length(420), cap_w)))
+        if available is not None:
+            self.setMaximumHeight(max(280, available.height() - 48))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(SIDE_PAD, scale_px_length(DIALOG_PADDING), SIDE_PAD, scale_px_length(SPACE_STAGE))
@@ -160,14 +159,15 @@ class ConnectDialog(QDialog):
                                                       f"{INK};")
         name.setText(tr("Cloud project ID"))
         box.addWidget(name)
+        from .settings_pages import INPUT_QSS
+        from .widgets import placeholder_ink
+
         self._project = QLineEdit(self._project_box)
         self._project.setObjectName("earthEngineProjectId")
         self._project.setPlaceholderText("my-project-123")
         self._project.setAccessibleName(tr("Cloud project ID"))
-        self._project.setStyleSheet(scale_qss_font_px(
-            f"QLineEdit {{ border: 1px solid {S.LINE}; border-radius: {RADIUS_CONTROL}px; padding: 8px 8px; font-size: "
-            f"{FONT_BASE}px;"
-            f" background: transparent; color: {PANEL_TEXT}; }} QLineEdit:focus {{ border-color: {S.ACCENT}; }}"))
+        self._project.setStyleSheet(INPUT_QSS)
+        placeholder_ink(self._project)
         self._project.textChanged.connect(self._sync)
         self._project.returnPressed.connect(self._primary_clicked)
         box.addWidget(self._project)
@@ -180,6 +180,7 @@ class ConnectDialog(QDialog):
         self._link = QPushButton(self)
         self._link.setObjectName("earthEngineLink")
         self._link.setStyleSheet(_BTN_QUIET_LINK + "QPushButton { padding-left: 0px; }")
+        S.keyboard_ring(self._link)
         self._link.setCursor(Qt.CursorShape.PointingHandCursor)
         self._link.setIcon(icon_for(self._link, "external", scale_px_length(12), QColor(INK_2)))
         self._link.clicked.connect(self._link_clicked)
@@ -198,12 +199,15 @@ class ConnectDialog(QDialog):
         cancel.setCursor(Qt.CursorShape.PointingHandCursor)
         cancel.setObjectName("earthEngineCancel")
         cancel.setStyleSheet(GHOST_BTN_QSS)
+        cancel.setAutoDefault(False)
+        S.keyboard_ring(cancel)
         cancel.clicked.connect(self.reject)
         footer.addWidget(cancel)
         self._primary = QPushButton(self)
         self._primary.setCursor(Qt.CursorShape.PointingHandCursor)
         self._primary.setObjectName("earthEnginePrimary")
         self._primary.setStyleSheet(_SAVE_QSS)
+        S.keyboard_ring(self._primary)
         self._primary.setDefault(True)
         self._primary.clicked.connect(self._primary_clicked)
         footer.addWidget(self._primary)
@@ -374,6 +378,9 @@ class ConnectDialog(QDialog):
                     error=str(state.get("error") or state.get("status") or "")[:300]))
             return
         if kind == "browser":
+            if self._loop is None:
+                self._timer.stop()
+                return
             if not self._loop.done():
                 if time.monotonic() - self._started > _SIGN_IN_WAIT_S:
                     self._timer.stop()
@@ -432,12 +439,15 @@ class ConnectDialog(QDialog):
             self._fail(text)
 
     def _succeed(self) -> None:
+        from ..core.qt_compat import one_shot
+
         self.saved = True
         self._primary.setEnabled(False)
         self._primary.setStyleSheet(_SAVED_QSS)
         self._primary.setText(tr("Connected"))
         self._primary.setIcon(icon_for(self._primary, "check", scale_px_length(14), qcolor(ON_OFFER)))
-        QTimer.singleShot(450, self.accept)
+        self._accept_timer = one_shot(self, self.accept, 450)
+        self._accept_timer.start()
 
     def _close_loop(self) -> None:
         if self._loop is not None:

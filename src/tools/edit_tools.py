@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import math
 import uuid
 
 from qgis.core import (
@@ -40,10 +41,7 @@ except Exception:  # pragma: no cover
 from ..core.layer_order import feature_count_of
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
-from . import vector_write
-from .code_runtime import current
 from .layer_lookup import require_vector
-from .query_tools import _invalid_reasons
 
 
 _edit_sessions: dict[str, dict] = {}
@@ -71,6 +69,8 @@ def _validity(layer: QgsVectorLayer, fid) -> dict:
         return {}
 
     out = {"geometry_valid": False}
+    from .query_tools import _invalid_reasons
+
     reasons = _invalid_reasons(geometry)
     if reasons:
         out["geometry_invalid_reason"] = "; ".join(reasons)
@@ -83,9 +83,12 @@ def _require_editable(layer: QgsVectorLayer, writes: bool = True):
 
 
 
-    kmz = vector_write.kmz_in_place_error(layer, "edit") if writes else None
-    if kmz is not None:
-        return kmz
+    if writes:
+        from . import vector_write
+
+        kmz = vector_write.kmz_in_place_error(layer, "edit")
+        if kmz is not None:
+            return kmz
     if not layer.isEditable():
         return tool_error(f"Layer '{layer.name()}' has no open edit session.",
                           hint="edit_session_required", layer=layer.name())
@@ -215,8 +218,8 @@ def _set_snapping_config(args: dict) -> dict:
     types_name = args.get("types", "both")
     units_name = args.get("units", "pixels")
     tolerance = float(args.get("tolerance", 12))
-    if tolerance < 0:
-        return tool_error("tolerance must be zero or greater.", "INVALID_ARGS")
+    if not math.isfinite(tolerance) or tolerance < 0:
+        return tool_error("tolerance must be a finite number zero or greater.", "INVALID_ARGS")
     try:
         mode = _snapping_mode(mode_name)
         units = _snapping_units(units_name)
@@ -367,30 +370,34 @@ def _edit_begin(args: dict) -> dict:
 
 
 
+        from . import vector_write
+
         _started, cannot = vector_write.open_edit(layer, "edit")
         if cannot:
             return cannot
 
     topological = bool(args.get("topological", True))
     avoid_overlap = bool(args.get("avoid_overlap", True))
-    tol = args.get("snap_tolerance_px", 12)
+    tol = float(args.get("snap_tolerance_px", 12))
+    if not math.isfinite(tol) or tol < 0:
+        return tool_error("snap_tolerance_px must be a finite number zero or greater.", "INVALID_ARGS")
 
     cfg = proj.snappingConfig()
     cfg.setEnabled(True)
-    cfg.setMode(QgsSnappingConfig.SnappingMode.AllLayers)
+    cfg.setMode(enum_member(QgsSnappingConfig, "SnappingMode", "AllLayers"))
     _set_vertex_and_segment_snapping(cfg)
-    cfg.setTolerance(float(tol))
-    cfg.setUnits(QgsTolerance.UnitType.Pixels)
+    cfg.setTolerance(tol)
+    cfg.setUnits(enum_member(QgsTolerance, "UnitType", "Pixels"))
     proj.setSnappingConfig(cfg)
 
     proj.setTopologicalEditing(topological)
     if avoid_overlap:
         proj.setAvoidIntersectionsMode(
-            Qgis.AvoidIntersectionsMode.AvoidIntersectionsLayers
+            enum_member(Qgis, "AvoidIntersectionsMode", "AvoidIntersectionsLayers")
         )
         proj.setAvoidIntersectionsLayers([layer])
     else:
-        proj.setAvoidIntersectionsMode(Qgis.AvoidIntersectionsMode.AllowIntersections)
+        proj.setAvoidIntersectionsMode(enum_member(Qgis, "AvoidIntersectionsMode", "AllowIntersections"))
 
     if iface is not None:
         try:
@@ -489,6 +496,8 @@ def _edit_rollback(args: dict) -> dict:
     if err:
         return err
 
+    from . import vector_write
+
     left_edit_mode = vector_write.force_out_of_edit(layer)
 
     aids_restored = _release_aids(layer)
@@ -528,7 +537,8 @@ def _edit_restore_aids(args: dict) -> dict:
         "restored": True,
         "state_token": token,
         "topological": QgsProject.instance().topologicalEditing(),
-        "avoid_mode": int(QgsProject.instance().avoidIntersectionsMode()),
+        "avoid_mode": int(getattr(QgsProject.instance().avoidIntersectionsMode(), "value",
+                                  QgsProject.instance().avoidIntersectionsMode())),
         "snapping_enabled": QgsProject.instance().snappingConfig().enabled(),
     }
 
@@ -615,7 +625,7 @@ def _edit_state(args: dict) -> dict:
         "active_tool": _active_tool_class(),
         "snapping_enabled": cfg.enabled(),
         "topological": proj.topologicalEditing(),
-        "avoid_mode": int(proj.avoidIntersectionsMode()),
+        "avoid_mode": int(getattr(proj.avoidIntersectionsMode(), "value", proj.avoidIntersectionsMode())),
         "tracked_state_token": token,
     }
 
@@ -630,14 +640,17 @@ def _translate_feature(args: dict) -> dict:
     fid = args["fid"]
     if not layer.getFeature(fid).isValid():
         return tool_error(f"No feature with fid {fid} in layer '{layer.name()}'.", "INVALID_ARGS")
-    result = layer.translateFeature(fid, float(args["dx"]), float(args["dy"]))
-    code = int(result)
+    dx, dy = float(args["dx"]), float(args["dy"])
+    if not (math.isfinite(dx) and math.isfinite(dy)):
+        return tool_error("dx and dy must be finite numbers.", "INVALID_ARGS")
+    result = layer.translateFeature(fid, dx, dy)
+    code = int(getattr(result, "value", result))
     if code != 0:
         return {"translated": False, "layer": layer.name(), "fid": fid, "result_code": code,
                 **tool_error(f"translateFeature returned code {code} (0=Success).", "EXECUTION_FAILED")}
     layer.triggerRepaint()
     return {"translated": True, "layer": layer.name(), "fid": fid,
-            "dx": float(args["dx"]), "dy": float(args["dy"]), "committed": False}
+            "dx": dx, "dy": dy, "committed": False}
 
 
 def _merge_features(args: dict) -> dict:
@@ -664,10 +677,14 @@ def _merge_features(args: dict) -> dict:
         return tool_error("Union of the features produced an empty geometry.", "EXECUTION_FAILED")
     keep = fids[0]
     drop = fids[1:]
+    layer.beginEditCommand("Merge features")
     if not layer.changeGeometry(keep, merged):
+        layer.destroyEditCommand()
         return tool_error(f"changeGeometry failed for the kept fid {keep}.", "EXECUTION_FAILED")
     if not layer.deleteFeatures(drop):
+        layer.destroyEditCommand()
         return tool_error(f"Failed to delete merged-away fids {drop}.", "EXECUTION_FAILED")
+    layer.endEditCommand()
     layer.triggerRepaint()
     return {"merged": True, "layer": layer.name(), "kept_fid": keep,
             "deleted_fids": drop, "committed": False,
@@ -689,7 +706,7 @@ def _add_part(args: dict) -> dict:
         return tool_error(f"Invalid WKT: {args['part_wkt'][:100]}", "INVALID_ARGS")
     geometry = QgsGeometry(layer.getFeature(fid).geometry())
     result = geometry.addPartGeometry(part)
-    code = int(result)
+    code = int(getattr(result, "value", result))
     if code != 0:
         return tool_error(f"addPartGeometry returned code {code} (0=Success).", "EXECUTION_FAILED",
                           hint="digitize_addpart", part_added=False, result_code=code,
@@ -704,6 +721,8 @@ def _add_part(args: dict) -> dict:
 def _undo_saved(layer) -> dict:
 
 
+
+    from .code_runtime import current
 
     context = current()
     if context.restore_previous is None or not context.chat:

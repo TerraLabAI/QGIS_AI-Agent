@@ -55,10 +55,6 @@
             <translation>صف واحد</translation>
         </message>
         <message>
-            <source>A lighter request (fewer layers, a smaller area, a lower resolution) is more likely to finish than the same one again.</source>
-            <translation>الطلب الأخف (طبقات أقل، أو مساحة أصغر، أو دقة أقل) أرجح أن يكتمل من الطلب نفسه إذا أُعيد.</translation>
-        </message>
-        <message>
             <source>A shorter or more precise request gets an answer sooner.</source>
             <translation>الطلب الأقصر أو الأدق يحصل على إجابة أسرع.</translation>
         </message>
@@ -77,10 +73,6 @@
         <message>
             <source>AI Agent {version} is installed. Restart QGIS to use it.</source>
             <translation>تم تثبيت AI Agent {version}. أعد تشغيل QGIS لاستخدامه.</translation>
-        </message>
-        <message>
-            <source>AI Edit: {action}</source>
-            <translation>AI Edit: {action}</translation>
         </message>
         <message>
             <source>AI Segmentation review[ ({action})]</source>
@@ -223,14 +215,6 @@
             <translation>قبل أن تبدأ</translation>
         </message>
         <message>
-            <source>Book a video call</source>
-            <translation>احجز مكالمة فيديو</translation>
-        </message>
-        <message>
-            <source>Bring back the last message you sent</source>
-            <translation>استرجع آخر رسالة أرسلتها</translation>
-        </message>
-        <message>
             <source>Browse {group}</source>
             <translation>تصفح {group}</translation>
         </message>
@@ -241,10 +225,6 @@
         <message>
             <source>Buffer of {DISTANCE} on one side of {INPUT}</source>
             <translation>مصد بمسافة {DISTANCE} على جانب واحد من {INPUT}</translation>
-        </message>
-        <message>
-            <source>Bug, question, feature request?</source>
-            <translation>خطأ، سؤال، طلب ميزة؟</translation>
         </message>
         <message>
             <source>Build the report {name}</source>
@@ -339,10 +319,6 @@
             <translation>إغلاق</translation>
         </message>
         <message>
-            <source>Close the list, or stop the run</source>
-            <translation>أغلق القائمة، أو أوقف التشغيل</translation>
-        </message>
-        <message>
             <source>Compare raster compatibility</source>
             <translation>قارن توافق الطبقات النقطية</translation>
         </message>
@@ -399,20 +375,12 @@
             <translation>تم النسخ</translation>
         </message>
         <message>
-            <source>Copy email address</source>
-            <translation>نسخ عنوان البريد الإلكتروني</translation>
-        </message>
-        <message>
             <source>Copy the address below and paste it into a browser.</source>
             <translation>انسخ العنوان أدناه والصقه في متصفح.</translation>
         </message>
         <message>
             <source>Copy the folder below and paste it into your file manager.</source>
             <translation>انسخ المجلد أدناه والصقه في مدير الملفات.</translation>
-        </message>
-        <message>
-            <source>Copy the support address below into your email app.</source>
-            <translation>انسخ عنوان الدعم أدناه والصقه في تطبيق البريد الإلكتروني.</translation>
         </message>
         <message>
             <source>Count {POINTS} in each feature of {POLYGONS}</source>
@@ -583,10 +551,6 @@
             <translation>احصل على {what}</translation>
         </message>
         <message>
-            <source>Go back to an earlier version of your project</source>
-            <translation>ارجع إلى نسخة أقدم من مشروعك</translation>
-        </message>
-        <message>
             <source>Good to know</source>
             <translation>معلومة مفيدة</translation>
         </message>
@@ -601,10 +565,6 @@
         <message>
             <source>Hillshade of {INPUT}</source>
             <translation>تظليل التضاريس لـ {INPUT}</translation>
-        </message>
-        <message>
-            <source>History</source>
-            <translation>السجل</translation>
         </message>
         <message>
             <source>Identify features at a point</source>
@@ -665,10 +625,6 @@
         <message>
             <source>It creates the file {path}.</source>
             <translation>ينشئ الملف {path}.</translation>
-        </message>
-        <message>
-            <source>It may still be working on an earlier step. Once QGIS responds again, a lighter request (fewer layers, a smaller area, a lower resolution) is more likely to finish.</source>
-            <translation>قد يكون ما زال يعمل على خطوة سابقة. بعد أن يستجيب QGIS من جديد، الطلب الأخف (طبقات أقل، أو مساحة أصغر، أو دقة أقل) أرجح أن يكتمل.</translation>
         </message>
         <message>
             <source>It replaces the file {path}.</source>
@@ -771,10 +727,6 @@
             <translation>المزيد من TerraLab...</translation>
         </message>
         <message>
-            <source>More on the blog</source>
-            <translation>المزيد في المدونة</translation>
-        </message>
-        <message>
             <source>Move the map view</source>
             <translation>حرّك عرض الخريطة</translation>
         </message>
@@ -789,10 +741,6 @@
         <message>
             <source>No answer came back. Try again.</source>
             <translation>لم تصل أي إجابة. حاول مرة أخرى.</translation>
-        </message>
-        <message>
-            <source>No example matches these words. The AI agent may still do it.</source>
-            <translation>لا يوجد مثال يطابق هذه الكلمات. قد ينفذه وكيل الذكاء الاصطناعي مع ذلك.</translation>
         </message>
         <message>
             <source>No examples match</source>
@@ -863,20 +811,12 @@
             <translation>سياسة الخصوصية</translation>
         </message>
         <message>
-            <source>Pro</source>
-            <translation>Pro</translation>
-        </message>
-        <message>
             <source>Project CRS changed</source>
             <translation>تغيّر CRS المشروع</translation>
         </message>
         <message>
             <source>Project relations[: {child_layer} to {parent_layer}]</source>
             <translation>علاقات المشروع[: {child_layer} إلى {parent_layer}]</translation>
-        </message>
-        <message>
-            <source>Put it back</source>
-            <translation>أعده كما كان</translation>
         </message>
         <message>
             <source>QGIS closed during a step. Your saved work is safe.</source>
@@ -1039,10 +979,6 @@
             <translation>تشغيل المعالجة</translation>
         </message>
         <message>
-            <source>Runs in Europe, stored in France.</source>
-            <translation>يعمل في أوروبا، ويُخزَّن في فرنسا.</translation>
-        </message>
-        <message>
             <source>Sample file</source>
             <translation>ملف نموذجي</translation>
         </message>
@@ -1151,10 +1087,6 @@
             <translation>ضبط CRS المشروع على {crs}</translation>
         </message>
         <message>
-            <source>Set up AI Edit</source>
-            <translation>إعداد AI Edit</translation>
-        </message>
-        <message>
             <source>Set up AI Segmentation</source>
             <translation>إعداد AI Segmentation</translation>
         </message>
@@ -1243,14 +1175,6 @@
             <translation>هذا الملف هو أيضًا المدخل: يُستبدل الملف الأصلي.</translation>
         </message>
         <message>
-            <source>That step did not finish. Files the run had already written are still on disk. Layers it added come back only if the project was saved after them, and a temporary layer is gone. The same step may close QGIS again: ask for something lighter (a smaller area, fewer layers).</source>
-            <translation>تعذّر إنهاء هذه الخطوة. تبقى على القرص الملفات التي كتبها التشغيل بالفعل. لا تعود الطبقات التي أضافها إلا إذا حُفظ المشروع بعدها، وتختفي الطبقة المؤقتة. قد تغلق الخطوة نفسها QGIS مرة أخرى: اطلب شيئًا أخف (مساحة أصغر، طبقات أقل).</translation>
-        </message>
-        <message>
-            <source>The address is copied to your clipboard: paste it into a browser to continue.</source>
-            <translation>نُسخ العنوان إلى الحافظة: الصقه في متصفح للمتابعة.</translation>
-        </message>
-        <message>
             <source>The AI agent got stuck on the same step.</source>
             <translation>علق وكيل الذكاء الاصطناعي عند الخطوة نفسها.</translation>
         </message>
@@ -1275,52 +1199,16 @@
             <translation>الدليل الكامل لـ AI Agent</translation>
         </message>
         <message>
-            <source>The connection to QGIS dropped and did not come back, so that step did not finish. If QGIS is still open, the project is as the run left it. If it closed, files the run wrote are still on disk, and its layers come back only if the project was saved after them. Reopen QGIS if it closed, then press Retry.</source>
-            <translation>انقطع الاتصال بـ QGIS ولم يعد، لذا لم تنتهِ تلك الخطوة. إذا كان QGIS لا يزال مفتوحًا، فالمشروع كما تركه التشغيل. وإذا أُغلق، فالملفات التي كتبها التشغيل ما زالت على القرص، ولا تعود طبقاته إلا إذا حُفظ المشروع بعدها. أعد فتح QGIS إن أُغلق، ثم اضغط إعادة المحاولة.</translation>
-        </message>
-        <message>
-            <source>The folder is copied to your clipboard: paste it into your file manager.</source>
-            <translation>نُسخ المجلد إلى الحافظة: الصقه في مدير الملفات.</translation>
-        </message>
-        <message>
             <source>The input is only read, not changed.</source>
             <translation>يُقرأ المدخل فقط ولا يتغير.</translation>
-        </message>
-        <message>
-            <source>The message you send is the part that reaches us: we keep it 90 days to make AI Agent better. On {pro}, no copy at all.</source>
-            <translation>الرسالة التي ترسلها هي الجزء الذي يصلنا: نحتفظ بها 90 يومًا لتحسين AI Agent. على {pro}، لا نحتفظ بأي نسخة.</translation>
-        </message>
-        <message>
-            <source>The model kept sending a step the AI agent could not read. Earlier steps are kept.</source>
-            <translation>واصل النموذج إرسال خطوة لم يستطع وكيل الذكاء الاصطناعي قراءتها. الخطوات السابقة محفوظة.</translation>
         </message>
         <message>
             <source>The panel from the first prompt to the finished map.</source>
             <translation>اللوحة من أول prompt حتى الخريطة النهائية.</translation>
         </message>
         <message>
-            <source>The project then uses the saved copy; the original file is not changed.</source>
-            <translation>يستخدم المشروع بعدها النسخة المحفوظة؛ ولا يتغير الملف الأصلي.</translation>
-        </message>
-        <message>
             <source>The result is a new temporary layer; no file is written.</source>
             <translation>النتيجة طبقة مؤقتة جديدة؛ ولا يُكتب أي ملف.</translation>
-        </message>
-        <message>
-            <source>The step on that card has not run, unless it was clicked just before. Earlier steps are kept; sending the same message again brings the card back.</source>
-            <translation>الخطوة الموجودة على تلك البطاقة لم تُنفَّذ، إلا إذا نُقر عليها قبل لحظات. الخطوات السابقة محفوظة؛ وإعادة إرسال الرسالة نفسها تعيد البطاقة.</translation>
-        </message>
-        <message>
-            <source>The support address is copied to your clipboard: paste it into your email app.</source>
-            <translation>نُسخ عنوان الدعم إلى الحافظة: الصقه في تطبيق البريد الإلكتروني.</translation>
-        </message>
-        <message>
-            <source>They help us fix bugs. You can switch them off in Settings whenever you want.</source>
-            <translation>تساعدنا على إصلاح الأخطاء. يمكنك إيقافها في الإعدادات متى شئت.</translation>
-        </message>
-        <message>
-            <source>This algorithm has no output of its own: it changes its input in place.</source>
-            <translation>ليس لهذه الخوارزمية مخرج خاص بها: فهي تغيّر مدخلها في مكانه.</translation>
         </message>
         <message>
             <source>This conversation is too long.</source>
@@ -1329,10 +1217,6 @@
         <message>
             <source>This layer is no longer in the project.</source>
             <translation>لم تعد هذه الطبقة في المشروع.</translation>
-        </message>
-        <message>
-            <source>This link does not point to a web page, so it was not opened.</source>
-            <translation>لا يشير هذا الرابط إلى صفحة ويب، لذا لم يُفتح.</translation>
         </message>
         <message>
             <source>This link opens a page on {host}.</source>
@@ -1363,10 +1247,6 @@
             <translation>اكتب هذا العنوان للتأكيد.</translation>
         </message>
         <message>
-            <source>Undo the AI agent's last request</source>
-            <translation>التراجع عن آخر طلب لوكيل الذكاء الاصطناعي</translation>
-        </message>
-        <message>
             <source>Union of {INPUT}[ and {OVERLAY}]</source>
             <translation>اتحاد {INPUT}[ و {OVERLAY}]</translation>
         </message>
@@ -1379,32 +1259,8 @@
             <translation>تحديث ميزات {layer_name}</translation>
         </message>
         <message>
-            <source>Usage stats are on.</source>
-            <translation>إحصاءات الاستخدام مفعّلة.</translation>
-        </message>
-        <message>
             <source>Voronoi polygons of {INPUT}</source>
             <translation>مضلعات فورونوي لـ {INPUT}</translation>
-        </message>
-        <message>
-            <source>We read every message.</source>
-            <translation>نقرأ كل رسالة.</translation>
-        </message>
-        <message>
-            <source>What it can do, what it asks before doing, and how to undo a run.</source>
-            <translation>ما يستطيع فعله، وما يسأل عنه قبل التنفيذ، وكيف يُتراجع عن تشغيل.</translation>
-        </message>
-        <message>
-            <source>What it did before is kept. Rephrase the request or add a detail (a layer, a place, a value), then send it again.</source>
-            <translation>ما فعله سابقًا محفوظ. أعد صياغة الطلب أو أضف تفصيلًا (طبقة أو مكان أو قيمة)، ثم أرسله مرة أخرى.</translation>
-        </message>
-        <message>
-            <source>What the run did before is kept. Report sends us the details.</source>
-            <translation>ما فعله التشغيل سابقًا محفوظ. الإبلاغ يرسل إلينا التفاصيل.</translation>
-        </message>
-        <message>
-            <source>What the run did before that step is kept. A lighter request (a smaller area, a lower resolution) is more likely to finish than the same one again.</source>
-            <translation>ما فعله التشغيل قبل تلك الخطوة محفوظ. طلب أخف (مساحة أصغر، دقة أقل) أرجح أن ينتهي من الطلب نفسه مرة أخرى.</translation>
         </message>
         <message>
             <source>Your account and the data attached to it are erased. Every TerraLab plugin stops working right away, on this computer and on any other, and a paid subscription stops renewing.
@@ -1413,14 +1269,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>يُمحى حسابك والبيانات المرتبطة به. يتوقف كل إضافة من TerraLab عن العمل فورًا، على هذا الكمبيوتر وعلى أي كمبيوتر آخر، ويتوقف تجديد الاشتراك المدفوع.
 
 يصبح المحو نهائيًا عند انتهاء فترة السماح. وإلى ذلك الحين يمكنك إلغاؤه بتسجيل الدخول على terra-lab.ai.</translation>
-        </message>
-        <message>
-            <source>Your history stays on your computer.</source>
-            <translation>يبقى سجلك على جهاز الكمبيوتر الخاص بك.</translation>
-        </message>
-        <message>
-            <source>Your message and your layer names, never your files. No model is trained on them.</source>
-            <translation>رسالتك وأسماء طبقاتك، وليس ملفاتك أبدًا. لا يُدرَّب أي نموذج عليها.</translation>
         </message>
         <message>
             <source>Zonal statistics of {raster_layer} in {polygon_layer}</source>
@@ -1555,10 +1403,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>تم العثور على: {count}</translation>
         </message>
         <message>
-            <source>{count} ms</source>
-            <translation>{count} مللي ثانية</translation>
-        </message>
-        <message>
             <source>{count} s</source>
             <translation>{count} ث</translation>
         </message>
@@ -1627,10 +1471,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>الصفوف: {n}</translation>
         </message>
         <message>
-            <source>{product} {version}</source>
-            <translation>{product} {version}</translation>
-        </message>
-        <message>
             <source>{tool} on {layer}</source>
             <translation>{tool} على {layer}</translation>
         </message>
@@ -1659,48 +1499,16 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>انظر إلى {layer_names} على الخريطة</translation>
         </message>
         <message>
-            <source>Could not send. Check your connection and try again, or write to us at {email}.</source>
-            <translation>تعذر الإرسال. تحقق من اتصالك وحاول مرة أخرى، أو راسلنا على {email}.</translation>
-        </message>
-        <message>
-            <source>Example: the buffer came out in degrees instead of metres.</source>
-            <translation>مثال: ظهرت المنطقة المحيطة (buffer) بالدرجات بدلاً من الأمتار.</translation>
-        </message>
-        <message>
-            <source>Report a bug, suggest an idea, or share what's working well.</source>
-            <translation>أبلغ عن خطأ، أو اقترح فكرة، أو شاركنا ما يعمل بشكل جيد.</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>إرسال</translation>
-        </message>
-        <message>
-            <source>Send feedback</source>
-            <translation>إرسال ملاحظات</translation>
         </message>
         <message>
             <source>Sending...</source>
             <translation>جارٍ الإرسال...</translation>
         </message>
         <message>
-            <source>Sign in to send feedback from here, or write to us at {email}.</source>
-            <translation>سجّل الدخول لإرسال ملاحظاتك من هنا، أو راسلنا على {email}.</translation>
-        </message>
-        <message>
-            <source>You sent several reports in a short time. Try again in a few minutes.</source>
-            <translation>أرسلت عدة بلاغات في وقت قصير. حاول مرة أخرى بعد بضع دقائق.</translation>
-        </message>
-        <message>
-            <source>This report includes your description and the current conversation. We use it to fix issues and improve AI Agent.</source>
-            <translation>يتضمن هذا التقرير وصفك والمحادثة الحالية. نستخدمه لإصلاح المشكلات وتحسين AI Agent.</translation>
-        </message>
-        <message>
             <source>Copy</source>
             <translation>نسخ</translation>
-        </message>
-        <message>
-            <source>Real tasks the AI agent does from one sentence.</source>
-            <translation>مهام حقيقية ينفذها AI Agent من جملة واحدة.</translation>
         </message>
         <message>
             <source>Uses</source>
@@ -1727,16 +1535,12 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>تحدّث إلى وكيل الذكاء الاصطناعي</translation>
         </message>
         <message>
-            <source>Speak, and your words become text you can edit before sending.</source>
-            <translation>تحدّث، وستتحول كلماتك إلى نص يمكنك تعديله قبل الإرسال.</translation>
-        </message>
-        <message>
             <source>Your voice stays private</source>
             <translation>صوتك يبقى خاصًا</translation>
         </message>
         <message>
-            <source>Recorded only when you press the microphone, transcribed in the EU, never stored by TerraLab and never used to train AI.</source>
-            <translation>يُسجَّل فقط عند الضغط على الميكروفون، ويُحوَّل إلى نص داخل الاتحاد الأوروبي، ولا تخزّنه TerraLab أبدًا ولا يُستخدم أبدًا لتدريب الذكاء الاصطناعي.</translation>
+            <source>Recorded only when you press the microphone, never stored by TerraLab and never used to train AI.</source>
+            <translation>يُسجَّل فقط عند الضغط على الميكروفون، ولا تخزّنه TerraLab أبدًا ولا يُستخدم أبدًا لتدريب الذكاء الاصطناعي.</translation>
         </message>
         <message>
             <source>Start dictating</source>
@@ -1807,42 +1611,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>{words} · {done} من {total}</translation>
         </message>
         <message>
-            <source>Allow chat review</source>
-            <translation>السماح بمراجعة المحادثة</translation>
-        </message>
-        <message>
-            <source>Both switches stay in Settings, where you can change them whenever you want.</source>
-            <translation>يبقى الخياران في الإعدادات، ويمكنك تغييرهما متى شئت.</translation>
-        </message>
-        <message>
-            <source>Counts and error codes, linked to your account. Never your text or your map.</source>
-            <translation>أعداد ورموز أخطاء، مرتبطة بحسابك. لا نصك ولا خريطتك أبدًا.</translation>
-        </message>
-        <message>
-            <source>Each message sends your text, the map extent, your layer and field names, one sample row and, while it works, pictures of the map. Never your files unless you attach them. No model is trained on them.</source>
-            <translation>تُرسل كل رسالة نصك ونطاق الخريطة وأسماء طبقاتك وحقولك وصفًا واحدًا كعيّنة، وأثناء العمل صورًا للخريطة. لا تُرسل ملفاتك أبدًا ما لم ترفقها. ولا يُدرَّب أي نموذج عليها.</translation>
-        </message>
-        <message>
-            <source>Our team may read your chats to fix the AI agent.</source>
-            <translation>قد يقرأ فريقنا محادثاتك لإصلاح وكيل الذكاء الاصطناعي.</translation>
-        </message>
-        <message>
-            <source>Runs on Microsoft Azure in Europe, stored in France.</source>
-            <translation>يعمل على Microsoft Azure في أوروبا، ويُخزَّن في فرنسا.</translation>
-        </message>
-        <message>
-            <source>Share usage statistics</source>
-            <translation>مشاركة إحصاءات الاستخدام</translation>
-        </message>
-        <message>
-            <source>The message you send is the part that reaches us: we keep it 90 days, and with chat review on, our team may read it to fix the AI agent. On {pro}, 30 days, or none at 0 days of history.</source>
-            <translation>الرسالة التي ترسلها هي الجزء الذي يصل إلينا: نحتفظ بها 90 يومًا، ومع تفعيل السماح بمراجعة المحادثة قد يقرأها فريقنا لإصلاح وكيل الذكاء الاصطناعي. في {pro}، 30 يومًا، أو لا شيء عند 0 أيام من السجل.</translation>
-        </message>
-        <message>
-            <source>You choose below.</source>
-            <translation>أنت من يختار في الأسفل.</translation>
-        </message>
-        <message>
             <source>Close the open list</source>
             <translation>إغلاق القائمة المفتوحة</translation>
         </message>
@@ -1851,24 +1619,16 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>اضغط عليه مرتين</translation>
         </message>
         <message>
-            <source>Deleted after 90 days at most</source>
-            <translation>تُحذف بعد 90 يومًا كحد أقصى</translation>
-        </message>
-        <message>
             <source>Help improve AI Agent</source>
             <translation>ساعد في تحسين AI Agent</translation>
         </message>
         <message>
-            <source>Hosted in the EU</source>
-            <translation>مستضافة في الاتحاد الأوروبي</translation>
+            <source>Chats stored in the EU</source>
+            <translation>الدردشات مخزّنة في الاتحاد الأوروبي</translation>
         </message>
         <message>
             <source>Never used to train AI</source>
             <translation>لا تُستخدم أبدًا لتدريب الذكاء الاصطناعي</translation>
-        </message>
-        <message>
-            <source>Your chats are private</source>
-            <translation>محادثاتك خاصة</translation>
         </message>
         <message>
             <source>Your usage and chats help us fix bugs. Turn it off anytime.</source>
@@ -1881,42 +1641,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>left out</source>
             <translation>مستبعد</translation>
-        </message>
-        <message>
-            <source>The AI agent has been thinking for {time}</source>
-            <translation>وكيل الذكاء الاصطناعي يفكر منذ {time}</translation>
-        </message>
-        <message>
-            <source>Code running in QGIS for {time}</source>
-            <translation>الشيفرة قيد التشغيل في QGIS منذ {time}</translation>
-        </message>
-        <message>
-            <source>Running in QGIS for {time}</source>
-            <translation>قيد التشغيل في QGIS منذ {time}</translation>
-        </message>
-        <message>
-            <source>Bugs</source>
-            <translation>الأخطاء</translation>
-        </message>
-        <message>
-            <source>For a team, a call is quickest.</source>
-            <translation>للفرق، المكالمة هي الأسرع.</translation>
-        </message>
-        <message>
-            <source>Ideas</source>
-            <translation>الأفكار</translation>
-        </message>
-        <message>
-            <source>Licences, quotes and invoices for your team, too.</source>
-            <translation>التراخيص وعروض الأسعار والفواتير لفريقك أيضاً.</translation>
-        </message>
-        <message>
-            <source>Questions</source>
-            <translation>الأسئلة</translation>
-        </message>
-        <message>
-            <source>Team needs</source>
-            <translation>احتياجات الفريق</translation>
         </message>
         <message>
             <source>Map history</source>
@@ -1947,24 +1671,12 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>نقرأ كل رسالة ونستخدمها لتحسين AI Agent.</translation>
         </message>
         <message>
-            <source>What happened, and what did you expect? For example: the buffer came out in degrees instead of metres.</source>
-            <translation>ماذا حدث، وماذا كنت تتوقع؟ مثال: خرج المحيط (buffer) بالدرجات بدل الأمتار.</translation>
-        </message>
-        <message>
-            <source>Kept until you delete it</source>
-            <translation>يُحفظ حتى تحذفه</translation>
-        </message>
-        <message>
             <source>A lighter request (smaller area, fewer layers, lower resolution) is more likely to finish.</source>
             <translation>طلب أخف (مساحة أصغر، طبقات أقل، دقة أقل) أرجح أن يكتمل.</translation>
         </message>
         <message>
             <source>Address copied: paste it into a browser to continue.</source>
             <translation>تم نسخ العنوان: الصقه في متصفح للمتابعة.</translation>
-        </message>
-        <message>
-            <source>Could not send. Check your connection, or write to {email}.</source>
-            <translation>تعذر الإرسال. تحقق من اتصالك، أو راسل {email}.</translation>
         </message>
         <message>
             <source>Earlier steps are kept. A lighter request (smaller area, lower resolution) is more likely to finish.</source>
@@ -2011,16 +1723,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>عدة بلاغات في وقت قصير. حاول مجدداً بعد بضع دقائق.</translation>
         </message>
         <message>
-            <source>Sign in to send feedback here, or write to {email}.</source>
-            <translation>سجّل الدخول لإرسال ملاحظاتك من هنا، أو راسل {email}.</translation>
-        </message>
-        <message>
             <source>Speak, then edit the text before sending.</source>
             <translation>تحدّث، ثم عدّل النص قبل الإرسال.</translation>
-        </message>
-        <message>
-            <source>Support address copied: paste it into your email app.</source>
-            <translation>تم نسخ عنوان الدعم: الصقه في تطبيق البريد.</translation>
         </message>
         <message>
             <source>That card's step has not run. Earlier steps are kept; send the message again to bring it back.</source>
@@ -2043,8 +1747,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>يستخدم المشروع بعدها النسخة المحفوظة؛ ويبقى الأصل دون تغيير.</translation>
         </message>
         <message>
-            <source>To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI model, hosted in the EU.</source>
-            <translation>للإجابة، يقرأ وكيل الذكاء الاصطناعي الخصائص والهندسة وصور الخريطة التي يحتاجها ويرسلها إلى نموذج الذكاء الاصطناعي المستضاف في الاتحاد الأوروبي.</translation>
+            <source>To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI model.</source>
+            <translation>للإجابة، يقرأ وكيل الذكاء الاصطناعي الخصائص والهندسة وصور الخريطة التي يحتاجها ويرسلها إلى نموذج الذكاء الاصطناعي.</translation>
         </message>
         <message>
             <source>We read a chat only if Help improve is on</source>
@@ -2053,6 +1757,238 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>What happened, and what did you expect? E.g. the buffer came out in degrees, not metres.</source>
             <translation>ماذا حدث، وماذا كنت تتوقع؟ مثلاً: خرج النطاق المحيط بالدرجات لا بالأمتار.</translation>
+        </message>
+        <message>
+            <source>1 image</source>
+            <translation>صورة واحدة</translation>
+        </message>
+        <message>
+            <source>AI Agent chat</source>
+            <translation>محادثة AI Agent</translation>
+        </message>
+        <message>
+            <source>AI image: {subject}</source>
+            <translation>صورة بالذكاء الاصطناعي: {subject}</translation>
+        </message>
+        <message>
+            <source>AI images</source>
+            <translation>صور بالذكاء الاصطناعي</translation>
+        </message>
+        <message>
+            <source>Answer</source>
+            <translation>الإجابة</translation>
+        </message>
+        <message>
+            <source>Detect objects[: {prompt}]</source>
+            <translation>اكتشف الكائنات[: {prompt}]</translation>
+        </message>
+        <message>
+            <source>Drawing the area</source>
+            <translation>جارٍ رسم المنطقة</translation>
+        </message>
+        <message>
+            <source>Error</source>
+            <translation>خطأ</translation>
+        </message>
+        <message>
+            <source>Exported from AI Agent for QGIS on {date}.</source>
+            <translation>صُدّر من AI Agent لـ QGIS في {date}.</translation>
+        </message>
+        <message>
+            <source>Generate an image[: {prompt}]</source>
+            <translation>أنشئ صورة[: {prompt}]</translation>
+        </message>
+        <message>
+            <source>Generating the image</source>
+            <translation>جارٍ إنشاء الصورة</translation>
+        </message>
+        <message>
+            <source>No images left this month. They come back on {date}.</source>
+            <translation>لا توجد صور متبقية هذا الشهر. تعود في {date}.</translation>
+        </message>
+        <message>
+            <source>Placing it on the map</source>
+            <translation>جارٍ وضعها على الخريطة</translation>
+        </message>
+        <message>
+            <source>Plan</source>
+            <translation>الخطة</translation>
+        </message>
+        <message>
+            <source>Processing outputs go to temporary layers, so the files the agent wrote are not replaced.</source>
+            <translation>تذهب مخرجات المعالجة إلى طبقات مؤقتة، لذلك لا تُستبدل الملفات التي كتبها الوكيل.</translation>
+        </message>
+        <message>
+            <source>Report a problem</source>
+            <translation>الإبلاغ عن مشكلة</translation>
+        </message>
+        <message>
+            <source>Request {n}</source>
+            <translation>الطلب {n}</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>النتيجة</translation>
+        </message>
+        <message>
+            <source>Sending the area</source>
+            <translation>جارٍ إرسال المنطقة</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation>الإعدادات</translation>
+        </message>
+        <message>
+            <source>The Python steps AI Agent ran, in order. Steps that failed are left out.</source>
+            <translation>خطوات Python التي نفّذها AI Agent، بالترتيب. الخطوات التي فشلت غير مدرجة.</translation>
+        </message>
+        <message>
+            <source>Tool</source>
+            <translation>الأداة</translation>
+        </message>
+        <message>
+            <source>failed</source>
+            <translation>فشلت</translation>
+        </message>
+        <message>
+            <source>step {n}</source>
+            <translation>الخطوة {n}</translation>
+        </message>
+        <message>
+            <source>{n} objects found</source>
+            <translation>تم العثور على {n} كائنات</translation>
+        </message>
+        <message>
+            <source>{n} visible layers</source>
+            <translation>{n} طبقات مرئية</translation>
+        </message>
+        <message>
+            <source>{n} {subject} found</source>
+            <translation>تم العثور على {n} {subject}</translation>
+        </message>
+        <message>
+            <source>{subject} (AI detection from an AI image)</source>
+            <translation>{subject} (اكتشاف بالذكاء الاصطناعي من صورة بالذكاء الاصطناعي)</translation>
+        </message>
+        <message>
+            <source>{subject} (AI detection)</source>
+            <translation>{subject} (اكتشاف بالذكاء الاصطناعي)</translation>
+        </message>
+        <message>
+            <source>{subject} (live detection)</source>
+            <translation>{subject} (اكتشاف مباشر)</translation>
+        </message>
+        <message>
+            <source>{words} · {percent} %</source>
+            <translation>{words} · {percent} %</translation>
+        </message>
+        <message>
+            <source>{words} · {percent} %</source>
+            <translation>{words} · {percent} %</translation>
+        </message>
+        <message>
+            <source>Copy the email address below into your email app.</source>
+            <translation>انسخ عنوان البريد الإلكتروني أدناه إلى تطبيق البريد.</translation>
+        </message>
+        <message>
+            <source>Could not send. Check your connection, or use the {link}.</source>
+            <translation>تعذّر الإرسال. تحقّق من اتصالك أو استخدم {link}.</translation>
+        </message>
+        <message>
+            <source>Email address copied: paste it into your email app.</source>
+            <translation>تم نسخ عنوان البريد الإلكتروني: الصقه في تطبيق البريد.</translation>
+        </message>
+        <message>
+            <source>Sign in to send this report here, or use the {link}.</source>
+            <translation>سجّل الدخول لإرسال هذا التقرير من هنا، أو استخدم {link}.</translation>
+        </message>
+        <message>
+            <source>contact form</source>
+            <translation>نموذج التواصل</translation>
+        </message>
+        <message>
+            <source>Detected objects</source>
+            <translation>الكائنات المكتشفة</translation>
+        </message>
+        <message>
+            <source>Retry would send it again. Start a new chat to carry on.</source>
+            <translation>ستؤدي إعادة المحاولة إلى إرساله مرة أخرى. ابدأ محادثة جديدة للمتابعة.</translation>
+        </message>
+        <message>
+            <source>The AI model can no longer read this conversation.</source>
+            <translation>لم يعد نموذج الذكاء الاصطناعي قادرًا على قراءة هذه المحادثة.</translation>
+        </message>
+        <message>
+            <source>Free chats deleted after 90 days</source>
+            <translation>تُحذف محادثات Free بعد 90 يومًا</translation>
+        </message>
+        <message>
+            <source>Code in QGIS · {time}</source>
+            <translation>الشيفرة في QGIS · {time}</translation>
+        </message>
+        <message>
+            <source>Copy prompt to clipboard</source>
+            <translation>نسخ الطلب إلى الحافظة</translation>
+        </message>
+        <message>
+            <source>Data</source>
+            <translation>البيانات</translation>
+        </message>
+        <message>
+            <source>Describe what happened</source>
+            <translation>صف ما حدث</translation>
+        </message>
+        <message>
+            <source>Detect all buildings visible in my current map view</source>
+            <translation>اكتشف كل المباني الظاهرة في عرض الخريطة الحالي</translation>
+        </message>
+        <message>
+            <source>Email address confirmation</source>
+            <translation>تأكيد عنوان البريد الإلكتروني</translation>
+        </message>
+        <message>
+            <source>Find solar panels across the visible area</source>
+            <translation>ابحث عن الألواح الشمسية في المنطقة المرئية</translation>
+        </message>
+        <message>
+            <source>Georeferenced raster (undoable)</source>
+            <translation>طبقة نقطية مرجعة جغرافيًا (قابلة للتراجع)</translation>
+        </message>
+        <message>
+            <source>In QGIS · {time}</source>
+            <translation>في QGIS · {time}</translation>
+        </message>
+        <message>
+            <source>Not set</source>
+            <translation>غير محدد</translation>
+        </message>
+        <message>
+            <source>QGIS layers and styles (undoable)</source>
+            <translation>طبقات QGIS وأنماطها (قابلة للتراجع)</translation>
+        </message>
+        <message>
+            <source>Retouch this aerial view to remove clouds and sharpen roads</source>
+            <translation>عدّل هذه الصورة الجوية لإزالة السحب وزيادة وضوح الطرق</translation>
+        </message>
+        <message>
+            <source>Runs inside your QGIS project</source>
+            <translation>يعمل داخل مشروع QGIS الخاص بك</translation>
+        </message>
+        <message>
+            <source>See all ({n})</source>
+            <translation>عرض الكل ({n})</translation>
+        </message>
+        <message>
+            <source>Show how this area would look with a new urban park and trees</source>
+            <translation>أرني كيف ستبدو هذه المنطقة مع حديقة حضرية جديدة وأشجار</translation>
+        </message>
+        <message>
+            <source>Vector layer (undoable)</source>
+            <translation>طبقة متجهة (قابلة للتراجع)</translation>
+        </message>
+        <message>
+            <source>Map notes</source>
+            <translation>ملاحظات الخريطة</translation>
         </message>
     </context>
     <context>
@@ -2217,20 +2153,12 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>AI Agent</translation>
         </message>
         <message>
-            <source>AI Agent by TerraLab is your AI agent inside QGIS: it loads data, styles layers, runs analyses and builds layouts. It asks before risky changes and you can undo a run.</source>
-            <translation>AI Agent من TerraLab هو وكيل الذكاء الاصطناعي داخل QGIS: يحمّل البيانات وينسّق الطبقات وينفّذ التحليلات ويبني التصاميم. يسأل قبل التغييرات الخطرة ويمكنك التراجع عن أي تشغيل.</translation>
-        </message>
-        <message>
             <source>AI Agent settings...</source>
             <translation>إعدادات AI Agent...</translation>
         </message>
         <message>
             <source>Open AI Agent</source>
             <translation>فتح AI Agent</translation>
-        </message>
-        <message>
-            <source>Open the panel with {key}, or type "ai" followed by a question in the locator bar ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
-            <translation>افتح اللوحة بـ {key}، أو اكتب «ai» متبوعًا بسؤال في شريط البحث ({locator}). انقر بزر الفأرة الأيمن على طبقة أو ميزة أو الخريطة للسؤال عنها.</translation>
         </message>
         <message>
             <source>Open the panel with {key}, or type "ai" and a question in the locator ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
@@ -2250,18 +2178,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>AI Agent could not open its settings: {error}</source>
             <translation>تعذّر على AI Agent فتح إعداداته: {error}</translation>
-        </message>
-        <message>
-            <source>AI Agent was updated while QGIS was running. Restart QGIS to open its settings.</source>
-            <translation>تم تحديث AI Agent أثناء تشغيل QGIS. أعد تشغيل QGIS لفتح إعداداته.</translation>
-        </message>
-        <message>
-            <source>Open the AI Agent panel: ask for anything in QGIS and it does the work.</source>
-            <translation>افتح لوحة AI Agent: اطلب أي شيء في QGIS وسينفّذه.</translation>
-        </message>
-        <message>
-            <source>QGIS changed theme. Reload AI Agent, or restart QGIS, for its panel to follow.</source>
-            <translation>تغيّر سمة QGIS. أعد تحميل AI Agent أو أعد تشغيل QGIS لتتبعها اللوحة.</translation>
         </message>
         <message>
             <source>QGIS could not open that layer: {error}</source>
@@ -2300,10 +2216,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>وكيل الذكاء الاصطناعي داخل QGIS</translation>
         </message>
         <message>
-            <source>This layer's file can no longer be read, so the map cannot zoom to it.</source>
-            <translation>لم يعد ملف هذه الطبقة قابلاً للقراءة، لذلك لا يمكن للخريطة التكبير إليها.</translation>
-        </message>
-        <message>
             <source>AI Agent was updated. Restart QGIS to open its settings.</source>
             <translation>تم تحديث AI Agent. أعد تشغيل QGIS لفتح إعداداته.</translation>
         </message>
@@ -2318,6 +2230,18 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>QGIS changed theme. Reload AI Agent to follow it.</source>
             <translation>غيّر QGIS السمة. أعد تحميل AI Agent لمواكبتها.</translation>
+        </message>
+        <message>
+            <source>Show layer</source>
+            <translation>إظهار الطبقة</translation>
+        </message>
+        <message>
+            <source>Zoom to layer</source>
+            <translation>تقريب إلى الطبقة</translation>
+        </message>
+        <message>
+            <source>{name} is hidden in the Layers panel.</source>
+            <translation>{name} مخفية في لوحة الطبقات.</translation>
         </message>
     </context>
     <context>
@@ -2354,10 +2278,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>جارٍ التحقق من اشتراكك في AI Agent</translation>
         </message>
         <message>
-            <source>Could not check your AI Agent account. If this lasts, sign out and sign in again.</source>
-            <translation>تعذّر التحقق من حساب AI Agent. إذا استمرت المشكلة، سجّل الخروج ثم سجّل الدخول من جديد.</translation>
-        </message>
-        <message>
             <source>Could not delete your account. Try again, or delete it from terra-lab.ai.</source>
             <translation>تعذّر حذف حسابك. حاول مرة أخرى، أو احذفه من terra-lab.ai.</translation>
         </message>
@@ -2380,16 +2300,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Opening your TerraLab account</source>
             <translation>جارٍ فتح حساب TerraLab</translation>
-        </message>
-        <message>
-            <source>QGIS could not open a browser. Open this address to finish signing in, then come back here. It works once:
-{}</source>
-            <translation>تعذّر على QGIS فتح متصفح. افتح هذا العنوان لإنهاء تسجيل الدخول، ثم عد إلى هنا. يعمل مرة واحدة:
-{}</translation>
-        </message>
-        <message>
-            <source>QGIS could not open a browser. The sign-in address is copied to your clipboard: paste it into a browser to finish, then come back here. It works once.</source>
-            <translation>تعذّر على QGIS فتح متصفح. تم نسخ عنوان تسجيل الدخول إلى الحافظة: الصقه في متصفح لإنهاء العملية، ثم عد إلى هنا. يعمل مرة واحدة.</translation>
         </message>
         <message>
             <source>Session expired. Sign in again to continue.</source>
@@ -2420,32 +2330,12 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>تم تسجيل الدخول.</translation>
         </message>
         <message>
-            <source>Still waiting for the sign-in page. No browser? Click Open browser: it also copies the link, to paste in your browser.</source>
-            <translation>ما زال في انتظار صفحة تسجيل الدخول. لا يوجد متصفح؟ انقر على فتح المتصفح: ينسخ أيضًا الرابط لتلصقه في متصفحك.</translation>
-        </message>
-        <message>
             <source>That address does not match the account. Nothing was deleted.</source>
             <translation>هذا العنوان لا يطابق الحساب. لم يُحذف أي شيء.</translation>
         </message>
         <message>
-            <source>There's a problem with your subscription. Open your TerraLab dashboard to update your payment method.</source>
-            <translation>هناك مشكلة في اشتراكك. افتح لوحة TerraLab لتحديث طريقة الدفع.</translation>
-        </message>
-        <message>
-            <source>This account is already scheduled for deletion. Everything is erased for good on {date}. Sign in on terra-lab.ai to cancel it.</source>
-            <translation>هذا الحساب مجدول للحذف بالفعل. سيُمحى كل شيء نهائيًا في {date}. سجّل الدخول على terra-lab.ai لإلغاء ذلك.</translation>
-        </message>
-        <message>
             <source>This account is already scheduled for deletion. Sign in on terra-lab.ai to cancel it.</source>
             <translation>هذا الحساب مجدول للحذف بالفعل. سجّل الدخول على terra-lab.ai لإلغاء ذلك.</translation>
-        </message>
-        <message>
-            <source>This computer is not signed in to that account. Sign in again, then delete it.</source>
-            <translation>هذا الحاسوب غير مسجّل الدخول في ذلك الحساب. سجّل الدخول من جديد ثم احذفه.</translation>
-        </message>
-        <message>
-            <source>This sign-in code has expired. Click Cancel, then Sign in to get a new one.</source>
-            <translation>انتهت صلاحية رمز تسجيل الدخول هذا. انقر على إلغاء ثم على تسجيل الدخول للحصول على رمز جديد.</translation>
         </message>
         <message>
             <source>Too many attempts. Wait a moment, then try again.</source>
@@ -2464,28 +2354,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>في انتظار صفحة تسجيل الدخول في متصفحك...</translation>
         </message>
         <message>
-            <source>You are signed in on this computer, but QGIS cannot read your sign-in until you enter its master password. Click Sign in to enter it.</source>
-            <translation>أنت مسجّل الدخول على هذا الحاسوب، لكن QGIS لا يستطيع قراءة بيانات تسجيل دخولك حتى تدخل كلمة المرور الرئيسية. انقر على تسجيل الدخول لإدخالها.</translation>
-        </message>
-        <message>
-            <source>Your account is scheduled for deletion. Everything is erased for good on {date}. Until then, sign in on terra-lab.ai to cancel it.</source>
-            <translation>حسابك مجدول للحذف. سيُمحى كل شيء نهائيًا في {date}. إلى ذلك الحين، سجّل الدخول على terra-lab.ai لإلغاء ذلك.</translation>
-        </message>
-        <message>
-            <source>Your account is scheduled for deletion. Until the grace period ends, sign in on terra-lab.ai to cancel it.</source>
-            <translation>حسابك مجدول للحذف. قبل انتهاء فترة السماح، سجّل الدخول على terra-lab.ai لإلغاء ذلك.</translation>
-        </message>
-        <message>
-            <source>Your plan is already running on its maximum number of computers. Close AI Agent on one of them, then try again.</source>
-            <translation>خطتك تعمل بالفعل على الحد الأقصى من الحواسيب. أغلق AI Agent على أحدها ثم حاول مرة أخرى.</translation>
-        </message>
-        <message>
             <source>Your subscription is not active. Open your TerraLab dashboard, then try again.</source>
             <translation>اشتراكك غير نشط. افتح لوحة TerraLab ثم حاول مرة أخرى.</translation>
-        </message>
-        <message>
-            <source>QGIS could not save your sign-in on this computer. Click Sign in to try again.</source>
-            <translation>تعذّر على QGIS حفظ تسجيل دخولك على هذا الكمبيوتر. انقر على «تسجيل الدخول» للمحاولة مرة أخرى.</translation>
         </message>
         <message>
             <source>Already scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai to cancel.</source>
@@ -2565,10 +2435,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>أنهِ تسجيل الدخول في متصفحك، ثم عد إلى هنا.</translation>
         </message>
         <message>
-            <source>Only type a code you see on terra-lab.ai, on a page you opened from this QGIS.</source>
-            <translation>اكتب فقط رمزًا تراه على terra-lab.ai، في صفحة فتحتها من QGIS هذا.</translation>
-        </message>
-        <message>
             <source>Open browser</source>
             <translation>فتح المتصفح</translation>
         </message>
@@ -2581,10 +2447,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>تسجيل الدخول من جديد</translation>
         </message>
         <message>
-            <source>Sign in via your browser to start using AI Agent</source>
-            <translation>سجّل الدخول عبر متصفحك لبدء استخدام AI Agent</translation>
-        </message>
-        <message>
             <source>Type the code shown in your browser:</source>
             <translation>اكتب الرمز الظاهر في متصفحك:</translation>
         </message>
@@ -2593,24 +2455,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>في انتظار تسجيل الدخول عبر متصفحك...</translation>
         </message>
         <message>
-            <source>You are signed in.</source>
-            <translation>تم تسجيل دخولك.</translation>
-        </message>
-        <message>
             <source>Your AI agent inside QGIS</source>
             <translation>وكيل الذكاء الاصطناعي داخل QGIS</translation>
-        </message>
-        <message>
-            <source>Ask it to load data, style layers, run analyses or edit features.</source>
-            <translation>اطلب منه تحميل البيانات أو تنسيق الطبقات أو تشغيل التحليلات أو تعديل العناصر.</translation>
-        </message>
-        <message>
-            <source>Free. Opens your browser, takes about 15 seconds.</source>
-            <translation>مجاني. يفتح متصفحك ويستغرق نحو 15 ثانية.</translation>
-        </message>
-        <message>
-            <source>Sign in or create an account</source>
-            <translation>سجّل الدخول أو أنشئ حسابًا</translation>
         </message>
         <message>
             <source>Opens your browser, takes about 15 seconds</source>
@@ -2619,10 +2465,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Sign in or create a free account</source>
             <translation>سجّل الدخول أو أنشئ حسابًا مجانيًا</translation>
-        </message>
-        <message>
-            <source>The AI agent loads data, styles layers, runs analyses and edits features for you.</source>
-            <translation>يحمّل وكيل الذكاء الاصطناعي البيانات وينسّق الطبقات ويشغّل التحليلات ويعدّل العناصر نيابةً عنك.</translation>
         </message>
         <message>
             <source>Loads data, styles layers, runs analyses and edits features for you.</source>
@@ -2735,13 +2577,21 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Show on map</source>
             <translation>عرض على الخريطة</translation>
         </message>
+        <message>
+            <source>1 object</source>
+            <translation>كائن واحد</translation>
+        </message>
+        <message>
+            <source>{n} km²</source>
+            <translation>{n} كم²</translation>
+        </message>
+        <message>
+            <source>{n} objects</source>
+            <translation>{n} كائنات</translation>
+        </message>
     </context>
     <context>
         <name>AgentBubble</name>
-        <message>
-            <source>Agent</source>
-            <translation>الوكيل</translation>
-        </message>
         <message>
             <source>Redo changes</source>
             <translation>إعادة التغييرات</translation>
@@ -2798,56 +2648,20 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>انتهى تشغيل AI Agent.</translation>
         </message>
         <message>
-            <source>Add a data file</source>
-            <translation>إضافة ملف بيانات</translation>
-        </message>
-        <message>
             <source>Balanced</source>
             <translation>متوازن</translation>
-        </message>
-        <message>
-            <source>Before changes</source>
-            <translation>قبل التغييرات</translation>
-        </message>
-        <message>
-            <source>Beginner</source>
-            <translation>مبتدئ</translation>
         </message>
         <message>
             <source>Concise</source>
             <translation>موجز</translation>
         </message>
         <message>
-            <source>Data files (*.gpkg *.geojson *.json *.shp *.csv *.tif *.tiff *.kml *.kmz *.zip);;All files (*)</source>
-            <translation>ملفات البيانات (*.gpkg *.geojson *.json *.shp *.csv *.tif *.tiff *.kml *.kmz *.zip);;كل الملفات (*)</translation>
-        </message>
-        <message>
             <source>Detailed</source>
             <translation>مفصّل</translation>
         </message>
         <message>
-            <source>Expert</source>
-            <translation>خبير</translation>
-        </message>
-        <message>
-            <source>GIS experience</source>
-            <translation>الخبرة في نظم المعلومات الجغرافية</translation>
-        </message>
-        <message>
-            <source>Imperial</source>
-            <translation>إمبراطوري</translation>
-        </message>
-        <message>
-            <source>Intermediate</source>
-            <translation>متوسط</translation>
-        </message>
-        <message>
             <source>Layer order or groups changed</source>
             <translation>تغيّر ترتيب الطبقات أو المجموعات</translation>
-        </message>
-        <message>
-            <source>Metric</source>
-            <translation>متري</translation>
         </message>
         <message>
             <source>No internet connection. Retrying.</source>
@@ -2862,16 +2676,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>لا توجد نتائج</translation>
         </message>
         <message>
-            <source>Not connected to TerraLab, so nothing was sent. Reconnecting now: your message is kept, and Retry sends it once the connection is back.</source>
-            <translation>غير متصل بـ TerraLab، لذلك لم يُرسل شيء. جارٍ إعادة الاتصال الآن: رسالتك محفوظة، وتعيد إعادة المحاولة إرسالها عند عودة الاتصال.</translation>
-        </message>
-        <message>
             <source>Not connected to TerraLab. Retry once the connection is back.</source>
             <translation>غير متصل بـ TerraLab. أعد المحاولة عند عودة الاتصال.</translation>
-        </message>
-        <message>
-            <source>Nothing to add: open a layer first.</source>
-            <translation>لا شيء للإضافة: افتح طبقة أولًا.</translation>
         </message>
         <message>
             <source>Nothing to discard: this chat changed nothing yet.</source>
@@ -2892,10 +2698,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Print layouts changed</source>
             <translation>تغيّرت تصاميم الطباعة</translation>
-        </message>
-        <message>
-            <source>Rarely</source>
-            <translation>نادرًا</translation>
         </message>
         <message>
             <source>Readable</source>
@@ -2954,10 +2756,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>تم الإيقاف. لم يكن التشغيل قد غيّر المشروع.</translation>
         </message>
         <message>
-            <source>Stopped. The version before this request is no longer kept, so nothing was undone.</source>
-            <translation>تم الإيقاف. النسخة السابقة لهذا الطلب لم تعد محفوظة، لذلك لم يتم التراجع عن شيء.</translation>
-        </message>
-        <message>
             <source>Stopped: QGIS closed during this run.</source>
             <translation>تم الإيقاف: أُغلق QGIS أثناء هذا التشغيل.</translation>
         </message>
@@ -2986,28 +2784,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>أبلغ TerraLab عن خطأ.</translation>
         </message>
         <message>
-            <source>TerraLab stopped answering. The run was ended, you can retry it.</source>
-            <translation>توقف TerraLab عن الاستجابة. أُنهي التشغيل، ويمكنك إعادة المحاولة.</translation>
-        </message>
-        <message>
             <source>The AI Agent run stopped because its project was closed.</source>
             <translation>توقف تشغيل AI Agent لأن مشروعه أُغلق.</translation>
-        </message>
-        <message>
-            <source>The connection dropped and TerraLab no longer has this run. You can retry it.</source>
-            <translation>انقطع الاتصال ولم يعد TerraLab يملك هذا التشغيل. يمكنك إعادة المحاولة.</translation>
-        </message>
-        <message>
-            <source>The connection to TerraLab was lost and did not come back. The run was ended, you can retry it once you are online.</source>
-            <translation>فُقد الاتصال بـ TerraLab ولم يعد. أُنهي التشغيل، ويمكنك إعادة المحاولة عند اتصالك بالإنترنت.</translation>
-        </message>
-        <message>
-            <source>The message could not be sent. Retry, or reload the plugin if it keeps failing.</source>
-            <translation>تعذّر إرسال الرسالة. أعد المحاولة، أو أعد تحميل الإضافة إذا استمر الفشل.</translation>
-        </message>
-        <message>
-            <source>The message could not be sent: the connection to TerraLab is down.</source>
-            <translation>تعذّر إرسال الرسالة: الاتصال بـ TerraLab معطّل.</translation>
         </message>
         <message>
             <source>The run ended without a summary from TerraLab.</source>
@@ -3038,10 +2816,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>لا يمكن إعادة إرسال هذه الرسالة بعد الآن.</translation>
         </message>
         <message>
-            <source>This point belongs to an unsaved project that was closed, so it cannot be restored here.</source>
-            <translation>هذه النقطة تخص مشروعًا غير محفوظ أُغلق، لذلك لا يمكن استعادتها هنا.</translation>
-        </message>
-        <message>
             <source>This point belongs to the project {name}. Open that project to go back to it.</source>
             <translation>هذه النقطة تخص المشروع {name}. افتح ذلك المشروع للرجوع إليها.</translation>
         </message>
@@ -3058,28 +2832,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>استخدمت كل مهام هذه الفترة.</translation>
         </message>
         <message>
-            <source>Your changes since this point could not be saved, so nothing was restored. Save the project and try again.</source>
-            <translation>تعذّر حفظ تغييراتك منذ هذه النقطة، لذلك لم تتم أي استعادة. احفظ المشروع وحاول مرة أخرى.</translation>
-        </message>
-        <message>
-            <source>Your unsaved edits on {layer} could not be saved, so nothing was restored. Save or discard them in QGIS, then try again.</source>
-            <translation>تعذّر حفظ تعديلاتك غير المحفوظة على {layer}، لذلك لم تتم أي استعادة. احفظها أو تجاهلها في QGIS ثم حاول مرة أخرى.</translation>
-        </message>
-        <message>
-            <source>{layer} could not be copied before its unsaved edits were saved, so nothing was restored. Save or discard the edits in QGIS, then try again.</source>
-            <translation>تعذّر نسخ {layer} قبل حفظ تعديلاتها غير المحفوظة، لذلك لم تتم أي استعادة. احفظ التعديلات أو تجاهلها في QGIS ثم حاول مرة أخرى.</translation>
-        </message>
-        <message>
             <source>layer names</source>
             <translation>أسماء الطبقات</translation>
-        </message>
-        <message>
-            <source>questions</source>
-            <translation>الأسئلة</translation>
-        </message>
-        <message>
-            <source>reply language</source>
-            <translation>لغة الرد</translation>
         </message>
         <message>
             <source>response style</source>
@@ -3096,10 +2850,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>{name} could not be loaded. Check the file and try again.</source>
             <translation>تعذّر تحميل {name}. تحقق من الملف وحاول مرة أخرى.</translation>
-        </message>
-        <message>
-            <source>Still saving {layers}. Nothing was changed: try again in a few seconds.</source>
-            <translation>ما زال حفظ {layers} جاريًا. لم يتغير شيء: أعد المحاولة بعد بضع ثوانٍ.</translation>
         </message>
         <message>
             <source>a temporary layer</source>
@@ -3122,46 +2872,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>تعذّر حفظ نسختك من {file} في سجل الخريطة، لذلك لم تتم استعادة أي شيء.</translation>
         </message>
         <message>
-            <source>Nothing is kept about this project yet.</source>
-            <translation>لم يُحفظ شيء عن هذا المشروع بعد.</translation>
-        </message>
-        <message>
-            <source>Project memory</source>
-            <translation>ذاكرة المشروع</translation>
-        </message>
-        <message>
-            <source>Project memory cleared.</source>
-            <translation>تم مسح ذاكرة المشروع.</translation>
-        </message>
-        <message>
-            <source>Clear what the AI agent remembers about this project?</source>
-            <translation>هل تريد مسح ما يتذكره وكيل الذكاء الاصطناعي عن هذا المشروع؟</translation>
-        </message>
-        <message>
-            <source>Save the project first: its memory is kept under the project file.</source>
-            <translation>احفظ المشروع أولاً: تُحفظ ذاكرته داخل ملف المشروع.</translation>
-        </message>
-        <message>
-            <source>The AI agent is not connected. Try again in a moment.</source>
-            <translation>وكيل الذكاء الاصطناعي غير متصل. حاول مرة أخرى بعد قليل.</translation>
-        </message>
-        <message>
-            <source>Nothing was changed: the file of {layer} is read-only. Make it writable, then go back again.</source>
-            <translation>لم يتغير شيء: ملف {layer} للقراءة فقط. اجعله قابلاً للكتابة، ثم ارجع مرة أخرى.</translation>
-        </message>
-        <message>
-            <source>Nothing was changed: {layer} is in use by another program. Close it there, then go back again.</source>
-            <translation>لم يتغير شيء: {layer} قيد الاستخدام في برنامج آخر. أغلقه هناك، ثم ارجع مرة أخرى.</translation>
-        </message>
-        <message>
-            <source>Nothing was changed: {layer} is open in {program}. Close it there, then go back again.</source>
-            <translation>لم يتغير شيء: {layer} مفتوح في {program}. أغلقه هناك، ثم ارجع مرة أخرى.</translation>
-        </message>
-        <message>
-            <source>QGIS closed while going back to an earlier step: some files are at that step and others are not. Open Map history and go back to that step again to finish. It may list those files as your own changes: they are the unfinished step.</source>
-            <translation>أُغلق QGIS أثناء الرجوع إلى خطوة سابقة: بعض الملفات عند تلك الخطوة وبعضها ليس كذلك. افتح سجل الخريطة وارجع إلى تلك الخطوة مرة أخرى للإنهاء. قد يعرض تلك الملفات كتعديلاتك الخاصة: إنها الخطوة غير المكتملة.</translation>
-        </message>
-        <message>
             <source>{n} more files are in the same case.</source>
             <translation>هناك {n} ملفات أخرى في الحالة نفسها.</translation>
         </message>
@@ -3176,10 +2886,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Thanks. Your note went with the crash report.</source>
             <translation>شكرًا. تم إرسال ملاحظتك مع تقرير الانهيار.</translation>
-        </message>
-        <message>
-            <source>{layer} lost its file, and QGIS closes when it saves a project that holds it, so nothing was restored. Remove {layer} from the project, or put its file back and turn its editing on and off once, then try again.</source>
-            <translation>فقدت {layer} ملفها، ويُغلق QGIS عند حفظ مشروع يحتويها، لذلك لم تتم استعادة أي شيء. أزل {layer} من المشروع، أو أعد ملفها إلى مكانه ثم فعّل «تبديل التحرير» وعطّله مرة واحدة، ثم حاول مجددًا.</translation>
         </message>
         <message>
             <source>Your note could not be added to the crash report.</source>
@@ -3261,13 +2967,17 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>{layer} lost its file, and saving would close QGIS, so nothing was restored. Remove {layer}, or put its file back and toggle its editing once, then retry.</source>
             <translation>فقدت {layer} ملفها، وسيؤدي الحفظ إلى إغلاق QGIS، لذا لم يُستعد شيء. أزل {layer}، أو أعد ملفها وبدّل وضع تحريرها مرة واحدة، ثم أعد المحاولة.</translation>
         </message>
+        <message>
+            <source>Export this chat</source>
+            <translation>تصدير هذه المحادثة</translation>
+        </message>
+        <message>
+            <source>Markdown (*.md)</source>
+            <translation>Markdown (*.md)</translation>
+        </message>
     </context>
     <context>
         <name>AgentSession</name>
-        <message>
-            <source>A gateway blocked the connection (HTTP {code}). If this network shows a sign-in page, open it in your browser first.</source>
-            <translation>حجبت بوابة الاتصال (HTTP {code}). إذا أظهرت هذه الشبكة صفحة لتسجيل الدخول، فافتحها في متصفحك أولًا.</translation>
-        </message>
         <message>
             <source>Can't reach TerraLab. Retrying.</source>
             <translation>لا يمكن الوصول إلى TerraLab. جارٍ إعادة المحاولة.</translation>
@@ -3281,24 +2991,12 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>TerraLab غير متاح الآن (HTTP {code}).</translation>
         </message>
         <message>
-            <source>The proxy asks for a login. Set the proxy user and password in QGIS (Settings &gt; Options &gt; Network).</source>
-            <translation>الوكيل (proxy) يطلب تسجيل الدخول. اضبط مستخدم الوكيل وكلمة مروره في QGIS (الإعدادات &gt; خيارات &gt; الشبكة).</translation>
-        </message>
-        <message>
             <source>The proxy refused the connection to TerraLab.</source>
             <translation>رفض الوكيل (proxy) الاتصال بـ TerraLab.</translation>
         </message>
         <message>
-            <source>The proxy set in QGIS (Settings &gt; Options &gt; Network) cannot be reached.</source>
-            <translation>تعذّر الوصول إلى الوكيل (proxy) المضبوط في QGIS (الإعدادات &gt; خيارات &gt; الشبكة).</translation>
-        </message>
-        <message>
             <source>The server URL in the plugin settings is not valid.</source>
             <translation>عنوان URL للخادم في إعدادات الإضافة غير صالح.</translation>
-        </message>
-        <message>
-            <source>The server certificate could not be verified. If your network inspects secure traffic, add its certificate in QGIS (Settings &gt; Options &gt; Authentication).</source>
-            <translation>تعذّر التحقق من شهادة الخادم. إذا كانت شبكتك تفحص حركة المرور الآمنة، فأضف شهادتها في QGIS (الإعدادات &gt; خيارات &gt; المصادقة).</translation>
         </message>
         <message>
             <source>The server closed the connection ({code}).</source>
@@ -3307,18 +3005,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>The server did not answer in time.</source>
             <translation>لم يستجب الخادم في الوقت المناسب.</translation>
-        </message>
-        <message>
-            <source>The server name could not be resolved. Check your internet connection.</source>
-            <translation>تعذّر تحديد اسم الخادم. تحقق من اتصالك بالإنترنت.</translation>
-        </message>
-        <message>
-            <source>The server redirected the connection (HTTP {code}). Check the server URL in the plugin settings.</source>
-            <translation>أعاد الخادم توجيه الاتصال (HTTP {code}). تحقق من عنوان URL للخادم في إعدادات الإضافة.</translation>
-        </message>
-        <message>
-            <source>This version of AI Agent is no longer supported. Update the plugin to continue.</source>
-            <translation>هذا الإصدار من AI Agent لم يعد مدعومًا. حدّث الإضافة للمتابعة.</translation>
         </message>
         <message>
             <source>A gateway blocked the connection (HTTP {code}). If this network has a sign-in page, open it in your browser first.</source>
@@ -3444,10 +3130,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>أضف بضع كلمات: ماذا يفعل الوكيل به؟</translation>
         </message>
         <message>
-            <source>Added to memory: {0}</source>
-            <translation>أُضيف إلى الذاكرة: {0}</translation>
-        </message>
-        <message>
             <source>Back to the oldest version still kept.</source>
             <translation>العودة إلى أقدم نسخة ما زالت محفوظة.</translation>
         </message>
@@ -3476,16 +3158,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>تعذّرت الاستعادة. راجع السجل.</translation>
         </message>
         <message>
-            <source>Give the AI agent a task in QGIS...</source>
-            <translation>كلّف وكيل الذكاء الاصطناعي بمهمة في QGIS...</translation>
-        </message>
-        <message>
             <source>Go back to the start of the chat?</source>
             <translation>العودة إلى بداية المحادثة؟</translation>
-        </message>
-        <message>
-            <source>Keep working with Pro</source>
-            <translation>تابع العمل مع Pro</translation>
         </message>
         <message>
             <source>More tasks next month</source>
@@ -3528,10 +3202,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>أُزيل من الذاكرة</translation>
         </message>
         <message>
-            <source>Reply to the question...</source>
-            <translation>أجب عن السؤال...</translation>
-        </message>
-        <message>
             <source>Restored to here</source>
             <translation>تمت الاستعادة إلى هنا</translation>
         </message>
@@ -3550,10 +3220,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Stopped</source>
             <translation>متوقف</translation>
-        </message>
-        <message>
-            <source>The AI agent now reads the earlier exchanges as a shorter record that keeps your requests and what it made.</source>
-            <translation>يقرأ الوكيل الآن التبادلات السابقة على هيئة سجل أقصر يحتفظ بطلباتك وبما أنشأه.</translation>
         </message>
         <message>
             <source>The message could not be sent. It is still here; try again.</source>
@@ -3648,10 +3314,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>تراجع على أي حال</translation>
         </message>
         <message>
-            <source>Undo would put back the AI agent's version over your changes. Your version stays in Map history as Your edits.</source>
-            <translation>سيعيد التراجع نسخة AI Agent فوق تغييراتك. تبقى نسختك في سجل الخريطة باسم تعديلاتك.</translation>
-        </message>
-        <message>
             <source>You changed {file} by hand</source>
             <translation>لقد غيّرت {file} يدويًا</translation>
         </message>
@@ -3715,6 +3377,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Undo would put the AI agent's version over your changes. Yours stays in Map history as Your edits.</source>
             <translation>سيضع التراجع نسخة وكيل الذكاء الاصطناعي فوق تغييراتك. وتبقى نسختك في سجل الخريطة باسم تعديلاتك.</translation>
         </message>
+        <message>
+            <source>Regenerate the image "{name}"</source>
+            <translation>أعد إنشاء الصورة "{name}"</translation>
+        </message>
+        <message>
+            <source>Working</source>
+            <translation>جارٍ العمل</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3753,6 +3423,22 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Untitled chat</source>
             <translation>محادثة بلا عنوان</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>إلغاء</translation>
+        </message>
+        <message>
+            <source>Delete chat</source>
+            <translation>حذف المحادثة</translation>
+        </message>
+        <message>
+            <source>Delete chat?</source>
+            <translation>حذف المحادثة؟</translation>
+        </message>
+        <message>
+            <source>This deletes "{title}" and the project versions saved with it. It cannot be undone.</source>
+            <translation>سيؤدي هذا إلى حذف "{title}" ونسخ المشروع المحفوظة معها. لا يمكن التراجع عن ذلك.</translation>
         </message>
     </context>
     <context>
@@ -3859,14 +3545,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>إضافة ملفات من حاسوبك</translation>
         </message>
         <message>
-            <source>Add files or one of this project's layers. A layer can also be dragged from the Layers panel; Ctrl+V pastes a picture.</source>
-            <translation>أضف ملفات أو إحدى طبقات هذا المشروع. يمكن أيضًا سحب طبقة من لوحة الطبقات، ويلصق Ctrl+V صورة.</translation>
-        </message>
-        <message>
-            <source>Can't reach TerraLab. Press to retry now; your message is kept.</source>
-            <translation>تعذر الوصول إلى TerraLab. اضغط لإعادة المحاولة الآن، ورسالتك محفوظة.</translation>
-        </message>
-        <message>
             <source>Can't reach TerraLab. Retrying now.</source>
             <translation>تعذر الوصول إلى TerraLab. جارٍ إعادة المحاولة.</translation>
         </message>
@@ -3875,16 +3553,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>لا يمكن الوصول إلى TerraLab. جارٍ إعادة المحاولة.</translation>
         </message>
         <message>
-            <source>Can't reach TerraLab. Retrying. Your message stays here and goes out as soon as the connection is back.</source>
-            <translation>تعذر الوصول إلى TerraLab. جارٍ إعادة المحاولة. تبقى رسالتك هنا وتُرسل فور عودة الاتصال.</translation>
-        </message>
-        <message>
             <source>Cmd</source>
             <translation>Cmd</translation>
-        </message>
-        <message>
-            <source>Connecting to TerraLab. Your message goes out as soon as the connection is up.</source>
-            <translation>جارٍ الاتصال بـ TerraLab. تُرسل رسالتك فور قيام الاتصال.</translation>
         </message>
         <message>
             <source>Connecting to TerraLab...</source>
@@ -3899,10 +3569,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>Ctrl</translation>
         </message>
         <message>
-            <source>Give the AI agent a task in QGIS...</source>
-            <translation>كلّف وكيل الذكاء الاصطناعي بمهمة في QGIS...</translation>
-        </message>
-        <message>
             <source>No image in the clipboard.</source>
             <translation>لا توجد صورة في الحافظة.</translation>
         </message>
@@ -3913,10 +3579,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Queue</source>
             <translation>إضافة إلى الانتظار</translation>
-        </message>
-        <message>
-            <source>Queue it: the AI agent reads it at its next step (Enter)</source>
-            <translation>أضفها إلى الانتظار: يقرؤها وكيل الذكاء الاصطناعي في خطوته التالية (Enter)</translation>
         </message>
         <message>
             <source>Retry the connection</source>
@@ -3947,20 +3609,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>إيقاف العملية</translation>
         </message>
         <message>
-            <source>That does not read like a task yet. Say what you want in a sentence.</source>
-            <translation>لا يبدو هذا مهمة بعد. اكتب ما تريده في جملة.</translation>
-        </message>
-        <message>
             <source>The queue holds 5 messages. Send or remove one first.</source>
             <translation>تتسع قائمة الانتظار لـ 5 رسائل. أرسل رسالة أو أزل واحدة أولًا.</translation>
-        </message>
-        <message>
-            <source>These attachments are too large to send in one message. Remove {name} or another one.</source>
-            <translation>هذه المرفقات كبيرة جدًا للإرسال في رسالة واحدة. أزل {name} أو مرفقًا آخر.</translation>
-        </message>
-        <message>
-            <source>This message is {n} characters long, over the {cap} one message can carry. Shorten it.</source>
-            <translation>عدد الأحرف في هذه الرسالة: {n}، وهو أكثر من الحد الأقصى للرسالة الواحدة: {cap}. اختصرها.</translation>
         </message>
         <message>
             <source>Unlock this effort level with Pro.</source>
@@ -3973,10 +3623,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>You can attach up to {n} items.</source>
             <translation>الحد الأقصى للعناصر المرفقة: {n}.</translation>
-        </message>
-        <message>
-            <source>Your message stays here and goes out as soon as the connection is back.</source>
-            <translation>تبقى رسالتك هنا وتُرسل فور عودة الاتصال.</translation>
         </message>
         <message>
             <source>a folder cannot be added, drop its files: {names}</source>
@@ -4009,39 +3655,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Ask or describe a task in QGIS</source>
             <translation>اسأل أو صف مهمة في QGIS</translation>
-        </message>
-        <message>
-            <source>Done: write what I said (Enter)</source>
-            <translation>تم: اكتب ما قلته (Enter)</translation>
-        </message>
-        <message>
-            <source>Finish dictation</source>
-            <translation>إنهاء الإملاء</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
-            <source>{name} was removed from the project</source>
-            <translation>تمت إزالة {name} من المشروع</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
-            <source>{name} is now called {new}</source>
-            <translation>أصبح اسم {name} الآن {new}</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
-            <source>{names} were removed from the project</source>
-            <translation>تمت إزالة {names} من المشروع</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
-            <source>{n} layers named here were removed or renamed</source>
-            <translation>الطبقات المذكورة هنا التي أُزيلت أو أُعيدت تسميتها: {n}</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
-            <source>Sent as plain words: the AI agent gets no link to the layer.</source>
-            <translation>تُرسل ككلمات عادية: لا يحصل وكيل الذكاء الاصطناعي على رابط إلى الطبقة.</translation>
         </message>
         <message>
             <location filename="src/ui/composer.py" />
@@ -4120,6 +3733,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Your message is kept and goes out once the connection is back.</source>
             <translation>رسالتك محفوظة وستُرسل عند عودة الاتصال.</translation>
         </message>
+        <message>
+            <source>Stop and send what I said (Enter)</source>
+            <translation>إيقاف وإرسال ما قلته (Enter)</translation>
+        </message>
+        <message>
+            <source>Stop dictation and send</source>
+            <translation>إيقاف الإملاء والإرسال</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -4136,12 +3757,16 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>إضافات QGIS</translation>
         </message>
         <message>
-            <source>Type to search layers, data sources and QGIS plugins</source>
-            <translation>اكتب للبحث في الطبقات ومصادر البيانات وإضافات QGIS</translation>
-        </message>
-        <message>
             <source>Message AI Agent</source>
             <translation>راسل AI Agent</translation>
+        </message>
+        <message>
+            <source>Tools</source>
+            <translation>الأدوات</translation>
+        </message>
+        <message>
+            <source>Type to search layers, tools, data sources and plugins</source>
+            <translation>اكتب للبحث في الطبقات والأدوات ومصادر البيانات والإضافات</translation>
         </message>
     </context>
     <context>
@@ -4171,10 +3796,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>معلومة مفيدة</translation>
         </message>
         <message>
-            <source>Held by TerraLab's server, you need none</source>
-            <translation>يحتفظ بها خادم TerraLab، ولا تحتاج إلى أي مفتاح</translation>
-        </message>
-        <message>
             <source>Key</source>
             <translation>مفتاح</translation>
         </message>
@@ -4193,14 +3814,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>No dataset listed yet.</source>
             <translation>لا توجد مجموعة بيانات مدرجة بعد.</translation>
-        </message>
-        <message>
-            <source>Nothing, but it is run by volunteers. Expect it to be slower or stricter about how much you can ask for.</source>
-            <translation>لا شيء، لكن يديره متطوعون. توقع أن يكون أبطأ أو أكثر صرامة في حجم ما يمكن طلبه.</translation>
-        </message>
-        <message>
-            <source>Nothing. Open data, no account and no key.</source>
-            <translation>لا شيء. بيانات مفتوحة، بلا حساب وبلا مفتاح.</translation>
         </message>
         <message>
             <source>Puts @{name} in the chat box, for a question of your own.</source>
@@ -4223,22 +3836,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>الموقع</translation>
         </message>
         <message>
-            <source>What it needs</source>
-            <translation>ما يحتاجه</translation>
-        </message>
-        <message>
-            <source>Your own account with the provider: it will ask for a key.</source>
-            <translation>حسابك الخاص لدى المزود: سيطلب مفتاحًا.</translation>
-        </message>
-        <message>
-            <source>All %n</source>
-            <translation>كل %n</translation>
-        </message>
-        <message>
-            <source>Examples with this source</source>
-            <translation>أمثلة بهذا المصدر</translation>
-        </message>
-        <message>
             <source>Fewer</source>
             <translation>أقل</translation>
         </message>
@@ -4251,16 +3848,76 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>المزيد في {shelf}</translation>
         </message>
         <message>
-            <source>{first} and %n more licences</source>
-            <translation>{first} و%n تراخيص أخرى</translation>
-        </message>
-        <message>
             <source>Use in chat</source>
             <translation>استخدم في المحادثة</translation>
         </message>
         <message>
-            <source>Free, but run by volunteers: expect it slower or stricter on limits.</source>
-            <translation>مجاني، لكن يديره متطوعون: توقع بطئاً أو حدوداً أشد.</translation>
+            <source>1 dataset</source>
+            <translation>مجموعة بيانات واحدة</translation>
+        </message>
+        <message>
+            <source>Access</source>
+            <translation>الوصول</translation>
+        </message>
+        <message>
+            <source>Click any dataset to load in chat</source>
+            <translation>انقر على أي مجموعة بيانات لتحميلها في المحادثة</translation>
+        </message>
+        <message>
+            <source>Datasets ({shown} of {total})</source>
+            <translation>مجموعات البيانات ({shown} من {total})</translation>
+        </message>
+        <message>
+            <source>Filter datasets...</source>
+            <translation>رشّح مجموعات البيانات...</translation>
+        </message>
+        <message>
+            <source>Filter {n} datasets...</source>
+            <translation>رشّح {n} مجموعة بيانات...</translation>
+        </message>
+        <message>
+            <source>Free, run by volunteers: may be slower or rate-limited.</source>
+            <translation>مجاني، يديره متطوعون: قد يكون أبطأ أو محدود الاستخدام.</translation>
+        </message>
+        <message>
+            <source>Included automatically by AI Agent.</source>
+            <translation>يضمّنه AI Agent تلقائيًا.</translation>
+        </message>
+        <message>
+            <source>Load {dataset} for my current map area</source>
+            <translation>حمّل {dataset} لمنطقة الخريطة الحالية</translation>
+        </message>
+        <message>
+            <source>No dataset matches this filter.</source>
+            <translation>لا توجد مجموعة بيانات تطابق هذا الترشيح.</translation>
+        </message>
+        <message>
+            <source>Quick start</source>
+            <translation>بداية سريعة</translation>
+        </message>
+        <message>
+            <source>See %n examples using {source}</source>
+            <translation>عرض %n أمثلة باستخدام {source}</translation>
+        </message>
+        <message>
+            <source>See 1 example using {source}</source>
+            <translation>عرض مثال واحد باستخدام {source}</translation>
+        </message>
+        <message>
+            <source>Show fewer</source>
+            <translation>عرض أقل</translation>
+        </message>
+        <message>
+            <source>Show {step} more ({remaining} remaining)</source>
+            <translation>عرض {step} أخرى (المتبقي {remaining})</translation>
+        </message>
+        <message>
+            <source>Uses your own provider account.</source>
+            <translation>يستخدم حسابك الخاص لدى المزود.</translation>
+        </message>
+        <message>
+            <source>{n} datasets</source>
+            <translation>{n} مجموعة بيانات</translation>
         </message>
     </context>
     <context>
@@ -4286,10 +3943,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>مزيد من المصادر</translation>
         </message>
         <message>
-            <source>No data source matches these words. The AI agent may still find the data.</source>
-            <translation>لا يوجد مصدر بيانات يطابق هذه الكلمات. قد يجد وكيل الذكاء الاصطناعي البيانات مع ذلك.</translation>
-        </message>
-        <message>
             <source>See all</source>
             <translation>عرض الكل</translation>
         </message>
@@ -4308,10 +3961,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Search sources, datasets or a country</source>
             <translation>ابحث عن مصادر أو مجموعات بيانات أو بلد</translation>
-        </message>
-        <message>
-            <source>{sources} sources the AI agent finds and loads by itself: {datasets} datasets in {countries} countries.</source>
-            <translation>{sources} مصدرًا يجدها AI Agent ويحمّلها بنفسه: {datasets} مجموعة بيانات في {countries} بلدًا.</translation>
         </message>
         <message>
             <source>%n datasets from other providers</source>
@@ -4338,8 +3987,76 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>أفريقيا والشرق الأوسط</translation>
         </message>
         <message>
-            <source>No source matches. The AI agent may still find the data.</source>
-            <translation>لا يوجد مصدر مطابق. قد يجد وكيل الذكاء الاصطناعي البيانات مع ذلك.</translation>
+            <source>1 dataset</source>
+            <translation>مجموعة بيانات واحدة</translation>
+        </message>
+        <message>
+            <source>1 source</source>
+            <translation>مصدر واحد</translation>
+        </message>
+        <message>
+            <source>AI Agent accesses these sources automatically</source>
+            <translation>يصل AI Agent إلى هذه المصادر تلقائيًا</translation>
+        </message>
+        <message>
+            <source>By country</source>
+            <translation>حسب البلد</translation>
+        </message>
+        <message>
+            <source>Click any dataset to load in chat</source>
+            <translation>انقر على أي مجموعة بيانات لتحميلها في المحادثة</translation>
+        </message>
+        <message>
+            <source>Elevation &amp; terrain</source>
+            <translation>الارتفاع والتضاريس</translation>
+        </message>
+        <message>
+            <source>In {country}</source>
+            <translation>في {country}</translation>
+        </message>
+        <message>
+            <source>Load {dataset} for my current map area</source>
+            <translation>حمّل {dataset} لمنطقة الخريطة الحالية</translation>
+        </message>
+        <message>
+            <source>Nature &amp; climate</source>
+            <translation>الطبيعة والمناخ</translation>
+        </message>
+        <message>
+            <source>No source matches. AI Agent may still find the data.</source>
+            <translation>لا يوجد مصدر مطابق. قد يجد AI Agent البيانات مع ذلك.</translation>
+        </message>
+        <message>
+            <source>Nothing to connect or configure. Just ask for what you need in chat.</source>
+            <translation>لا شيء للربط أو الإعداد. اطلب ما تحتاجه في المحادثة فقط.</translation>
+        </message>
+        <message>
+            <source>Open catalogs</source>
+            <translation>فهارس مفتوحة</translation>
+        </message>
+        <message>
+            <source>Population &amp; census</source>
+            <translation>السكان والتعداد</translation>
+        </message>
+        <message>
+            <source>Satellite &amp; imagery</source>
+            <translation>الأقمار الصناعية والصور</translation>
+        </message>
+        <message>
+            <source>Search {n} datasets, sources or a country</source>
+            <translation>ابحث في {n} مجموعة بيانات أو مصدر أو بلد</translation>
+        </message>
+        <message>
+            <source>See all (%n)</source>
+            <translation>عرض الكل (%n)</translation>
+        </message>
+        <message>
+            <source>Worldwide</source>
+            <translation>حول العالم</translation>
+        </message>
+        <message>
+            <source>{n} datasets</source>
+            <translation>{n} مجموعة بيانات</translation>
         </message>
     </context>
     <context>
@@ -4371,10 +4088,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Proposed changes</source>
             <translation>التغييرات المقترحة</translation>
-        </message>
-        <message>
-            <source>applied {n}</source>
-            <translation>المطبق: {n}</translation>
         </message>
         <message>
             <source>pending</source>
@@ -4478,14 +4191,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>درس تعليمي</translation>
         </message>
         <message>
-            <source>What are we working on?</source>
-            <translation>على ماذا نعمل؟</translation>
-        </message>
-        <message>
-            <source>AI can make mistakes. Check its changes.</source>
-            <translation>قد يخطئ الذكاء الاصطناعي. تحقق من تغييراته.</translation>
-        </message>
-        <message>
             <source>How can I help?</source>
             <translation>كيف يمكنني مساعدتك؟</translation>
         </message>
@@ -4523,10 +4228,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Undo and retry</source>
             <translation>تراجع وإعادة المحاولة</translation>
-        </message>
-        <message>
-            <source>Update the plugin</source>
-            <translation>تحديث الإضافة</translation>
         </message>
     </context>
     <context>
@@ -4581,10 +4282,6 @@ This file is no longer where the run wrote it.</source>
             <translation>إظهار في المجلد</translation>
         </message>
         <message>
-            <source>The first {shown} of {total} pages. Open the file to read the rest.</source>
-            <translation>أول {shown} من أصل {total} من الصفحات. افتح الملف لقراءة الباقي.</translation>
-        </message>
-        <message>
             <source>This file is no longer at {path}.</source>
             <translation>لم يعد هذا الملف في {path}.</translation>
         </message>
@@ -4632,32 +4329,16 @@ This file is no longer where the run wrote it.</source>
             <translation>محادثة جديدة</translation>
         </message>
         <message>
-            <source>See what Pro unlocks</source>
-            <translation>اطلع على ما يتيحه Pro</translation>
-        </message>
-        <message>
             <source>Settings</source>
             <translation>الإعدادات</translation>
-        </message>
-        <message>
-            <source>Settings ({email})</source>
-            <translation>الإعدادات ({email})</translation>
         </message>
         <message>
             <source>by TerraLab</source>
             <translation>من TerraLab</translation>
         </message>
         <message>
-            <source>Send feedback</source>
-            <translation>إرسال ملاحظات</translation>
-        </message>
-        <message>
             <source>Free trial</source>
             <translation>تجربة مجانية</translation>
-        </message>
-        <message>
-            <source>Your Pro is set to end. Keep it in one click.</source>
-            <translation>اشتراك Pro الخاص بك سينتهي قريباً. أبقِه بنقرة واحدة.</translation>
         </message>
         <message>
             <source>Keep Pro</source>
@@ -4666,10 +4347,6 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>Open the AI Agent page on terra-lab.ai</source>
             <translation>فتح صفحة AI Agent على terra-lab.ai</translation>
-        </message>
-        <message>
-            <source>Your Pro ends on {date}. Keep it in one click.</source>
-            <translation>ينتهي اشتراك Pro الخاص بك في {date}. أبقِه بنقرة واحدة.</translation>
         </message>
         <message>
             <source>AI Agent settings</source>
@@ -4872,6 +4549,14 @@ Click to show it in the Layers panel.</source>
             <source>{name}. This layer is no longer in the project.</source>
             <translation>{name}. لم تعد هذه الطبقة في المشروع.</translation>
         </message>
+        <message>
+            <source>AI Agent tool</source>
+            <translation>أداة AI Agent</translation>
+        </message>
+        <message>
+            <source>QGIS plugin</source>
+            <translation>إضافة QGIS</translation>
+        </message>
     </context>
     <context>
         <name>LearnCard</name>
@@ -5001,24 +4686,12 @@ Click to show it in the Layers panel.</source>
     <context>
         <name>PairingPollTask</name>
         <message>
-            <source>Can't reach TerraLab. Check your internet connection, then click Sign in to try again.</source>
-            <translation>تعذر الوصول إلى TerraLab. تحقق من اتصالك بالإنترنت، ثم انقر على تسجيل الدخول للمحاولة مجددًا.</translation>
-        </message>
-        <message>
             <source>Connecting AI Agent</source>
             <translation>جارٍ ربط AI Agent</translation>
         </message>
         <message>
             <source>Sign-in failed unexpectedly. Click Sign in to try again.</source>
             <translation>فشل تسجيل الدخول بشكل غير متوقع. انقر على تسجيل الدخول للمحاولة مجددًا.</translation>
-        </message>
-        <message>
-            <source>Sign-in was cancelled in the browser. Click Sign in to try again.</source>
-            <translation>أُلغي تسجيل الدخول في المتصفح. انقر على تسجيل الدخول للمحاولة مجددًا.</translation>
-        </message>
-        <message>
-            <source>This account has no active AI Agent plan. Activate it on terra-lab.ai, then click Sign in again.</source>
-            <translation>ليس لهذا الحساب خطة AI Agent نشطة. فعّلها على terra-lab.ai، ثم انقر على تسجيل الدخول مجددًا.</translation>
         </message>
         <message>
             <source>Unexpected response from the server. Please try again.</source>
@@ -5052,20 +4725,8 @@ Click to show it in the Layers panel.</source>
             <translation>جارٍ ربط AI Agent</translation>
         </message>
         <message>
-            <source>Sign-in was cancelled in the browser. Click Sign in to try again.</source>
-            <translation>أُلغي تسجيل الدخول في المتصفح. انقر على تسجيل الدخول للمحاولة مجددًا.</translation>
-        </message>
-        <message>
-            <source>This account has no active AI Agent plan. Activate it on terra-lab.ai, then click Sign in again.</source>
-            <translation>ليس لهذا الحساب خطة AI Agent نشطة. فعّلها على terra-lab.ai، ثم انقر على تسجيل الدخول مجددًا.</translation>
-        </message>
-        <message>
             <source>This sign-in has ended. Click Sign in to start again.</source>
             <translation>انتهى تسجيل الدخول هذا. انقر على تسجيل الدخول للبدء من جديد.</translation>
-        </message>
-        <message>
-            <source>Too many wrong codes: this sign-in is closed. Click Sign in to start again.</source>
-            <translation>رموز خاطئة كثيرة جدًا: أُغلق تسجيل الدخول هذا. انقر على تسجيل الدخول للبدء من جديد.</translation>
         </message>
         <message>
             <source>Type the 6 characters shown in your browser, like K7P-4QX.</source>
@@ -5129,10 +4790,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Needs your approval</source>
             <translation>يحتاج إلى موافقتك</translation>
-        </message>
-        <message>
-            <source>Permission</source>
-            <translation>الإذن</translation>
         </message>
         <message>
             <source>Show all {n} lines</source>
@@ -5259,10 +4916,6 @@ Click to show it in the Layers panel.</source>
             <translation>الميزة {fid}: {values}</translation>
         </message>
         <message>
-            <source>Hatched in red on the map. Its data source stays as it is; nothing is removed yet.</source>
-            <translation>مظللة بخطوط حمراء على الخريطة. يبقى مصدر بياناتها كما هو، ولم يُزل شيء بعد.</translation>
-        </message>
-        <message>
             <source>Hatched in red on the map. Nothing is deleted yet.</source>
             <translation>مظللة بخطوط حمراء على الخريطة. لم يُحذف شيء بعد.</translation>
         </message>
@@ -5273,10 +4926,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Hide details</source>
             <translation>إخفاء التفاصيل</translation>
-        </message>
-        <message>
-            <source>Its features exist only in this project and go with it. Hatched in red on the map; nothing is removed yet.</source>
-            <translation>ميزاتها موجودة في هذا المشروع فقط وتزول معه. مظللة بخطوط حمراء على الخريطة، ولم يُزل شيء بعد.</translation>
         </message>
         <message>
             <source>Overwrite 1 feature of {layer}</source>
@@ -5334,6 +4983,94 @@ Click to show it in the Layers panel.</source>
             <source>Its features live only in this project. Hatched in red; nothing removed yet.</source>
             <translation>عناصرها موجودة في هذا المشروع فقط. مظلّلة بخطوط حمراء؛ ولم يُزل شيء بعد.</translation>
         </message>
+        <message>
+            <source>Settings: {settings}</source>
+            <translation>الإعدادات: {settings}</translation>
+        </message>
+        <message>
+            <source>confidence {n}</source>
+            <translation>الثقة {n}</translation>
+        </message>
+        <message>
+            <source>from {n} m²</source>
+            <translation>من {n} m²</translation>
+        </message>
+        <message>
+            <source>grown {n} m</source>
+            <translation>موسّع {n} m</translation>
+        </message>
+        <message>
+            <source>holes under {n} m² filled</source>
+            <translation>ملء الثقوب الأصغر من {n} m²</translation>
+        </message>
+        <message>
+            <source>right angles</source>
+            <translation>زوايا قائمة</translation>
+        </message>
+        <message>
+            <source>shrunk {n} m</source>
+            <translation>مقلّص {n} m</translation>
+        </message>
+        <message>
+            <source>simplified {n} m</source>
+            <translation>مبسّط {n} m</translation>
+        </message>
+        <message>
+            <source>up to {n} m²</source>
+            <translation>حتى {n} m²</translation>
+        </message>
+        <message>
+            <source>{low} to {high} m²</source>
+            <translation>من {low} إلى {high} m²</translation>
+        </message>
+        <message>
+            <source>A picture of this area is sent to our servers to find the objects.</source>
+            <translation>تُرسل صورة لهذه المنطقة إلى خوادمنا للعثور على الكائنات.</translation>
+        </message>
+        <message>
+            <source>A picture of this area is sent to our servers to make the image.</source>
+            <translation>تُرسل صورة لهذه المنطقة إلى خوادمنا لإنشاء الصورة.</translation>
+        </message>
+        <message>
+            <source>In Cloud AI mode, a picture of this area is sent to our servers.</source>
+            <translation>في وضع Cloud AI، تُرسل صورة لهذه المنطقة إلى خوادمنا.</translation>
+        </message>
+        <message>
+            <source>AI image generation</source>
+            <translation>إنشاء الصور بالذكاء الاصطناعي</translation>
+        </message>
+        <message>
+            <source>AI object detection</source>
+            <translation>اكتشاف الكائنات بالذكاء الاصطناعي</translation>
+        </message>
+        <message>
+            <source>Picture sent</source>
+            <translation>تم إرسال الصورة</translation>
+        </message>
+        <message>
+            <source>Zone outlined on the map</source>
+            <translation>المنطقة المحددة على الخريطة</translation>
+        </message>
+        <message>
+            <source>{area} km²</source>
+            <translation>{area} كم²</translation>
+        </message>
+        <message>
+            <source>{low} to {high} min</source>
+            <translation>{low} إلى {high} دقيقة</translation>
+        </message>
+        <message>
+            <source>{low} to {high} s</source>
+            <translation>{low} إلى {high} ثانية</translation>
+        </message>
+        <message>
+            <source>{n} min</source>
+            <translation>{n} دقيقة</translation>
+        </message>
+        <message>
+            <source>{n} s</source>
+            <translation>{n} ثانية</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5366,10 +5103,6 @@ Click to show it in the Layers panel.</source>
             <translation>إلغاء</translation>
         </message>
         <message>
-            <source>Deletes layers, overwrites files and runs Python code without asking.</source>
-            <translation>يحذف الطبقات ويستبدل الملفات وينفذ شيفرة Python دون سؤال.</translation>
-        </message>
-        <message>
             <source>Get Pro</source>
             <translation>احصل على Pro</translation>
         </message>
@@ -5386,24 +5119,12 @@ Click to show it in the Layers panel.</source>
             <translation>Pro · {price}</translation>
         </message>
         <message>
-            <source>Spending credits or reaching an unknown site still asks first.</source>
-            <translation>إنفاق الرصيد أو الوصول إلى موقع غير معروف يتطلب السؤال أولًا.</translation>
-        </message>
-        <message>
-            <source>The next chat starts in Balanced again.</source>
-            <translation>تبدأ المحادثة التالية في وضع متوازن مجددًا.</translation>
-        </message>
-        <message>
             <source>Turn on Autopilot</source>
             <translation>تشغيل الطيار الآلي</translation>
         </message>
         <message>
             <source>Turn on Autopilot?</source>
             <translation>تشغيل الطيار الآلي؟</translation>
-        </message>
-        <message>
-            <source>Undo covers the project, not every file on disk.</source>
-            <translation>التراجع يشمل المشروع، وليس كل ملف على القرص.</translation>
         </message>
         <message>
             <source>What AI Agent may do without asking</source>
@@ -5440,10 +5161,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Still asks for what matters</source>
             <translation>لا يزال يسأل عما يهم</translation>
-        </message>
-        <message>
-            <source>The AI agent runs every step without asking, even to delete a layer or run code.</source>
-            <translation>ينفّذ وكيل الذكاء الاصطناعي كل خطوة دون سؤال، حتى لحذف طبقة أو تشغيل شيفرة.</translation>
         </message>
         <message>
             <source>Undo is there</source>
@@ -5493,10 +5210,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Previous question</source>
             <translation>السؤال السابق</translation>
-        </message>
-        <message>
-            <source>Question</source>
-            <translation>سؤال</translation>
         </message>
         <message>
             <source>Send</source>
@@ -5549,145 +5262,32 @@ Click to show it in the Layers panel.</source>
             <translation>تم رفض البطاقة</translation>
         </message>
         <message>
-            <source>Your trial didn't start. Nothing was charged.</source>
-            <translation>لم تبدأ تجربتك. لم يتم خصم أي مبلغ.</translation>
-        </message>
-        <message>
             <source>Try another card</source>
             <translation>جرّب بطاقة أخرى</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Free for 7 days, nothing to pay today, then monthly at your local price. Cancel in one click.</source>
-            <translation>مجاني لمدة 7 أيام، ولا شيء تدفعه اليوم، ثم اشتراك شهري بسعرك المحلي. يمكنك الإلغاء بنقرة واحدة.</translation>
         </message>
         <message>
             <source>Autopilot</source>
             <translation>الطيار الآلي</translation>
         </message>
         <message>
-            <source>Back to the Pro page</source>
-            <translation>العودة إلى صفحة Pro</translation>
-        </message>
-        <message>
-            <source>Cancel anytime</source>
-            <translation>ألغِ في أي وقت</translation>
-        </message>
-        <message>
             <source>Close</source>
             <translation>إغلاق</translation>
-        </message>
-        <message>
-            <source>Company paying by invoice? Get 7 free days</source>
-            <translation>شركة تدفع بفاتورة؟ احصل على 7 أيام مجانية</translation>
         </message>
         <message>
             <source>Copied</source>
             <translation>تم النسخ</translation>
         </message>
         <message>
-            <source>Copy email</source>
-            <translation>نسخ البريد الإلكتروني</translation>
-        </message>
-        <message>
-            <source>Didn't finish upgrading?</source>
-            <translation>لم تكتمل الترقية؟</translation>
-        </message>
-        <message>
-            <source>Free AI Agent was already used by other accounts on this computer.</source>
-            <translation>استُخدم AI Agent المجاني بالفعل من حسابات أخرى على هذا الحاسوب.</translation>
-        </message>
-        <message>
-            <source>Free for 7 days, nothing to pay today, then {price}/month. Cancel in one click.</source>
-            <translation>مجانًا لمدة 7 أيام، لا شيء للدفع اليوم، ثم {price} شهريًا. ألغِ بنقرة واحدة.</translation>
-        </message>
-        <message>
-            <source>Free is for personal and study use. Pro covers work for clients and employers.</source>
-            <translation>Free للاستخدام الشخصي والدراسي. يغطي Pro العمل للعملاء وأصحاب العمل.</translation>
-        </message>
-        <message>
-            <source>Free tasks come back at your monthly reset.</source>
-            <translation>تعود المهام المجانية عند إعادة التعيين الشهرية.</translation>
-        </message>
-        <message>
-            <source>Free tasks come back on {date}.</source>
-            <translation>تعود المهام المجانية في {date}.</translation>
-        </message>
-        <message>
-            <source>Free trial until {date}.</source>
-            <translation>التجربة المجانية حتى {date}.</translation>
-        </message>
-        <message>
             <source>Get Pro</source>
             <translation>احصل على Pro</translation>
-        </message>
-        <message>
-            <source>Invoice for my company</source>
-            <translation>فاتورة لشركتي</translation>
-        </message>
-        <message>
-            <source>Medium and High effort for harder tasks</source>
-            <translation>مستوى الجهد Medium و High للمهام الأصعب</translation>
-        </message>
-        <message>
-            <source>Memory and your instructions</source>
-            <translation>الذاكرة وتعليماتك</translation>
-        </message>
-        <message>
-            <source>Need more this month? Write to us and we set up a custom quota.</source>
-            <translation>تحتاج إلى المزيد هذا الشهر؟ راسلنا وسنضبط لك حصة مخصصة.</translation>
         </message>
         <message>
             <source>OK</source>
             <translation>موافق</translation>
         </message>
         <message>
-            <source>Pro: {n} tasks a month and harder tasks</source>
-            <translation>Pro: {n} مهمة شهريًا ومهام أصعب</translation>
-        </message>
-        <message>
-            <source>Start 7 day free trial</source>
-            <translation>ابدأ تجربة مجانية لمدة 7 أيام</translation>
-        </message>
-        <message>
-            <source>They come back on {date}.</source>
-            <translation>تعود في {date}.</translation>
-        </message>
-        <message>
-            <source>Upgrade to Pro to keep going. Shared computer, or a mistake? Contact {email} and we will unlock it.</source>
-            <translation>قم بالترقية إلى Pro للمتابعة. حاسوب مشترك أو خطأ؟ راسل {email} وسنفتحه لك.</translation>
-        </message>
-        <message>
-            <source>What Pro includes</source>
-            <translation>ما يتضمنه Pro</translation>
-        </message>
-        <message>
-            <source>Write to us</source>
-            <translation>راسلنا</translation>
-        </message>
-        <message>
             <source>You used all {n} tasks this month.</source>
             <translation>استخدمت كل مهامك ({n}) هذا الشهر.</translation>
-        </message>
-        <message>
-            <source>You used all {n} tasks this month. They come back on {date}.</source>
-            <translation>استخدمت كل مهامك ({n}) هذا الشهر. تعود في {date}.</translation>
-        </message>
-        <message>
-            <source>You're on Pro</source>
-            <translation>أنت على Pro</translation>
-        </message>
-        <message>
-            <source>Your free tasks for this month are used</source>
-            <translation>استُخدمت مهامك المجانية لهذا الشهر</translation>
-        </message>
-        <message>
-            <source>Your plan is still Free. If something got in the way:</source>
-            <translation>خطتك لا تزال Free. إن اعترض شيء طريقك:</translation>
-        </message>
-        <message>
-            <source>Your tasks for this month are used</source>
-            <translation>استُخدمت مهامك لهذا الشهر</translation>
         </message>
         <message>
             <source>{amount}/month</source>
@@ -5698,31 +5298,6 @@ Click to show it in the Layers panel.</source>
             <translation>{amount} شهريًا دون ضريبة القيمة المضافة</translation>
         </message>
         <message>
-            <source>{n} tasks a month</source>
-            <translation>المهام شهريًا: {n}</translation>
-        </message>
-        <message>
-            <source>{n} tasks a month.</source>
-            <translation>المهام شهريًا: {n}.</translation>
-        </message>
-        <message>
-            <source>{price} · cancel anytime</source>
-            <translation>{price} · ألغِ في أي وقت</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Start my plan now</source>
-            <translation>ابدأ خطتي الآن</translation>
-        </message>
-        <message>
-            <source>1 free task left</source>
-            <translation>تبقت مهمة مجانية واحدة</translation>
-        </message>
-        <message>
-            <source>{n} free tasks left</source>
-            <translation>المهام المجانية المتبقية: {n}</translation>
-        </message>
-        <message>
             <source>Pay now</source>
             <translation>ادفع الآن</translation>
         </message>
@@ -5731,48 +5306,8 @@ Click to show it in the Layers panel.</source>
             <translation>ادفع {amount} الآن</translation>
         </message>
         <message>
-            <source>Pro is off until it's paid. You're on the free plan for now.</source>
-            <translation>خطة Pro متوقفة حتى يتم الدفع. أنت على الخطة المجانية الآن.</translation>
-        </message>
-        <message>
             <source>Your Pro payment failed</source>
             <translation>فشلت عملية دفع Pro</translation>
-        </message>
-        <message>
-            <source>Your payment of {amount} failed</source>
-            <translation>فشلت عملية دفع {amount}</translation>
-        </message>
-        <message>
-            <source>Free for 7 days, nothing to pay today, then monthly at your student price. Cancel in one click.</source>
-            <translation>مجانًا لمدة 7 أيام، لا شيء للدفع اليوم، ثم اشتراك شهري بسعر الطالب. ألغِ بنقرة واحدة.</translation>
-        </message>
-        <message>
-            <source>Free for 7 days, nothing to pay today, then {price}/month excl. VAT. Cancel in one click.</source>
-            <translation>مجانًا لمدة 7 أيام، لا شيء للدفع اليوم، ثم {price} شهريًا دون ضريبة القيمة المضافة. ألغِ بنقرة واحدة.</translation>
-        </message>
-        <message>
-            <source>Medium effort now, High after the trial</source>
-            <translation>مستوى الجهد Medium الآن، وHigh بعد التجربة</translation>
-        </message>
-        <message>
-            <source>For a company or team</source>
-            <translation>للشركات والفرق</translation>
-        </message>
-        <message>
-            <source>Your custom instructions</source>
-            <translation>تعليماتك الخاصة</translation>
-        </message>
-        <message>
-            <source>1 free task left this month</source>
-            <translation>بقيت مهمة مجانية واحدة هذا الشهر</translation>
-        </message>
-        <message>
-            <source>AI Agent Pro for work, by invoice</source>
-            <translation>AI Agent Pro للعمل، بفاتورة</translation>
-        </message>
-        <message>
-            <source>AI Agent Pro for work, without a card</source>
-            <translation>AI Agent Pro للعمل، بدون بطاقة</translation>
         </message>
         <message>
             <source>Copy</source>
@@ -5781,106 +5316,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Free trial</source>
             <translation>تجربة مجانية</translation>
-        </message>
-        <message>
-            <source>Hello,
-
-I used all my AI Agent tasks this month. Could you raise my quota?
-
-Thank you</source>
-            <translation>مرحبًا،
-
-لقد استخدمت جميع مهام AI Agent هذا الشهر. هل يمكنكم رفع حصتي؟
-
-شكرًا لكم</translation>
-        </message>
-        <message>
-            <source>Hello,
-
-I'd like to use AI Agent Pro at work but I can't pay by card. Could you send my company an invoice or a quote?
-
-Company:
-Name:
-
-Thank you</source>
-            <translation>مرحبًا،
-
-أرغب في استخدام AI Agent Pro في العمل لكن لا يمكنني الدفع بالبطاقة. هل يمكنكم إرسال فاتورة أو عرض سعر إلى شركتي؟
-
-الشركة:
-الاسم:
-
-شكرًا لكم</translation>
-        </message>
-        <message>
-            <source>Hello,
-
-I'd like to use AI Agent Pro at work but I can't pay by card. Could you set up the 7 free days for us?
-
-Company:
-Name:
-
-Thank you</source>
-            <translation>مرحبًا،
-
-أرغب في استخدام AI Agent Pro في العمل لكن لا يمكنني الدفع بالبطاقة. هل يمكنكم تفعيل الأيام السبعة المجانية لنا؟
-
-الشركة:
-الاسم:
-
-شكرًا لكم</translation>
-        </message>
-        <message>
-            <source>More AI Agent tasks this month</source>
-            <translation>المزيد من مهام AI Agent هذا الشهر</translation>
-        </message>
-        <message>
-            <source>Need it for work?</source>
-            <translation>تحتاجه للعمل؟</translation>
-        </message>
-        <message>
-            <source>Need more this month? Write to us</source>
-            <translation>تحتاج المزيد هذا الشهر؟ راسلنا</translation>
-        </message>
-        <message>
-            <source>No card to pay with? Write to us and we'll send your company an invoice.</source>
-            <translation>لا تملك بطاقة للدفع؟ راسلنا وسنرسل فاتورة إلى شركتك.</translation>
-        </message>
-        <message>
-            <source>No card to pay with? Write to us and we'll set up your 7 free days.</source>
-            <translation>لا تملك بطاقة للدفع؟ راسلنا وسنفعّل لك الأيام السبعة المجانية.</translation>
-        </message>
-        <message>
-            <source>Nothing to pay today</source>
-            <translation>لا شيء للدفع اليوم</translation>
-        </message>
-        <message>
-            <source>Pro is off until it's paid.</source>
-            <translation>Pro متوقف حتى يتم الدفع.</translation>
-        </message>
-        <message>
-            <source>That was your last free task</source>
-            <translation>كانت هذه آخر مهمة مجانية لك</translation>
-        </message>
-        <message>
-            <source>Want more? Come back to Pro: {n} tasks a month.</source>
-            <translation>تريد المزيد؟ عُد إلى Pro: {n} مهمة في الشهر.</translation>
-        </message>
-        <message>
-            <source>Want more? Pro has {n} tasks a month.</source>
-            <translation>تريد المزيد؟ يتيح Pro {n} مهمة في الشهر.</translation>
-        </message>
-        <message>
-            <source>Want more? Pro is free for a week.</source>
-            <translation>تريد المزيد؟ Pro مجاني لمدة أسبوع.</translation>
-        </message>
-        <message>
-            <source>{n} free tasks left this month</source>
-            <translation>بقيت {n} مهام مجانية هذا الشهر</translation>
-        </message>
-        <message>
-            <source>{n} tasks a month, cancel anytime</source>
-            <translation>{n} مهمة في الشهر، ويمكنك الإلغاء في أي وقت</translation>
         </message>
         <message>
             <source>1 task left this month</source>
@@ -5909,18 +5344,6 @@ Thank you</source>
         <message>
             <source>Get Pro for {n} tasks a month.</source>
             <translation>احصل على Pro لـ {n} مهمة شهريًا.</translation>
-        </message>
-        <message>
-            <source>Need Pro for work?</source>
-            <translation>تحتاج Pro للعمل؟</translation>
-        </message>
-        <message>
-            <source>No card? Contact us to pay by invoice.</source>
-            <translation>لا تملك بطاقة؟ اتصل بنا للدفع بفاتورة.</translation>
-        </message>
-        <message>
-            <source>No card? Contact us to start your free trial.</source>
-            <translation>لا تملك بطاقة؟ اتصل بنا لبدء تجربتك المجانية.</translation>
         </message>
         <message>
             <source>Pay nothing today</source>
@@ -6003,10 +5426,6 @@ Thank you</source>
             <translation>بقيت {n} مهمة هذا الشهر</translation>
         </message>
         <message>
-            <source>{price} excl. VAT</source>
-            <translation>{price} بدون ضريبة القيمة المضافة</translation>
-        </message>
-        <message>
             <source>{price}/month. Cancel anytime.</source>
             <translation>{price}/شهر. يمكنك الإلغاء في أي وقت.</translation>
         </message>
@@ -6015,8 +5434,128 @@ Thank you</source>
             <translation>{price}/شهر بدون ضريبة القيمة المضافة. يمكنك الإلغاء في أي وقت.</translation>
         </message>
         <message>
-            <source>Upgrade to Pro to keep going. Shared computer or a mistake? Write to {email}.</source>
-            <translation>رقّ إلى Pro للمتابعة. كمبيوتر مشترك أو خطأ؟ راسل {email}.</translation>
+            <source>Other accounts on this computer already used the free plan. Upgrade to Pro to keep going.</source>
+            <translation>استخدمت حسابات أخرى على هذا الحاسوب الخطة المجانية بالفعل. رقّ إلى Pro للمتابعة.</translation>
+        </message>
+        <message>
+            <source>No free tasks left on this computer</source>
+            <translation>لا توجد مهام مجانية متبقية على هذا الحاسوب</translation>
+        </message>
+        <message>
+            <source>AI Agent for your team</source>
+            <translation>AI Agent لفريقك</translation>
+        </message>
+        <message>
+            <source>How many people work at your company?</source>
+            <translation>كم شخصًا يعمل في شركتك؟</translation>
+        </message>
+        <message>
+            <source>1 to 10</source>
+            <translation>من 1 إلى 10</translation>
+        </message>
+        <message>
+            <source>11 to 50</source>
+            <translation>من 11 إلى 50</translation>
+        </message>
+        <message>
+            <source>51 to 250</source>
+            <translation>من 51 إلى 250</translation>
+        </message>
+        <message>
+            <source>250+</source>
+            <translation>250+</translation>
+        </message>
+        <message>
+            <source>What kind of organization?</source>
+            <translation>ما نوع المؤسسة؟</translation>
+        </message>
+        <message>
+            <source>Engineering firm</source>
+            <translation>مكتب هندسي</translation>
+        </message>
+        <message>
+            <source>Public body</source>
+            <translation>جهة حكومية</translation>
+        </message>
+        <message>
+            <source>Other company</source>
+            <translation>شركة أخرى</translation>
+        </message>
+        <message>
+            <source>NGO or research</source>
+            <translation>منظمة أو بحث</translation>
+        </message>
+        <message>
+            <source>Back</source>
+            <translation>رجوع</translation>
+        </message>
+        <message>
+            <source>Your company</source>
+            <translation>شركتك</translation>
+        </message>
+        <message>
+            <source>Work email (optional)</source>
+            <translation>البريد المهني (اختياري)</translation>
+        </message>
+        <message>
+            <source>Send</source>
+            <translation>إرسال</translation>
+        </message>
+        <message>
+            <source>Enter your company's name.</source>
+            <translation>أدخل اسم شركتك.</translation>
+        </message>
+        <message>
+            <source>This email address is not valid.</source>
+            <translation>عنوان البريد الإلكتروني هذا غير صالح.</translation>
+        </message>
+        <message>
+            <source>Request sent</source>
+            <translation>تم إرسال الطلب</translation>
+        </message>
+        <message>
+            <source>We reply within one working day.</source>
+            <translation>نرد خلال يوم عمل واحد.</translation>
+        </message>
+        <message>
+            <source>Free demo or team training, 20 minutes</source>
+            <translation>عرض مجاني أو تدريب للفريق، 20 دقيقة</translation>
+        </message>
+        <message>
+            <source>With Grégoire Bruneau, for everyone interested at your company</source>
+            <translation>مع Grégoire Bruneau، لكل المهتمين في شركتك</translation>
+        </message>
+        <message>
+            <source>Book a time</source>
+            <translation>احجز موعدًا</translation>
+        </message>
+        <message>
+            <source>Opens in your browser</source>
+            <translation>يُفتح في متصفحك</translation>
+        </message>
+        <message>
+            <source>{n}/3</source>
+            <translation>{n}/3</translation>
+        </message>
+        <message>
+            <source>Sending your team request</source>
+            <translation>جارٍ إرسال طلب فريقك</translation>
+        </message>
+        <message>
+            <source>Your request did not go through. Try again.</source>
+            <translation>لم يصل طلبك. حاول مرة أخرى.</translation>
+        </message>
+        <message>
+            <source>We opened our contact form in your browser.</source>
+            <translation>فتحنا نموذج الاتصال الخاص بنا في متصفحك.</translation>
+        </message>
+        <message>
+            <source>Shared computer or a mistake? Contact us</source>
+            <translation>حاسوب مشترك أو خطأ؟ تواصل معنا</translation>
+        </message>
+        <message>
+            <source>Other accounts on this computer already used the free plan. Try Pro free for a week.</source>
+            <translation>استخدمت حسابات أخرى على هذا الحاسوب الخطة المجانية بالفعل. جرّب Pro مجانًا لمدة أسبوع.</translation>
         </message>
     </context>
     <context>
@@ -6073,10 +5612,6 @@ Thank you</source>
             <translation>ثقة متوسطة</translation>
         </message>
         <message>
-            <source>Proposal</source>
-            <translation>اقتراح</translation>
-        </message>
-        <message>
             <source>Want me to run this?</source>
             <translation>هل تريد أن أنفذ هذا؟</translation>
         </message>
@@ -6112,10 +5647,6 @@ Thank you</source>
             <translation>تعذر الحفظ. حاول مرة أخرى.</translation>
         </message>
         <message>
-            <source>Free plan. Pro lets you choose 30 days to 1 year.</source>
-            <translation>خطة Free. يتيح لك Pro الاختيار من 30 يومًا إلى سنة واحدة.</translation>
-        </message>
-        <message>
             <source>History retention</source>
             <translation>الاحتفاظ بالسجل</translation>
         </message>
@@ -6136,14 +5667,6 @@ Thank you</source>
             <translation>بلا نسخ (0 يوم)</translation>
         </message>
         <message>
-            <source>No copy of your work is written. Your chats stay on this computer.</source>
-            <translation>لا تُكتب أي نسخة من عملك. تبقى محادثاتك على هذا الحاسوب.</translation>
-        </message>
-        <message>
-            <source>Older history will be deleted for good, files included, within two days. Continue?</source>
-            <translation>سيُحذف السجل الأقدم نهائيًا، بما في ذلك الملفات، خلال يومين. هل تريد المتابعة؟</translation>
-        </message>
-        <message>
             <source>Set by your contract</source>
             <translation>محددة بموجب عقدك</translation>
         </message>
@@ -6158,10 +5681,6 @@ Thank you</source>
         <message>
             <source>Until you delete it</source>
             <translation>حتى تحذفه</translation>
-        </message>
-        <message>
-            <source>Zero data retention: no copy of your work is kept beyond what your contract allows.</source>
-            <translation>عدم الاحتفاظ بالبيانات: لا تُحفظ أي نسخة من عملك بما يتجاوز ما يسمح به عقدك.</translation>
         </message>
         <message>
             <source>{n} days</source>
@@ -6182,6 +5701,18 @@ Thank you</source>
         <message>
             <source>Zero data retention: nothing kept beyond your contract.</source>
             <translation>عدم الاحتفاظ بالبيانات: لا يُحتفظ بشيء خارج عقدك.</translation>
+        </message>
+        <message>
+            <source>Your organisation keeps no AI Agent chat history at TerraLab.</source>
+            <translation>مؤسستك لا تحتفظ بأي سجل لمحادثات AI Agent لدى TerraLab.</translation>
+        </message>
+        <message>
+            <source>Free plan: AI Agent chats are deleted after 90 days. Pro lets you choose 30 days to 1 year.</source>
+            <translation>خطة Free: تُحذف محادثات AI Agent بعد 90 يومًا. تتيح لك Pro اختيار مدة من 30 يومًا إلى سنة واحدة.</translation>
+        </message>
+        <message>
+            <source>Saving…</source>
+            <translation>جارٍ الحفظ…</translation>
         </message>
     </context>
     <context>
@@ -6253,25 +5784,17 @@ Thank you</source>
             <source>Thought</source>
             <translation>تفكير</translation>
         </message>
+        <message>
+            <source>Working</source>
+            <translation>جارٍ العمل</translation>
+        </message>
+        <message>
+            <source>+{n} more</source>
+            <translation>+{n} أخرى</translation>
+        </message>
     </context>
     <context>
         <name>RunsLeftLine</name>
-        <message>
-            <source>1 free task left</source>
-            <translation>تبقت مهمة مجانية واحدة</translation>
-        </message>
-        <message>
-            <source>Get more tasks with Pro</source>
-            <translation>احصل على مزيد من المهام مع Pro</translation>
-        </message>
-        <message>
-            <source>Pro: {n} tasks a month, Medium and High effort for harder work, Autopilot</source>
-            <translation>Pro: المهام شهريًا: {n}، مستوى الجهد Medium و High للأعمال الأصعب، الطيار الآلي</translation>
-        </message>
-        <message>
-            <source>{n} free tasks left</source>
-            <translation>المهام المجانية المتبقية: {n}</translation>
-        </message>
         <message>
             <source>1 task left</source>
             <translation>بقيت مهمة واحدة</translation>
@@ -6292,10 +5815,6 @@ Thank you</source>
     <context>
         <name>SettingsDialog</name>
         <message>
-            <source>+ Add a note</source>
-            <translation>+ إضافة ملاحظة</translation>
-        </message>
-        <message>
             <source>AI Agent</source>
             <translation>AI Agent</translation>
         </message>
@@ -6312,40 +5831,12 @@ Thank you</source>
             <translation>الحساب</translation>
         </message>
         <message>
-            <source>Add</source>
-            <translation>إضافة</translation>
-        </message>
-        <message>
-            <source>Added by the AI</source>
-            <translation>أضافها الذكاء الاصطناعي</translation>
-        </message>
-        <message>
-            <source>Added by you</source>
-            <translation>أضفتها أنت</translation>
-        </message>
-        <message>
-            <source>Another project</source>
-            <translation>مشروع آخر</translation>
-        </message>
-        <message>
-            <source>Answers</source>
-            <translation>الإجابات</translation>
-        </message>
-        <message>
             <source>Auto</source>
             <translation>تلقائي</translation>
         </message>
         <message>
             <source>Balanced</source>
             <translation>متوازن</translation>
-        </message>
-        <message>
-            <source>Beginner</source>
-            <translation>مبتدئ</translation>
-        </message>
-        <message>
-            <source>Cancel</source>
-            <translation>إلغاء</translation>
         </message>
         <message>
             <source>Check your internet connection, then retry.</source>
@@ -6376,14 +5867,6 @@ Thank you</source>
             <translation>حذف</translation>
         </message>
         <message>
-            <source>Delete all notes</source>
-            <translation>حذف كل الملاحظات</translation>
-        </message>
-        <message>
-            <source>Delete all {n} notes? The AI will not add them back.</source>
-            <translation>حذف كل الملاحظات البالغ عددها {n}؟ لن يعيد الذكاء الاصطناعي إضافتها.</translation>
-        </message>
-        <message>
             <source>Delete my account</source>
             <translation>حذف حسابي</translation>
         </message>
@@ -6396,68 +5879,20 @@ Thank you</source>
             <translation>يمحو حسابك وبياناته. تتوقف جميع إضافات TerraLab.</translation>
         </message>
         <message>
-            <source>Errors, versions and which features you use, linked to your account. On Pro, only that you used the app and when.</source>
-            <translation>الأخطاء والإصدارات والميزات التي تستخدمها، مرتبطة بحسابك. على Pro، فقط أنك استخدمت التطبيق ومتى.</translation>
-        </message>
-        <message>
             <source>Everything the panel does without leaving the keyboard.</source>
             <translation>كل ما تفعله اللوحة دون مغادرة لوحة المفاتيح.</translation>
-        </message>
-        <message>
-            <source>Expert</source>
-            <translation>خبير</translation>
         </message>
         <message>
             <source>Free plan</source>
             <translation>خطة Free</translation>
         </message>
         <message>
-            <source>Free trial ends {date}</source>
-            <translation>تنتهي التجربة المجانية في {date}</translation>
-        </message>
-        <message>
-            <source>GIS experience</source>
-            <translation>الخبرة في نظم المعلومات الجغرافية</translation>
-        </message>
-        <message>
             <source>Get Pro</source>
             <translation>احصل على Pro</translation>
         </message>
         <message>
-            <source>Allow chat review</source>
-            <translation>السماح بمراجعة المحادثة</translation>
-        </message>
-        <message>
-            <source>How much the AI explains.</source>
-            <translation>مقدار شرح الذكاء الاصطناعي.</translation>
-        </message>
-        <message>
-            <source>How often the AI asks before acting.</source>
-            <translation>عدد مرات سؤال الذكاء الاصطناعي قبل التنفيذ.</translation>
-        </message>
-        <message>
-            <source>Imperial</source>
-            <translation>إمبراطوري</translation>
-        </message>
-        <message>
             <source>Keyboard shortcuts</source>
             <translation>اختصارات لوحة المفاتيح</translation>
-        </message>
-        <message>
-            <source>Language, style, permissions, your profile and your memory notes go back to their defaults.</source>
-            <translation>تعود اللغة والأسلوب والأذونات وملفك الشخصي وملاحظات الذاكرة إلى قيمها الافتراضية.</translation>
-        </message>
-        <message>
-            <source>Language, style, permissions, your profile and your memory notes go back to their defaults. You stay signed in.</source>
-            <translation>تعود اللغة والأسلوب والأذونات وملفك الشخصي وملاحظات الذاكرة إلى قيمها الافتراضية. يبقى تسجيل دخولك قائمًا.</translation>
-        </message>
-        <message>
-            <source>We may read a chat, or have a model score it, to fix bugs and improve the agent, never to train AI. Chats are kept 30 days.</source>
-            <translation>قد نقرأ محادثة، أو نجعل نموذجًا يقيّمها، لإصلاح الأخطاء وتحسين الوكيل، وليس لتدريب الذكاء الاصطناعي أبدًا. تُحفظ المحادثات 30 يومًا.</translation>
-        </message>
-        <message>
-            <source>We may read a chat, or have a model score it, to fix a wrong answer or a bug and improve the agent, never to train AI.</source>
-            <translation>قد نقرأ محادثة، أو نجعل نموذجًا يقيّمها، لإصلاح إجابة خاطئة أو خلل وتحسين الوكيل، وليس لتدريب الذكاء الاصطناعي أبدًا.</translation>
         </message>
         <message>
             <source>Loading account info...</source>
@@ -6468,56 +5903,12 @@ Thank you</source>
             <translation>إدارة الخطة</translation>
         </message>
         <message>
-            <source>Markdown files on this computer</source>
-            <translation>ملفات Markdown على هذا الحاسوب</translation>
-        </message>
-        <message>
             <source>Memory</source>
             <translation>الذاكرة</translation>
         </message>
         <message>
-            <source>Metric</source>
-            <translation>متري</translation>
-        </message>
-        <message>
             <source>More</source>
             <translation>المزيد</translation>
-        </message>
-        <message>
-            <source>Move the map to what it changes</source>
-            <translation>نقل الخريطة إلى ما يتغير</translation>
-        </message>
-        <message>
-            <source>Need more than {n} tasks a month? Write to {email}.</source>
-            <translation>تحتاج إلى أكثر من الحد الشهري للمهام ({n})؟ راسل {email}.</translation>
-        </message>
-        <message>
-            <source>Never your prompts, layers, coordinates or files.</source>
-            <translation>لا تشمل أبدًا prompts أو طبقاتك أو إحداثياتك أو ملفاتك.</translation>
-        </message>
-        <message>
-            <source>No notes yet.</source>
-            <translation>لا توجد ملاحظات بعد.</translation>
-        </message>
-        <message>
-            <source>Often</source>
-            <translation>كثيرًا</translation>
-        </message>
-        <message>
-            <source>Open</source>
-            <translation>فتح</translation>
-        </message>
-        <message>
-            <source>Open the AI Agent page</source>
-            <translation>افتح صفحة AI Agent</translation>
-        </message>
-        <message>
-            <source>Opens a window</source>
-            <translation>يفتح نافذة</translation>
-        </message>
-        <message>
-            <source>Personalisation</source>
-            <translation>التخصيص</translation>
         </message>
         <message>
             <source>Privacy</source>
@@ -6528,40 +5919,8 @@ Thank you</source>
             <translation>خطة Pro</translation>
         </message>
         <message>
-            <source>Pro reads your notes at the start of every conversation.</source>
-            <translation>يقرأ Pro ملاحظاتك في بداية كل محادثة.</translation>
-        </message>
-        <message>
-            <source>Questions</source>
-            <translation>الأسئلة</translation>
-        </message>
-        <message>
-            <source>Rarely</source>
-            <translation>نادرًا</translation>
-        </message>
-        <message>
-            <source>Regular</source>
-            <translation>عادي</translation>
-        </message>
-        <message>
             <source>Reset</source>
             <translation>إعادة تعيين</translation>
-        </message>
-        <message>
-            <source>Reset all settings</source>
-            <translation>إعادة تعيين كل الإعدادات</translation>
-        </message>
-        <message>
-            <source>Reset all settings?</source>
-            <translation>إعادة تعيين كل الإعدادات؟</translation>
-        </message>
-        <message>
-            <source>Resets {date}</source>
-            <translation>إعادة التعيين في {date}</translation>
-        </message>
-        <message>
-            <source>Response language</source>
-            <translation>لغة الإجابة</translation>
         </message>
         <message>
             <source>Response style</source>
@@ -6578,10 +5937,6 @@ Thank you</source>
         <message>
             <source>Saved</source>
             <translation>تم الحفظ</translation>
-        </message>
-        <message>
-            <source>Share usage statistics</source>
-            <translation>مشاركة إحصاءات الاستخدام</translation>
         </message>
         <message>
             <source>Sign in</source>
@@ -6612,32 +5967,8 @@ Thank you</source>
             <translation>TerraLab</translation>
         </message>
         <message>
-            <source>The AI saves notes on its own</source>
-            <translation>يحفظ الذكاء الاصطناعي الملاحظات من تلقاء نفسه</translation>
-        </message>
-        <message>
-            <source>The shortcuts could not be listed.</source>
-            <translation>تعذر سرد الاختصارات.</translation>
-        </message>
-        <message>
-            <source>The view goes to each edit as it happens. Off keeps your view where you put it.</source>
-            <translation>ينتقل العرض إلى كل تعديل لحظة حدوثه. عند الإيقاف يبقى عرضك حيث وضعته.</translation>
-        </message>
-        <message>
-            <source>Then billed monthly</source>
-            <translation>ثم تُحاسَب شهريًا</translation>
-        </message>
-        <message>
-            <source>Then billed yearly</source>
-            <translation>ثم تُحاسَب سنويًا</translation>
-        </message>
-        <message>
             <source>This computer was signed out</source>
             <translation>تم تسجيل خروج هذا الحاسوب</translation>
-        </message>
-        <message>
-            <source>This project</source>
-            <translation>هذا المشروع</translation>
         </message>
         <message>
             <source>To confirm, you type your email address again.</source>
@@ -6646,14 +5977,6 @@ Thank you</source>
         <message>
             <source>Try again in a moment.</source>
             <translation>حاول مرة أخرى بعد قليل.</translation>
-        </message>
-        <message>
-            <source>Turn it off any time, with no other effect.</source>
-            <translation>أوقفه في أي وقت دون أي أثر آخر.</translation>
-        </message>
-        <message>
-            <source>Units</source>
-            <translation>الوحدات</translation>
         </message>
         <message>
             <source>Update payment method</source>
@@ -6668,16 +5991,8 @@ Thank you</source>
             <translation>مخطط حضري</translation>
         </message>
         <message>
-            <source>When needed</source>
-            <translation>عند الحاجة</translation>
-        </message>
-        <message>
             <source>You can sign back in anytime from QGIS.</source>
             <translation>يمكنك تسجيل الدخول مجددًا في أي وقت من QGIS.</translation>
-        </message>
-        <message>
-            <source>Your chats are kept 30 days so a conversation survives an update. Off, we never read or score them. 0 days of history stores nothing.</source>
-            <translation>تُحفظ دردشاتك 30 يوماً حتى تبقى المحادثة بعد التحديث. عند الإيقاف، لا نقرأها ولا نقيّمها أبداً. 0 يوم من السجل يعني عدم حفظ أي شيء.</translation>
         </message>
         <message>
             <source>Your first name</source>
@@ -6686,10 +6001,6 @@ Thank you</source>
         <message>
             <source>Your last payment may have failed</source>
             <translation>قد يكون دفعك الأخير قد فشل</translation>
-        </message>
-        <message>
-            <source>Your plan, payment method and invoices, on the TerraLab website. Payment never happens inside QGIS.</source>
-            <translation>خطتك وطريقة الدفع والفواتير، على موقع TerraLab. لا تتم عملية الدفع داخل QGIS أبداً.</translation>
         </message>
         <message>
             <source>Your plan, tasks and settings appear here once you sign in.</source>
@@ -6704,32 +6015,8 @@ Thank you</source>
             <translation>من TerraLab</translation>
         </message>
         <message>
-            <source>e.g. I work in EPSG:2154</source>
-            <translation>مثال: أعمل بنظام EPSG:2154</translation>
-        </message>
-        <message>
             <source>{count} / {limit}</source>
             <translation>{count} / {limit}</translation>
-        </message>
-        <message>
-            <source>{left} of {limit} tasks left</source>
-            <translation>المهام المتبقية: {left} من {limit}</translation>
-        </message>
-        <message>
-            <source>{plan} · Free trial</source>
-            <translation>{plan} · تجربة مجانية</translation>
-        </message>
-        <message>
-            <source>{plan} · Personal, non-commercial use</source>
-            <translation>{plan} · استخدام شخصي غير تجاري</translation>
-        </message>
-        <message>
-            <source>{used} tasks this month</source>
-            <translation>مهام هذا الشهر: {used}</translation>
-        </message>
-        <message>
-            <source>Send feedback</source>
-            <translation>إرسال ملاحظات</translation>
         </message>
         <message>
             <location filename="src/ui/settings_dialog.py" />
@@ -6739,14 +6026,6 @@ Thank you</source>
         <message>
             <source>Always answer in French, never delete a layer without asking</source>
             <translation>أجب دائمًا بالفرنسية، ولا تحذف أي طبقة دون سؤال</translation>
-        </message>
-        <message>
-            <source>Clear project memory</source>
-            <translation>مسح ذاكرة المشروع</translation>
-        </message>
-        <message>
-            <source>Connected accounts</source>
-            <translation>الحسابات المتصلة</translation>
         </message>
         <message>
             <source>Instructions</source>
@@ -6765,84 +6044,12 @@ Thank you</source>
             <translation>الاسم</translation>
         </message>
         <message>
-            <source>Pro reads both before every run.</source>
-            <translation>يقرأ Pro كليهما قبل كل تشغيل.</translation>
-        </message>
-        <message>
-            <source>Project memory</source>
-            <translation>ذاكرة المشروع</translation>
-        </message>
-        <message>
-            <source>Read by the AI agent at the start of every conversation.</source>
-            <translation>يقرؤها AI Agent في بداية كل محادثة.</translation>
-        </message>
-        <message>
-            <source>Saved notes · {n}</source>
-            <translation>الملاحظات المحفوظة · {n}</translation>
-        </message>
-        <message>
-            <source>Show project memory</source>
-            <translation>عرض ذاكرة المشروع</translation>
-        </message>
-        <message>
             <source>Urban planner at the city of Lyon, cadastre and PLU layers in EPSG:2154</source>
             <translation>مخطط حضري في مدينة ليون، طبقات السجل العقاري وPLU بنظام EPSG:2154</translation>
         </message>
         <message>
-            <source>What Pro adds: {points}</source>
-            <translation>ما يضيفه Pro: {points}</translation>
-        </message>
-        <message>
-            <source>commercial use, more tasks, memory, your instructions and higher effort</source>
-            <translation>الاستخدام التجاري، ومهام أكثر، والذاكرة، وتعليماتك، وجهد أعلى</translation>
-        </message>
-        <message>
-            <source>Delete this note? The AI will not add it back.</source>
-            <translation>هل تريد حذف هذه الملاحظة؟ لن يعيد الذكاء الاصطناعي إضافتها.</translation>
-        </message>
-        <message>
-            <source>Everywhere · {n}</source>
-            <translation>في كل مكان · {n}</translation>
-        </message>
-        <message>
-            <source>Other projects · {n}</source>
-            <translation>مشاريع أخرى · {n}</translation>
-        </message>
-        <message>
-            <source>The rules you give it and the corrections that hold for later.</source>
-            <translation>القواعد التي تعطيها له والتصحيحات التي تبقى سارية لاحقًا.</translation>
-        </message>
-        <message>
-            <source>This project · {n}</source>
-            <translation>هذا المشروع · {n}</translation>
-        </message>
-        <message>
-            <source>What the AI keeps between conversations, stored on this computer.</source>
-            <translation>ما يحتفظ به الذكاء الاصطناعي بين المحادثات، ويُخزَّن على هذا الكمبيوتر.</translation>
-        </message>
-        <message>
-            <source>commercial use, more tasks, your instructions and higher effort</source>
-            <translation>الاستخدام التجاري، ومهام أكثر، وتعليماتك، وجهد أعلى</translation>
-        </message>
-        <message>
-            <source>Animate the mascot</source>
-            <translation>تحريك التميمة</translation>
-        </message>
-        <message>
-            <source>The AI agent's mark moves and follows the work. Off keeps it still.</source>
-            <translation>تتحرك علامة وكيل الذكاء الاصطناعي وتتابع العمل. عند الإيقاف تبقى ثابتة.</translation>
-        </message>
-        <message>
             <source>Help improve AI Agent</source>
             <translation>ساعد في تحسين AI Agent</translation>
-        </message>
-        <message>
-            <source>Usage stats: errors, versions and the features you use, never your prompts, layers or files. We may read a chat, or have a model score it, to fix bugs, never to train AI.</source>
-            <translation>إحصاءات الاستخدام: الأخطاء والإصدارات والميزات التي تستخدمها، وليس رسائلك أو طبقاتك أو ملفاتك أبدًا. قد نقرأ محادثة، أو نجعل نموذجًا يقيّمها، لإصلاح الأخطاء، وليس لتدريب الذكاء الاصطناعي أبدًا.</translation>
-        </message>
-        <message>
-            <source>Usage stats: only that you used the app and when. Chats are kept 30 days so a conversation survives an update; we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
-            <translation>إحصاءات الاستخدام: فقط أنك استخدمت التطبيق ومتى. تُحفظ المحادثات 30 يومًا حتى تبقى المحادثة بعد التحديث. قد نقرأ محادثة، أو نجعل نموذجًا يقيّمها، لإصلاح الأخطاء، وليس لتدريب الذكاء الاصطناعي أبدًا. 0 أيام من السجل تعني عدم حفظ أي شيء.</translation>
         </message>
         <message>
             <source>Your usage and chats help us fix bugs. Turn it off anytime.</source>
@@ -6855,14 +6062,6 @@ Thank you</source>
         <message>
             <source>Chime</source>
             <translation>رنين</translation>
-        </message>
-        <message>
-            <source>Icon and sound</source>
-            <translation>الأيقونة والصوت</translation>
-        </message>
-        <message>
-            <source>Icon only</source>
-            <translation>الأيقونة فقط</translation>
         </message>
         <message>
             <source>Little train</source>
@@ -6881,18 +6080,6 @@ Thank you</source>
             <translation>الإشعارات</translation>
         </message>
         <message>
-            <source>Notify me</source>
-            <translation>أبلغني</translation>
-        </message>
-        <message>
-            <source>Off</source>
-            <translation>إيقاف</translation>
-        </message>
-        <message>
-            <source>Only while QGIS is in the background or the panel is hidden.</source>
-            <translation>فقط عندما يكون QGIS في الخلفية أو تكون اللوحة مخفية.</translation>
-        </message>
-        <message>
             <source>Play</source>
             <translation>تشغيل</translation>
         </message>
@@ -6905,32 +6092,12 @@ Thank you</source>
             <translation>اكتمل التشغيل</translation>
         </message>
         <message>
-            <source>Volume</source>
-            <translation>مستوى الصوت</translation>
-        </message>
-        <message>
             <source>1 task left</source>
             <translation>مهمة واحدة متبقية</translation>
         </message>
         <message>
-            <source>A badge on the QGIS icon and a sound, only while QGIS is in the background or the panel is hidden.</source>
-            <translation>شارة على أيقونة QGIS وصوت، فقط عندما يكون QGIS في الخلفية أو اللوحة مخفية.</translation>
-        </message>
-        <message>
             <source>About you and Instructions</source>
             <translation>عنك والتعليمات</translation>
-        </message>
-        <message>
-            <source>Back in {n} days</source>
-            <translation>تعود بعد {n} أيام</translation>
-        </message>
-        <message>
-            <source>Back tomorrow</source>
-            <translation>تعود غداً</translation>
-        </message>
-        <message>
-            <source>Call me back while I work elsewhere</source>
-            <translation>نبّهني أثناء عملي في مكان آخر</translation>
         </message>
         <message>
             <source>Change</source>
@@ -6941,20 +6108,8 @@ Thank you</source>
             <translation>الاستخدام التجاري مشمول</translation>
         </message>
         <message>
-            <source>Context for every task</source>
-            <translation>سياق لكل مهمة</translation>
-        </message>
-        <message>
             <source>Could not load your usage</source>
             <translation>تعذّر تحميل استهلاكك</translation>
-        </message>
-        <message>
-            <source>Detect and outline objects on imagery: buildings, trees, water or fields become polygons you can edit.</source>
-            <translation>اكتشف الكائنات على الصور وارسم حدودها: المباني أو الأشجار أو المياه أو الحقول تصبح مضلعات يمكنك تعديلها.</translation>
-        </message>
-        <message>
-            <source>Edit your imagery with one sentence, the way you would ask a colleague.</source>
-            <translation>عدّل صورك بجملة واحدة، كما تطلب من زميل.</translation>
         </message>
         <message>
             <source>Every task, day by day, on terra-lab.ai</source>
@@ -6965,20 +6120,8 @@ Thank you</source>
             <translation>كل ما عدا ذلك هنا يعمل دون حساب.</translation>
         </message>
         <message>
-            <source>From your TerraLab account.</source>
-            <translation>من حسابك في TerraLab.</translation>
-        </message>
-        <message>
             <source>General</source>
             <translation>عام</translation>
-        </message>
-        <message>
-            <source>How the AI agent answers.</source>
-            <translation>كيف يجيب وكيل الذكاء الاصطناعي.</translation>
-        </message>
-        <message>
-            <source>How the AI agent calls you back.</source>
-            <translation>كيف ينبّهك وكيل الذكاء الاصطناعي.</translation>
         </message>
         <message>
             <source>Install</source>
@@ -7001,28 +6144,12 @@ Thank you</source>
             <translation>المهام الشهرية</translation>
         </message>
         <message>
-            <source>More from TerraLab</source>
-            <translation>المزيد من TerraLab</translation>
-        </message>
-        <message>
             <source>Needs your answer: {a} · Run finished: {b}</source>
             <translation>بحاجة إلى ردك: {a} · اكتمل التشغيل: {b}</translation>
         </message>
         <message>
-            <source>One TerraLab account signs you in to all three plugins.</source>
-            <translation>حساب TerraLab واحد يسجّل دخولك إلى الإضافات الثلاث.</translation>
-        </message>
-        <message>
-            <source>One task is one message you send, however many steps the AI agent takes. Tasks that fail on our side are given back.</source>
-            <translation>المهمة الواحدة هي رسالة واحدة ترسلها، مهما كان عدد الخطوات التي ينفذها وكيل الذكاء الاصطناعي. المهام التي تفشل من جانبنا تُعاد إليك.</translation>
-        </message>
-        <message>
             <source>Open {plugin}</source>
             <translation>فتح {plugin}</translation>
-        </message>
-        <message>
-            <source>Opens the QGIS plugin manager on this plugin. Free to install.</source>
-            <translation>يفتح مدير إضافات QGIS على هذه الإضافة. التثبيت مجاني.</translation>
         </message>
         <message>
             <source>Personal, non-commercial use</source>
@@ -7033,32 +6160,12 @@ Thank you</source>
             <translation>الخطة</translation>
         </message>
         <message>
-            <source>Profile</source>
-            <translation>الملف الشخصي</translation>
-        </message>
-        <message>
             <source>Resets in {n} days</source>
             <translation>يُعاد الضبط بعد {n} أيام</translation>
         </message>
         <message>
             <source>Resets tomorrow</source>
             <translation>يُعاد الضبط غداً</translation>
-        </message>
-        <message>
-            <source>Rules the AI agent always follows.</source>
-            <translation>قواعد يتبعها وكيل الذكاء الاصطناعي دائماً.</translation>
-        </message>
-        <message>
-            <source>Saved on this computer.</source>
-            <translation>محفوظ على هذا الحاسوب.</translation>
-        </message>
-        <message>
-            <source>Search settings</source>
-            <translation>بحث في الإعدادات</translation>
-        </message>
-        <message>
-            <source>Show its panel.</source>
-            <translation>أظهر لوحتها.</translation>
         </message>
         <message>
             <source>Sign in to see your plan and tasks</source>
@@ -7069,18 +6176,6 @@ Thank you</source>
             <translation>الأصوات</translation>
         </message>
         <message>
-            <source>Tell the AI agent who you are and the rules it always follows. Included in Pro.</source>
-            <translation>أخبر وكيل الذكاء الاصطناعي من أنت والقواعد التي يتبعها دائماً. مشمول في Pro.</translation>
-        </message>
-        <message>
-            <source>Two more AI plugins for QGIS, from the makers of AI Agent.</source>
-            <translation>إضافتان أخريان للذكاء الاصطناعي في QGIS، من صانعي AI Agent.</translation>
-        </message>
-        <message>
-            <source>Upgrade plan</source>
-            <translation>ترقية الخطة</translation>
-        </message>
-        <message>
             <source>Upgrade to Pro</source>
             <translation>الترقية إلى Pro</translation>
         </message>
@@ -7089,16 +6184,8 @@ Thank you</source>
             <translation>الاستهلاك</translation>
         </message>
         <message>
-            <source>What counts as a task</source>
-            <translation>ما الذي يُحتسب مهمة</translation>
-        </message>
-        <message>
             <source>What leaves this computer, and for how long.</source>
             <translation>ما الذي يغادر هذا الحاسوب، ولأي مدة.</translation>
-        </message>
-        <message>
-            <source>What you work on, your data, your area.</source>
-            <translation>ما تعمل عليه، وبياناتك، ومنطقتك.</translation>
         </message>
         <message>
             <source>Your plan and the tasks you used this month.</source>
@@ -7121,10 +6208,6 @@ Thank you</source>
             <translation>{n} مهام متبقية</translation>
         </message>
         <message>
-            <source>{p}% left</source>
-            <translation>{p}% متبقٍ</translation>
-        </message>
-        <message>
             <source>1 task left this month</source>
             <translation>مهمة واحدة متبقية هذا الشهر</translation>
         </message>
@@ -7141,32 +6224,16 @@ Thank you</source>
             <translation>ارجع إلى Pro</translation>
         </message>
         <message>
-            <source>Ends {date}</source>
-            <translation>تنتهي في {date}</translation>
-        </message>
-        <message>
             <source>Payment failed</source>
             <translation>فشل الدفع</translation>
-        </message>
-        <message>
-            <source>Pro is off until it's paid.</source>
-            <translation>Pro متوقف حتى يتم الدفع.</translation>
         </message>
         <message>
             <source>Pro trial</source>
             <translation>تجربة Pro</translation>
         </message>
         <message>
-            <source>Pro trial, 1 day left</source>
-            <translation>تجربة Pro، متبقٍ يوم واحد</translation>
-        </message>
-        <message>
             <source>Pro trial, ends {date}</source>
             <translation>تجربة Pro، تنتهي في {date}</translation>
-        </message>
-        <message>
-            <source>Pro trial, {n} days left</source>
-            <translation>تجربة Pro، متبقٍ {n} أيام</translation>
         </message>
         <message>
             <source>Then {price}/month. Cancel anytime.</source>
@@ -7189,28 +6256,12 @@ Thank you</source>
             <translation>نفدت مهامك هذا الشهر</translation>
         </message>
         <message>
-            <source>You're out until {date}</source>
-            <translation>نفدت مهامك حتى {date}</translation>
-        </message>
-        <message>
-            <source>Your trial didn't start. Nothing was charged.</source>
-            <translation>لم تبدأ تجربتك. لم يتم خصم أي مبلغ.</translation>
-        </message>
-        <message>
             <source>{amount} due.</source>
             <translation>المبلغ المستحق {amount}.</translation>
         </message>
         <message>
             <source>{n} tasks left this month</source>
             <translation>متبقي {n} مهام هذا الشهر</translation>
-        </message>
-        <message>
-            <source>{plan}, renews {date}</source>
-            <translation>{plan}، يتجدد في {date}</translation>
-        </message>
-        <message>
-            <source>{price} excl. VAT</source>
-            <translation>{price} بدون ضريبة القيمة المضافة</translation>
         </message>
         <message>
             <source>{price}/month. Cancel anytime.</source>
@@ -7285,28 +6336,12 @@ Thank you</source>
             <translation>جرّب Pro مجانا ليوم واحد</translation>
         </message>
         <message>
-            <source>More AI plugins</source>
-            <translation>المزيد من إضافات الذكاء الاصطناعي</translation>
-        </message>
-        <message>
             <source>Applies after restarting QGIS.</source>
             <translation>يسري بعد إعادة تشغيل QGIS.</translation>
         </message>
         <message>
-            <source>How AI Agent looks, what it knows about you, and how it calls you back.</source>
-            <translation>مظهر AI Agent، وما يعرفه عنك، وكيف ينبّهك.</translation>
-        </message>
-        <message>
             <source>Language</source>
             <translation>اللغة</translation>
-        </message>
-        <message>
-            <source>Usage stats: only that you used the app and when. Chats are kept as your History retention says, so a conversation survives an update; we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
-            <translation>إحصاءات الاستخدام: فقط أنك استخدمت التطبيق ومتى. تُحفظ المحادثات وفق إعداد الاحتفاظ بالسجل حتى تبقى المحادثة بعد التحديث. قد نقرأ محادثة، أو نجعل نموذجًا يقيّمها، لإصلاح الأخطاء، وليس لتدريب الذكاء الاصطناعي أبدًا. 0 أيام من السجل تعني عدم حفظ أي شيء.</translation>
-        </message>
-        <message>
-            <source>Tab takes the grey text. To write it, what you type and your layer names go to TerraLab's server, which does not keep them.</source>
-            <translation>يقبل مفتاح Tab النص الرمادي. لكتابته، يُرسَل ما تكتبه وأسماء طبقاتك إلى خادم TerraLab، الذي لا يحتفظ بها.</translation>
         </message>
         <message>
             <source>Typing suggestions</source>
@@ -7321,32 +6356,12 @@ Thank you</source>
             <translation>إعادة تعيين الإعدادات</translation>
         </message>
         <message>
-            <source>Added by the AI agent</source>
-            <translation>أضافه وكيل الذكاء الاصطناعي</translation>
-        </message>
-        <message>
             <source>Delete all {n} notes? They will not be added back.</source>
             <translation>حذف كل الملاحظات ({n})؟ لن تُضاف مجدداً.</translation>
         </message>
         <message>
             <source>Delete this note? It will not be added back.</source>
             <translation>حذف هذه الملاحظة؟ لن تُضاف مجدداً.</translation>
-        </message>
-        <message>
-            <source>Detect objects on imagery and turn them into polygons you can edit.</source>
-            <translation>اكتشف الأجسام في الصور وحوّلها إلى مضلعات يمكنك تعديلها.</translation>
-        </message>
-        <message>
-            <source>Edit your imagery with one sentence.</source>
-            <translation>عدّل صورك بجملة واحدة.</translation>
-        </message>
-        <message>
-            <source>How it looks, what it knows about you, how it reaches you.</source>
-            <translation>شكله، وما يعرفه عنك، وكيف يصل إليك.</translation>
-        </message>
-        <message>
-            <source>More plugins</source>
-            <translation>المزيد من الإضافات</translation>
         </message>
         <message>
             <source>Off on Pro until you turn it on. Usage stats: only that you used the app and when. Chats are kept as your History retention says, so a conversation survives an update; with this on we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
@@ -7357,32 +6372,148 @@ Thank you</source>
             <translation>المهمة الواحدة رسالة واحدة، مهما بلغ عدد خطواتها. المهام التي تفشل من جانبنا تُعاد إليك.</translation>
         </message>
         <message>
-            <source>Opens the plugin manager on it. Free to install.</source>
-            <translation>يفتح مدير الإضافات عندها. التثبيت مجاني.</translation>
-        </message>
-        <message>
-            <source>Saves notes on its own</source>
-            <translation>يحفظ الملاحظات من تلقاء نفسه</translation>
-        </message>
-        <message>
             <source>Tab accepts the suggestion. Your text and layer names are sent, never stored.</source>
             <translation>Tab يقبل الاقتراح. يُرسل نصك وأسماء طبقاتك دون تخزينها أبداً.</translation>
-        </message>
-        <message>
-            <source>Two more plugins for QGIS, from the makers of AI Agent.</source>
-            <translation>إضافتان أخريان لـ QGIS، من صانعي AI Agent.</translation>
         </message>
         <message>
             <source>Usage stats: errors, versions and features used, never your prompts, layers or files. We may read a chat, or have a model score it, to fix bugs, never to train AI.</source>
             <translation>إحصاءات الاستخدام: الأخطاء والإصدارات والميزات المستخدمة، وليس طلباتك أو طبقاتك أو ملفاتك أبداً. قد نقرأ محادثة، أو نجعل نموذجاً يقيّمها، لإصلاح الأخطاء، وليس لتدريب الذكاء الاصطناعي أبداً.</translation>
         </message>
         <message>
-            <source>What the AI agent remembers between chats, on this computer.</source>
-            <translation>ما يتذكره وكيل الذكاء الاصطناعي بين المحادثات، على هذا الكمبيوتر.</translation>
-        </message>
-        <message>
             <source>Who you are and the rules the AI agent follows. Included in Pro.</source>
             <translation>من أنت والقواعد التي يتبعها وكيل الذكاء الاصطناعي. مضمّن في Pro.</translation>
+        </message>
+        <message>
+            <source>Could not save: {error}</source>
+            <translation>تعذّر الحفظ: {error}</translation>
+        </message>
+        <message>
+            <source>Every step with its settings and code, as a Markdown file and a Python script.</source>
+            <translation>كل خطوة بإعداداتها وشيفرتها، كملف Markdown ونص Python برمجي.</translation>
+        </message>
+        <message>
+            <source>Export this chat</source>
+            <translation>تصدير هذه المحادثة</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>تصدير…</translation>
+        </message>
+        <message>
+            <source>Images</source>
+            <translation>الصور</translation>
+        </message>
+        <message>
+            <source>Other capabilities</source>
+            <translation>قدرات أخرى</translation>
+        </message>
+        <message>
+            <source>Saved: {files}</source>
+            <translation>تم الحفظ: {files}</translation>
+        </message>
+        <message>
+            <source>Tools</source>
+            <translation>الأدوات</translation>
+        </message>
+        <message>
+            <source>{left} of {limit}</source>
+            <translation>{left} من {limit}</translation>
+        </message>
+        <message>
+            <source>Company</source>
+            <translation>الشركة</translation>
+        </message>
+        <message>
+            <source>Data questions?</source>
+            <translation>أسئلة حول بياناتك؟</translation>
+        </message>
+        <message>
+            <source>European Union</source>
+            <translation>الاتحاد الأوروبي</translation>
+        </message>
+        <message>
+            <source>Hosting</source>
+            <translation>الاستضافة</translation>
+        </message>
+        <message>
+            <source>TerraLab, France</source>
+            <translation>TerraLab، فرنسا</translation>
+        </message>
+        <message>
+            <source>Where your data lives</source>
+            <translation>أين توجد بياناتك</translation>
+        </message>
+        <message>
+            <source>Your organisation keeps no AI Agent chat history at TerraLab: chats stay on this computer.</source>
+            <translation>مؤسستك لا تحتفظ بأي سجل لمحادثات AI Agent لدى TerraLab: تبقى المحادثات على هذا الكمبيوتر.</translation>
+        </message>
+        <message>
+            <source>All AI processing stays in the EU.</source>
+            <translation>تتم جميع عمليات معالجة الذكاء الاصطناعي داخل الاتحاد الأوروبي.</translation>
+        </message>
+        <message>
+            <source>Your conversations, files and account are stored in the EU. Some AI processing may take place outside the EU.</source>
+            <translation>تُخزَّن محادثاتك وملفاتك وحسابك في الاتحاد الأوروبي. قد تتم بعض عمليات معالجة الذكاء الاصطناعي خارج الاتحاد الأوروبي.</translation>
+        </message>
+        <message>
+            <source>1 note</source>
+            <translation>ملاحظة واحدة</translation>
+        </message>
+        <message>
+            <source>How it looks and how it reaches you.</source>
+            <translation>مظهره وطريقة تنبيهك.</translation>
+        </message>
+        <message>
+            <source>Manage</source>
+            <translation>إدارة</translation>
+        </message>
+        <message>
+            <source>Personalization</source>
+            <translation>التخصيص</translation>
+        </message>
+        <message>
+            <source>Saved notes</source>
+            <translation>الملاحظات المحفوظة</translation>
+        </message>
+        <message>
+            <source>What the AI agent knows about you and remembers.</source>
+            <translation>ما يعرفه وكيل الذكاء الاصطناعي عنك وما يتذكره.</translation>
+        </message>
+        <message>
+            <source>{n} notes</source>
+            <translation>ملاحظات: {n}</translation>
+        </message>
+        <message>
+            <source>Object detection</source>
+            <translation>كشف الكائنات</translation>
+        </message>
+        <message>
+            <source>{left} of {limit} km²</source>
+            <translation>{left} من {limit} كم²</translation>
+        </message>
+        <message>
+            <source>Browse public data sources the agent can load directly</source>
+            <translation>تصفح مصادر البيانات العامة التي يمكن للوكيل تحميلها مباشرة</translation>
+        </message>
+        <message>
+            <source>Delete all</source>
+            <translation>حذف الكل</translation>
+        </message>
+        <message>
+            <source>Delete all notes?</source>
+            <translation>حذف كل الملاحظات؟</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>إخفاء</translation>
+        </message>
+        <message>
+            <source>Opens in your browser</source>
+            <translation>يُفتح في متصفحك</translation>
+        </message>
+        <message>
+            <source>Reset settings?</source>
+            <translation>إعادة تعيين الإعدادات؟</translation>
         </message>
     </context>
     <context>
@@ -7519,28 +6650,8 @@ Thank you</source>
             <translation>انتهت مهلة الطلب. تحقق من اتصالك أو حاول مرة أخرى.</translation>
         </message>
         <message>
-            <source>SSL certificate error. Your network may be blocking secure connections.</source>
-            <translation>خطأ في شهادة SSL. قد تكون شبكتك تحظر الاتصالات الآمنة.</translation>
-        </message>
-        <message>
             <source>Server refused the connection.</source>
             <translation>رفض الخادم الاتصال.</translation>
-        </message>
-        <message>
-            <source>The connection to the server was interrupted. Please try again.</source>
-            <translation>انقطع الاتصال بالخادم. حاول مرة أخرى.</translation>
-        </message>
-        <message>
-            <source>The reply did not come from the service. If this network shows a sign-in page, open it in your browser first, then try again.</source>
-            <translation>لم يأتِ الرد من الخدمة. إذا كانت هذه الشبكة تعرض صفحة تسجيل دخول، فافتحها في المتصفح أولاً، ثم حاول مرة أخرى.</translation>
-        </message>
-        <message>
-            <source>The server returned an unexpected response. Please try again.</source>
-            <translation>أعاد الخادم استجابة غير متوقعة. حاول مرة أخرى.</translation>
-        </message>
-        <message>
-            <source>The service is temporarily unavailable (server error). Your connection is fine, please try again in a few minutes.</source>
-            <translation>الخدمة غير متاحة مؤقتاً (خطأ في الخادم). اتصالك سليم، حاول مرة أخرى بعد بضع دقائق.</translation>
         </message>
         <message>
             <source>Certificate error. Your network may block secure connections.</source>
@@ -7581,16 +6692,8 @@ Thank you</source>
             <translation>نسخ كنص برمجي</translation>
         </message>
         <message>
-            <source>Copy the code with the setup lines it needs, ready to paste into the console.</source>
-            <translation>انسخ الشيفرة مع أسطر الإعداد التي تحتاجها، جاهزة للصق في وحدة التحكم.</translation>
-        </message>
-        <message>
             <source>Hide the code</source>
             <translation>إخفاء الشيفرة</translation>
-        </message>
-        <message>
-            <source>Open AI Edit</source>
-            <translation>افتح AI Edit</translation>
         </message>
         <message>
             <source>Open AI Segmentation</source>
@@ -7599,10 +6702,6 @@ Thank you</source>
         <message>
             <source>Show less</source>
             <translation>عرض أقل</translation>
-        </message>
-        <message>
-            <source>Show that plugin's panel again. Nothing is run and nothing is spent.</source>
-            <translation>أظهر لوحة تلك الإضافة مرة أخرى. لا يتم تشغيل أي شيء ولا يُنفَق شيء.</translation>
         </message>
         <message>
             <source>Show the code</source>
@@ -7732,14 +6831,6 @@ Thank you</source>
             <translation>تم</translation>
         </message>
         <message>
-            <source>done ({n} fields)</source>
-            <translation>تم (الحقول: {n})</translation>
-        </message>
-        <message>
-            <source>done ({n} items)</source>
-            <translation>تم (العناصر: {n})</translation>
-        </message>
-        <message>
             <source>done, result cut to {n} characters</source>
             <translation>تم، قُطعت النتيجة إلى عدد من الأحرف: {n}</translation>
         </message>
@@ -7790,10 +6881,6 @@ Thank you</source>
         <message>
             <source>could not be put back, so what it changed is still in the project</source>
             <translation>تعذّر إعادته، لذا لا تزال التغييرات التي أجراها موجودة في المشروع</translation>
-        </message>
-        <message>
-            <source>QGIS restarted during this request, so this step was not run again. The project may already hold what it changed.</source>
-            <translation>أُعيد تشغيل QGIS أثناء هذا الطلب، لذلك لم تُنفَّذ هذه الخطوة مرة أخرى. قد يحتوي المشروع بالفعل على ما غيّرته.</translation>
         </message>
         <message>
             <source>Stopped after this step had finished: its changes are in the project.</source>
@@ -7851,10 +6938,6 @@ Thank you</source>
             <translation>تنزيل</translation>
         </message>
         <message>
-            <source>This QGIS has no plugin repository turned on. Download the ZIP, then use Install from ZIP in Plugins &gt; Manage and Install Plugins.</source>
-            <translation>لا يحتوي QGIS هذا على مستودع إضافات مفعّل. نزّل ملف ZIP، ثم استخدم «تثبيت من ZIP» في الإضافات &gt; إدارة وتثبيت الإضافات.</translation>
-        </message>
-        <message>
             <source>No plugin repository is on in this QGIS. Download the ZIP, then Plugins &gt; Manage and Install Plugins &gt; Install from ZIP.</source>
             <translation>لا مستودع إضافات مفعّلاً في QGIS هذا. نزّل ملف ZIP، ثم الإضافات &gt; إدارة وتثبيت الإضافات &gt; التثبيت من ملف ZIP.</translation>
         </message>
@@ -7868,10 +6951,6 @@ Thank you</source>
         <message>
             <source>Update required</source>
             <translation>التحديث مطلوب</translation>
-        </message>
-        <message>
-            <source>Update to keep using {product}. It takes one click, and the plugin reloads on its own.</source>
-            <translation>حدّث لمواصلة استخدام {product}. يستغرق ذلك نقرة واحدة، ويُعاد تحميل الإضافة تلقائياً.</translation>
         </message>
         <message>
             <source>Updating…</source>
@@ -7893,17 +6972,13 @@ Thank you</source>
             <source>Update to keep using {product}. One click; the plugin reloads itself.</source>
             <translation>حدّث لمواصلة استخدام {product}. نقرة واحدة؛ وتُعيد الإضافة تحميل نفسها.</translation>
         </message>
+        <message>
+            <source>Open Plugin Manager</source>
+            <translation>فتح مدير الإضافات</translation>
+        </message>
     </context>
     <context>
         <name>UserBubble</name>
-        <message>
-            <source>Context</source>
-            <translation>السياق</translation>
-        </message>
-        <message>
-            <source>You</source>
-            <translation>أنت</translation>
-        </message>
         <message>
             <source>{name}. Click to open.</source>
             <translation>{name}. انقر للفتح.</translation>
@@ -7921,6 +6996,10 @@ Thank you</source>
         <message>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>يضع هذا الطلب في مربع الدردشة جاهزاً للتعديل.</translation>
+        </message>
+        <message>
+            <source>Click to load this dataset with AI Agent.</source>
+            <translation>انقر لتحميل مجموعة البيانات هذه عبر AI Agent.</translation>
         </message>
     </context>
     <context>
@@ -7945,10 +7024,6 @@ Thank you</source>
             <translation>CRS</translation>
         </message>
         <message>
-            <source>Click to select it in the Layers panel.</source>
-            <translation>انقر لتحديدها في لوحة الطبقات.</translation>
-        </message>
-        <message>
             <source>Credit: {value}</source>
             <translation>الاعتماد: {value}</translation>
         </message>
@@ -7961,32 +7036,12 @@ Thank you</source>
             <translation>مشتقة من: {value}</translation>
         </message>
         <message>
-            <source>Its CRS changed. Click to select it in the Layers panel.</source>
-            <translation>تغيّر CRS الخاص بها. انقر لتحديدها في لوحة الطبقات.</translation>
-        </message>
-        <message>
-            <source>Its file was written on disk. Click to select it in the Layers panel.</source>
-            <translation>كُتب ملفها على القرص. انقر لتحديدها في لوحة الطبقات.</translation>
-        </message>
-        <message>
             <source>Licence: {value}</source>
             <translation>الترخيص: {value}</translation>
         </message>
         <message>
             <source>Loaded: {value}</source>
             <translation>تم التحميل: {value}</translation>
-        </message>
-        <message>
-            <source>New layer, %n features. Click to select it in the Layers panel.</source>
-            <translation>طبقة جديدة، الميزات: %n. انقر لتحديدها في لوحة الطبقات.</translation>
-        </message>
-        <message>
-            <source>New layer, 1 feature. Click to select it in the Layers panel.</source>
-            <translation>طبقة جديدة، ميزة واحدة. انقر لتحديدها في لوحة الطبقات.</translation>
-        </message>
-        <message>
-            <source>New layer. Click to select it in the Layers panel.</source>
-            <translation>طبقة جديدة. انقر لتحديدها في لوحة الطبقات.</translation>
         </message>
         <message>
             <source>Open the source page</source>
@@ -8041,24 +7096,36 @@ Thank you</source>
             <translation>منسّقة</translation>
         </message>
         <message>
-            <source>{n:+d} feature. Click to select it in the Layers panel.</source>
-            <translation>ميزة: {n:+d}. انقر لتحديدها في لوحة الطبقات.</translation>
+            <source>Click to highlight or glide to it on the map.</source>
+            <translation>انقر لإبرازها أو للانتقال إليها بسلاسة على الخريطة.</translation>
         </message>
         <message>
-            <source>{n:+d} features. Click to select it in the Layers panel.</source>
-            <translation>الميزات: {n:+d}. انقر لتحديدها في لوحة الطبقات.</translation>
+            <source>Its CRS changed. Click to highlight or glide to it on the map.</source>
+            <translation>تغيّر CRS الخاص بها. انقر لإبرازها أو للانتقال إليها بسلاسة على الخريطة.</translation>
         </message>
         <message>
-            <source>New layer, %n features. Click to select it.</source>
-            <translation>طبقة جديدة، %n عنصر. انقر لتحديدها.</translation>
+            <source>New layer, %n features. Click to highlight or glide to it on the map.</source>
+            <translation>طبقة جديدة، الميزات: %n. انقر لإبرازها أو للانتقال إليها بسلاسة على الخريطة.</translation>
         </message>
         <message>
-            <source>New layer, 1 feature. Click to select it.</source>
-            <translation>طبقة جديدة، عنصر واحد. انقر لتحديدها.</translation>
+            <source>New layer, 1 feature. Click to highlight or glide to it on the map.</source>
+            <translation>طبقة جديدة، ميزة واحدة. انقر لإبرازها أو للانتقال إليها بسلاسة على الخريطة.</translation>
         </message>
         <message>
-            <source>Written to disk. Click to select it in the Layers panel.</source>
-            <translation>كُتبت على القرص. انقر لتحديدها في لوحة الطبقات.</translation>
+            <source>New layer. Click to highlight or glide to it on the map.</source>
+            <translation>طبقة جديدة. انقر لإبرازها أو للانتقال إليها بسلاسة على الخريطة.</translation>
+        </message>
+        <message>
+            <source>Written to disk. Click to highlight or glide to it on the map.</source>
+            <translation>تمت الكتابة على القرص. انقر لإبرازها أو للانتقال إليها بسلاسة على الخريطة.</translation>
+        </message>
+        <message>
+            <source>{n:+d} feature. Click to highlight or glide to it on the map.</source>
+            <translation>{n:+d} ميزة. انقر لإبرازها أو للانتقال إليها بسلاسة على الخريطة.</translation>
+        </message>
+        <message>
+            <source>{n:+d} features. Click to highlight or glide to it on the map.</source>
+            <translation>{n:+d} ميزات. انقر لإبرازها أو للانتقال إليها بسلاسة على الخريطة.</translation>
         </message>
     </context>
     <context>
@@ -8201,28 +7268,12 @@ Thank you</source>
             <translation>لم يتم الاحتفاظ بالطبقات المؤقتة</translation>
         </message>
         <message>
-            <source>The AI agent has not finished your request. Quit QGIS and stop it?</source>
-            <translation>لم ينهِ وكيل الذكاء الاصطناعي طلبك بعد. هل تريد إغلاق QGIS وإيقافه؟</translation>
-        </message>
-        <message>
-            <source>{n} temporary layer(s) ({names}) are not saved to disk: their contents will be lost when the project closes.</source>
-            <translation>{n} طبقة مؤقتة ({names}) غير محفوظة على القرص: ستفقد محتوياتها عند إغلاق المشروع.</translation>
-        </message>
-        <message>
             <source>Label positions not saved</source>
             <translation>لم يتم حفظ مواضع التسميات</translation>
         </message>
         <message>
-            <source>QGIS's temporary folder was deleted while the project was open: labels or diagrams moved since the previous save could not be saved. The positions saved before are kept. Move them again, then save.</source>
-            <translation>تم حذف المجلد المؤقت الخاص بـ QGIS أثناء فتح المشروع، لذلك تعذر حفظ التسميات أو المخططات التي نُقلت منذ آخر حفظ. تم الاحتفاظ بالمواضع المحفوظة سابقاً. انقلها مرة أخرى، ثم احفظ المشروع.</translation>
-        </message>
-        <message>
             <source>AI Agent is still saving layers</source>
             <translation>لا يزال AI Agent يحفظ الطبقات</translation>
-        </message>
-        <message>
-            <source>{n} layer(s) are still being written to the GeoPackage beside the project. If QGIS quits now, they are lost. Quit anyway?</source>
-            <translation>لا تزال {n} من الطبقات تُكتب في GeoPackage بجوار المشروع. إذا أُغلق QGIS الآن، ستضيع. هل تريد الإغلاق على أي حال؟</translation>
         </message>
         <message>
             <source>QGIS's temporary folder was deleted: labels or diagrams moved since the last save were not saved. Move them again, then save.</source>
@@ -8243,10 +7294,6 @@ Thank you</source>
     </context>
     <context>
         <name>RatingWords</name>
-        <message>
-            <source>Could not send. Try again.</source>
-            <translation>تعذّر الإرسال. حاول مرة أخرى.</translation>
-        </message>
         <message>
             <source>Send</source>
             <translation>إرسال</translation>
@@ -8269,10 +7316,6 @@ Thank you</source>
         <message>
             <source>Open in Processing</source>
             <translation>فتح في المعالجة</translation>
-        </message>
-        <message>
-            <source>Open this algorithm's dialog with the same settings, to check them or run it again. The output goes to a new temporary layer.</source>
-            <translation>افتح نافذة هذه الخوارزمية بنفس الإعدادات، للتحقق منها أو لتشغيلها من جديد. يُحفظ الناتج في طبقة مؤقتة جديدة.</translation>
         </message>
         <message>
             <source>Show less</source>
@@ -8400,10 +7443,6 @@ Thank you</source>
         <message>
             <source>Skipped</source>
             <translation>تم التخطي</translation>
-        </message>
-        <message>
-            <source>Stored encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
-            <translation>مخزّن مشفرًا في QGIS على هذا الكمبيوتر. لا يُرسل أبدًا إلى TerraLab أو AI Agent.</translation>
         </message>
         <message>
             <source>TerraLab's shared access is used up. A free token keeps you going.</source>
@@ -8545,132 +7584,16 @@ Thank you</source>
     <context>
         <name>ConnectedAccountsPage</name>
         <message>
-            <source>API key</source>
-            <translation>مفتاح API</translation>
-        </message>
-        <message>
-            <source>Connected accounts</source>
-            <translation>الحسابات المتصلة</translation>
-        </message>
-        <message>
-            <source>Kept in QGIS's encrypted vault, on this computer. Neither TerraLab nor the AI agent sees them.</source>
-            <translation>محفوظة في خزنة QGIS المشفّرة على هذا الكمبيوتر. لا يراها TerraLab ولا AI Agent.</translation>
-        </message>
-        <message>
-            <source>No account yet. When a source asks you to sign in, the AI agent shows a card, and the access you save appears here.</source>
-            <translation>لا يوجد حساب بعد. عندما يطلب مصدر تسجيل الدخول، يعرض AI Agent بطاقة، ويظهر هنا الوصول الذي تحفظه.</translation>
-        </message>
-        <message>
             <source>Remove</source>
             <translation>إزالة</translation>
-        </message>
-        <message>
-            <source>S3 keys</source>
-            <translation>مفاتيح S3</translation>
-        </message>
-        <message>
-            <source>The sign-ins the AI agent may use, each only after you allow it.</source>
-            <translation>عمليات تسجيل الدخول التي يمكن لـ AI Agent استخدامها، كل واحدة بعد أن تسمح بها فقط.</translation>
         </message>
         <message>
             <source>Token</source>
             <translation>رمز مميز (token)</translation>
         </message>
         <message>
-            <source>Username and password</source>
-            <translation>اسم المستخدم وكلمة المرور</translation>
-        </message>
-        <message>
-            <source>Google account</source>
-            <translation>حساب Google</translation>
-        </message>
-        <message>
-            <source>No project picked</source>
-            <translation>لم يتم اختيار مشروع</translation>
-        </message>
-        <message>
-            <source>Project {project}</source>
-            <translation>المشروع {project}</translation>
-        </message>
-        <message>
-            <source>Change project…</source>
-            <translation>تغيير المشروع…</translation>
-        </message>
-        <message>
-            <source>Signed in with the browser</source>
-            <translation>تم تسجيل الدخول عبر المتصفح</translation>
-        </message>
-        <message>
-            <source>Add account</source>
-            <translation>إضافة حساب</translation>
-        </message>
-        <message>
-            <source>Expired</source>
-            <translation>منتهي الصلاحية</translation>
-        </message>
-        <message>
-            <source>Expires on {day}</source>
-            <translation>تنتهي صلاحيته في {day}</translation>
-        </message>
-        <message>
-            <source>More actions for {label}</source>
-            <translation>مزيد من الإجراءات لـ {label}</translation>
-        </message>
-        <message>
-            <source>QGIS deletes it from its vault. Layers loaded with it stop loading, and the AI agent asks you to sign in again the next time {host} needs it.</source>
-            <translation>يحذفه QGIS من خزنته. تتوقف الطبقات المحمّلة به عن التحميل، ويطلب منك وكيل الذكاء الاصطناعي تسجيل الدخول من جديد في المرة القادمة التي يحتاج فيها {host} إليه.</translation>
-        </message>
-        <message>
-            <source>Refused at its last use</source>
-            <translation>رُفض عند آخر استخدام</translation>
-        </message>
-        <message>
-            <source>Remove your {label} access?</source>
-            <translation>إزالة وصولك إلى {label}؟</translation>
-        </message>
-        <message>
-            <source>Remove…</source>
-            <translation>إزالة…</translation>
-        </message>
-        <message>
-            <source>Replace…</source>
-            <translation>استبدال…</translation>
-        </message>
-        <message>
-            <source>Storage keys</source>
-            <translation>مفاتيح التخزين</translation>
-        </message>
-        <message>
-            <source>Choose files…</source>
-            <translation>اختيار الملفات…</translation>
-        </message>
-        <message>
-            <source>{name} sign-in</source>
-            <translation>تسجيل الدخول إلى {name}</translation>
-        </message>
-        <message>
-            <source>Always allow</source>
-            <translation>السماح دائماً</translation>
-        </message>
-        <message>
             <source>Always allow {label}</source>
             <translation>السماح دائماً بـ {label}</translation>
-        </message>
-        <message>
-            <source>Used with no card each time. Off: the AI agent asks first.</source>
-            <translation>يُستخدم دون بطاقة في كل مرة. عند الإيقاف: يسأل وكيل الذكاء الاصطناعي أولاً.</translation>
-        </message>
-        <message>
-            <source>Encrypted in QGIS on this computer. Neither TerraLab nor the AI agent sees them.</source>
-            <translation>مشفّرة في QGIS على هذا الكمبيوتر. لا يراها TerraLab ولا وكيل الذكاء الاصطناعي.</translation>
-        </message>
-        <message>
-            <source>No account yet. Access you save when a source asks appears here.</source>
-            <translation>لا حساب بعد. الوصول الذي تحفظه عندما يطلبه مصدر يظهر هنا.</translation>
-        </message>
-        <message>
-            <source>QGIS deletes it. Layers using it stop loading, and the AI agent asks again next time {host} needs it.</source>
-            <translation>يحذفه QGIS. تتوقف الطبقات التي تستخدمه عن التحميل، ويسأل وكيل الذكاء الاصطناعي مجدداً في المرة القادمة التي يحتاجه فيها {host}.</translation>
         </message>
     </context>
     <context>
@@ -8708,14 +7631,6 @@ Thank you</source>
             <translation>المفتاح</translation>
         </message>
         <message>
-            <source>Not saved. Fill in the fields, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>لم يتم الحفظ. املأ الحقول، وافتح خزنة QGIS بكلمة المرور الرئيسية عندما يطلبها QGIS.</translation>
-        </message>
-        <message>
-            <source>Not saved. Paste both keys, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>لم يتم الحفظ. الصق المفتاحين، وافتح خزنة QGIS بكلمة المرور الرئيسية عندما يطلبها QGIS.</translation>
-        </message>
-        <message>
             <source>Open {host}</source>
             <translation>فتح {host}</translation>
         </message>
@@ -8740,14 +7655,6 @@ Thank you</source>
             <translation>تسجيل الدخول إلى {host}</translation>
         </message>
         <message>
-            <source>Sign in with a free account, add a credential and paste both keys here.</source>
-            <translation>سجّل الدخول بحساب مجاني، وأضف بيانات اعتماد والصق المفتاحين هنا.</translation>
-        </message>
-        <message>
-            <source>Stored encrypted in QGIS on this computer, behind your QGIS master password. Never sent to TerraLab or the AI agent.</source>
-            <translation>مخزّن مشفرًا في QGIS على هذا الكمبيوتر، خلف كلمة المرور الرئيسية لـ QGIS. لا يُرسل أبدًا إلى TerraLab أو AI Agent.</translation>
-        </message>
-        <message>
             <source>Use a username and password instead</source>
             <translation>استخدم اسم مستخدم وكلمة مرور بدلًا من ذلك</translation>
         </message>
@@ -8766,10 +7673,6 @@ Thank you</source>
         <message>
             <source>Checking…</source>
             <translation>جارٍ التحقق…</translation>
-        </message>
-        <message>
-            <source>QGIS will ask you to choose a master password. It locks every sign-in saved in QGIS and cannot be recovered, so keep it somewhere safe.</source>
-            <translation>سيطلب منك QGIS اختيار كلمة مرور رئيسية. تقفل هذه الكلمة كل بيانات تسجيل الدخول المحفوظة في QGIS ولا يمكن استرجاعها، لذا احتفظ بها في مكان آمن.</translation>
         </message>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
@@ -8794,13 +7697,6 @@ Thank you</source>
         <message>
             <source>Sign in with a free account, add a credential, paste both keys.</source>
             <translation>سجّل الدخول بحساب مجاني، أضف بيانات اعتماد، الصق المفتاحين.</translation>
-        </message>
-    </context>
-    <context>
-        <name>ProLock</name>
-        <message>
-            <source>Pro</source>
-            <translation>Pro</translation>
         </message>
     </context>
     <context>
@@ -8890,10 +7786,6 @@ Thank you</source>
             <translation>المفتاح</translation>
         </message>
         <message>
-            <source>Not saved. Fill in the fields, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>لم يتم الحفظ. املأ الحقول، وافتح خزنة QGIS بكلمة المرور الرئيسية عندما يطلبها QGIS.</translation>
-        </message>
-        <message>
             <source>Open {host}</source>
             <translation>فتح {host}</translation>
         </message>
@@ -8914,10 +7806,6 @@ Thank you</source>
             <translation>تسجيل الدخول إلى {host}</translation>
         </message>
         <message>
-            <source>Stored encrypted in QGIS on this computer, behind your QGIS master password. Never sent to TerraLab or the AI agent.</source>
-            <translation>مخزّن مشفرًا في QGIS على هذا الكمبيوتر، خلف كلمة المرور الرئيسية لـ QGIS. لا يُرسل أبدًا إلى TerraLab أو AI Agent.</translation>
-        </message>
-        <message>
             <source>Use a username and password instead</source>
             <translation>استخدم اسم مستخدم وكلمة مرور بدلًا من ذلك</translation>
         </message>
@@ -8932,10 +7820,6 @@ Thank you</source>
         <message>
             <source>Checking…</source>
             <translation>جارٍ التحقق…</translation>
-        </message>
-        <message>
-            <source>QGIS will ask you to choose a master password. It locks every sign-in saved in QGIS and cannot be recovered, so keep it somewhere safe.</source>
-            <translation>سيطلب منك QGIS اختيار كلمة مرور رئيسية. تقفل هذه الكلمة كل بيانات تسجيل الدخول المحفوظة في QGIS ولا يمكن استرجاعها، لذا احتفظ بها في مكان آمن.</translation>
         </message>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
@@ -9028,14 +7912,6 @@ Thank you</source>
             <translation>المفتاح</translation>
         </message>
         <message>
-            <source>Not saved. Fill in the fields, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>لم يتم الحفظ. املأ الحقول، وافتح خزنة QGIS بكلمة المرور الرئيسية عندما يطلبها QGIS.</translation>
-        </message>
-        <message>
-            <source>Not saved. Paste the token, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>لم يتم الحفظ. الصق الرمز المميز (token)، وافتح خزنة QGIS بكلمة المرور الرئيسية عندما يطلبها QGIS.</translation>
-        </message>
-        <message>
             <source>Open {host}</source>
             <translation>فتح {host}</translation>
         </message>
@@ -9060,14 +7936,6 @@ Thank you</source>
             <translation>تسجيل الدخول إلى {host}</translation>
         </message>
         <message>
-            <source>Sign in with a free account, choose Generate Token, copy it and paste it here.</source>
-            <translation>سجّل الدخول بحساب مجاني، واختر Generate Token، وانسخه والصقه هنا.</translation>
-        </message>
-        <message>
-            <source>Stored encrypted in QGIS on this computer, behind your QGIS master password. Never sent to TerraLab or the AI agent.</source>
-            <translation>مخزّن مشفرًا في QGIS على هذا الكمبيوتر، خلف كلمة المرور الرئيسية لـ QGIS. لا يُرسل أبدًا إلى TerraLab أو AI Agent.</translation>
-        </message>
-        <message>
             <source>Token</source>
             <translation>رمز مميز (token)</translation>
         </message>
@@ -9090,10 +7958,6 @@ Thank you</source>
         <message>
             <source>Checking…</source>
             <translation>جارٍ التحقق…</translation>
-        </message>
-        <message>
-            <source>QGIS will ask you to choose a master password. It locks every sign-in saved in QGIS and cannot be recovered, so keep it somewhere safe.</source>
-            <translation>سيطلب منك QGIS اختيار كلمة مرور رئيسية. تقفل هذه الكلمة كل بيانات تسجيل الدخول المحفوظة في QGIS ولا يمكن استرجاعها، لذا احتفظ بها في مكان آمن.</translation>
         </message>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
@@ -9170,10 +8034,6 @@ Thank you</source>
             <translation>متصل</translation>
         </message>
         <message>
-            <source>Earth Engine needs Google's earthengine-api package. It installs into QGIS in about a minute, then you sign in with Google.</source>
-            <translation>يحتاج Earth Engine إلى حزمة earthengine-api من Google. يتم تثبيتها في QGIS خلال دقيقة تقريباً، ثم تسجّل الدخول باستخدام Google.</translation>
-        </message>
-        <message>
             <source>Earth Engine refused your project {project}.</source>
             <translation>رفض Earth Engine مشروعك {project}.</translation>
         </message>
@@ -9202,32 +8062,12 @@ Thank you</source>
             <translation>جارٍ تثبيت earthengine-api...</translation>
         </message>
         <message>
-            <source>No Earth Engine project on this account yet. Registering one is free for noncommercial use.</source>
-            <translation>لا يوجد مشروع Earth Engine في هذا الحساب بعد. التسجيل مجاني للاستخدام غير التجاري.</translation>
-        </message>
-        <message>
-            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password when QGIS asks.</source>
-            <translation>لم يتم الحفظ: بقيت خزنة بيانات الاعتماد في QGIS مقفلة. اربط مرة أخرى وعيّن كلمة المرور الرئيسية عندما يطلبها QGIS.</translation>
-        </message>
-        <message>
             <source>Open the sign-in page again</source>
             <translation>افتح صفحة تسجيل الدخول مرة أخرى</translation>
         </message>
         <message>
-            <source>Pick the Cloud project Earth Engine runs on.</source>
-            <translation>اختر مشروع Cloud الذي يعمل عليه Earth Engine.</translation>
-        </message>
-        <message>
             <source>Project refused</source>
             <translation>تم رفض المشروع</translation>
-        </message>
-        <message>
-            <source>Reading your Cloud projects...</source>
-            <translation>جارٍ قراءة مشاريع Cloud الخاصة بك...</translation>
-        </message>
-        <message>
-            <source>Refresh</source>
-            <translation>تحديث</translation>
         </message>
         <message>
             <source>Register a project</source>
@@ -9254,10 +8094,6 @@ Thank you</source>
             <translation>لم يكتمل تسجيل الدخول خلال 5 دقائق.</translation>
         </message>
         <message>
-            <source>Sign-in didn't finish. You can close this window and return to QGIS.</source>
-            <translation>لم يكتمل تسجيل الدخول. يمكنك إغلاق هذه النافذة والعودة إلى QGIS.</translation>
-        </message>
-        <message>
             <source>Sign-in expired</source>
             <translation>انتهت صلاحية تسجيل الدخول</translation>
         </message>
@@ -9278,24 +8114,8 @@ Thank you</source>
             <translation>استخدام هذا المشروع</translation>
         </message>
         <message>
-            <source>You're signed in. You can close this window and return to QGIS.</source>
-            <translation>تم تسجيل دخولك. يمكنك إغلاق هذه النافذة والعودة إلى QGIS.</translation>
-        </message>
-        <message>
-            <source>Your Cloud projects could not be read ({error}).</source>
-            <translation>تعذّرت قراءة مشاريع Cloud الخاصة بك ({error}).</translation>
-        </message>
-        <message>
             <source>Your Earth Engine sign-in expired.</source>
             <translation>انتهت صلاحية تسجيل دخولك إلى Earth Engine.</translation>
-        </message>
-        <message>
-            <source>Your Google sign-in stays in QGIS's encrypted vault on this computer. Never sent to TerraLab or the AI agent.</source>
-            <translation>يبقى تسجيل دخولك إلى Google في خزنة بيانات الاعتماد المشفرة في QGIS على هذا الكمبيوتر. لا يُرسل أبداً إلى TerraLab أو إلى وكيل الذكاء الاصطناعي.</translation>
-        </message>
-        <message>
-            <source>Your browser opens Google's sign-in. Earth Engine then runs on your own Google Cloud project, under that project's terms.</source>
-            <translation>يفتح المتصفح صفحة تسجيل الدخول من Google. بعدها يعمل Earth Engine على مشروع Google Cloud الخاص بك، وفق شروط ذلك المشروع.</translation>
         </message>
         <message>
             <source>Your project {project} is not registered for Earth Engine.</source>
@@ -9306,24 +8126,8 @@ Thank you</source>
             <translation>تعذّر تثبيت earthengine-api: {error}</translation>
         </message>
         <message>
-            <source>{count} other projects do not have Earth Engine.</source>
-            <translation>لا يتوفر Earth Engine في {count} مشاريع أخرى.</translation>
-        </message>
-        <message>
-            <source>QGIS will ask you to choose a master password. It locks every sign-in saved in QGIS and cannot be recovered, so keep it somewhere safe.</source>
-            <translation>سيطلب منك QGIS اختيار كلمة مرور رئيسية. تقفل هذه الكلمة كل عمليات تسجيل الدخول المحفوظة في QGIS ولا يمكن استرجاعها، لذا احتفظ بها في مكان آمن.</translation>
-        </message>
-        <message>
             <source>Cloud project ID</source>
             <translation>معرّف مشروع Cloud</translation>
-        </message>
-        <message>
-            <source>Shown next to the project name at the top of console.cloud.google.com.</source>
-            <translation>يظهر بجانب اسم المشروع في أعلى console.cloud.google.com.</translation>
-        </message>
-        <message>
-            <source>Type the ID of the Google Cloud project Earth Engine runs on.</source>
-            <translation>اكتب معرّف مشروع Google Cloud الذي يعمل عليه Earth Engine.</translation>
         </message>
         <message>
             <source>Open the Cloud console</source>
@@ -9352,14 +8156,6 @@ Thank you</source>
         <message>
             <source>Checking {project} with Earth Engine...</source>
             <translation>جارٍ فحص {project} مع Earth Engine...</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused the project {project} ({error}). Check the ID and your role on the project.</source>
-            <translation>رفض Earth Engine المشروع {project} ({error}). تحقق من المعرّف ومن دورك في المشروع.</translation>
-        </message>
-        <message>
-            <source>Earth Engine could not be reached ({error}). Check your connection or the proxy in QGIS (Settings &gt; Options &gt; Network).</source>
-            <translation>تعذّر الوصول إلى Earth Engine ({error}). تحقق من اتصالك أو من الوكيل (proxy) في QGIS (الإعدادات &gt; خيارات &gt; الشبكة).</translation>
         </message>
         <message>
             <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
@@ -9496,10 +8292,6 @@ Thank you</source>
             <translation>نقطة النهاية، اتركها فارغة لـ Amazon S3</translation>
         </message>
         <message>
-            <source>For {address}. A read-only key is enough: the AI agent only reads from it.</source>
-            <translation>لـ {address}. يكفي مفتاح للقراءة فقط: وكيل الذكاء الاصطناعي يقرأ منه فقط.</translation>
-        </message>
-        <message>
             <source>HMAC access key</source>
             <translation>مفتاح وصول HMAC</translation>
         </message>
@@ -9532,20 +8324,12 @@ Thank you</source>
             <translation>رُفضت المفاتيح</translation>
         </message>
         <message>
-            <source>Not saved. Fill in the fields, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>لم يُحفظ. املأ الحقول، وافتح خزنة QGIS بكلمة المرور الرئيسية عندما يطلبها QGIS.</translation>
-        </message>
-        <message>
             <source>Open {host}</source>
             <translation>فتح {host}</translation>
         </message>
         <message>
             <source>Password</source>
             <translation>كلمة المرور</translation>
-        </message>
-        <message>
-            <source>QGIS will ask you to choose a master password. It locks every sign-in saved in QGIS and cannot be recovered, so keep it somewhere safe.</source>
-            <translation>سيطلب منك QGIS اختيار كلمة مرور رئيسية. تقفل كل تسجيلات الدخول المحفوظة في QGIS ولا يمكن استرجاعها، فاحفظها في مكان آمن.</translation>
         </message>
         <message>
             <source>Region (optional)</source>
@@ -9580,10 +8364,6 @@ Thank you</source>
             <translation>اسم حساب التخزين</translation>
         </message>
         <message>
-            <source>Stored encrypted in QGIS on this computer, behind your QGIS master password. Never sent to TerraLab or the AI agent.</source>
-            <translation>يُخزَّن مشفّرًا في QGIS على هذا الحاسوب، خلف كلمة المرور الرئيسية لـ QGIS. لا يُرسل أبدًا إلى TerraLab أو إلى وكيل الذكاء الاصطناعي.</translation>
-        </message>
-        <message>
             <source>The keys could not be checked: {error}</source>
             <translation>تعذّر التحقق من المفاتيح: {error}</translation>
         </message>
@@ -9594,14 +8374,6 @@ Thank you</source>
         <message>
             <source>This bucket opens only with your access keys.</source>
             <translation>لا تُفتح هذه الحزمة إلا بمفاتيح الوصول الخاصة بك.</translation>
-        </message>
-        <message>
-            <source>This container opens only with your account key or a SAS token.</source>
-            <translation>لا تُفتح هذه الحاوية إلا بمفتاح حسابك أو برمز SAS.</translation>
-        </message>
-        <message>
-            <source>This file is not a service account key. In the Google Cloud console, open the service account, then Keys, Add key, JSON.</source>
-            <translation>هذا الملف ليس مفتاح حساب خدمة. في وحدة تحكم Google Cloud، افتح حساب الخدمة، ثم المفاتيح، ثم إضافة مفتاح، ثم JSON.</translation>
         </message>
         <message>
             <source>Use a SAS token instead</source>
@@ -9703,14 +8475,6 @@ Thank you</source>
             <translation>تتم القراءة بحسابك، ولهذا الطلب فقط.</translation>
         </message>
         <message>
-            <source>Read-only: the AI agent can open your files, never change or delete them.</source>
-            <translation>للقراءة فقط: يمكن لوكيل الذكاء الاصطناعي فتح ملفاتك، ولا يمكنه تعديلها أو حذفها أبدًا.</translation>
-        </message>
-        <message>
-            <source>Reading SharePoint sites needs one more permission. Your organization's admin may have to approve it.</source>
-            <translation>تحتاج قراءة مواقع SharePoint إلى إذن إضافي. قد يتعين على مسؤول مؤسستك الموافقة عليه.</translation>
-        </message>
-        <message>
             <source>Sign in again</source>
             <translation>تسجيل الدخول مرة أخرى</translation>
         </message>
@@ -9719,24 +8483,12 @@ Thank you</source>
             <translation>تسجيل الدخول باستخدام {name}</translation>
         </message>
         <message>
-            <source>The AI agent sees only the files you pick. Pick this one to let it open it.</source>
-            <translation>لا يرى وكيل الذكاء الاصطناعي إلا الملفات التي تختارها. اختر هذا الملف ليتمكن من فتحه.</translation>
-        </message>
-        <message>
             <source>Try again</source>
             <translation>حاول مرة أخرى</translation>
         </message>
         <message>
             <source>Use your {label} access?</source>
             <translation>استخدام وصولك إلى {label}؟</translation>
-        </message>
-        <message>
-            <source>You pick the files the AI agent may open. It sees nothing else in your Drive.</source>
-            <translation>أنت من يختار الملفات التي يمكن لوكيل الذكاء الاصطناعي فتحها. ولا يرى أي شيء آخر في Google Drive الخاص بك.</translation>
-        </message>
-        <message>
-            <source>Your sign-in stays in QGIS's encrypted vault on this computer. Never sent to TerraLab or the AI agent.</source>
-            <translation>يبقى تسجيل دخولك في خزنة QGIS المشفرة على هذا الكمبيوتر. ولا يُرسل أبدًا إلى TerraLab أو إلى وكيل الذكاء الاصطناعي.</translation>
         </message>
         <message>
             <source>{name} no longer accepts your saved sign-in.</source>
@@ -9766,16 +8518,8 @@ Thank you</source>
     <context>
         <name>RatingCard</name>
         <message>
-            <source>Add details (optional)</source>
-            <translation>أضف تفاصيل (اختياري)</translation>
-        </message>
-        <message>
             <source>Close</source>
             <translation>إغلاق</translation>
-        </message>
-        <message>
-            <source>Could not send. Try again.</source>
-            <translation>تعذر الإرسال. حاول مرة أخرى.</translation>
         </message>
         <message>
             <source>Not what I asked</source>
@@ -9784,10 +8528,6 @@ Thank you</source>
         <message>
             <source>Send</source>
             <translation>إرسال</translation>
-        </message>
-        <message>
-            <source>Tell us more (optional)</source>
-            <translation>أخبرنا بالمزيد (اختياري)</translation>
         </message>
         <message>
             <source>Thanks for the feedback</source>
@@ -9802,32 +8542,8 @@ Thank you</source>
             <translation>ما الذي حدث بشكل خاطئ؟</translation>
         </message>
         <message>
-            <source>What worked well?</source>
-            <translation>ما الذي عمل بشكل جيد؟</translation>
-        </message>
-        <message>
             <source>Wrong result</source>
             <translation>نتيجة خاطئة</translation>
-        </message>
-        <message>
-            <source>Your words are sent with this chat and recent logs.</source>
-            <translation>تُرسل كلماتك مع هذه المحادثة وأحدث السجلات.</translation>
-        </message>
-        <message>
-            <source>Add a comment</source>
-            <translation>أضف تعليقًا</translation>
-        </message>
-        <message>
-            <source>Ask the AI agent instead</source>
-            <translation>اسأل وكيل الذكاء الاصطناعي بدلًا من ذلك</translation>
-        </message>
-        <message>
-            <source>Message to the TerraLab team (optional)</source>
-            <translation>رسالة إلى فريق TerraLab (اختياري)</translation>
-        </message>
-        <message>
-            <source>Read by the TerraLab team, not by the AI agent. Sent with this chat and recent logs.</source>
-            <translation>يقرأها فريق TerraLab وليس وكيل الذكاء الاصطناعي. تُرسل مع هذه المحادثة وأحدث السجلات.</translation>
         </message>
     </context>
     <context>
@@ -9835,10 +8551,6 @@ Thank you</source>
         <message>
             <source>Delete this note</source>
             <translation>احذف هذه الملاحظة</translation>
-        </message>
-        <message>
-            <source>Edit this note</source>
-            <translation>عدّل هذه الملاحظة</translation>
         </message>
     </context>
     <context>
@@ -9883,6 +8595,14 @@ Thank you</source>
             <source>Open the properties of {layer} on the {tab} tab</source>
             <translation>فتح خصائص الطبقة {layer} في تبويب {tab}</translation>
         </message>
+        <message>
+            <source>Open the project's CRS settings</source>
+            <translation>فتح إعدادات نظام الإحداثيات للمشروع</translation>
+        </message>
+        <message>
+            <source>Project Properties › CRS</source>
+            <translation>خصائص المشروع › نظام الإحداثيات</translation>
+        </message>
     </context>
     <context>
         <name>OvertureExtract</name>
@@ -9919,14 +8639,6 @@ Thank you</source>
         <message>
             <source>The AI Agent plugin in QGIS listens only while you dictate a message, to turn your voice into text.</source>
             <translation>تستمع إضافة AI Agent في QGIS فقط أثناء إملاء رسالة، لتحويل صوتك إلى نص.</translation>
-        </message>
-        <message>
-            <source>Animate the mascot</source>
-            <translation>تحريك التميمة</translation>
-        </message>
-        <message>
-            <source>The AI agent's mark moves and follows the work. Off keeps it still.</source>
-            <translation>يتحرك شعار وكيل الذكاء الاصطناعي ويتابع العمل. عند الإيقاف يبقى ثابتاً.</translation>
         </message>
     </context>
     <context>
@@ -9971,20 +8683,8 @@ Thank you</source>
             <translation>لا يوجد اتصال بـ TerraLab، لذا لم يتم تحويل أي كلام إلى نص.</translation>
         </message>
         <message>
-            <source>No microphone found. Plug one in or check your sound settings.</source>
-            <translation>لم يتم العثور على ميكروفون. وصّل واحدًا أو تحقق من إعدادات الصوت.</translation>
-        </message>
-        <message>
             <source>No sound came from the microphone. Check that it is not muted.</source>
             <translation>لم يصل أي صوت من الميكروفون. تأكد من أنه غير مكتوم.</translation>
-        </message>
-        <message>
-            <source>No sound came from the microphone. In Windows settings, Privacy, Microphone, let desktop apps use it.</source>
-            <translation>لم يصل أي صوت من الميكروفون. في إعدادات Windows، الخصوصية، الميكروفون، اسمح لتطبيقات سطح المكتب باستخدامه.</translation>
-        </message>
-        <message>
-            <source>Nothing was heard. Speak closer to the microphone and try again.</source>
-            <translation>لم يُسمع شيء. تحدّث أقرب إلى الميكروفون وحاول مرة أخرى.</translation>
         </message>
         <message>
             <source>Open settings</source>
@@ -9995,28 +8695,12 @@ Thank you</source>
             <translation>توقف التسجيل عند {n} دقيقة، وهي أطول مدة ممكنة للتسجيل الواحد.</translation>
         </message>
         <message>
-            <source>That recording is too long to transcribe. Record a shorter one.</source>
-            <translation>هذا التسجيل طويل جدًا ليتم تحويله إلى نص. سجّل تسجيلًا أقصر.</translation>
-        </message>
-        <message>
-            <source>The microphone could not be opened. Check that no other app holds it, then try again.</source>
-            <translation>تعذّر فتح الميكروفون. تأكد من أن أي تطبيق آخر لا يستخدمه، ثم حاول مرة أخرى.</translation>
-        </message>
-        <message>
             <source>The microphone is blocked for QGIS in your system's privacy settings.</source>
             <translation>الميكروفون محظور على QGIS في إعدادات الخصوصية بنظامك.</translation>
         </message>
         <message>
-            <source>The microphone is off for "AI Agent for QGIS". Turn it on in System Settings, Privacy &amp; Security, Microphone.</source>
-            <translation>الميكروفون متوقف لـ "AI Agent for QGIS". فعّله في إعدادات النظام، الخصوصية والأمان، الميكروفون.</translation>
-        </message>
-        <message>
             <source>The recording could not be transcribed.</source>
             <translation>تعذّر تحويل التسجيل إلى نص.</translation>
-        </message>
-        <message>
-            <source>This QGIS installation cannot record sound, so dictation is not available here.</source>
-            <translation>لا يمكن لتثبيت QGIS هذا تسجيل الصوت، لذا الإملاء غير متاح هنا.</translation>
         </message>
         <message>
             <source>Too many recordings in a minute. Wait a little.</source>
@@ -10029,14 +8713,6 @@ Thank you</source>
         <message>
             <source>Try again</source>
             <translation>حاول مرة أخرى</translation>
-        </message>
-        <message>
-            <source>You reached today's dictation limit. It opens again tomorrow.</source>
-            <translation>وصلت إلى حد الإملاء اليوم. سيُفتح من جديد غدًا.</translation>
-        </message>
-        <message>
-            <source>macOS asked to use the microphone and got no answer. Press the microphone to see the question again.</source>
-            <translation>طلب macOS استخدام الميكروفون ولم يتلقَّ ردًا. اضغط على الميكروفون لرؤية السؤال مرة أخرى.</translation>
         </message>
         <message>
             <source>Microphone is off for "AI Agent for QGIS". Turn it on in System Settings &gt; Privacy &amp; Security &gt; Microphone.</source>
@@ -10074,6 +8750,14 @@ Thank you</source>
             <source>macOS asked about the microphone and got no answer. Press the microphone to ask again.</source>
             <translation>سأل macOS عن الميكروفون ولم يتلقَّ رداً. اضغط على الميكروفون ليسأل مجدداً.</translation>
         </message>
+        <message>
+            <source>Stop dictation</source>
+            <translation>إيقاف الإملاء</translation>
+        </message>
+        <message>
+            <source>Stop, keep the words</source>
+            <translation>إيقاف مع الاحتفاظ بالكلمات</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -10084,10 +8768,6 @@ Thank you</source>
     </context>
     <context>
         <name>TransformationRow</name>
-        <message>
-            <source>A more accurate one ({accuracy}) needs a grid file this QGIS does not have.</source>
-            <translation>يتطلب تحويل أدق ({accuracy}) ملف شبكة غير موجود في نسخة QGIS هذه.</translation>
-        </message>
         <message>
             <source>Change in Project Properties</source>
             <translation>التغيير في خصائص المشروع</translation>
@@ -10132,16 +8812,48 @@ Thank you</source>
             <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
             <translation>التحويل الأدق ({accuracy}) يحتاج ملف شبكة لا يملكه QGIS.</translation>
         </message>
+        <message>
+            <source>CRS in Project Properties</source>
+            <translation>نظام الإحداثيات في خصائص المشروع</translation>
+        </message>
+        <message>
+            <source>Display CRS changed from {before} to {after}. Layer files were not modified.</source>
+            <translation>تغيّر نظام إحداثيات العرض من {before} إلى {after}. لم تُعدَّل ملفات الطبقات.</translation>
+        </message>
+        <message>
+            <source>Move back to the original area before restoring {crs}</source>
+            <translation>عُد إلى المنطقة الأصلية قبل استعادة {crs}</translation>
+        </message>
+        <message>
+            <source>Project CRS</source>
+            <translation>نظام إحداثيات المشروع</translation>
+        </message>
+        <message>
+            <source>Project CRS already changed</source>
+            <translation>تغيّر نظام إحداثيات المشروع بالفعل</translation>
+        </message>
+        <message>
+            <source>Project CRS: {what}</source>
+            <translation>نظام إحداثيات المشروع: {what}</translation>
+        </message>
+        <message>
+            <source>Restore {crs}</source>
+            <translation>استعادة {crs}</translation>
+        </message>
+        <message>
+            <source>Restored {crs}</source>
+            <translation>تمت استعادة {crs}</translation>
+        </message>
+        <message>
+            <source>Transformations</source>
+            <translation>التحويلات</translation>
+        </message>
     </context>
     <context>
         <name>SelectionLine</name>
         <message>
             <source>Leave the selection out of this message</source>
             <translation>استبعد التحديد من هذه الرسالة</translation>
-        </message>
-        <message>
-            <source>The AI agent sees this selection with your message, along with the map view and the project's layers.</source>
-            <translation>يرى وكيل الذكاء الاصطناعي هذا التحديد مع رسالتك، إلى جانب عرض الخريطة وطبقات المشروع.</translation>
         </message>
         <message>
             <source>{layer} · 1 feature selected</source>
@@ -10166,6 +8878,14 @@ Thank you</source>
         <message>
             <source>Open</source>
             <translation>فتح</translation>
+        </message>
+        <message>
+            <source>Delete chat</source>
+            <translation>حذف المحادثة</translation>
+        </message>
+        <message>
+            <source>Delete chat: {title}</source>
+            <translation>حذف المحادثة: {title}</translation>
         </message>
     </context>
     <context>
@@ -10406,10 +9126,6 @@ Thank you</source>
             <translation>قراءة فقط</translation>
         </message>
         <message>
-            <source>What AI Agent reads there is sent to the AI model. Kept for this project.</source>
-            <translation>ما يقرؤه AI Agent هناك يُرسل إلى نموذج الذكاء الاصطناعي. يُحفظ لهذا المشروع.</translation>
-        </message>
-        <message>
             <source>What AI Agent reads there goes to the AI model. Kept for this project.</source>
             <translation>ما يقرؤه AI Agent هناك يذهب إلى نموذج الذكاء الاصطناعي. يُحفظ لهذا المشروع.</translation>
         </message>
@@ -10440,10 +9156,6 @@ Thank you</source>
             <translation>المجلدات التي يمكن لـ AI Agent فتحها في هذا المشروع</translation>
         </message>
         <message>
-            <source>The project folder and its layers' folders are always open for reading.</source>
-            <translation>مجلد المشروع ومجلدات طبقاته مفتوحة دائماً للقراءة.</translation>
-        </message>
-        <message>
             <source>The project folder and its layers' folders are always readable.</source>
             <translation>مجلد المشروع ومجلدات طبقاته قابلة للقراءة دائماً.</translation>
         </message>
@@ -10466,14 +9178,6 @@ Thank you</source>
     <context>
         <name>AIAgentRecovery</name>
         <message>
-            <source>QGIS closed during a run. {n} layer(s) of unsaved work came back in the group "{group}". Save them to keep them.</source>
-            <translation>أُغلق QGIS أثناء التشغيل. عادت {n} طبقة من العمل غير المحفوظ في المجموعة "{group}". احفظها للاحتفاظ بها.</translation>
-        </message>
-        <message>
-            <source>Some unsaved work could not be put back. Its copy is kept in {folder}.</source>
-            <translation>تعذّرت استعادة بعض العمل غير المحفوظ. نسخته محفوظة في {folder}.</translation>
-        </message>
-        <message>
             <source>{name} (unsaved edits kept)</source>
             <translation>{name} (التعديلات غير المحفوظة محفوظة)</translation>
         </message>
@@ -10484,6 +9188,527 @@ Thank you</source>
         <message>
             <source>Some unsaved work could not be restored. A copy is in {folder}.</source>
             <translation>تعذرت استعادة بعض العمل غير المحفوظ. توجد نسخة في {folder}.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ImageAsk</name>
+        <message>
+            <source>1 comment</source>
+            <translation>تعليق واحد</translation>
+        </message>
+        <message>
+            <source>1 mark</source>
+            <translation>علامة واحدة</translation>
+        </message>
+        <message>
+            <source>Draw or comment on the zone before generating</source>
+            <translation>ارسم أو علّق على المنطقة قبل الإنشاء</translation>
+        </message>
+        <message>
+            <source>Edited</source>
+            <translation>معدّلة</translation>
+        </message>
+        <message>
+            <source>Generate an image</source>
+            <translation>إنشاء صورة</translation>
+        </message>
+        <message>
+            <source>Guide</source>
+            <translation>دليل</translation>
+        </message>
+        <message>
+            <source>Mark up the zone</source>
+            <translation>ضع علامات على المنطقة</translation>
+        </message>
+        <message>
+            <source>Show the zone on the map</source>
+            <translation>أظهر المنطقة على الخريطة</translation>
+        </message>
+        <message>
+            <source>Show {name} in the Layers panel</source>
+            <translation>أظهر {name} في لوحة الطبقات</translation>
+        </message>
+        <message>
+            <source>{n} comments</source>
+            <translation>{n} تعليقات</translation>
+        </message>
+        <message>
+            <source>{n} marks</source>
+            <translation>{n} علامات</translation>
+        </message>
+    </context>
+    <context>
+        <name>ImageCard</name>
+        <message>
+            <source>Bad image</source>
+            <translation>صورة سيئة</translation>
+        </message>
+        <message>
+            <source>Compare before and after on the map</source>
+            <translation>قارن قبل وبعد على الخريطة</translation>
+        </message>
+        <message>
+            <source>Good image</source>
+            <translation>صورة جيدة</translation>
+        </message>
+        <message>
+            <source>Image failed</source>
+            <translation>فشلت الصورة</translation>
+        </message>
+        <message>
+            <source>Image not added</source>
+            <translation>لم تُضف الصورة</translation>
+        </message>
+        <message>
+            <source>It was counted, but its layer could not be added.</source>
+            <translation>تم احتسابها، لكن تعذّرت إضافة طبقتها.</translation>
+        </message>
+        <message>
+            <source>Layer removed</source>
+            <translation>أُزيلت الطبقة</translation>
+        </message>
+        <message>
+            <source>No images left this month</source>
+            <translation>لا توجد صور متبقية هذا الشهر</translation>
+        </message>
+        <message>
+            <source>Nothing was counted.</source>
+            <translation>لم يُحتسب شيء.</translation>
+        </message>
+        <message>
+            <source>Put the layer back</source>
+            <translation>أعد الطبقة</translation>
+        </message>
+        <message>
+            <source>Regenerate</source>
+            <translation>إعادة الإنشاء</translation>
+        </message>
+        <message>
+            <source>Show the image on the map</source>
+            <translation>أظهر الصورة على الخريطة</translation>
+        </message>
+        <message>
+            <source>{m} m/px</source>
+            <translation>{m} م/بكسل</translation>
+        </message>
+        <message>
+            <source>{used} of {limit} used, back on {date}.</source>
+            <translation>استُخدم {used} من {limit}، وتعود في {date}.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ImageMarkup</name>
+        <message>
+            <source>Add a comment…</source>
+            <translation>أضف تعليقًا…</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>إلغاء</translation>
+        </message>
+        <message>
+            <source>Click the image to comment</source>
+            <translation>انقر على الصورة للتعليق</translation>
+        </message>
+        <message>
+            <source>Colour</source>
+            <translation>اللون</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>تعليق</translation>
+        </message>
+        <message>
+            <source>Draw</source>
+            <translation>رسم</translation>
+        </message>
+        <message>
+            <source>Edit before generating</source>
+            <translation>عدّل قبل الإنشاء</translation>
+        </message>
+        <message>
+            <source>Edited</source>
+            <translation>معدّلة</translation>
+        </message>
+        <message>
+            <source>Fit</source>
+            <translation>ملاءمة</translation>
+        </message>
+        <message>
+            <source>Fit to window</source>
+            <translation>ملاءمة النافذة</translation>
+        </message>
+        <message>
+            <source>Image to mark</source>
+            <translation>الصورة المراد وضع علامات عليها</translation>
+        </message>
+        <message>
+            <source>Move the image (or hold Space)</source>
+            <translation>حرّك الصورة (أو اضغط مع الاستمرار على Space)</translation>
+        </message>
+        <message>
+            <source>Reference</source>
+            <translation>مرجع</translation>
+        </message>
+        <message>
+            <source>Undo</source>
+            <translation>تراجع</translation>
+        </message>
+        <message>
+            <source>Use</source>
+            <translation>استخدم</translation>
+        </message>
+        <message>
+            <source>Zoom in</source>
+            <translation>تكبير</translation>
+        </message>
+        <message>
+            <source>Zoom out</source>
+            <translation>تصغير</translation>
+        </message>
+    </context>
+    <context>
+        <name>ImageSources</name>
+        <message>
+            <location filename="src/geoai/refs.py" />
+            <source>Reference: the image draws on it</source>
+            <translation>مرجع: تستند الصورة إليها</translation>
+        </message>
+        <message>
+            <location filename="src/geoai/refs.py" />
+            <source>The base: the image starts from this layer</source>
+            <translation>الأساس: تنطلق الصورة من هذه الطبقة</translation>
+        </message>
+        <message>
+            <location filename="src/geoai/refs.py" />
+            <source>Visible layers</source>
+            <translation>الطبقات المرئية</translation>
+        </message>
+        <message>
+            <location filename="src/geoai/refs.py" />
+            <source>Zoom to {name}</source>
+            <translation>تكبير إلى {name}</translation>
+        </message>
+        <message>
+            <location filename="src/geoai/refs.py" />
+            <source>· {n} references</source>
+            <translation>· {n} مراجع</translation>
+        </message>
+    </context>
+    <context>
+        <name>ToolsPage</name>
+        <message>
+            <source>Back to Tools</source>
+            <translation>العودة إلى الأدوات</translation>
+        </message>
+        <message>
+            <source>Built in</source>
+            <translation>مدمجة</translation>
+        </message>
+        <message>
+            <source>Examples</source>
+            <translation>الأمثلة</translation>
+        </message>
+        <message>
+            <source>Includes</source>
+            <translation>تتضمن</translation>
+        </message>
+        <message>
+            <source>Loading what AI Agent can do...</source>
+            <translation>جارٍ تحميل ما يستطيع AI Agent فعله...</translation>
+        </message>
+        <message>
+            <source>No tool matches this search.</source>
+            <translation>لا توجد أداة تطابق هذا البحث.</translation>
+        </message>
+        <message>
+            <source>Search tools</source>
+            <translation>ابحث في الأدوات</translation>
+        </message>
+        <message>
+            <source>Tools</source>
+            <translation>الأدوات</translation>
+        </message>
+        <message>
+            <source>What AI Agent can use in QGIS.</source>
+            <translation>ما يمكن أن يستخدمه AI Agent في QGIS.</translation>
+        </message>
+        <message>
+            <source>Your QGIS plugins</source>
+            <translation>إضافات QGIS لديك</translation>
+        </message>
+        <message>
+            <source>More plugins AI Agent can use</source>
+            <translation>المزيد من الإضافات التي يستطيع AI Agent استخدامها</translation>
+        </message>
+        <message>
+            <source>Terrain and hydrology</source>
+            <translation>التضاريس والهيدرولوجيا</translation>
+        </message>
+        <message>
+            <source>Imagery and land cover</source>
+            <translation>الصور والغطاء الأرضي</translation>
+        </message>
+        <message>
+            <source>Networks and movement</source>
+            <translation>الشبكات والحركة</translation>
+        </message>
+        <message>
+            <source>Spatial analysis</source>
+            <translation>التحليل المكاني</translation>
+        </message>
+        <message>
+            <source>Data and export</source>
+            <translation>البيانات والتصدير</translation>
+        </message>
+        <message>
+            <source>Install</source>
+            <translation>تثبيت</translation>
+        </message>
+        <message>
+            <source>Install {}</source>
+            <translation>تثبيت {}</translation>
+        </message>
+        <message>
+            <source>Install {} from the QGIS Plugin Manager</source>
+            <translation>تثبيت {} من مدير إضافات QGIS</translation>
+        </message>
+        <message>
+            <source>Open {} in the QGIS Plugin Manager</source>
+            <translation>افتح {} في مدير إضافات QGIS</translation>
+        </message>
+        <message>
+            <source>%n examples in Library</source>
+            <translation>%n أمثلة في المكتبة</translation>
+        </message>
+        <message>
+            <source>1 example in Library</source>
+            <translation>مثال واحد في المكتبة</translation>
+        </message>
+        <message>
+            <source>How it works</source>
+            <translation>كيف يعمل</translation>
+        </message>
+        <message>
+            <source>How to trigger</source>
+            <translation>كيفية التشغيل</translation>
+        </message>
+        <message>
+            <source>Included, ready to use</source>
+            <translation>مضمّن وجاهز للاستخدام</translation>
+        </message>
+        <message>
+            <source>Just ask in chat</source>
+            <translation>اطلب في المحادثة فقط</translation>
+        </message>
+        <message>
+            <source>Output</source>
+            <translation>المخرجات</translation>
+        </message>
+        <message>
+            <source>Puts this prompt in the chat box, ready to run.</source>
+            <translation>يضع هذا الطلب في مربع الدردشة جاهزًا للتشغيل.</translation>
+        </message>
+        <message>
+            <source>Ready</source>
+            <translation>جاهز</translation>
+        </message>
+        <message>
+            <source>See examples with {name}</source>
+            <translation>عرض أمثلة باستخدام {name}</translation>
+        </message>
+        <message>
+            <source>Setup</source>
+            <translation>الإعداد</translation>
+        </message>
+        <message>
+            <source>Try asking</source>
+            <translation>جرّب أن تسأل</translation>
+        </message>
+        <message>
+            <source>Try in chat</source>
+            <translation>جرّبه في المحادثة</translation>
+        </message>
+        <message>
+            <source>Just ask in chat, or type @{name}</source>
+            <translation>اطلب في المحادثة فقط، أو اكتب @{name}</translation>
+        </message>
+    </context>
+    <context>
+        <name>EuFlag</name>
+        <message>
+            <source>European Union flag</source>
+            <translation>علم الاتحاد الأوروبي</translation>
+        </message>
+    </context>
+    <context>
+        <name>TeamQuestions</name>
+        <message>
+            <source>1 to 10</source>
+            <translation>من 1 إلى 10</translation>
+        </message>
+        <message>
+            <source>11 to 50</source>
+            <translation>من 11 إلى 50</translation>
+        </message>
+        <message>
+            <source>250+</source>
+            <translation>250+</translation>
+        </message>
+        <message>
+            <source>51 to 250</source>
+            <translation>من 51 إلى 250</translation>
+        </message>
+        <message>
+            <source>AI Agent for your team</source>
+            <translation>AI Agent لفريقك</translation>
+        </message>
+        <message>
+            <source>Back</source>
+            <translation>رجوع</translation>
+        </message>
+        <message>
+            <source>Book a time</source>
+            <translation>احجز موعدًا</translation>
+        </message>
+        <message>
+            <source>Engineering firm</source>
+            <translation>مكتب هندسي</translation>
+        </message>
+        <message>
+            <source>Enter your company's name.</source>
+            <translation>أدخل اسم شركتك.</translation>
+        </message>
+        <message>
+            <source>Free demo or team training, 20 minutes</source>
+            <translation>عرض مجاني أو تدريب للفريق، 20 دقيقة</translation>
+        </message>
+        <message>
+            <source>How many people work at your company?</source>
+            <translation>كم شخصًا يعمل في شركتك؟</translation>
+        </message>
+        <message>
+            <source>NGO or research</source>
+            <translation>منظمة أو بحث</translation>
+        </message>
+        <message>
+            <source>Opens in your browser</source>
+            <translation>يُفتح في متصفحك</translation>
+        </message>
+        <message>
+            <source>Other company</source>
+            <translation>شركة أخرى</translation>
+        </message>
+        <message>
+            <source>Public body</source>
+            <translation>جهة حكومية</translation>
+        </message>
+        <message>
+            <source>Request sent</source>
+            <translation>تم إرسال الطلب</translation>
+        </message>
+        <message>
+            <source>Send</source>
+            <translation>إرسال</translation>
+        </message>
+        <message>
+            <source>Sending your team request</source>
+            <translation>جارٍ إرسال طلب فريقك</translation>
+        </message>
+        <message>
+            <source>This email address is not valid.</source>
+            <translation>عنوان البريد الإلكتروني هذا غير صالح.</translation>
+        </message>
+        <message>
+            <source>We opened our contact form in your browser.</source>
+            <translation>فتحنا نموذج الاتصال الخاص بنا في متصفحك.</translation>
+        </message>
+        <message>
+            <source>We reply within one working day.</source>
+            <translation>نرد خلال يوم عمل واحد.</translation>
+        </message>
+        <message>
+            <source>What kind of organization?</source>
+            <translation>ما نوع المؤسسة؟</translation>
+        </message>
+        <message>
+            <source>With Grégoire Bruneau, for everyone interested at your company</source>
+            <translation>مع Grégoire Bruneau، لكل المهتمين في شركتك</translation>
+        </message>
+        <message>
+            <source>Work email (optional)</source>
+            <translation>البريد المهني (اختياري)</translation>
+        </message>
+        <message>
+            <source>Your company</source>
+            <translation>شركتك</translation>
+        </message>
+        <message>
+            <source>Your request did not go through. Try again.</source>
+            <translation>لم يصل طلبك. حاول مرة أخرى.</translation>
+        </message>
+        <message>
+            <source>{n}/3</source>
+            <translation>{n}/3</translation>
+        </message>
+        <message>
+            <source>Last step: where can we reach you?</source>
+            <translation>الخطوة الأخيرة: كيف نتواصل معك؟</translation>
+        </message>
+    </context>
+    <context>
+        <name>MemoryButton</name>
+        <message>
+            <source>Memory updated</source>
+            <translation>تم تحديث الذاكرة</translation>
+        </message>
+    </context>
+    <context>
+        <name>_MemorySheet</name>
+        <message>
+            <source>Manage memory</source>
+            <translation>إدارة الذاكرة</translation>
+        </message>
+        <message>
+            <source>Undo</source>
+            <translation>تراجع</translation>
+        </message>
+    </context>
+    <context>
+        <name>_NotesSheet</name>
+        <message>
+            <source>Delete all</source>
+            <translation>حذف الكل</translation>
+        </message>
+        <message>
+            <source>Done</source>
+            <translation>تم</translation>
+        </message>
+        <message>
+            <source>No notes yet.</source>
+            <translation>لا توجد ملاحظات بعد.</translation>
+        </message>
+        <message>
+            <source>Saved notes</source>
+            <translation>الملاحظات المحفوظة</translation>
+        </message>
+    </context>
+    <context>
+        <name>InfoButton</name>
+        <message>
+            <source>More information</source>
+            <translation>مزيد من المعلومات</translation>
+        </message>
+        <message>
+            <source>More information: {topic}</source>
+            <translation>مزيد من المعلومات: {topic}</translation>
+        </message>
+    </context>
+    <context>
+        <name>_ThemeFilterBar</name>
+        <message>
+            <source>All</source>
+            <translation>الكل</translation>
         </message>
     </context>
 </TS>

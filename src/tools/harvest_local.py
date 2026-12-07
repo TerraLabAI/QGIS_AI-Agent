@@ -38,6 +38,7 @@ from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 
 from ..core import geodata_rules, security
 from ..core.context_layers import canvas_bbox_4326
+from ..core.crs_ref import ensure_osr_proj_paths, osr_wgs84
 from ..core.logger import log, log_warning
 from ..core.numbers import as_int
 from ..core.settings import state_dir
@@ -239,9 +240,8 @@ def _to_4326(minx, miny, maxx, maxy, srs):
         if abs(minx) <= 180 and abs(maxx) <= 180 and abs(miny) <= 90 and abs(maxy) <= 90:
             return [minx, miny, maxx, maxy]
         return None
-    target = osr.SpatialReference()
-    target.ImportFromEPSG(4326)
-    target.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    ensure_osr_proj_paths(osr)
+    target = osr_wgs84(osr)
     source = srs.Clone()
     source.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
     if source.IsSame(target):

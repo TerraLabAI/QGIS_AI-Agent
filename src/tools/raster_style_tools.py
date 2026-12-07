@@ -11,7 +11,6 @@ from ..core.numbers import as_int
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
 from ._layers import resolve_layer
 from .colour_text import qcolor_from_text
-from .style_tools import _previous_style_keys, _style_to_put_back
 
 
 def _color(value):
@@ -40,6 +39,8 @@ def _validate(args):
         return None, tool_error(f"Layer {args.get('layer_name')!r} was not found.", "LAYER_NOT_FOUND")
     if not isinstance(layer, QgsRasterLayer):
         return None, tool_error("This tool needs a raster layer.", "INVALID_ARGS")
+    if not layer.isValid() or layer.dataProvider() is None:
+        return None, tool_error("This raster layer is not readable right now.", "EXECUTION_FAILED")
     band = as_int(args.get("band") or 1)
     if band is None:
         return None, tool_error("band must be a positive integer.", "INVALID_ARGS")
@@ -71,6 +72,8 @@ def _set_raster_class_style(args):
     layer, band, values = validated
     classes = [QgsPalettedRasterRenderer.Class(value, color, label) for value, color, label in values]
     renderer = QgsPalettedRasterRenderer(layer.dataProvider(), band, classes)
+    from .style_tools import _previous_style_keys, _style_to_put_back
+
     previous = _style_to_put_back(layer)
     layer.setRenderer(renderer)
     layer.triggerRepaint()

@@ -72,6 +72,7 @@ class _State:
         self.thread_id = ""
         self.stopped = False
         self.generation = 0
+        self.restoring = 0
 
 
 _STATE = _State()
@@ -266,11 +267,26 @@ def _drop_own() -> None:
 
 def project_cleared() -> None:
 
+
     _STATE.generation += 1
     _STATE.dirty = False
     if _STATE.timer is not None:
         _STATE.timer.stop()
-    _drop_own()
+    if not _STATE.restoring:
+        _drop_own()
+
+
+@contextlib.contextmanager
+def restoring():
+
+
+    _STATE.restoring += 1
+    try:
+        yield
+    finally:
+        _STATE.restoring -= 1
+        if not _STATE.restoring:
+            note_change()
 
 
 def shutdown() -> None:

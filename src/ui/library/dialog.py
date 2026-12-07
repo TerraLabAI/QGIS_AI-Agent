@@ -48,8 +48,6 @@
 
 
 
-
-
 from __future__ import annotations
 
 from qgis.PyQt.QtCore import QEvent, Qt, QTimer, pyqtSignal
@@ -60,6 +58,7 @@ from ...core import source_rows
 from ...core.served_state import watch_connectors
 from ..connector_page import ConnectorPage
 from ..connectors_page import (
+    LOCAL_KEY,
     POPULAR_KEY,
     ConnectorsPage,
     cases_of,
@@ -68,7 +67,7 @@ from ..connectors_page import (
     sources_by_id,
 )
 from ..font_scale import apply_font_scale_to_tree
-from ..shared import QShortcut, size_within_screen, tr
+from ..shared import QShortcut, size_to_screen, tr
 from ..style import with_platform_font
 from ..use_cases import use_case_group_looks, use_case_groups, use_cases
 from . import common as C
@@ -85,7 +84,6 @@ SOURCES_KEY = "__sources__"
 
 
 _SHELF_PREFIX = "__shelf__:"
-_REDIRECT_KEY = "__redirect__"
 
 class ExamplesDialog(QDialog):
 
@@ -111,7 +109,9 @@ class ExamplesDialog(QDialog):
         self.setModal(True)
         self.setStyleSheet(C.page_qss("AIAgentExamplesDialog"))
         with_platform_font(self)
-        size_within_screen(self, C.px(C.DIALOG_W), C.px(C.DIALOG_H), C.px(760), C.px(480))
+        size_to_screen(self, "library", base=(C.px(C.DIALOG_W), C.px(C.DIALOG_H)),
+                       share=(0.75, 0.85), cap=(C.px(1600), C.px(1100)),
+                       minimum=(C.px(760), C.px(480)))
 
         self._cases = list(use_cases())
         self._group_rows = list(use_case_groups())
@@ -160,6 +160,7 @@ class ExamplesDialog(QDialog):
         self._source.crumb_requested.connect(self._on_crumb)
         self._source.prompt_chosen.connect(self._on_source_prompt)
         self._source.example_opened.connect(self.open_case)
+        self._source.examples_requested.connect(self.open_source_examples)
         self._source.connector_opened.connect(self.open_connector)
         self._source.section_opened.connect(self._open_section)
         self._pages.addWidget(QWidget(right))
@@ -184,40 +185,32 @@ class ExamplesDialog(QDialog):
 
     def _build_rail(self) -> LibraryRail:
 
+        places = [
+            (HOME_KEY, "image", tr("Examples")),
+            (SOURCES_KEY, "globe", tr("Data")),
+        ]
+        active = places[1] if self._place == SOURCES_KEY else places[0]
+        initial = self._group_rows if self._place == HOME_KEY else []
+        rail = LibraryRail(active, initial, self, self._looks if initial else {}, places=places)
         if self._place == SOURCES_KEY:
-            rail = LibraryRail((SOURCES_KEY, "globe", tr("Data sources")), [], self)
-            rail.add_redirect(_REDIRECT_KEY, "image", tr("Examples"))
-        else:
-            rail = LibraryRail((HOME_KEY, "image", tr("Examples")),
-                               self._group_rows, self, self._looks)
-            rail.add_redirect(_REDIRECT_KEY, "globe", tr("Data sources"))
+            rail.set_groups(HOME_KEY, self._group_rows, self._looks)
         rail.selected.connect(self._on_rail)
         self._rail = rail
         self._set_shelves()
+        rail.set_place(self._place)
         return rail
 
     def switch_place(self, place: str) -> None:
 
-
         place = SOURCES_KEY if place == SOURCES_KEY else HOME_KEY
         if place == self._place:
             return
-        self.setUpdatesEnabled(False)
-        try:
-            self._place = place
-            self._home_page = _SOURCES_PAGE if place == SOURCES_KEY else _GRID_PAGE
-            self.setWindowTitle(tr("Data sources") if place == SOURCES_KEY else tr("Examples"))
-            old = self._rail
-            rail = self._build_rail()
-            self._root.replaceWidget(old, rail)
-            old.hide()
-            old.setParent(None)
-            old.deleteLater()
-            apply_font_scale_to_tree(rail)
-            self._history = []
-            self._on_rail(place)
-        finally:
-            self.setUpdatesEnabled(True)
+        self._place = place
+        self._home_page = _SOURCES_PAGE if place == SOURCES_KEY else _GRID_PAGE
+        self.setWindowTitle(tr("Data sources") if place == SOURCES_KEY else tr("Examples"))
+        self._rail.set_place(place)
+        self._history = []
+        self._on_rail(place)
 
     def eventFilter(self, watched, event):  # noqa: N802
 
@@ -283,11 +276,13 @@ class ExamplesDialog(QDialog):
         page = self._pages.currentIndex()
         return (bar.value() if bar is not None else 0,
                 field.text() if field is not None else "",
-                self._home.group() if page == _GRID_PAGE else "")
+                self._home.group() if page == _GRID_PAGE else "",
+                self._home.active_filter() if page == _GRID_PAGE else None)
 
     def _restore(self, page: int, payload, snap: tuple) -> None:
 
-        scroll, query, group = snap
+        scroll, query, group = snap[:3]
+        active_filter = snap[3] if len(snap) > 3 else None
         if page == _DETAIL_PAGE and payload is not None:
             self._show_case(payload)
         elif page == _SOURCE_PAGE and payload is not None:
@@ -303,7 +298,10 @@ class ExamplesDialog(QDialog):
                 self._section.search_field().setText(query)
         elif page == _GRID_PAGE:
             field = self._home.search_field()
-            self._home.set_group(group)
+            if active_filter is not None:
+                self._home.set_filter(*active_filter)
+            else:
+                self._home.set_group(group)
             if query:
                 field.blockSignals(True)
                 field.setText(query)
@@ -312,9 +310,11 @@ class ExamplesDialog(QDialog):
         self._go(page, payload, push=False)
         bar = self._scroll_bar()
         if bar is not None:
+            from ...core.qt_compat import qt_deleted
 
 
-            QTimer.singleShot(0, lambda: bar.setValue(min(scroll, bar.maximum())))
+
+            QTimer.singleShot(0, lambda b=bar, s=scroll: None if qt_deleted(b) else b.setValue(min(s, b.maximum())))
 
     def _name_of(self, page: int, payload, snap: tuple) -> str:
         if page == _DETAIL_PAGE:
@@ -330,9 +330,11 @@ class ExamplesDialog(QDialog):
         if page == _SECTION_PAGE:
             return next((text for key, text in shelves(list(self._connectors.values()))
                          if key == payload), str(payload or ""))
-        if snap[1].strip():
+        if snap and len(snap) > 3 and snap[3] is not None:
+            return str(snap[3][0] or tr("Examples"))
+        if snap and snap[1].strip():
             return tr("Results for \u201c{query}\u201d").format(query=snap[1].strip())
-        return self._group_label(snap[2]) if snap[2] else tr("Examples")
+        return self._group_label(snap[2]) if (snap and snap[2]) else tr("Examples")
 
     def _roots(self, page: int, payload) -> list:
 
@@ -446,14 +448,19 @@ class ExamplesDialog(QDialog):
         for key, text in shelves(rows):
             rail_key = _SHELF_PREFIX + key
             groups.append((rail_key, text))
-            glyph = "trending" if key == POPULAR_KEY else C.category_glyph(key)
-            looks[rail_key] = (glyph, C.accent_of(key))
+            if key == LOCAL_KEY:
+                glyph, accent = "pin", C.accent_of("national")
+            elif key == POPULAR_KEY:
+                glyph, accent = "trending", C.accent_of(key)
+            else:
+                glyph, accent = C.category_glyph(key), C.accent_of(key)
+            looks[rail_key] = (glyph, accent)
         self._rail.set_groups(SOURCES_KEY, groups, looks)
 
     def _on_rail(self, key: str) -> None:
 
-        if key == _REDIRECT_KEY:
-            self.switch_place(HOME_KEY if self._place == SOURCES_KEY else SOURCES_KEY)
+        if key in (HOME_KEY, SOURCES_KEY) and key != self._place:
+            self.switch_place(key)
             return
         self._history = []
         if key == SOURCES_KEY:
@@ -461,8 +468,18 @@ class ExamplesDialog(QDialog):
             self._directory.focus_search()
             return
         if key.startswith(_SHELF_PREFIX):
+            if self._place != SOURCES_KEY:
+                self._place = SOURCES_KEY
+                self._home_page = _SOURCES_PAGE
+                self.setWindowTitle(tr("Data sources"))
+                self._rail.set_place(SOURCES_KEY)
             self._open_section(key[len(_SHELF_PREFIX):], push=False)
             return
+        if self._place != HOME_KEY:
+            self._place = HOME_KEY
+            self._home_page = _GRID_PAGE
+            self.setWindowTitle(tr("Examples"))
+            self._rail.set_place(HOME_KEY)
         self._home.set_group("" if key == HOME_KEY else key)
         self._drop_focus()
         self._go(_GRID_PAGE, push=False)
@@ -489,6 +506,27 @@ class ExamplesDialog(QDialog):
 
     def _group_label(self, key: str) -> str:
         return next((text for k, text in self._group_rows if k == key), key)
+
+    def open_filtered_examples(self, title: str, cases: list, root: str = "") -> None:
+
+        if not cases:
+            return
+        self._place = HOME_KEY
+        self._home_page = _GRID_PAGE
+        self.setWindowTitle(tr("Examples"))
+        self._rail.set_place(HOME_KEY)
+        self._home.set_filter(title, cases, root=root)
+        self._go(_GRID_PAGE, payload=("filter", str(title or "")), push=self.isVisible())
+
+    def open_source_examples(self, source_id: str) -> None:
+
+        source = self._connectors.get(str(source_id)) or {}
+        name = str(source.get("name") or source_id)
+        mine = [c for c in cases_of(str(source_id), self._cases)
+                if str((list(getattr(c, "connectors", ()) or []) or [""])[0]) == str(source_id)]
+        if not mine:
+            return
+        self.open_filtered_examples(name, mine, root=tr("Examples"))
 
     def open_sources(self) -> None:
 
@@ -565,6 +603,7 @@ class ExamplesDialog(QDialog):
         page.section_opened.connect(self._open_section)
         page.crumb_requested.connect(self._on_crumb)
         page.ask_requested.connect(self._on_ask)
+        page.prompt_chosen.connect(self._on_source_prompt)
         page.search_field().installEventFilter(self)
         old = self._pages.widget(slot)
         self._pages.insertWidget(slot, page)

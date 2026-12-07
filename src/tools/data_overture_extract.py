@@ -5,12 +5,15 @@
 from __future__ import annotations
 
 import json
+import math
 import os
+import time
 
 from qgis.core import QgsProject, QgsTask, QgsVectorLayer
 
 from ..core import background, geodata_rules, layer_order, limits, net
 from ..core.background import run_on_main_thread
+from ..core.crs_ref import osr_wgs84
 from ..core.host_platform import remove_quietly, remove_tree
 from ..core.layer_release import register_task
 from ..core.logger import log_warning
@@ -22,7 +25,14 @@ from . import volume_guard
 from .data_common import _bbox_km2, _footprint_box, _vector_source_from_features, close_dataset
 from .data_inspect import _VSICURL_TIMEOUT_S, _human_bytes, _tune_gdal_for_range_reads
 from .data_osm_geometry import _LIFTED_CHECK_EVERY, _LIFTED_FAMILIES, _beyond_bbox
-from .data_outline import _OUTLINE_PRECISION_DEG, _outline_contains, _outline_shape, _polys_bbox, _prepared
+from .data_outline import (
+    _OUTLINE_PRECISION_DEG,
+    _outline_contains,
+    _outline_shape,
+    _outline_shape_with_exact,
+    _polys_bbox,
+    _prepared,
+)
 from .data_overture import (
     _CLIP_CHECK_EVERY,
     _OVERTURE_MAX_KM2,
@@ -137,8 +147,6 @@ def _lifted_deadline() -> float:
 
 
 
-    import time
-
     budget = min(float(limits.current("OVERTURE_LIFTED_READ_SECONDS")),
                  limits.current("CALL_MAX_SECONDS_BACKGROUND") * _LIFTED_CLOCK_SHARE)
     return time.monotonic() + budget
@@ -173,14 +181,23 @@ def _features_until_failure(layer, failures: list):
 
 
 
-
+_OGR = None
 _FAMILY_OF_FLAT: dict = {}
+_MULTI_OF_FAMILY: dict = {}
+
+
+def _ogr():
+    global _OGR
+    if _OGR is None:
+        from osgeo import ogr
+
+        _OGR = ogr
+    return _OGR
 
 
 def _lifted_family(geometry_type: int) -> str:
     if not _FAMILY_OF_FLAT:
-        from osgeo import ogr
-
+        ogr = _ogr()
         _FAMILY_OF_FLAT.update({ogr.wkbPoint: "points", ogr.wkbMultiPoint: "points",
                                 ogr.wkbLineString: "lines", ogr.wkbMultiLineString: "lines",
                                 ogr.wkbPolygon: "polygons", ogr.wkbMultiPolygon: "polygons",
@@ -220,15 +237,17 @@ def _outline_test(outline: dict, cut: bool = False):
 
 
 
-    shape = _outline_shape(outline, simplify=not cut)
+    shape, exact = _outline_shape_with_exact(outline, simplify=not cut)
     if shape is None:
         return None
     prepared = _prepared(shape)
+    tester = prepared if prepared is not None else shape
     min_x, max_x, min_y, max_y = shape.GetEnvelope()
     core = shape.PointOnSurface()
+    core_xy = (core.GetX(), core.GetY()) if core is not None and not core.IsEmpty() else None
     inner: list = []
 
-    def deep_inside(geometry) -> bool:
+    def deep_inside(geometry, low_x: float, high_x: float, low_y: float, high_y: float) -> bool:
 
 
 
@@ -238,11 +257,22 @@ def _outline_test(outline: dict, cut: bool = False):
 
 
         if not inner:
-            inner.append(shape.Buffer(-_OUTLINE_PRECISION_DEG))
-        if inner[0] is None or inner[0].IsEmpty() or not geometry.Intersects(inner[0]):
+            inner_shape = shape.Buffer(-_OUTLINE_PRECISION_DEG)
+            if inner_shape is None or inner_shape.IsEmpty():
+                inner.append((None, None, None))
+            else:
+                inner_prep = _prepared(inner_shape)
+                inner.append((inner_shape, inner_prep if inner_prep is not None else inner_shape,
+                              inner_shape.GetEnvelope()))
+        inner_shape, inner_tester, inner_env = inner[0]
+        if inner_shape is None:
+            return False
+        if high_x < inner_env[0] or low_x > inner_env[1] or high_y < inner_env[2] or low_y > inner_env[3]:
+            return False
+        if not inner_tester.Intersects(geometry):
             return False
         shrunk = geometry.Buffer(-_OUTLINE_PRECISION_DEG)
-        return shrunk is not None and not shrunk.IsEmpty() and shrunk.Intersects(inner[0])
+        return shrunk is not None and not shrunk.IsEmpty() and bool(inner_tester.Intersects(shrunk))
 
     def keep(geometry):
         low_x, high_x, low_y, high_y = geometry.GetEnvelope()
@@ -252,17 +282,33 @@ def _outline_test(outline: dict, cut: bool = False):
         if cut:
             return _cut(geometry, shape, family, prepared)
         if family == "polygons":
+            if exact and prepared is not None:
+                if not prepared.Intersects(geometry):
+                    return None
+                if prepared.Contains(geometry):
+                    if not geometry.IsValid():
+                        geometry = geometry.Buffer(0)
+                        if geometry.IsEmpty():
+                            return None
+                    return geometry
             if not geometry.IsValid():
                 geometry = geometry.Buffer(0)
             probe = geometry.PointOnSurface()
             if probe is not None and not probe.IsEmpty() and _outline_contains(probe.GetX(), probe.GetY(), outline):
                 return geometry
-            if core is not None and geometry.Contains(core):
+            if (core_xy is not None and low_x <= core_xy[0] <= high_x and low_y <= core_xy[1] <= high_y
+                    and geometry.Contains(core)):
                 return geometry
-            return geometry if deep_inside(geometry) else None
+            return geometry if deep_inside(geometry, low_x, high_x, low_y, high_y) else None
         if family == "lines":
+            if prepared is not None:
+                if prepared.Contains(geometry):
+                    return geometry
+                if not prepared.Intersects(geometry):
+                    return None
+                return None if geometry.Touches(shape) else geometry
             return geometry if geometry.Intersects(shape) and not geometry.Touches(shape) else None
-        return geometry if shape.Intersects(geometry) else None
+        return geometry if tester.Intersects(geometry) else None
 
 
 
@@ -283,7 +329,7 @@ def _tile_meets(label: str, outline) -> bool:
     bounds = _tile_bounds(label)
     if bounds is None:
         return True
-    from osgeo import ogr
+    ogr = _ogr()
 
     pad = 1e-7
     west, south, east, north = bounds[0] - pad, bounds[1] - pad, bounds[2] + pad, bounds[3] + pad
@@ -293,6 +339,16 @@ def _tile_meets(label: str, outline) -> bool:
     cell = ogr.Geometry(ogr.wkbPolygon)
     cell.AddGeometry(ring)
     return bool(outline.Intersects(cell))
+
+
+def _filter_field_keys(wanted) -> set:
+
+    if isinstance(wanted, list):
+        keys: set = set()
+        for one in wanted:
+            keys.update(_filter_field_keys(one))
+        return keys
+    return {str(field) for field in (wanted or {})}
 
 
 def _filter_can_match(wanted, fields: set) -> bool:
@@ -331,14 +387,36 @@ def _cut(geometry, shape, family: str, prepared=None):
     return _own_kind(geometry.Intersection(shape), family)
 
 
-def _own_kind(part, family: str):
+def _point_or_line_inside(shape, west, south, east, north) -> bool:
 
-    from osgeo import ogr
+
+
+
+
+    kind = shape.get("type") if isinstance(shape, dict) else None
+    coords = shape.get("coordinates") if kind in ("Point", "LineString") else None
+    if not isinstance(coords, (list, tuple)):
+        return False
+    points = [coords] if kind == "Point" else coords
+    if kind == "LineString" and len(points) < 2:
+        return False
+    for point in points:
+        if not isinstance(point, (list, tuple)) or len(point) < 2:
+            return False
+        x, y = point[0], point[1]
+        if not (isinstance(x, (int, float)) and isinstance(y, (int, float))
+                and west < x < east and south < y < north):
+            return False
+    return True
+
+
+def _own_kind(part, family: str):
 
     if part is None or part.IsEmpty():
         return None
     if _lifted_family(part.GetGeometryType()) == family:
         return part
+    ogr = _ogr()
 
 
     pieces = ogr.Geometry(ogr.wkbGeometryCollection)
@@ -356,9 +434,11 @@ def _own_kind(part, family: str):
 
 
 def _multi_kind(family: str) -> int:
-    from osgeo import ogr
-
-    return {"points": ogr.wkbMultiPoint, "lines": ogr.wkbMultiLineString}.get(family, ogr.wkbMultiPolygon)
+    if not _MULTI_OF_FAMILY:
+        ogr = _ogr()
+        _MULTI_OF_FAMILY.update({"points": ogr.wkbMultiPoint, "lines": ogr.wkbMultiLineString,
+                                 "polygons": ogr.wkbMultiPolygon})
+    return _MULTI_OF_FAMILY.get(family, _MULTI_OF_FAMILY["polygons"])
 
 
 def _made_valid(geometry, family: str):
@@ -380,7 +460,7 @@ def _union_pieces(pieces: list):
 
 
 
-    from osgeo import ogr
+    ogr = _ogr()
 
     families = {_lifted_family(piece.GetGeometryType()) for piece in pieces if piece is not None}
     if len(families) != 1 or "" in families or any(piece is None or piece.IsEmpty() for piece in pieces):
@@ -487,12 +567,92 @@ class _ClassCounter:
         self.class_fields: tuple | None = None
         self.counts: dict = {}
 
-    def add(self, get, count: int = 1) -> None:
+    def _ensure_fields(self) -> None:
         if self.class_fields is None:
             self.class_fields = () if self.osm_fields else tuple(
                 geodata_rules.rule("overture_extract", "class_fields"))
+
+    def add(self, get, count: int = 1) -> None:
+        self._ensure_fields()
         label = _class_of(get, self.osm_fields, self.class_fields)
         self.counts[label] = self.counts.get(label, 0) + count
+
+    def bind_feature(self, field_index: dict):
+
+        self._ensure_fields()
+        counts = self.counts
+        if self.osm_fields:
+            osm_slots = tuple((field, field_index[field]) for field in self.osm_fields if field in field_index)
+            if not osm_slots:
+                def add_untagged(_feature) -> None:
+                    counts["untagged"] = counts.get("untagged", 0) + 1
+                return add_untagged
+
+            def add_osm(feature) -> None:
+                for field, idx in osm_slots:
+                    value = feature.GetField(idx)
+                    if value not in (None, ""):
+                        label = f"{field}={value}"
+                        counts[label] = counts.get(label, 0) + 1
+                        return
+                counts["untagged"] = counts.get("untagged", 0) + 1
+            return add_osm
+
+        class_slots = tuple(field_index[field] for field in self.class_fields if field in field_index)
+        if not class_slots:
+            def add_unclassified(_feature) -> None:
+                counts["unclassified"] = counts.get("unclassified", 0) + 1
+            return add_unclassified
+
+        if len(class_slots) == 1:
+            i0 = class_slots[0]
+
+            def add_one(feature) -> None:
+                v0 = feature.GetField(i0)
+                label = "unclassified" if v0 in (None, "") else str(v0)
+                counts[label] = counts.get(label, 0) + 1
+            return add_one
+
+        label_cache: dict = {}
+
+        if len(class_slots) == 2:
+            i0, i1 = class_slots
+
+            def add_two(feature) -> None:
+                raw = (feature.GetField(i0), feature.GetField(i1))
+                label = label_cache.get(raw)
+                if label is None:
+                    parts = [str(v) for v in raw if v not in (None, "")]
+                    label = "/".join(parts) if parts else "unclassified"
+                    if len(label_cache) < 4096:
+                        label_cache[raw] = label
+                counts[label] = counts.get(label, 0) + 1
+            return add_two
+
+        if len(class_slots) == 3:
+            i0, i1, i2 = class_slots
+
+            def add_three(feature) -> None:
+                raw = (feature.GetField(i0), feature.GetField(i1), feature.GetField(i2))
+                label = label_cache.get(raw)
+                if label is None:
+                    parts = [str(v) for v in raw if v not in (None, "")]
+                    label = "/".join(parts) if parts else "unclassified"
+                    if len(label_cache) < 4096:
+                        label_cache[raw] = label
+                counts[label] = counts.get(label, 0) + 1
+            return add_three
+
+        def add_class(feature) -> None:
+            raw = tuple(feature.GetField(idx) for idx in class_slots)
+            label = label_cache.get(raw)
+            if label is None:
+                parts = [str(v) for v in raw if v not in (None, "")]
+                label = "/".join(parts) if parts else "unclassified"
+                if len(label_cache) < 4096:
+                    label_cache[raw] = label
+            counts[label] = counts.get(label, 0) + 1
+        return add_class
 
     def result(self) -> dict:
         ranked = sorted(self.counts.items(), key=lambda pair: -pair[1])
@@ -522,14 +682,15 @@ def _polygon_cover(geometries, area_shape, stopped=None):
     if total <= 0:
         return None
 
-    vectors = (ogr.GetDriverByName("Memory") or ogr.GetDriverByName("MEM")).CreateDataSource("")
+    vectors = (ogr.GetDriverByName("MEM") or ogr.GetDriverByName("Memory")).CreateDataSource("")
 
     polygons = vectors.CreateLayer("polygons", None, ogr.wkbMultiPolygon)
+    polygons_defn = polygons.GetLayerDefn()
     count = 0
     for geometry in geometries:
         if geometry is None or _lifted_family(geometry.GetGeometryType()) != "polygons":
             continue
-        feature = ogr.Feature(polygons.GetLayerDefn())
+        feature = ogr.Feature(polygons_defn)
         feature.SetGeometry(geometry)
         polygons.CreateFeature(feature)
         count += 1
@@ -546,7 +707,7 @@ def _burned_share(polygons, area_shape, stopped=None) -> tuple:
 
     from osgeo import gdal, ogr
 
-    vectors = (ogr.GetDriverByName("Memory") or ogr.GetDriverByName("MEM")).CreateDataSource("")
+    vectors = (ogr.GetDriverByName("MEM") or ogr.GetDriverByName("Memory")).CreateDataSource("")
     area = vectors.CreateLayer("area", None, ogr.wkbMultiPolygon)
     feature = ogr.Feature(area.GetLayerDefn())
     feature.SetGeometry(area_shape)
@@ -651,8 +812,6 @@ def _cover_entry(share, area_label: str, theme: str) -> dict:
 
 def _tile_bounds(label: str):
 
-    import math
-
     try:
         x, y = (int(part) for part in str(label).split("/"))
     except ValueError:
@@ -734,21 +893,56 @@ def _windows(box, bounds, parts, prepared) -> list:
 
         rects = [[min(r[0] for r in rects), min(r[1] for r in rects), max(r[2] for r in rects),
                   max(r[3] for r in rects)]]
+    grid = _window_grid()
     windows = []
+    ring = ogr.Geometry(ogr.wkbLinearRing)
+    for _ in range(5):
+        ring.AddPoint_2D(0.0, 0.0)
+    cell = ogr.Geometry(ogr.wkbPolygon)
+    cell.AddGeometryDirectly(ring)
+    ring_ref = cell.GetGeometryRef(0)
+    contains = prepared.Contains
+    intersects = prepared.Intersects
     for left, low, right, high in rects:
-        width, height = (right - left) / _window_grid(), (high - low) / _window_grid()
-        cells = []
-        for row in range(_window_grid()):
-            line = []
-            for column in range(_window_grid()):
-                x0, y0 = left + column * width, low + row * height
-                ring = ogr.Geometry(ogr.wkbLinearRing)
-                for x, y in ((x0, y0), (x0 + width, y0), (x0 + width, y0 + height), (x0, y0 + height), (x0, y0)):
-                    ring.AddPoint_2D(x, y)
-                cell = ogr.Geometry(ogr.wkbPolygon)
-                cell.AddGeometry(ring)
-                line.append(bool(width > 0 and height > 0 and prepared.Contains(cell)))
-            cells.append(line)
+        width, height = (right - left) / grid, (high - low) / grid
+        cells = [[False] * grid for _ in range(grid)]
+        if width > 0 and height > 0:
+            xs = [left + column * width for column in range(grid)]
+            x_ends = [x + width for x in xs]
+            ys = [low + row * height for row in range(grid)]
+            y_ends = [y + height for y in ys]
+
+            def fill(r0: int, r1: int, c0: int, c1: int,
+                     cells=cells, xs=xs, x_ends=x_ends, ys=ys, y_ends=y_ends) -> None:
+                x0, x1 = xs[c0], x_ends[c1 - 1]
+                y0, y1 = ys[r0], y_ends[r1 - 1]
+                ring_ref.SetPoint_2D(0, x0, y0)
+                ring_ref.SetPoint_2D(1, x1, y0)
+                ring_ref.SetPoint_2D(2, x1, y1)
+                ring_ref.SetPoint_2D(3, x0, y1)
+                ring_ref.SetPoint_2D(4, x0, y0)
+                if contains(cell):
+                    span = [True] * (c1 - c0)
+                    for row in range(r0, r1):
+                        cells[row][c0:c1] = span
+                    return
+                if (r1 - r0 == 1 and c1 - c0 == 1) or not intersects(cell):
+                    return
+                rm = (r0 + r1) >> 1
+                cm = (c0 + c1) >> 1
+                if r1 - r0 > 1 and c1 - c0 > 1:
+                    fill(r0, rm, c0, cm)
+                    fill(r0, rm, cm, c1)
+                    fill(rm, r1, c0, cm)
+                    fill(rm, r1, cm, c1)
+                elif r1 - r0 > 1:
+                    fill(r0, rm, c0, c1)
+                    fill(rm, r1, c0, c1)
+                else:
+                    fill(r0, r1, c0, cm)
+                    fill(r0, r1, cm, c1)
+
+            fill(0, grid, 0, grid)
         windows.append((left, low, right, high, cells))
     return windows
 
@@ -765,14 +959,17 @@ def _whole(envelope, window) -> bool:
     west, south, east, north, cells = window
     if not cells:
         return False
+    grid = len(cells)
     min_x, max_x, min_y, max_y = envelope
-    column = int((min_x - west) / (east - west) * _window_grid())
-    row = int((min_y - south) / (north - south) * _window_grid())
-    if column != int((max_x - west) / (east - west) * _window_grid()):
+    scale_x = grid / (east - west)
+    scale_y = grid / (north - south)
+    column = int((min_x - west) * scale_x)
+    row = int((min_y - south) * scale_y)
+    if column != int((max_x - west) * scale_x):
         return False
-    if row != int((max_y - south) / (north - south) * _window_grid()):
+    if row != int((max_y - south) * scale_y):
         return False
-    return 0 <= row < _window_grid() and 0 <= column < _window_grid() and cells[row][column]
+    return 0 <= row < grid and 0 <= column < grid and cells[row][column]
 
 
 def _window_features(layer, windows: list, failures: list):
@@ -830,13 +1027,9 @@ class _ExtractRead:
 
     def read(self, target, deadline: float, cancelled=None, room=None) -> str:
 
-        import time
-
         from osgeo import gdal, ogr, osr
 
-        wgs84 = osr.SpatialReference()
-        wgs84.ImportFromEPSG(4326)
-        wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        wgs84 = osr_wgs84(osr)
         kinds = {"points": ogr.wkbMultiPoint, "lines": ogr.wkbMultiLineString, "polygons": ogr.wkbMultiPolygon}
         outputs = {family: target.GetLayerByName(table) for family, table in self.tables.items()}
         stopped = ""
@@ -858,7 +1051,9 @@ class _ExtractRead:
             twin = self._twin(label)
             if twin:
                 try:
-                    source = ogr.Open(f"/vsicurl/{twin}")
+
+
+                    source = gdal.OpenEx(f"/vsicurl/{twin}", gdal.OF_VECTOR | gdal.OF_READONLY)
                 except RuntimeError:
                     source = None
                 if source is None:
@@ -868,7 +1063,7 @@ class _ExtractRead:
                     gdal.ErrorReset()
             if source is None:
                 try:
-                    source = ogr.Open(f"/vsicurl/{url}")
+                    source = gdal.OpenEx(f"/vsicurl/{url}", gdal.OF_VECTOR | gdal.OF_READONLY)
                     message = "" if source is not None else gdal.GetLastErrorMsg()
                 except RuntimeError as exc:
                     source, message = None, str(exc)
@@ -932,6 +1127,9 @@ class _ExtractRead:
                 self.skip.pop(label, None)
                 self.finished.append(label)
                 continue
+            filter_slots = (tuple((name, field_index[name]) for name in _filter_field_keys(self.in_python)
+                                  if name in field_index)
+                            if self.in_python is not None else ())
 
 
             fields_ready: set = set()
@@ -949,10 +1147,22 @@ class _ExtractRead:
             crossing: set = set()
             windowed = len(windows) > 1 or windows[0][4] is not None
             areas = [(window[2] - window[0]) * (window[3] - window[1]) for window in windows]
+            area_prefix = [0.0]
+            for area in areas:
+                area_prefix.append(area_prefix[-1] + area)
+            total_area = area_prefix[-1] or 1.0
+            osm_id_idx = field_index.get("osm_id")
+            osm_type_idx = field_index.get("osm_type")
+            check_osm_piece = not self.dedupe and osm_id_idx is not None
+            track_left_out = self.theme in _SELECTED_WHOLE_THEMES
+            dedupe_id = self.dedupe and id_index is not None
+            add_class = self.classes.bind_feature(field_index)
+            family_writers: dict = {}
 
             batch: list = []
 
-            def write(batch=batch, fields_ready=fields_ready, field_names=field_names, definition=definition):
+            def write(batch=batch, fields_ready=fields_ready, field_names=field_names, definition=definition,
+                      family_writers=family_writers):
 
 
 
@@ -966,22 +1176,36 @@ class _ExtractRead:
                     return
                 target.StartTransaction()
                 for family, row, shape, piece in batch:
-                    out = outputs.get(family)
-                    if out is None:
-                        table = f"{file_stem(self.name, 'extract')}_{family}"
-                        out = target.CreateLayer(table, wgs84, kinds[family], options=["SPATIAL_INDEX=YES"])
-                        outputs[family] = out
-                        self.tables[family] = table
-                    if family not in fields_ready:
-                        known = {out.GetLayerDefn().GetFieldDefn(i).GetName()
-                                 for i in range(out.GetLayerDefn().GetFieldCount())}
-                        for i, field_name in enumerate(field_names):
-                            if field_name not in known:
-                                out.CreateField(definition.GetFieldDefn(i))
-                        fields_ready.add(family)
-                    written = ogr.Feature(out.GetLayerDefn())
-                    written.SetFrom(row, 1)
-                    written.SetGeometry(ogr.ForceTo(shape.Clone(), kinds[family]))
+                    writer = family_writers.get(family)
+                    if writer is None:
+                        out = outputs.get(family)
+                        if out is None:
+                            table = f"{file_stem(self.name, 'extract')}_{family}"
+                            out = target.CreateLayer(table, wgs84, kinds[family], options=["SPATIAL_INDEX=YES"])
+                            outputs[family] = out
+                            self.tables[family] = table
+                        if family not in fields_ready:
+                            defn = out.GetLayerDefn()
+                            known = {defn.GetFieldDefn(i).GetName() for i in range(defn.GetFieldCount())}
+                            for i, field_name in enumerate(field_names):
+                                if field_name not in known:
+                                    out.CreateField(definition.GetFieldDefn(i))
+                            fields_ready.add(family)
+                        defn = out.GetLayerDefn()
+                        field_map = [defn.GetFieldIndex(name) for name in field_names]
+                        reused = ogr.Feature(defn)
+                        writer = (out, kinds[family], field_map, reused, getattr(reused, "SetFromWithMap", None))
+                        family_writers[family] = writer
+                    out, target_kind, field_map, written, set_from_map = writer
+                    written.SetFID(-1)
+                    if set_from_map is not None:
+                        set_from_map(row, 1, field_map)
+                    else:
+                        written.SetFrom(row, 1)
+                    if shape.GetGeometryType() == target_kind:
+                        written.SetGeometry(shape)
+                    else:
+                        written.SetGeometryDirectly(ogr.ForceTo(shape.Clone(), target_kind))
                     out.CreateFeature(written)
                     if piece is not None:
                         self.edge.setdefault((family, *piece), []).append(written.GetFID())
@@ -991,14 +1215,15 @@ class _ExtractRead:
             gdal.ErrorReset()
             written_at = time.monotonic()
             features = _window_features(layer_in, windows, failed)
-            if self._reads_in_c(windows, bounds, skip):
+            if self._reads_in_c(windows, bounds, skip, source):
                 features = ()
                 stopped, read_outside = self._read_in_c(source, layer_in, windows[0], bounds, applied, in_file,
                                                         deadline, cancelled, failed, file_ids, target, outputs)
             for number, (window, feature) in enumerate(features, start=1):
-                if number % _LIFTED_CHECK_EVERY == 0 or time.monotonic() - written_at > _WRITE_EVERY_S:
+                if number % _LIFTED_CHECK_EVERY == 0 or (
+                        number & 255 == 0 and time.monotonic() - written_at > _WRITE_EVERY_S):
                     position = min(feature.GetFID() / in_file, 1.0) if in_file else 0.0
-                    self.share = (sum(areas[:window]) + areas[window] * position) / (sum(areas) or 1.0)
+                    self.share = (area_prefix[window] + areas[window] * position) / total_area
                     write()
                     written_at = time.monotonic()
                     if cancelled is not None and cancelled():
@@ -1029,29 +1254,28 @@ class _ExtractRead:
                 if not family:
                     continue
                 if self.in_python is not None and not _overture_matches(
-                        {"properties": {field: feature.GetField(field) for field in field_names}}, self.in_python):
+                        {"properties": {name: feature.GetField(idx) for name, idx in filter_slots}},
+                        self.in_python):
                     continue
 
-                def get(field, row=feature, indexes=field_index):
-                    index = indexes.get(field)
-                    return None if index is None else row.GetField(index)
-
                 piece = None
-                if (not self.dedupe and "osm_id" in field_set
-                        and (bounds is None or not _strictly_inside(geometry, bounds))):
-                    piece = _osm_piece_key(get)
+                if check_osm_piece and (bounds is None or not _strictly_inside(geometry, bounds)):
+                    osm_id = feature.GetField(osm_id_idx)
+                    if osm_id not in (None, ""):
+                        osm_type = feature.GetField(osm_type_idx) if osm_type_idx is not None else ""
+                        piece = (osm_type or "", osm_id)
                 if self.inside is not None:
 
                     kept = geometry if whole else self.inside(geometry)
                     if kept is None:
                         self.outside += 1
                         read_outside += 1
-                        if piece is not None and self.theme in _SELECTED_WHOLE_THEMES:
+                        if piece is not None and track_left_out:
                             self.left_out.setdefault(piece, []).append(bytes(geometry.ExportToWkb()))
                         continue
                     geometry = kept
-                if self.dedupe:
-                    identity = feature.GetField(id_index) if id_index is not None else None
+                if dedupe_id:
+                    identity = feature.GetField(id_index)
                     if identity:
                         if identity in self.seen or identity in file_ids:
                             continue
@@ -1060,12 +1284,13 @@ class _ExtractRead:
                             self.seen.add(identity)
                 batch.append((family, feature, geometry, piece))
                 self.counts[family] += 1
-                self.classes.add(get)
+                add_class(feature)
             if not failed and not stopped and gdal.GetLastErrorType() >= gdal.CE_Failure:
 
 
                 failed.append(gdal.GetLastErrorMsg() or "the read ended on an error")
             write()
+            family_writers.clear()
             self.reading = False
             source = None
             if local:
@@ -1108,10 +1333,14 @@ class _ExtractRead:
             return ""
         return _overture_twin_url(self.theme, x, y)
 
-    def _reads_in_c(self, windows: list, bounds, skip: int) -> bool:
+    def _reads_in_c(self, windows: list, bounds, skip: int, source=None) -> bool:
 
+
+        from osgeo import gdal
 
         window = windows[0] if len(windows) == 1 else None
+        if source is not None and not isinstance(source, gdal.Dataset):
+            return False
         return (self.dedupe and bounds is not None and window is not None and self.in_python is None
                 and not skip and (self.inside is None or window[4] is not None))
 
@@ -1125,8 +1354,6 @@ class _ExtractRead:
 
 
 
-
-        import time
 
         from osgeo import gdal, ogr
 
@@ -1187,6 +1414,7 @@ class _ExtractRead:
             fid_column = layer.GetFIDColumn() or "fid"
             columns = ", ".join(f'"{name}"' for name in (fid_column, "id" if has_id else "", geometry_column) if name)
             found = stage.ExecuteSQL(f'SELECT {columns} FROM "{stage_name}" WHERE {near_edge} ORDER BY "{fid_column}"')  # nosec B608
+            id_slot = found.GetLayerDefn().GetFieldIndex("id") if has_id else -1
             outside = 0
             dropped = []
             reshaped = []
@@ -1208,7 +1436,7 @@ class _ExtractRead:
                         if kept is not geometry:
                             geometry = ogr.ForceTo(kept.Clone(), _multi_kind(family))
                             reshaped.append((fid, geometry))
-                identity = feature.GetField("id") if has_id else None
+                identity = feature.GetField(id_slot) if id_slot >= 0 else None
                 if identity:
                     if identity in self.seen or identity in file_ids:
                         dropped.append(fid)
@@ -1220,8 +1448,11 @@ class _ExtractRead:
                         self.seen.add(identity)
             stage.ReleaseResultSet(found)
             stage.StartTransaction()
-            for fid in dropped:
-                layer.DeleteFeature(fid)
+            if dropped:
+
+                for offset in range(0, len(dropped), 500):
+                    chunk = ",".join(str(int(fid)) for fid in dropped[offset:offset + 500])
+                    stage.ExecuteSQL(f'DELETE FROM "{stage_name}" WHERE "{fid_column}" IN ({chunk})')  # nosec B608
             for fid, geometry in reshaped:
                 feature = layer.GetFeature(fid)
                 feature.SetGeometry(geometry)
@@ -1332,7 +1563,7 @@ class _ExtractRead:
         import time
         import urllib.request
 
-        from osgeo import ogr
+        from osgeo import gdal
 
         left = deadline - time.monotonic()
         if left <= 1:
@@ -1342,7 +1573,7 @@ class _ExtractRead:
             net.fetch_to_file(urllib.request.Request(url), path,
                               timeout=_VSICURL_TIMEOUT_S, max_bytes=limits.current("MAX_STREAM_BYTES"),
                               total_timeout=left, cancel=cancelled)
-            source = ogr.Open(path)
+            source = gdal.OpenEx(path, gdal.OF_VECTOR | gdal.OF_READONLY)
         except Exception as exc:  # noqa: BLE001
             remove_quietly(path)
             return None, "", f"{why}; downloaded: {exc}"
@@ -1432,12 +1663,19 @@ def _overture_extract(theme: str, box, wanted, outline, args: dict, forced_clip:
     cut_shape = getattr(inside, "prepared", None) or getattr(inside, "shape", None)
     if cut_shape is not None and theme in _osm_themes():
         sources = [(label, url) for label, url in sources if _tile_meets(label, cut_shape)]
+    from ..core import security
     directory = create_managed_temp_dir("lifted")
     path = os.path.join(directory, f"{file_stem(name, 'extract')}.gpkg")
+    if not security.fits_path(path, len("-journal")):
+        path = os.path.join(directory, "extract.gpkg")
     reader = _ExtractRead(theme=theme, name=name, path=path, directory=directory, box=box, sources=sources,
                           where=where, code_where=code_where, in_python=in_python, wanted=wanted,
                           inside=inside, dedupe=theme not in _osm_themes())
-    target = ogr.GetDriverByName("GPKG").CreateDataSource(path)
+    driver = ogr.GetDriverByName("GPKG")
+    target = driver.CreateDataSource(path) if driver is not None else None
+    if target is None:
+        remove_tree(directory)
+        return tool_error(f"Could not create GeoPackage at {path}.", "EXECUTION_FAILED")
     completed = False
     try:
         stopped = reader.read(target, deadline, net.current_cancel_check())
@@ -1707,7 +1945,7 @@ class ExtractContinuation(QgsTask):
             project = QgsProject.instance()
             for layer_id in reader.layer_ids.values():
                 layer = project.mapLayer(layer_id)
-                if layer is None:
+                if layer is None or layer.dataProvider() is None:
                     continue
                 layer.dataProvider().reloadData()
                 layer.updateExtents()
@@ -1742,7 +1980,8 @@ class ExtractContinuation(QgsTask):
             names = ", ".join(sorted({reader.name for reader in self.readers}))
             text = (_tr("{names}: loaded in full, {count} features.") if not partial
                     else _tr("{names}: {count} features loaded; part of the area could not be read."))
-            level = Qgis.MessageLevel.Warning if partial else Qgis.MessageLevel.Success
+            from ..core.qt_compat import enum_member
+            level = enum_member(Qgis, "MessageLevel", "Warning" if partial else "Success")
             iface.messageBar().pushMessage("AI Agent", text.format(names=names, count=QLocale().toString(int(total))),
                                            level=level, duration=10)
         except Exception as exc:  # noqa: BLE001
@@ -1927,7 +2166,7 @@ def _fetch_overture(args: dict, deadline: float | None = None, check_only: bool 
 
 
 
-        if area_km2 > max_km2 * volume_guard.NEAR_MISS:
+        if area_km2 > max_km2 * volume_guard.near_miss():
             return tool_error(f"This box is {area_km2:.0f} km2 and the Overture service takes at most "
                               f"{max_km2:.0f} km2.", "INVALID_ARGS",
                               **volume_guard.coded(hint="overture_too_big", variant="area"),
@@ -2003,10 +2242,14 @@ def _fetch_overture(args: dict, deadline: float | None = None, check_only: bool 
             return tool_error(f"The outline of {edge['label']!r} could not be read as a polygon.",
                               "INVALID_ARGS", hint="overture_outline_unreadable", outline=edge["label"])
         kept = []
+        plain_box = cut and outline is None
         for index, feature in enumerate(features):
             if index % _CLIP_CHECK_EVERY == 0:
                 _stop_if_cancelled(stopped)
             shape = feature.get("geometry") if isinstance(feature, dict) else None
+            if plain_box and _point_or_line_inside(shape, west, south, east, north):
+                kept.append(feature)
+                continue
             geometry = ogr.CreateGeometryFromJson(json.dumps(shape)) if isinstance(shape, dict) else None
             part = inside(geometry) if geometry is not None else None
             if part is None:

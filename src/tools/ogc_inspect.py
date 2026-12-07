@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import datetime
+import functools
 import html
 import re
 import urllib.parse
@@ -89,27 +90,56 @@ RECOGNIZED_FAMILIES = frozenset({
 
 
 def _local(tag: str) -> str:
+    if isinstance(tag, str):
+        idx = tag.find("}")
+        return tag[idx + 1:] if idx >= 0 else tag
     return str(tag).split("}", 1)[-1]
 
 
 def _namespace(tag: str) -> str:
-    text = str(tag)
-    return text[1:].split("}", 1)[0].lower() if text.startswith("{") else ""
+    text = tag if isinstance(tag, str) else str(tag)
+    if text.startswith("{"):
+        idx = text.find("}")
+        return text[1:idx].lower() if idx >= 0 else text[1:].lower()
+    return ""
 
 
 def _text(element) -> str:
-    return " ".join((element.text or "").split()) if element is not None else ""
+    if element is None:
+        return ""
+    raw = element.text
+    return " ".join(raw.split()) if raw else ""
 
 
 def _child(element, name: str):
-    for child in element if element is not None else ():
-        if _local(child.tag) == name:
+    if element is None:
+        return None
+    for child in element:
+        tag = child.tag
+        if isinstance(tag, str):
+            idx = tag.find("}")
+            local = tag[idx + 1:] if idx >= 0 else tag
+        else:
+            local = str(tag).split("}", 1)[-1]
+        if local == name:
             return child
     return None
 
 
 def _children(element, name: str) -> list:
-    return [child for child in (element if element is not None else ()) if _local(child.tag) == name]
+    if element is None:
+        return []
+    out = []
+    for child in element:
+        tag = child.tag
+        if isinstance(tag, str):
+            idx = tag.find("}")
+            local = tag[idx + 1:] if idx >= 0 else tag
+        else:
+            local = str(tag).split("}", 1)[-1]
+        if local == name:
+            out.append(child)
+    return out
 
 
 def _find(element, *path: str):
@@ -121,7 +151,10 @@ def _find(element, *path: str):
 
 
 def _short(text: str, limit: int = _TITLE_CHARS) -> str:
-    text = " ".join(html.unescape(str(text or "")).split())
+    raw = str(text or "")
+    if "&" in raw:
+        raw = html.unescape(raw)
+    text = " ".join(raw.split())
     return text if len(text) <= limit else text[:limit - 3].rstrip() + "..."
 
 
@@ -134,8 +167,10 @@ def _href(element) -> str:
 
 def _unique(values) -> list:
     out: list = []
+    seen: set = set()
     for value in values:
-        if value and value not in out:
+        if value and value not in seen:
+            seen.add(value)
             out.append(value)
     return out
 
@@ -157,9 +192,14 @@ _EPSG_RE = re.compile(r"(\d{4,6})\s*$")
 _WEB_MERCATOR_ALIASES = frozenset({"102100", "102113", "900913"})
 
 
-def epsg_of(supported_crs: str) -> str:
-
-    text = (supported_crs or "").strip()
+@functools.lru_cache(maxsize=2048)
+def _epsg_of_stripped(text: str) -> str:
+    if not text:
+        return ""
+    if text.startswith("EPSG:") and len(text) in (9, 10, 11):
+        code = text[5:]
+        if code.isascii() and code.isdigit():
+            return "EPSG:3857" if code in _WEB_MERCATOR_ALIASES else text
     named = _NAMED_CRS.get(text.lower())
     if named:
         return named
@@ -170,12 +210,24 @@ def epsg_of(supported_crs: str) -> str:
     return "EPSG:3857" if code in _WEB_MERCATOR_ALIASES else f"EPSG:{code}"
 
 
+def epsg_of(supported_crs: str) -> str:
+
+    return _epsg_of_stripped((supported_crs or "").strip())
+
+
 def _pick_crs(crs_list: list) -> str:
 
-    for wanted in source_rules.table("ogc", "crs_preference", []):
-        if wanted in crs_list:
+    return _pick_crs_fast(crs_list, set(crs_list), tuple(source_rules.table("ogc", "crs_preference", [])))
+
+
+def _pick_crs_fast(crs_list: list, crs_set: set, prefs: tuple) -> str:
+    for wanted in prefs:
+        if wanted in crs_set:
             return wanted
-    return next((crs for crs in crs_list if crs.startswith("EPSG:")), "")
+    for crs in crs_list:
+        if crs.startswith("EPSG:"):
+            return crs
+    return ""
 
 
 def service_base(url: str) -> str:
@@ -283,13 +335,12 @@ def attach_layer_in_link(answer: dict, pasted: str, request: dict) -> dict:
         out["layers"] = layers
         entry = dict(found)
         if service == "WMS" and len(request["layers"]) > 1:
-            entry["add"] = {"tool": "add_data", "args": dict(found["add"]["args"], layer=wanted)}
+            entry["name"] = wanted
     else:
-        args = {"source": (out.get("service_url") or endpoint), "kind": kind, "layer": wanted}
-        entry = {"name": wanted, "add": {"tool": "add_data", "args": args}}
+        entry = {"name": wanted}
     out["layer_in_link"] = entry
-    out["import_method"] = entry["add"]["tool"]
-    out["import_arguments"] = entry["add"]["args"]
+    out["pasted_kind"] = kind
+    out.setdefault("service_url", endpoint)
     listed = found is not None or listed_other
     recognized = out.get("source_family") in RECOGNIZED_FAMILIES
     said = f"The link is a {service} {request['request']} request for {wanted}, not the service itself."
@@ -406,6 +457,27 @@ _WMTS_FORMAT_RE = re.compile(rb"<Format>\s*([^<\s][^<]*?)\s*</Format>")
 _WMTS_STYLE_RE = re.compile(rb"<Style[^>]*>.*?<ows:Identifier>\s*([^<\s][^<]*?)\s*</ows:Identifier>", re.DOTALL)
 
 
+def _wmts_set_crs_from_root(root) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if root is None:
+        return out
+    for element in root.iter():
+        if _local(element.tag) == "TileMatrixSet":
+            name = ""
+            supported = ""
+            for child in element:
+                local = _local(child.tag)
+                if local == "Identifier" and not name:
+                    name = _text(child)
+                elif local == "SupportedCRS" and not supported:
+                    supported = _text(child)
+                if name and supported:
+                    break
+            if name:
+                out.setdefault(name, supported)
+    return out
+
+
 def _wmts_set_crs(body: bytes) -> dict[str, str]:
 
 
@@ -413,20 +485,10 @@ def _wmts_set_crs(body: bytes) -> dict[str, str]:
 
 
 
-    root = _service_root(body)
-    out: dict[str, str] = {}
-    for element in (root.iter() if root is not None else ()):
-        if _local(element.tag) == "TileMatrixSet":
-            name = _text(_child(element, "Identifier"))
-            if name:
-                out.setdefault(name, _text(_child(element, "SupportedCRS")))
-    return out
+    return _wmts_set_crs_from_root(_service_root(body))
 
 
-def wmts_layers(body: bytes) -> dict[str, dict]:
-
-    body = body or b""
-    crs_of = _wmts_set_crs(body)
+def _wmts_layers_with_crs(body: bytes, crs_of: dict[str, str]) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for block in _WMTS_LAYER_RE.findall(body):
         found = _WMTS_IDENTIFIER_RE.search(block)
@@ -443,6 +505,12 @@ def wmts_layers(body: bytes) -> dict[str, dict]:
             "crs": {name: crs_of.get(name, "") for name in sets},
         }
     return out
+
+
+def wmts_layers(body: bytes) -> dict[str, dict]:
+
+    body = body or b""
+    return _wmts_layers_with_crs(body, _wmts_set_crs(body))
 
 
 def wmts_capabilities_url(url: str) -> str:
@@ -476,12 +544,24 @@ def wms_named_layers(body: bytes) -> list[tuple[str, str]]:
     if root is None:
         return []
     out: list[tuple[str, str]] = []
+    seen: set[str] = set()
     for layer in root.iter():
         if _local(layer.tag) != "Layer":
             continue
-        name = _text(_child(layer, "Name"))
-        if name and all(name != seen for seen, _ in out):
-            out.append((name, _short(_text(_child(layer, "Title")))))
+        name_el = None
+        title_el = None
+        for child in layer:
+            local = _local(child.tag)
+            if local == "Name" and name_el is None:
+                name_el = child
+            elif local == "Title" and title_el is None:
+                title_el = child
+            if name_el is not None and title_el is not None:
+                break
+        name = _text(name_el)
+        if name and name not in seen:
+            seen.add(name)
+            out.append((name, _short(_text(title_el))))
     return out
 
 
@@ -508,23 +588,48 @@ def wms_scale_range(body: bytes, names: list[str]) -> dict | None:
     if root is None:
         return None
     wanted = {str(name).strip() for name in names if str(name).strip()}
+    if not wanted:
+        return None
+    wanted_count = len(wanted)
     found: dict[str, tuple] = {}
 
     def walk(layer, low, high) -> None:
-        own_low, own_high = _float(_text(_child(layer, "MinScaleDenominator"))), \
-            _float(_text(_child(layer, "MaxScaleDenominator")))
-        hint = _child(layer, "ScaleHint")
+        if len(found) >= wanted_count:
+            return
+        min_el = None
+        max_el = None
+        hint = None
+        name_el = None
+        sublayers = []
+        for child in layer:
+            local = _local(child.tag)
+            if local == "Layer":
+                sublayers.append(child)
+            elif local == "Name" and name_el is None:
+                name_el = child
+            elif local == "MinScaleDenominator" and min_el is None:
+                min_el = child
+            elif local == "MaxScaleDenominator" and max_el is None:
+                max_el = child
+            elif local == "ScaleHint" and hint is None:
+                hint = child
+        own_low = _float(_text(min_el)) if min_el is not None else None
+        own_high = _float(_text(max_el)) if max_el is not None else None
         if hint is not None and own_low is None and own_high is None:
             hint_low, hint_high = _float(hint.get("min")), _float(hint.get("max"))
             own_low = hint_low * _SCALEHINT_TO_DENOMINATOR if hint_low else None
             own_high = hint_high * _SCALEHINT_TO_DENOMINATOR if hint_high else None
         low = own_low if own_low is not None else low
         high = own_high if own_high is not None else high
-        name = _text(_child(layer, "Name"))
+        name = _text(name_el)
         if name in wanted and name not in found:
             found[name] = (low, high)
-        for sub in _children(layer, "Layer"):
+            if len(found) >= wanted_count:
+                return
+        for sub in sublayers:
             walk(sub, low, high)
+            if len(found) >= wanted_count:
+                return
 
     for top in _children(_child(root, "Capability"), "Layer"):
         walk(top, None, None)
@@ -579,9 +684,7 @@ def wmts_scale_range(body: bytes, layer_id: str, matrix_set: str) -> dict | None
 def _wmts(final_url: str, root, text: str) -> dict:
     endpoint = final_url if urllib.parse.urlsplit(final_url).path.lower().endswith(".xml") \
         else _endpoint(final_url, root)
-    source = endpoint if endpoint.lower().endswith(".xml") else _with_query(
-        endpoint, {"SERVICE": "WMTS", "REQUEST": "GetCapabilities"})
-    described = wmts_layers(text.encode("utf-8"))
+    described = _wmts_layers_with_crs(text.encode("utf-8"), _wmts_set_crs_from_root(root))
     entries = []
     for layer_id, row in list(described.items())[:MAX_LAYERS]:
         served = _unique(epsg_of(row["crs"].get(name, "")) for name in row["sets"])
@@ -590,7 +693,6 @@ def _wmts(final_url: str, root, text: str) -> dict:
             **({"title": _short(row["title"])} if row["title"] else {}),
 
             "crs": sorted(served, key=lambda crs: crs != "EPSG:3857")[:4],
-            "add": {"tool": "add_data", "args": {"source": source, "kind": "wms", "layer": layer_id}},
         })
     formats = _unique(f for row in described.values() for f in row["formats"])
     return _listing("wmts_capabilities", "WMTS", final_url, endpoint, root, entries,
@@ -606,55 +708,95 @@ def _wms(final_url: str, root) -> dict:
     endpoint = service_base(final_url) if final_url else service_base(
         _href(_find(capability, "Request", "GetMap", "DCPType", "HTTP", "Get", "OnlineResource"))
         or document_endpoint(root))
-    named: list[tuple[str, str, list]] = []
+    crs_prefs = tuple(source_rules.table("ogc", "crs_preference", []))
+    named: list[tuple[str, str, str]] = []
     service_crs: list[str] = []
     tree: list[dict] = []
+    trimmed = False
 
-    def walk(layer, inherited: list, parent: list[dict]) -> None:
-        own = []
+    def walk(layer, inherited: list[str], inherited_set: set[str], inherited_pref: str,
+             parent: list[dict] | None) -> None:
+        nonlocal trimmed
+        name_el = None
+        title_el = None
+        sublayers = []
+        extra_crs: list[str] = []
         for element in layer:
-            if _local(element.tag) in ("CRS", "SRS"):
-                own += [epsg_of(value) or value for value in (element.text or "").split()]
-        crs = _unique(inherited + own)
-        if not service_crs:
+            local = _local(element.tag)
+            if local == "Layer":
+                sublayers.append(element)
+            elif local in ("CRS", "SRS"):
+                raw_crs = element.text
+                if raw_crs:
+                    for value in raw_crs.split():
+                        code = _epsg_of_stripped(value) or value
+                        if code and code not in inherited_set:
+                            extra_crs.append(code)
+            elif local == "Name" and name_el is None:
+                name_el = element
+            elif local == "Title" and title_el is None:
+                title_el = element
+
+        if extra_crs:
+            crs = list(inherited)
+            crs_set = set(inherited_set)
+            for code in extra_crs:
+                if code not in crs_set:
+                    crs_set.add(code)
+                    crs.append(code)
+            chosen = _pick_crs_fast(crs, crs_set, crs_prefs)
+        else:
+            crs = inherited
+            crs_set = inherited_set
+            chosen = inherited_pref
+
+        if not service_crs and crs:
             service_crs.extend(crs)
-        name = _text(_child(layer, "Name"))
-        node = None
+
+        name = _text(name_el)
+        title = _text(title_el)
+        child_parent: list[dict] | None = None
         if name:
-            named.append((name, _text(_child(layer, "Title")), crs))
-            node = {"name": name}
-            title = _text(_child(layer, "Title"))
-            if title:
-                node["title"] = _short(title)
-            if crs:
-                node["crs"] = crs[:4]
-            chosen = _pick_crs(crs)
-            args = {"source": endpoint, "kind": "wms", "layer": name}
-            if chosen:
-                args["crs"] = chosen
-            node["add"] = {"tool": "add_data", "args": args}
-            node["children"] = []
+            named.append((name, title, chosen))
+            if parent is not None:
+                if len(named) <= MAX_LAYERS:
+                    node: dict = {"name": name}
+                    if title:
+                        node["title"] = _short(title)
+                    if crs:
+                        node["crs"] = crs[:4]
+                    if chosen:
+                        node["preferred_crs"] = chosen
+                    node["children"] = []
+                    parent.append(node)
+                    child_parent = node["children"]
+                else:
+                    trimmed = True
+            else:
+                trimmed = True
+        elif title and parent is not None and len(named) < MAX_LAYERS:
+
+
+
+            node = {"title": _short(title), "children": []}
             parent.append(node)
-        elif _text(_child(layer, "Title")):
+            child_parent = node["children"]
+        elif parent is not None and len(named) < MAX_LAYERS:
+            child_parent = parent
 
+        for sub in sublayers:
+            walk(sub, crs, crs_set, chosen, child_parent)
 
-
-            node = {"title": _short(_text(_child(layer, "Title"))), "children": []}
-            parent.append(node)
-        children = node["children"] if node is not None else parent
-        for sub in _children(layer, "Layer"):
-            walk(sub, crs, children)
-
+    empty_set: set[str] = set()
     for top in _children(capability, "Layer"):
-        walk(top, [], tree)
+        walk(top, [], empty_set, "", tree)
     entries = []
-    for name, title, crs in named[:MAX_LAYERS]:
-        args = {"source": endpoint, "kind": "wms", "layer": name}
-        chosen = _pick_crs(crs)
-        if chosen:
-            args["crs"] = chosen
-        entries.append({"name": name, **({"title": _short(title)} if title else {}),
-                        "add": {"tool": "add_data", "args": args}})
+    for name, title, chosen in named[:MAX_LAYERS]:
+        entries.append({
+            "name": name,
+            **({"title": _short(title)} if title else {}),
+            **({"preferred_crs": chosen} if chosen else {}),
+        })
     out = _listing("wms_capabilities", "WMS", final_url, endpoint, root, entries, [(n, t) for n, t, _ in named],
                    crs=service_crs, formats=formats,
                    message="WMS capabilities read.",
@@ -663,15 +805,29 @@ def _wms(final_url: str, root) -> dict:
 
 
 
-
-    def prune(node: dict) -> dict:
-        children = [prune(child) for child in node.get("children", [])]
+    def prune(node: dict) -> dict | None:
+        is_named = "name" in node
+        children = []
+        for child in node.get("children", []):
+            pruned = prune(child)
+            if pruned is not None:
+                children.append(pruned)
         if children:
             node["children"] = children
         else:
             node.pop("children", None)
+            if not is_named:
+                return None
         return node
-    out["capabilities_tree"] = [prune(node) for node in tree]
+
+    pruned_tree = []
+    for node in tree:
+        pruned = prune(node)
+        if pruned is not None:
+            pruned_tree.append(pruned)
+    out["capabilities_tree"] = pruned_tree
+    if trimmed:
+        out["capabilities_tree_truncated"] = True
 
 
     service = _child(root, "Service")
@@ -688,25 +844,54 @@ def _wms(final_url: str, root) -> dict:
 def _wfs(final_url: str, root) -> dict:
     endpoint = _endpoint(final_url, root)
     types = _children(_child(root, "FeatureTypeList"), "FeatureType")
-    names = [(_text(_child(t, "Name")), _text(_child(t, "Title"))) for t in types]
+    names: list[tuple[str, str]] = []
     entries = []
-    for element in types[:MAX_LAYERS]:
-        name = _text(_child(element, "Name"))
-        if not name:
-            continue
-        title = _text(_child(element, "Title"))
-        default = next((_text(_child(element, tag)) for tag in ("DefaultCRS", "DefaultSRS", "SRS")
-                        if _child(element, tag) is not None), "")
-        entries.append({"name": name, **({"title": _short(title)} if title else {}),
-                        **({"crs": epsg_of(default) or default} if default else {}),
-                        "add": {"tool": "add_data", "args": {"source": endpoint, "kind": "wfs", "layer": name}}})
+    for idx, element in enumerate(types):
+        name_el = None
+        title_el = None
+        if idx < MAX_LAYERS:
+            crs_tags: dict[str, object] = {}
+            for child in element:
+                local = _local(child.tag)
+                if local == "Name" and name_el is None:
+                    name_el = child
+                elif local == "Title" and title_el is None:
+                    title_el = child
+                elif local in ("DefaultCRS", "DefaultSRS", "SRS") and local not in crs_tags:
+                    crs_tags[local] = child
+            name = _text(name_el)
+            title = _text(title_el)
+            if name:
+                names.append((name, title))
+                default = ""
+                for tag in ("DefaultCRS", "DefaultSRS", "SRS"):
+                    if tag in crs_tags:
+                        default = _text(crs_tags[tag])
+                        break
+                entries.append({"name": name, **({"title": _short(title)} if title else {}),
+                                **({"crs": epsg_of(default) or default} if default else {})})
+        else:
+            for child in element:
+                tag = child.tag
+                local = tag[tag.find("}") + 1:] if isinstance(tag, str) and "}" in tag else _local(tag)
+                if local == "Name" and name_el is None:
+                    name_el = child
+                    if title_el is not None:
+                        break
+                elif local == "Title" and title_el is None:
+                    title_el = child
+                    if name_el is not None:
+                        break
+            name = _text(name_el)
+            if name:
+                names.append((name, _text(title_el)))
     page = _wfs_page_size(root)
     message = "WFS capabilities read."
     notes = {"layer_calls": coded_fact(hint="ogc_wfs_layer_calls", feature_limit=1000)}
     if page:
         message += f" The service answers at most {page:,} features per request (CountDefault)."
         notes["page_note"] = coded_fact(hint="ogc_wfs_count_default", page_size=page)
-    out = _listing("wfs_capabilities", "WFS", final_url, endpoint, root, entries, [n for n in names if n[0]],
+    out = _listing("wfs_capabilities", "WFS", final_url, endpoint, root, entries, names,
                    message=message, notes=notes)
     if page:
         out["page_size"] = page
@@ -719,13 +904,16 @@ def _wfs_page_size(root) -> int:
 
 
 
-    for element in root.iter():
-        if _local(element.tag) == "Constraint" and element.get("name") == "CountDefault":
-            value = _find(element, "DefaultValue")
-            try:
-                return max(0, int(float(_text(value))))
-            except (TypeError, ValueError):
-                return 0
+    ops = _child(root, "OperationsMetadata")
+    search_roots = (ops, root) if ops is not None else (root,)
+    for branch in search_roots:
+        for element in branch.iter():
+            if element.get("name") == "CountDefault" and _local(element.tag) == "Constraint":
+                value = _find(element, "DefaultValue")
+                try:
+                    return max(0, int(float(_text(value))))
+                except (TypeError, ValueError):
+                    return 0
     return 0
 
 
@@ -741,13 +929,12 @@ def _envelope(element) -> list | None:
     return [round(west, 2), round(south, 2), round(east, 2), round(north, 2)]
 
 
-def _wcs_entry(endpoint: str, coverage: str, title: str, bbox: list | None, crs: list) -> dict:
+def _wcs_entry(coverage: str, title: str, bbox: list | None, crs: list) -> dict:
     entry = {"name": coverage, **({"title": _short(title)} if title else {})}
     if crs:
         entry["crs"] = crs[:4]
     if bbox:
         entry["wgs84_bbox"] = bbox
-    entry["add"] = {"tool": "add_data", "args": {"source": endpoint, "kind": "wcs", "layer": coverage}}
     return entry
 
 
@@ -759,13 +946,12 @@ def _wcs10(final_url: str, root) -> dict:
         _href(_find(root, "Capability", "Request", "GetCoverage", "DCPType", "HTTP", "Get", "OnlineResource"))
         or document_endpoint(root))
     briefs = _children(_child(root, "ContentMetadata"), "CoverageOfferingBrief")
-    entries = [_wcs_entry(endpoint, _text(_child(b, "name")), _text(_child(b, "label")),
+    entries = [_wcs_entry(_text(_child(b, "name")), _text(_child(b, "label")),
                           _envelope(_child(b, "lonLatEnvelope")), [])
                for b in briefs[:MAX_LAYERS] if _text(_child(b, "name"))]
     return _listing("wcs_capabilities", "WCS", final_url, endpoint, root, entries,
                     [(_text(_child(b, "name")), _text(_child(b, "label"))) for b in briefs], message=_WCS_MESSAGE,
-                    notes={"coverage_calls": coded_fact(hint="ogc_wcs_coverage_calls")},
-                    local_copy=_local_copy(entries))
+                    notes={"coverage_calls": coded_fact(hint="ogc_wcs_coverage_calls")})
 
 
 def _wcs_ows(final_url: str, root) -> dict:
@@ -785,12 +971,11 @@ def _wcs_ows(final_url: str, root) -> dict:
             continue
         crs = _unique(epsg_of(_text(c)) for c in summary if _local(c.tag) == "SupportedCRS")
         formats += [_text(f) for f in summary if _local(f.tag) == "SupportedFormat"]
-        entries.append(_wcs_entry(endpoint, coverage, _text(_child(summary, "Title")),
+        entries.append(_wcs_entry(coverage, _text(_child(summary, "Title")),
                                   _envelope(_child(summary, "WGS84BoundingBox")), crs))
     return _listing("wcs_capabilities", "WCS", final_url, endpoint, root, entries, names,
                     crs=service_crs, formats=_unique(formats), message=_WCS_MESSAGE,
-                    notes={"coverage_calls": coded_fact(hint="ogc_wcs_coverage_calls")},
-                    local_copy=_local_copy(entries))
+                    notes={"coverage_calls": coded_fact(hint="ogc_wcs_coverage_calls")})
 
 
 def wcs10_description(body: bytes) -> dict:
@@ -845,13 +1030,6 @@ def pick_grid_format(formats: list) -> tuple[str, str, int]:
     return (grid, ".asc", 20) if grid else ("", "", 0)
 
 
-def _local_copy(entries: list) -> dict | None:
-    if not entries:
-        return None
-    args = dict(entries[0]["add"]["args"], bbox="{BBOX_4326}")
-    return {"tool": "add_data", "args": args}
-
-
 def _service_title(root) -> str:
     for path in (("Service", "Title"), ("ServiceIdentification", "Title"), ("Service", "label")):
         element = _find(root, *path)
@@ -888,20 +1066,19 @@ def _listing(family: str, service: str, final_url: str, endpoint: str, root, ent
         if name and name not in listed:
             title = _short(title, _OTHER_TITLE_CHARS)
             others.append(f"{name}: {title}" if title and title != name else name)
+            if len(others) >= MAX_OTHER_NAMES:
+                break
     if others:
-        out["other_layers"] = others[:MAX_OTHER_NAMES]
+        out["other_layers"] = others
         message += (f" {out['layer_count']} layers: {len(entries)} with their call, "
-                    f"{min(len(others), MAX_OTHER_NAMES)} more in other_layers as name: title.")
+                    f"{len(others)} more in other_layers as name: title.")
         out["other_layers_note"] = coded_fact(hint="ogc_other_layers", total=out["layer_count"],
-                                              shown=len(entries), others=min(len(others), MAX_OTHER_NAMES))
+                                              shown=len(entries), others=len(others))
     unnamed = out["layer_count"] - len(entries) - len(out.get("other_layers") or [])
     if unnamed > 0:
         message += f" The other {unnamed} are not named here."
     if local_copy:
         out["local_copy"] = local_copy
-    if len(entries) == 1:
-        out["import_method"] = entries[0]["add"]["tool"]
-        out["import_arguments"] = entries[0]["add"]["args"]
     if not endpoint:
         message += (" The document does not name its own address: nothing loads from it until the "
                     "service URL is known.")
@@ -914,13 +1091,11 @@ def names_listing(family: str, final_url: str, names: list, count: int = 0) -> d
 
 
     endpoint = service_base(final_url)
-    service, kind = ("WFS", "wfs") if family == "wfs_capabilities" else ("WMS", "wms")
-    entries = [{"name": name, **({"title": _short(title)} if title else {}),
-                "add": {"tool": "add_data", "args": {"source": endpoint, "kind": kind, "layer": name}}}
+    service = "WFS" if family == "wfs_capabilities" else "WMS"
+    entries = [{"name": name, **({"title": _short(title)} if title else {})}
                for name, title in names[:MAX_LAYERS]]
     return _listing(family, service, final_url, endpoint, None, entries, names, count=count,
-                   message=(f"{service} capabilities read in one pass: the document is too large for a tree, so "
-                            "CRS and formats are not listed. Each name carries the add_data call that loads it."))
+                    message=f"{service} capabilities read in one pass (large document; CRS and formats omitted).")
 
 
 def exception_report(final_url: str, root) -> dict:
@@ -991,7 +1166,9 @@ _REL_TILESETS = ("tilesets-vector", "tilesets-map")
 
 
 def _arcgis_crs(payload: dict) -> str:
-    reference = payload.get("spatialReference") or (payload.get("extent") or {}).get("spatialReference") or {}
+    extent = payload.get("extent")
+    ext_ref = extent.get("spatialReference") if isinstance(extent, dict) else None
+    reference = payload.get("spatialReference") or ext_ref or {}
     code = reference.get("latestWkid") or reference.get("wkid") if isinstance(reference, dict) else None
     return epsg_of(str(code)) if code else ""
 
@@ -1003,28 +1180,25 @@ def _arcgis(final_url: str, payload: dict) -> dict | None:
         access = urllib.parse.urlsplit(base).query
         root = re.split(r"(?i)(?<=/rest/services)", base.split("?", 1)[0], maxsplit=1)[0].rstrip("/")
         services, skipped = [], 0
-        for service in payload.get("services") or []:
+        listed = payload.get("services")
+        listed = listed if isinstance(listed, list) else []
+        for service in listed:
             if not isinstance(service, dict):
                 continue
             kind, name = str(service.get("type") or ""), str(service.get("name") or "")
-
-            url = f"{root}/{name}/{kind}" + (f"?{access}" if access else "")
-            if kind in ("MapServer", "ImageServer"):
-                call = {"tool": "add_data", "args": {"source": url, "kind": "raster"}}
-            elif kind == "FeatureServer":
-                call = {"tool": "inspect_data_source", "args": {"url": url}}
-            else:
+            if kind not in ("MapServer", "ImageServer", "FeatureServer"):
                 skipped += 1
                 continue
             if len(services) < MAX_LAYERS:
-                services.append({"name": name, "type": kind, "add": call})
-        folders = [folder for folder in payload.get("folders") or [] if isinstance(folder, str)]
+                services.append({"name": name, "type": kind})
+        folders = payload.get("folders")
+        folders = [folder for folder in folders if isinstance(folder, str)] if isinstance(folders, list) else []
         out = {"source_family": "arcgis_services", "service": "ArcGIS REST", "final_url": final_url,
-               "service_url": root, "layers": services, "layer_count": len(payload.get("services") or [])}
+               "service_url": root, "layers": services, "layer_count": len(listed)}
+        if access:
+            out["access_query"] = access
         if folders:
             out["folders"] = folders[:MAX_OTHER_NAMES]
-            out["folder_call"] = {"tool": "inspect_data_source",
-                                  "args": {"url": f"{root}/{{FOLDER}}" + (f"?{access}" if access else "")}}
         out["message"] = ("ArcGIS REST directory."
                           + (f" {skipped} services of other types (geocoding, geoprocessing) are left out."
                              if skipped else ""))
@@ -1059,14 +1233,12 @@ def _arcgis(final_url: str, payload: dict) -> dict | None:
             if isinstance(span, list) and len(span) == 2 and all(isinstance(v, (int, float)) for v in span):
                 out["time_extent"] = [datetime.datetime.fromtimestamp(v / 1000, datetime.timezone.utc)
                                       .strftime("%Y-%m-%d") for v in span]
+        out["is_vector"] = vector
         if vector:
-            out["import_method"] = "add_data"
-            out["import_arguments"] = {"source": layer_url, "kind": "vector"}
             out["message"] = "An ArcGIS feature layer."
             out["load_note"] = coded_fact(hint="arcgis_feature_layer_load")
         else:
-            out["import_method"] = "add_data"
-            out["import_arguments"] = {"source": url, "kind": "raster"}
+            out["parent_service_url"] = url
             out["message"] = "Not a feature layer."
             out["load_note"] = coded_fact(hint="arcgis_not_feature_layer")
         return out
@@ -1074,7 +1246,6 @@ def _arcgis(final_url: str, payload: dict) -> dict | None:
         out = {"source_family": "arcgis_imageserver", "service": "ArcGIS REST", "final_url": final_url,
                "service_url": url, "name": _short(payload.get("name") or ""), **({"crs": crs} if crs else {}),
                "band_count": payload.get("bandCount"), "pixel_type": payload.get("pixelType"),
-               "import_method": "add_data", "import_arguments": {"source": url, "kind": "raster"},
                "message": "An ArcGIS image service.", "load_note": coded_fact(hint="arcgis_image_service_load")}
         if payload.get("pixelSizeX"):
             out["pixel_size"] = payload.get("pixelSizeX")
@@ -1091,17 +1262,13 @@ def _arcgis(final_url: str, payload: dict) -> dict | None:
             entry = {"name": _short(layer.get("name") or ""), "id": layer.get("id")}
             if layer.get("geometryType"):
                 entry["geometry_type"] = str(layer["geometryType"]).replace("esriGeometry", "").lower()
-            if queryable:
-                entry["add"] = {"tool": "add_data", "args": {"source": with_path(url, f"/{layer.get('id')}"),
-                                                             "kind": "vector"}}
             entries.append(entry)
     family = "arcgis_featureserver" if kind == "featureserver" else "arcgis_mapserver"
     out = {"source_family": family, "service": "ArcGIS REST", "final_url": final_url, "service_url": url,
+           "queryable": queryable,
            **({"title": _short(payload.get("mapName") or payload.get("serviceDescription") or "")}
               if payload.get("mapName") else {}),
            **({"crs": crs} if crs else {}), "layer_count": len(names), "layers": entries}
-    if kind == "mapserver":
-        out["add_whole_service"] = {"tool": "add_data", "args": {"source": url, "kind": "raster"}}
     out["message"] = "ArcGIS REST service." + ("" if queryable else " This service does not allow queries.")
     out["load_note"] = (coded_fact(hint="arcgis_service_calls", variant="mapserver") if kind == "mapserver"
                         else coded_fact(hint="arcgis_service_calls"))
@@ -1111,7 +1278,8 @@ def _arcgis(final_url: str, payload: dict) -> dict | None:
 
 
 def _links(payload: dict) -> list[dict]:
-    return [link for link in payload.get("links") or [] if isinstance(link, dict) and link.get("href")]
+    links = payload.get("links")
+    return [link for link in (links if isinstance(links, list) else []) if isinstance(link, dict) and link.get("href")]
 
 
 def _rel(link: dict) -> str:
@@ -1139,11 +1307,9 @@ def _tilesets(final_url: str, payload: dict) -> dict:
         items = [link["href"] for link in _links(tileset) if _rel(link) == "item"] or parent_items
         own = next((link["href"] for link in _links(tileset) if _rel(link) == "self"), "")
         if matrix_set == "WebMercatorQuad" and items:
-            entry["add"] = {"tool": "add_data", "args": {
-                "source": _tile_template(items[0], matrix_set),
-                "kind": "vectortile" if data_type == "vector" else "xyz"}}
+            entry["tile_template"] = _tile_template(items[0], matrix_set)
         elif matrix_set == "WebMercatorQuad" and own:
-            entry["add"] = {"tool": "inspect_data_source", "args": {"url": own}}
+            entry["self_url"] = own
         else:
             entry["note"] = coded_fact(hint="tileset_not_web_mercator", matrix_set=matrix_set or "tileset")
         entries.append(entry)
@@ -1172,25 +1338,25 @@ def _collections(final_url: str, payload: dict) -> dict:
         items_url = with_path(root, f"/collections/{urllib.parse.quote(identifier)}/items")
         tilesets = next((link["href"] for link in links if _rel(link) in _REL_TILESETS), "")
         if "items" in rels and item_type == "record":
-            kind, call = "records", {"tool": "fetch_json", "args": {"url": items_url}}
+            kind = "records"
         elif "items" in rels:
-            kind, call = "features", {"tool": "add_data", "args": {"source": items_url, "kind": "vector"}}
+            kind = "features"
         elif tilesets:
-            kind, call = "tiles", {"tool": "inspect_data_source", "args": {"url": service_base(tilesets)}}
+            kind = "tiles"
         elif "coverage" in rels:
-            kind, call = "coverage", None
+            kind = "coverage"
         elif "map" in rels:
-            kind, call = "map", None
+            kind = "map"
         else:
-            kind, call = "other", None
+            kind = "other"
         kinds.add(kind)
         if len(entries) < MAX_LAYERS:
             entry = {"name": identifier, **({"title": _short(collection["title"])} if collection.get("title") else {}),
                      "kind": kind}
-            if tilesets and kind != "tiles":
-                entry["tiles"] = {"tool": "inspect_data_source", "args": {"url": service_base(tilesets)}}
-            if call:
-                entry["add"] = call
+            if kind in ("records", "features"):
+                entry["items_url"] = items_url
+            if tilesets:
+                entry["tilesets_url"] = service_base(tilesets)
             entries.append(entry)
     out = {"source_family": "ogc_api_collections", "service": "OGC API", "final_url": final_url,
            "service_url": root, "layer_count": len(names), "layers": entries}
@@ -1208,8 +1374,9 @@ def _collections(final_url: str, payload: dict) -> dict:
 def is_stac_collections(payload: dict) -> bool:
     if "stac_version" in payload:
         return True
+    collections = payload.get("collections")
     return any(isinstance(c, dict) and ("stac_version" in c or c.get("type") == "Collection")
-               for c in payload.get("collections") or [])
+               for c in (collections if isinstance(collections, list) else []))
 
 
 def json_service(final_url: str, payload) -> dict | None:

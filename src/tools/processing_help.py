@@ -6,6 +6,7 @@ from __future__ import annotations
 from qgis.core import QgsApplication
 
 from ..core.policy import MAX_LIST_CHARS
+from ..core.qgis_plugins import algorithm_refusal
 from ..core.tool_registry import tool_error
 from .processing_decisions import main_thread_facts
 from .processing_destinations import _is_optional, _provider_hint
@@ -20,7 +21,9 @@ def _list_algorithms(args: dict) -> dict:
     if len(algs) != _algorithms["count"]:
         _algorithms["rows"] = [(a.id(), a.displayName(), a.group()) for a in algs]
         _algorithms["count"] = len(algs)
-    rows = _algorithms["rows"]
+
+
+    rows = [row for row in _algorithms["rows"] if not algorithm_refusal(row[0], resolve=False)]
 
     search = (args.get("search") or "").lower()
     limit = max(int(args.get("limit", 0) or 0), 0)
@@ -111,6 +114,9 @@ def _get_algorithm_help(args: dict) -> dict:
         if not alg:
 
             return tool_error(f"Algorithm not found: {algorithm_id}", "INVALID_ARGS", **hint)
+    refused = algorithm_refusal(alg)
+    if refused:
+        return tool_error(refused, "PERMISSION_DENIED", hint="algorithm_not_on_list")
 
     params = [_parameter_help(param) for param in alg.parameterDefinitions()]
 

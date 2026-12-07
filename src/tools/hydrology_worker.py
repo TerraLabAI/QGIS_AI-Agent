@@ -16,9 +16,11 @@ import time
 
 from ..core import limits, machine, net, tuning
 from ..core.background import run_on_main_thread
+from ..core.crs_ref import ensure_osr_proj_paths, osr_wgs84
 from ..core.host_platform import remove_tree
 from ..core.policy import create_managed_temp_dir
 from ..core.tool_registry import coded_fact, tool_error
+from ..core.vsi import gtiff_thread_options
 from .hydrology_layers import (
     _add_drainage_layers,
     _add_ramp_raster,
@@ -32,8 +34,6 @@ from .hydrology_layers import (
 )
 from .hydrology_terrain import (
     _BYTES_PER_CELL,
-    _CHAIN_MARGIN_SHARE,
-    _CHAIN_MIN_MARGIN_M,
     _CHAIN_TIME_SHARE,
     _DEFAULT_RADIUS_KM,
     _DEFAULT_SNAP_M,
@@ -41,11 +41,6 @@ from .hydrology_terrain import (
     _MAX_RADIUS_KM,
     _MAX_STREAM_SEGMENTS,
     _MEMORY_SHARE,
-    _MIN_THRESHOLD_CELLS,
-    _MIN_THRESHOLD_M2,
-    _OTHER_EXITS,
-    _THRESHOLD_SHARE,
-    _UTM_MAX_LAT,
     _accumulate,
     _authid,
     _bbox_around,
@@ -55,6 +50,7 @@ from .hydrology_terrain import (
     _dilate,
     _envelope,
     _exit_cells,
+    _hydro_rule,
     _longest_flow_path,
     _open_water,
     _parse_bbox,
@@ -161,12 +157,11 @@ def _delineate(args: dict, checkpoint) -> dict:
         return tool_error("The DEM has no usable geotransform.", "EXECUTION_FAILED",
                           hint="hydrology_dem_no_geotransform", dem=facts["name"])
 
+    ensure_osr_proj_paths(osr)
     raster_srs = osr.SpatialReference()
     raster_srs.ImportFromWkt(facts["crs_wkt"])
-    wgs84 = osr.SpatialReference()
-    wgs84.ImportFromEPSG(4326)
+    wgs84 = osr_wgs84(osr)
     try:
-        wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
         raster_srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
     except AttributeError:  # pragma: no cover
         pass
@@ -210,12 +205,23 @@ def _delineate(args: dict, checkpoint) -> dict:
     c_o = min(width - 1, int(math.floor((ox - wx0) / dx)))
 
     band = dataset.GetRasterBand(1)
-    if resampled:
-        dem = band.ReadAsArray(c_min, r_min, src_width, src_height, buf_xsize=width, buf_ysize=height,
-                               resample_alg=gdal.GRIORA_Average).astype("float64")
-    else:
-        dem = band.ReadAsArray(c_min, r_min, width, height).astype("float64")
+    try:
+        if resampled:
+            raw_dem = band.ReadAsArray(c_min, r_min, src_width, src_height, buf_xsize=width, buf_ysize=height,
+                                       resample_alg=gdal.GRIORA_Average)
+        else:
+            raw_dem = band.ReadAsArray(c_min, r_min, width, height)
+    except RuntimeError as exc:
+        return tool_error(f"GDAL could not read {facts['name']}: {exc}", "EXECUTION_FAILED",
+                          hint="hydrology_dem_empty_at_outlet", dem=facts["name"])
+    if raw_dem is None:
+        return tool_error(f"GDAL could not read {facts['name']}.", "EXECUTION_FAILED",
+                          hint="hydrology_dem_empty_at_outlet", dem=facts["name"])
+    dem = raw_dem.astype("float64")
+    del raw_dem
     nodata = band.GetNoDataValue()
+    band = None
+    dataset = None
     invalid = ~np.isfinite(dem)
     if nodata is not None:
         invalid |= dem == nodata
@@ -235,7 +241,10 @@ def _delineate(args: dict, checkpoint) -> dict:
     if r_s is None:
         return _outlet_off_land(invalid, r_o, c_o, snap_m, cell_x_m, cell_y_m, bool(water.any()), np)
 
-    mask = _upstream_of(down, r_s * width + c_s, width * height, np).reshape(height, width)
+    mask = _upstream_of(
+        down, r_s * width + c_s, width * height, np,
+        shape=(height, width), expected_cells=int(accumulation[r_s, c_s]),
+    ).reshape(height, width)
     mask &= ~invalid
     cells = int(mask.sum())
     if cells < 2:
@@ -262,9 +271,11 @@ def _delineate(args: dict, checkpoint) -> dict:
 
 
     z_y, z_x = (cell_y_m, cell_x_m) if facts["geographic"] else (abs(dy), abs(dx))
-    gy, gx = np.gradient(np.where(invalid, np.nan, original), z_y, z_x)
-    slope = np.degrees(np.arctan(np.hypot(gx, gy)))
-    mean_slope = float(np.nanmean(np.where(mask, slope, np.nan)))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        gy, gx = np.gradient(np.where(invalid, np.nan, original), z_y, z_x)
+        slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+        slopes = slope[mask & np.isfinite(slope)]
+    mean_slope = float(slopes.mean()) if slopes.size else 0.0
 
     wkb = _polygonise(mask, (wx0, dx, 0.0, wy0, 0.0, dy), facts["crs_wkt"], gdal, ogr, osr)
     if wkb is None:
@@ -368,12 +379,11 @@ def _extract_streams(args: dict, checkpoint) -> dict:
     if dx == 0 or dy == 0:
         return tool_error("The DEM has no usable geotransform.", "EXECUTION_FAILED",
                           hint="hydrology_dem_no_geotransform", dem=facts["name"])
+    ensure_osr_proj_paths(osr)
     raster_srs = osr.SpatialReference()
     raster_srs.ImportFromWkt(facts["crs_wkt"])
-    wgs84 = osr.SpatialReference()
-    wgs84.ImportFromEPSG(4326)
+    wgs84 = osr_wgs84(osr)
     try:
-        wgs84.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
         raster_srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
     except AttributeError:  # pragma: no cover
         pass
@@ -452,12 +462,23 @@ def _extract_streams(args: dict, checkpoint) -> dict:
     per_cell = src_width * src_height / float(width * height)
 
     band = dataset.GetRasterBand(1)
-    if resampled:
-        dem = band.ReadAsArray(c_min, r_min, src_width, src_height, buf_xsize=width, buf_ysize=height,
-                               resample_alg=gdal.GRIORA_Average).astype("float64")
-    else:
-        dem = band.ReadAsArray(c_min, r_min, width, height).astype("float64")
+    try:
+        if resampled:
+            raw_dem = band.ReadAsArray(c_min, r_min, src_width, src_height, buf_xsize=width, buf_ysize=height,
+                                       resample_alg=gdal.GRIORA_Average)
+        else:
+            raw_dem = band.ReadAsArray(c_min, r_min, width, height)
+    except RuntimeError as exc:
+        return tool_error(f"GDAL could not read {facts['name']}: {exc}", "EXECUTION_FAILED",
+                          hint="hydrology_dem_no_data", variant="streams", dem=facts["name"])
+    if raw_dem is None:
+        return tool_error(f"GDAL could not read {facts['name']}.", "EXECUTION_FAILED",
+                          hint="hydrology_dem_no_data", variant="streams", dem=facts["name"])
+    dem = raw_dem.astype("float64")
+    del raw_dem
     nodata = band.GetNoDataValue()
+    band = None
+    dataset = None
     invalid = ~np.isfinite(dem)
     if nodata is not None:
         invalid |= dem == nodata
@@ -482,7 +503,10 @@ def _extract_streams(args: dict, checkpoint) -> dict:
         if r_s is None:
             return _outlet_off_land(invalid, r_o, c_o, snap_m, cell_x_m, cell_y_m, bool(water.any()), np)
         outlet_flat = r_s * width + c_s
-        basin = _upstream_of(down, outlet_flat, width * height, np).reshape(height, width) & ~invalid
+        basin = _upstream_of(
+            down, outlet_flat, width * height, np,
+            shape=(height, width), expected_cells=int(accumulation[r_s, c_s]),
+        ).reshape(height, width) & ~invalid
         if int(basin.sum()) < 2:
             return tool_error("Nothing drains to that cell: the outlet is a ridge or the DEM is flat there.",
                               "EXECUTION_FAILED", hint="hydrology_nothing_drains", variant="streams",
@@ -510,8 +534,9 @@ def _extract_streams(args: dict, checkpoint) -> dict:
 
         threshold = max(2, int(math.ceil(min(float(args["threshold_km2"]) / cell_km2, analysed + 1))))
     else:
-        threshold = max(_MIN_THRESHOLD_CELLS, analysed // _THRESHOLD_SHARE,
-                        int(math.ceil(_MIN_THRESHOLD_M2 / 1e6 / cell_km2)))
+        threshold = max(int(_hydro_rule("min_threshold_cells", 100)),
+                        analysed // max(1, int(_hydro_rule("threshold_share", 1000))),
+                        int(math.ceil(_hydro_rule("min_threshold_m2", 50_000.0) / 1e6 / cell_km2)))
     segment_cap = min(_served("segments"), int(limits.current("MAX_FEATURES_CREATED")))
     raised_from = None
     while True:
@@ -936,7 +961,7 @@ def _drainage(args, progress, checkpoint, stop_reason, np, gdal, ogr, osr) -> di
     metres_per_unit = 1.0 if facts["geographic"] else float(dem_srs.GetLinearUnits() or 1.0)
     if not facts["geographic"] and abs(metres_per_unit - 1.0) < 1e-6:
         analysis_srs, warp = dem_srs, False
-    elif abs(lat_c) <= _UTM_MAX_LAT:
+    elif abs(lat_c) <= _hydro_rule("utm_max_lat", 84.0):
         zone = min(60, max(1, int(math.floor((lon_c + 180.0) / 6.0)) + 1))
         analysis_srs, warp = _srs(osr, epsg=(32600 if lat_c >= 0 else 32700) + zone), True
     else:
@@ -963,7 +988,7 @@ def _drainage(args, progress, checkpoint, stop_reason, np, gdal, ogr, osr) -> di
     else:
         span_m = max((ax1 - ax0) * (cell_x_m / abs(dx) if not warp and facts["geographic"] else 1.0),
                      (ay1 - ay0) * (cell_y_m / abs(dy) if not warp and facts["geographic"] else 1.0))
-        margin_m = max(_CHAIN_MIN_MARGIN_M, _CHAIN_MARGIN_SHARE * span_m)
+        margin_m = max(_hydro_rule("chain_min_margin_m", 1000.0), _hydro_rule("chain_margin_share", 0.1) * span_m)
     mx = margin_m if warp or not facts["geographic"] else margin_m / cell_x_m * abs(dx)
     my = margin_m if warp or not facts["geographic"] else margin_m / cell_y_m * abs(dy)
     wx0, wx1 = max(fx0, ax0 - mx), min(fx1, ax1 + mx)
@@ -1007,7 +1032,7 @@ def _drainage(args, progress, checkpoint, stop_reason, np, gdal, ogr, osr) -> di
     progress.update(cells=width * height, km2=width * height * cell_km2)
     if width * height > max_cells:
         fits_km2 = max_cells * cell_km2
-        side_km = 0.95 * math.sqrt(fits_km2) / (1.0 + 2.0 * _CHAIN_MARGIN_SHARE)
+        side_km = 0.95 * math.sqrt(fits_km2) / (1.0 + 2.0 * _hydro_rule("chain_margin_share", 0.1))
 
 
         coarser_m = int(math.ceil(max(cell_x_m, cell_y_m) * math.sqrt(width * height / max_cells) * 1.1 / 10.0)) * 10
@@ -1024,19 +1049,34 @@ def _drainage(args, progress, checkpoint, stop_reason, np, gdal, ogr, osr) -> di
     band = dataset.GetRasterBand(1)
     nodata = band.GetNoDataValue()
     if warp:
+        warped = None
         try:
+            warp_threads = gtiff_thread_options(gdal)
             warped = gdal.Warp("", dataset, format="MEM", dstSRS=analysis_wkt,
                                outputBounds=(wx0, wy0, wx0 + width * res, wy0 + height * res), xRes=res, yRes=res,
                                resampleAlg="bilinear", srcNodata=nodata, dstNodata=float("nan"),
-                               outputType=gdal.GDT_Float64,
+                               outputType=gdal.GDT_Float64, multithread=bool(warp_threads),
+                               warpOptions=warp_threads or None,
                                callback=lambda complete, message, data: 0 if stop_reason() else 1)
+            checkpoint()
+            if warped is None:
+                return tool_error(f"GDAL could not reproject {facts['name']} to {analysis_id}.", "EXECUTION_FAILED",
+                                  hint="hydrology_warp_failed", dem=facts["name"], crs=analysis_id)
+            raw_dem = warped.GetRasterBand(1).ReadAsArray()
+            if raw_dem is None:
+                return tool_error(f"GDAL could not read reprojected {facts['name']}.", "EXECUTION_FAILED",
+                                  hint="hydrology_warp_failed", dem=facts["name"], crs=analysis_id)
+            dem = np.asarray(raw_dem, dtype=np.float64)
+            del raw_dem
+            geotransform = warped.GetGeoTransform()
         except RuntimeError as exc:
             checkpoint()
             return tool_error(f"GDAL could not reproject {facts['name']} to {analysis_id}: {exc}", "EXECUTION_FAILED",
                               hint="hydrology_warp_failed", dem=facts["name"], crs=analysis_id)
-        checkpoint()
-        dem = warped.GetRasterBand(1).ReadAsArray().astype("float64")
-        geotransform = warped.GetGeoTransform()
+        finally:
+            warped = None
+            band = None
+            dataset = None
         height, width = dem.shape
         invalid = ~np.isfinite(dem)
 
@@ -1045,7 +1085,19 @@ def _drainage(args, progress, checkpoint, stop_reason, np, gdal, ogr, osr) -> di
         covered = _rasterise([bytes(in_analysis.ExportToWkb())], geotransform, width, height, analysis_wkt,
                              gdal, ogr, osr)
     else:
-        dem = band.ReadAsArray(c_min, r_min, width, height).astype("float64")
+        try:
+            raw_dem = band.ReadAsArray(c_min, r_min, width, height)
+        except RuntimeError as exc:
+            return tool_error(f"GDAL could not read {facts['name']}: {exc}", "EXECUTION_FAILED",
+                              hint="hydrology_dem_no_data", dem=facts["name"], area=label or "that area")
+        finally:
+            band = None
+            dataset = None
+        if raw_dem is None:
+            return tool_error(f"GDAL could not read {facts['name']}.", "EXECUTION_FAILED",
+                              hint="hydrology_dem_no_data", dem=facts["name"], area=label or "that area")
+        dem = raw_dem.astype("float64")
+        del raw_dem
         geotransform = (x0 + c_min * dx, dx, 0.0, y0 + r_min * dy, 0.0, dy)
         invalid = ~np.isfinite(dem)
         if nodata is not None:
@@ -1065,6 +1117,7 @@ def _drainage(args, progress, checkpoint, stop_reason, np, gdal, ogr, osr) -> di
                           hint="hydrology_dem_no_data", dem=facts["name"], area=label or "that area")
     original = np.where(invalid, np.nan, dem)
     filled = _priority_flood(dem, invalid, np, heapq, checkpoint)
+    del dem
     checkpoint()
     down = _d8_downstream(filled, invalid, cell_x_m, cell_y_m, np)
     if regions.any():
@@ -1137,7 +1190,11 @@ def _drainage(args, progress, checkpoint, stop_reason, np, gdal, ogr, osr) -> di
         lon, lat = degrees_of(outlet_flat)
         outlet = {"lon": lon, "lat": lat, "picked": "automatically", "why": _EXIT_WHY[why]}
 
-    basin_flat = _upstream_of(down, outlet_flat, size, np) & ~invalid.ravel()
+    acc_flat = accumulation.ravel()
+    basin_flat = _upstream_of(
+        down, outlet_flat, size, np,
+        shape=(height, width), expected_cells=int(acc_flat[outlet_flat]),
+    ) & ~invalid.ravel()
     cells = int(basin_flat.sum())
     if cells < 2:
         return tool_error("Nothing drains to that cell: the outlet is a ridge or the DEM is flat there.",
@@ -1146,11 +1203,14 @@ def _drainage(args, progress, checkpoint, stop_reason, np, gdal, ogr, osr) -> di
     others = []
     basins = [basin_flat]
     for flat, why in exits[1:]:
-        if len(others) >= _OTHER_EXITS:
+        if len(others) >= int(_hydro_rule("other_exits", 3)):
             break
         if any(mask[flat] for mask in basins):
             continue
-        basins.append(_upstream_of(down, flat, size, np))
+        basins.append(_upstream_of(
+            down, flat, size, np,
+            shape=(height, width), expected_cells=int(acc_flat[flat]),
+        ))
         o_lon, o_lat = degrees_of(flat)
         others.append({"lon": o_lon, "lat": o_lat,
                        "upstream_km2": round(float(accumulation.ravel()[flat]) * cell_km2, 3),
@@ -1161,13 +1221,8 @@ def _drainage(args, progress, checkpoint, stop_reason, np, gdal, ogr, osr) -> di
     touched = [side for side, edge in ((top, basin[0, :]), (bottom, basin[-1, :]), ("west", basin[:, 0]),
                                        ("east", basin[:, -1])) if edge.any()]
     beyond_dem = bool((basin & _dilate(~covered, np)).any())
-    with np.errstate(invalid="ignore", divide="ignore"):
-
-        z_unit = 1.0 if facts["geographic"] else metres_per_unit
-        gy, gx = np.gradient(original, cell_y_m / z_unit, cell_x_m / z_unit)
-        slope = np.degrees(np.arctan(np.hypot(gx, gy)))
-        slopes = slope[basin & np.isfinite(slope)]
-    mean_slope = float(slopes.mean()) if slopes.size else 0.0
+    z_unit = 1.0 if facts["geographic"] else metres_per_unit
+    mean_slope = _basin_mean_slope(original, basin, cell_y_m / z_unit, cell_x_m / z_unit, np)
     wkb = _polygonise(basin, geotransform, analysis_wkt, gdal, ogr, osr)
     if wkb is None:
         return tool_error("The watershed mask could not be polygonised.", "EXECUTION_FAILED",
@@ -1185,8 +1240,9 @@ def _drainage(args, progress, checkpoint, stop_reason, np, gdal, ogr, osr) -> di
     if given:
         threshold = max(2, int(math.ceil(float(args["threshold_km2"]) / cell_km2)))
     else:
-        threshold = max(_MIN_THRESHOLD_CELLS, analysed // _THRESHOLD_SHARE,
-                        int(math.ceil(_MIN_THRESHOLD_M2 / 1e6 / cell_km2)))
+        threshold = max(int(_hydro_rule("min_threshold_cells", 100)),
+                        analysed // max(1, int(_hydro_rule("threshold_share", 1000))),
+                        int(math.ceil(_hydro_rule("min_threshold_m2", 50_000.0) / 1e6 / cell_km2)))
     segment_cap = min(_served("segments"), int(limits.current("MAX_FEATURES_CREATED")))
     raised_from, rows, counts, lowered = None, [], {}, False
     while True:
@@ -1334,8 +1390,12 @@ def _accumulation_raster(accumulation, keep, geotransform, wkt: str, cell_km2: f
     gx0, gdx, _, gy0, _, gdy = geotransform
     folder = create_managed_temp_dir("accumulation")
     path = os.path.join(folder, "accumulation.tif")
+    dataset = None
+    band = None
     try:
         dataset = gdal.GetDriverByName("GTiff").Create(path, c1 - c0, r1 - r0, 1, gdal.GDT_Float32, _TWI_TIFF)
+        if dataset is None:
+            raise RuntimeError("Create returned None")
         dataset.SetGeoTransform((gx0 + c0 * gdx, gdx, 0.0, gy0 + r0 * gdy, 0.0, gdy))
         dataset.SetProjection(wkt)
         band = dataset.GetRasterBand(1)
@@ -1345,6 +1405,8 @@ def _accumulation_raster(accumulation, keep, geotransform, wkt: str, cell_km2: f
         dataset.FlushCache()
         dataset = None
     except RuntimeError as exc:
+        band = None
+        dataset = None
         remove_tree(folder)
         return tool_error(f"GDAL could not write the flow accumulation: {exc}", "EXECUTION_FAILED",
                           hint="hydrology_write_failed", what="flow accumulation")
@@ -1367,6 +1429,35 @@ _TWI_NODATA = -9999.0
 _TWI_TIFF = ["TILED=YES", "COMPRESS=DEFLATE", "PREDICTOR=3"]
 
 
+def _basin_mean_slope(original, basin, dy: float, dx: float, np) -> float:
+
+
+
+
+
+
+    rows = np.flatnonzero(basin.any(axis=1))
+    if rows.size == 0:
+        return 0.0
+    cols = np.flatnonzero(basin.any(axis=0))
+    h, w = original.shape
+    r0 = max(0, int(rows[0]) - 1)
+    r1 = min(h, int(rows[-1]) + 2)
+    c0 = max(0, int(cols[0]) - 1)
+    c1 = min(w, int(cols[-1]) + 2)
+    sub_z = original[r0:r1, c0:c1]
+    sub_b = basin[r0:r1, c0:c1]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        gy, gx = np.gradient(sub_z, dy, dx)
+        bgx = gx[sub_b]
+        bgy = gy[sub_b]
+        ok = np.isfinite(bgx) & np.isfinite(bgy)
+        if not ok.any():
+            return 0.0
+        slopes = np.degrees(np.arctan(np.hypot(bgx[ok], bgy[ok])))
+    return float(slopes.mean()) if slopes.size else 0.0
+
+
 def _slope_rise(z, step_x: float, step_y: float, np):
 
 
@@ -1374,17 +1465,53 @@ def _slope_rise(z, step_x: float, step_y: float, np):
 
 
 
-    padded = np.pad(z, 1, constant_values=np.nan)
-    centre = padded[1:-1, 1:-1]
+    h, w = z.shape
+    zf = np.isfinite(z)
+    all_finite = bool(zf.all())
 
-    def mean_of(a, b):
-        fa, fb = np.isfinite(a), np.isfinite(b)
-        count = fa.astype("int8") + fb.astype("int8")
-        total = np.where(fa, a, 0.0) + np.where(fb, b, 0.0)
-        return np.where(count > 0, total / np.maximum(count, 1), 0.0)
+    def axis_grad(step: float, horizontal: bool):
+        g = np.zeros((h, w), dtype="float64")
+        n = w if horizontal else h
+        if n < 2:
+            return g
+        if horizontal:
+            d = (z[:, 1:] - z[:, :-1]) / step
+            if all_finite:
+                g[:, :-1] = d
+                g[:, 1:] += d
+                if w > 2:
+                    g[:, 1:-1] *= 0.5
+            else:
+                ok = zf[:, 1:] & zf[:, :-1]
+                d[~ok] = 0.0
+                g[:, :-1] = d
+                g[:, 1:] += d
+                if w > 2:
+                    g[:, 1:-1] *= 0.5
+                    one_sided = ok[:, 1:] ^ ok[:, :-1]
+                    if one_sided.any():
+                        g[:, 1:-1][one_sided] *= 2.0
+        else:
+            d = (z[1:, :] - z[:-1, :]) / step
+            if all_finite:
+                g[:-1, :] = d
+                g[1:, :] += d
+                if h > 2:
+                    g[1:-1, :] *= 0.5
+            else:
+                ok = zf[1:, :] & zf[:-1, :]
+                d[~ok] = 0.0
+                g[:-1, :] = d
+                g[1:, :] += d
+                if h > 2:
+                    g[1:-1, :] *= 0.5
+                    one_sided = ok[1:, :] ^ ok[:-1, :]
+                    if one_sided.any():
+                        g[1:-1, :][one_sided] *= 2.0
+        return g
 
-    gx = mean_of((padded[1:-1, 2:] - centre) / step_x, (centre - padded[1:-1, :-2]) / step_x)
-    gy = mean_of((padded[2:, 1:-1] - centre) / step_y, (centre - padded[:-2, 1:-1]) / step_y)
+    gx = axis_grad(step_x, True)
+    gy = axis_grad(step_y, False)
     return np.hypot(gx, gy)
 
 
@@ -1424,8 +1551,12 @@ def _twi_answer(args, facts, where, grid, inside, invalid, original, accumulatio
     checkpoint()
     folder = create_managed_temp_dir("twi")
     path = os.path.join(folder, "twi.tif")
+    dataset = None
+    band = None
     try:
         dataset = gdal.GetDriverByName("GTiff").Create(path, c1 - c0, r1 - r0, 1, gdal.GDT_Float32, _TWI_TIFF)
+        if dataset is None:
+            raise RuntimeError("Create returned None")
         dataset.SetGeoTransform((gx0 + c0 * gdx, gdx, 0.0, gy0 + r0 * gdy, 0.0, gdy))
         dataset.SetProjection(grid["wkt"])
         band = dataset.GetRasterBand(1)
@@ -1435,6 +1566,8 @@ def _twi_answer(args, facts, where, grid, inside, invalid, original, accumulatio
         dataset.FlushCache()
         dataset = None
     except RuntimeError as exc:
+        band = None
+        dataset = None
         remove_tree(folder)
         return tool_error(f"GDAL could not write the wetness index: {exc}", "EXECUTION_FAILED",
                           hint="hydrology_write_failed", what="wetness index")

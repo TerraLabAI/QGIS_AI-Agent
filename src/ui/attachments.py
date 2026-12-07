@@ -42,6 +42,7 @@ from .attach_card import (
     HoverReveal,
 )
 from .file_kinds import FILE_TYPES, IMAGE_EXTS
+from .file_links import is_remote_or_device, is_remote_path
 from .file_preview import can_open, open_file_preview, size_words, tile_art
 from .font_scale import widget_pixel_ratio
 from .icons import ink_of, paper_of, theme_pixmap
@@ -212,7 +213,10 @@ def _write_png(image: QImage, target: str) -> None:
 
     part = target + ".part"
     if image.save(part, "PNG"):
-        host_platform.retry_file_op(os.replace, part, target)
+        try:
+            host_platform.retry_file_op(os.replace, part, target)
+        except OSError:
+            host_platform.remove_quietly(part)
     else:
         host_platform.remove_quietly(part)
 
@@ -230,14 +234,22 @@ def pasted_image_attachment(image: QImage, name: str) -> dict | None:
         return None
     import threading
 
-    from ..core import output_paths
+    from ..core import output_paths, security
+    from ..core.policy import create_managed_temp_dir
 
     try:
         folder = os.path.join(output_paths.exports_folder(), "pasted")
         os.makedirs(folder, exist_ok=True)
     except OSError:
         return item
-    target = os.path.join(folder, f"pasted-{uuid.uuid4().hex[:8]}.png")
+    filename = f"pasted-{uuid.uuid4().hex[:8]}.png"
+    target = os.path.join(folder, filename)
+    if not security.fits_path(target + ".part"):
+        try:
+            folder = create_managed_temp_dir("pasted")
+            target = os.path.join(folder, filename)
+        except OSError:
+            return item
 
 
 
@@ -262,13 +274,15 @@ def document_attachment(path: str) -> dict | None:
 
 
 
+    if not path or is_remote_or_device(path):
+        return None
     try:
         if not os.path.isfile(path):
             return None
         size = os.path.getsize(path)
         with open(path, "rb") as handle:
             handle.read(1)
-    except OSError:
+    except (OSError, ValueError):
         return None
     if size <= 0 or size > MAX_DOCUMENT_FILE_BYTES:
         return None
@@ -281,14 +295,14 @@ def document_attachment(path: str) -> dict | None:
 def attachment_from_path(path: str) -> dict | None:
 
     path = str(path or "")
-    if len(path) > 4096:
+    if not path or len(path) > 4096 or is_remote_or_device(path):
         return None
     kind = classify(path)
     if kind == "image":
         try:
             if not os.path.isfile(path) or os.path.getsize(path) > MAX_IMAGE_FILE_BYTES:
                 return None
-        except OSError:
+        except (OSError, ValueError):
             return None
         reader = QImageReader(path)
 
@@ -312,7 +326,7 @@ def attachment_from_path(path: str) -> dict | None:
         try:
             if not os.path.isfile(path):
                 return None
-        except OSError:
+        except (OSError, ValueError):
             return None
         return file_attachment(path)
     if kind == "document":
@@ -358,7 +372,7 @@ def _image_path(item: dict) -> str:
 
 
     path = str(item.get("path") or "")
-    if os.path.splitext(path)[1].lower() not in IMAGE_EXTS:
+    if not path or is_remote_path(path) or os.path.splitext(path)[1].lower() not in IMAGE_EXTS:
         return ""
     try:
         return path if os.path.isfile(path) and os.path.getsize(path) <= MAX_IMAGE_FILE_BYTES else ""
@@ -405,16 +419,20 @@ def _decode(item: dict) -> QImage | None:
 
 def _canvas(width: int, height: int, ratio: float, radius: float, ground: QColor | None):
 
-    pixmap = QPixmap(int(width * ratio), int(height * ratio))
+    pixmap = QPixmap(max(1, int(width * ratio)), max(1, int(height * ratio)))
     pixmap.setDevicePixelRatio(ratio)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    path = QPainterPath()
-    path.addRoundedRect(QRectF(0, 0, width, height), radius, radius)
-    if ground is not None:
-        painter.fillPath(path, ground)
-    painter.setClipPath(path)
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0, 0, width, height), radius, radius)
+        if ground is not None:
+            painter.fillPath(path, ground)
+        painter.setClipPath(path)
+    except Exception:
+        painter.end()
+        raise
     return pixmap, painter
 
 

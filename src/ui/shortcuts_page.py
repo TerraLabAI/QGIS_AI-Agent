@@ -62,7 +62,14 @@ def key_caps(parent: QWidget, combos: tuple) -> QWidget:
     line.setSpacing(SPACE_TIGHT)
     height = scale_px_length(22)
     spoken = []
-    for index, combo in enumerate(combos):
+    valid = [c for c in combos if key_cap_labels(c)]
+    if not valid:
+        none_label = QLabel(tr("Not set"), box)
+        none_label.setStyleSheet(_OR_QSS)
+        line.addWidget(none_label)
+        box.setAccessibleName(tr("Not set"))
+        return box
+    for index, combo in enumerate(valid):
         if index:
             joiner = QLabel(tr("or"), box)
             joiner.setStyleSheet(_OR_QSS)

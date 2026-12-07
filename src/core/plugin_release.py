@@ -13,10 +13,11 @@ from __future__ import annotations
 import json
 
 from qgis.core import QgsNetworkAccessManager
-from qgis.PyQt.QtCore import QCoreApplication, QUrl
+from qgis.PyQt.QtCore import QCoreApplication, QTimer, QUrl
 from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 
 from .host_platform import qgis_version
+from .qt_compat import qt_deleted
 from .versions import read_version
 
 RELEASES_URL = "https://plugins.qgis.org/plugins/AI_Agent/json"
@@ -70,7 +71,15 @@ def read_released(on_done) -> QNetworkReply | None:
     request.setRawHeader(b"Accept", b"application/json")
     reply = QgsNetworkAccessManager.instance().get(request)
 
+    done = False
+
     def finished() -> None:
+        nonlocal done
+        if done:
+            return
+        done = True
+        if qt_deleted(reply):
+            return
         try:
             if reply.error() != QNetworkReply.NetworkError.NoError:
                 on_done("", reply.errorString() or "network error")
@@ -82,8 +91,16 @@ def read_released(on_done) -> QNetworkReply | None:
                 return
             version = newest_release(doc, qgis_version())
             on_done(version, "" if version else "no stable version listed")
+        except RuntimeError:
+            pass
         finally:
-            reply.deleteLater()
+            try:
+                if not qt_deleted(reply):
+                    reply.deleteLater()
+            except RuntimeError:
+                pass
 
     reply.finished.connect(finished)
+    if reply.isFinished():
+        QTimer.singleShot(0, finished)
     return reply

@@ -42,13 +42,12 @@ from qgis.core import (
     QgsSymbol,
     QgsVectorFileWriter,
     QgsVectorLayer,
-    QgsVectorLayerFeatureSource,
     QgsWkbTypes,
 )
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP, QCoreApplication
 from qgis.PyQt.QtGui import QColor
 
-from ..core import background, limits, net, output_paths, security, tuning
+from ..core import background, limits, net, output_paths, security, tool_rules, tuning
 from ..core.background import run_on_main_thread
 from ..core.host_platform import remove_quietly
 from ..core.invariants import metres_per_map_unit
@@ -79,23 +78,13 @@ SIGNIFICANCE = 0.05
 _NAMED = 20
 _GROUPS_SHOWN = 30
 
-_GI_CLASSES = (
-    (3, "Hot spot, 99% confidence", "#b2182b"),
-    (2, "Hot spot, 95% confidence", "#ef8a62"),
-    (1, "Hot spot, 90% confidence", "#fddbc7"),
-    (0, "Not significant", "#d9d9d9"),
-    (-1, "Cold spot, 90% confidence", "#d1e5f0"),
-    (-2, "Cold spot, 95% confidence", "#67a9cf"),
-    (-3, "Cold spot, 99% confidence", "#2166ac"),
-)
-_LISA_CLASSES = (
-    ("HH", "High-High cluster", "#d7191c"),
-    ("LL", "Low-Low cluster", "#2c7bb6"),
-    ("HL", "High-Low outlier", "#fdae61"),
-    ("LH", "Low-High outlier", "#abd9e9"),
-    ("not significant", "Not significant", "#d9d9d9"),
-)
 _NO_NEIGHBOUR_LABEL = "No neighbour or no value (not tested)"
+
+
+def _carto() -> dict:
+    from ..core import tool_rules
+
+    return tool_rules.section("cartography")
 
 
 def _tr(text: str) -> str:
@@ -337,10 +326,14 @@ def _open(plan: dict, state: dict) -> dict | None:
     if plan.get("selected_ids") is not None:
         request.setFilterFids(plan["selected_ids"])
     request.setLimit(plan["max_features"] + 1)
+    from .layer_lookup import safe_feature_source
+    source, err = safe_feature_source(layer)
+    if err:
+        return err
     feedback = background.prime(QgsFeedback())
     if hasattr(request, "setFeedback"):
         request.setFeedback(feedback)
-    state.update(source=QgsVectorLayerFeatureSource(layer), request=request, feedback=feedback)
+    state.update(source=source, request=request, feedback=feedback)
     return None
 
 
@@ -541,7 +534,8 @@ def _gi(plan: dict, usable: list, values: list, neighbours: list, summary: dict)
     bins = [sm.gi_bin(z, p, thresholds) for z, p in zip(scores, p_values)]
     for row, z, p, level, near in zip(usable, scores, p_values, bins, neighbours):
         row["out"] = [z, p, level, len(near)]
-    counts = {label: sum(1 for b in bins if b == level) for level, label, _c in _GI_CLASSES}
+    gi_classes = tool_rules.section("cartography").get("gi_classes") or ()
+    counts = {label: sum(1 for b in bins if b == level) for level, label, _c in gi_classes}
     summary["classes"] = {label: count for label, count in counts.items() if count}
     ranked = sorted((z, index) for index, z in enumerate(scores) if z is not None)
     summary["hottest"] = [{"feature": _name(usable[i]), "value": values[i], "z": round(z, 3)}
@@ -582,7 +576,8 @@ def _moran(plan: dict, usable: list, values: list, neighbours: list, summary: di
                       + ("n/a" if whole["normality"]["z"] is None else f"{whole['normality']['z']:.3f}"),
         "reads": _reading(whole["I"], whole["expected_I"], rand["p"]),
     }
-    summary["classes"] = {label: counts[label] for label, _t, _c in _LISA_CLASSES if counts.get(label)}
+    lisa_classes = tool_rules.section("cartography").get("lisa_classes") or ()
+    summary["classes"] = {label: counts[label] for label, _t, _c in lisa_classes if counts.get(label)}
     summary["test"] = (
         f"Local Moran's I, row-standardised weights, two-sided Monte Carlo pseudo p from "
         f"{plan['permutations']} conditional permutations (seed {SEED}, so a rerun gives the same answer). "
@@ -748,8 +743,9 @@ def _symbol(kind: str, color: str):
     if kind == "polygon" and symbol.symbolLayerCount():
         layer = symbol.symbolLayer(0)
         if hasattr(layer, "setStrokeColor"):
-            layer.setStrokeColor(QColor("#808080"))
-            layer.setStrokeWidth(0.1)
+            style = _carto().get("spatial_stats_style") or {}
+            layer.setStrokeColor(QColor(style.get("polygon_stroke_color", "#808080")))
+            layer.setStrokeWidth(float(style.get("polygon_stroke_width", 0.1)))
     return symbol
 
 
@@ -761,19 +757,24 @@ def _add_layer(plan: dict, path: str, table: str, field: str, name: str) -> dict
         return tool_error(f"The output {path} was written but QGIS cannot open it.", "EXECUTION_FAILED",
                           hint="spatial_stats_output_unreadable")
     kind = _geometry_kind(layer)
+    carto = _carto()
+    style = carto.get("spatial_stats_style") or {}
     if field and kind:
-        classes = _GI_CLASSES if plan["method"] == "getis_ord_gi_star" else _LISA_CLASSES
-        categories = [QgsRendererCategory(value, _symbol(kind, color), _tr(label)) for value, label, color in classes]
-
-        categories.append(QgsRendererCategory("", _symbol(kind, "#ffffff"), _tr(_NO_NEIGHBOUR_LABEL)))
-        layer.setRenderer(QgsCategorizedSymbolRenderer(field, categories))
+        classes = carto.get("gi_classes" if plan["method"] == "getis_ord_gi_star" else "lisa_classes") or ()
+        if classes:
+            categories = [
+                QgsRendererCategory(value, _symbol(kind, color), _tr(label)) for value, label, color in classes
+            ]
+            categories.append(QgsRendererCategory(
+                "", _symbol(kind, style.get("no_neighbour_color", "#ffffff")), _tr(_NO_NEIGHBOUR_LABEL)))
+            layer.setRenderer(QgsCategorizedSymbolRenderer(field, categories))
     elif kind == "polygon":
         symbol = QgsSymbol.defaultSymbol(layer.geometryType())
         outline = symbol.symbolLayer(0)
         outline.setColor(QColor(0, 0, 0, 0))
         if hasattr(outline, "setStrokeColor"):
-            outline.setStrokeColor(QColor("#b2182b"))
-            outline.setStrokeWidth(0.6)
+            outline.setStrokeColor(QColor(style.get("outline_color", "#808080")))
+            outline.setStrokeWidth(float(style.get("outline_width", 0.6)))
         from qgis.core import QgsSingleSymbolRenderer
         layer.setRenderer(QgsSingleSymbolRenderer(symbol))
     new_name, renamed = take_layer_name(name, keep_id=layer.id())

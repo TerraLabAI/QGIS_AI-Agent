@@ -112,12 +112,16 @@ def _size(args: dict, canvas_size: QSize, extent: QgsRectangle):
     ratio = extent.height() / extent.width() if extent.width() > 0 and extent.height() > 0 else 1.0
     asked = width is not None or height is not None
     if not asked:
-        width = canvas_size.width()
-        height = canvas_size.height() if not args.get("extent") else max(16, round(width * ratio))
+        width = max(16, int(canvas_size.width() or 0))
+        height = max(16, int(canvas_size.height() or 0)) if not args.get("extent") else max(16, round(width * ratio))
     elif width is None:
+        height = max(16, int(height))
         width = max(16, round(height / ratio))
     elif height is None:
+        width = max(16, int(width))
         height = max(16, round(width * ratio))
+    else:
+        width, height = max(16, int(width)), max(16, int(height))
     max_w, max_h = int(limits.current("MAX_RENDER_WIDTH_PX")), int(limits.current("MAX_RENDER_HEIGHT_PX"))
     max_pixels = int(limits.current("MAX_RENDER_PIXELS"))
     scale = min(1.0, max_w / width, max_h / height, (max_pixels / (width * height)) ** 0.5)
@@ -324,7 +328,8 @@ class FrameExport:
                     return
                 current, self.current = self.current, None
                 self.entry.pop("task", None)
-                self._settled(current, os.path.isfile(current["part"]))
+                current["done"] = True
+                self._settled(current, False)
             if self.entry["status"] != "running":
                 return
             if not self.pending:
@@ -365,6 +370,9 @@ class FrameExport:
             task.addDecorations(self.decorations)
         task.renderingComplete.connect(lambda: self._ended(item, True))
         task.errorOccurred.connect(lambda _code: self._ended(item, False))
+        terminated = getattr(task, "taskTerminated", None)
+        if terminated is not None:
+            terminated.connect(lambda: self._ended(item, False))
         self.current = item
         self.entry["task"] = task
         QgsApplication.taskManager().addTask(task)
@@ -372,6 +380,9 @@ class FrameExport:
 
     def _ended(self, item: dict, ok: bool) -> None:
 
+        if item.get("done"):
+            return
+        item["done"] = True
         if self.current is item:
             self.current = None
             self.entry.pop("task", None)

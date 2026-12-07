@@ -57,7 +57,6 @@ from ..core.tool_registry import Tool, ToolRegistry, tool_error
 from ._compat import CONTRAST_NONE, CONTRAST_STRETCH_MINMAX, composition_mode
 from ._layers import layer_not_found, resolve_layer
 from .colour_text import qcolor_from_text
-from .style_tools import _expression_error, _previous_style_keys, _style_to_put_back, _wider_than_the_selection
 
 BLEND_MODES = ("normal", "multiply", "screen", "overlay", "darken", "lighten", "dodge", "burn",
                "soft_light", "hard_light", "difference", "subtract", "addition")
@@ -118,16 +117,6 @@ _VALUE_RANGES = {
 
 _ENCODED_COLOUR = re.compile(r"^\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,.*)?$")
 _NUMBERS = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*(?:,\s*(\d+(?:\.\d+)?)\s*)?$")
-_UNIT_WORDS = {
-    "mm": "MM", "millimeter": "MM", "millimeters": "MM", "millimetre": "MM", "millimetres": "MM",
-    "pt": "Point", "pts": "Point", "point": "Point", "points": "Point",
-    "px": "Pixel", "pixel": "Pixel", "pixels": "Pixel",
-    "map": "MapUnit", "mapunit": "MapUnit", "mapunits": "MapUnit", "map_units": "MapUnit",
-    "in": "Inch", "inch": "Inch", "inches": "Inch",
-    "m": "RenderMetersInMapUnits", "meters": "RenderMetersInMapUnits", "metres": "RenderMetersInMapUnits",
-    "meters_at_scale": "RenderMetersInMapUnits", "metersinmapunits": "RenderMetersInMapUnits",
-    "%": "Percentage", "percent": "Percentage", "percentage": "Percentage",
-}
 
 
 def register_symbology_tools(registry: ToolRegistry):
@@ -243,13 +232,7 @@ def _render_unit(value):
     from qgis.core import QgsUnitTypes
 
     text = str(value or "").strip()
-    unit, ok = QgsUnitTypes.decodeRenderUnit(text)
-    if ok:
-        return unit, True
-    alias = _UNIT_WORDS.get(text.lower().replace(" ", "_")) or _UNIT_WORDS.get(text.lower().replace(" ", ""))
-    if alias:
-        return QgsUnitTypes.decodeRenderUnit(alias)
-    return unit, False
+    return QgsUnitTypes.decodeRenderUnit(text)
 
 
 def _norm(name) -> str:
@@ -327,60 +310,6 @@ def _short(value) -> str:
 
 
 
-
-
-
-_LEGACY_ALIASES = {
-    "SimpleLine": {
-        "color": "line_color", "width": "line_width", "width_unit": "line_width_unit", "style": "line_style",
-    },
-    "SimpleFill": {
-
-
-        "color_border": "outline_color", "style_border": "outline_style", "width_border": "outline_width",
-        "line_color": "outline_color", "line_style": "outline_style", "line_width": "outline_width",
-        "line_width_unit": "outline_width_unit",
-    },
-    "ShapeburstFill": {
-        "shade_distance": "max_distance",
-    },
-
-    "InterpolatedLine": {
-        "color": "single_color", "width": "line_width", "width_unit": "line_width_unit",
-    },
-}
-
-
-
-
-
-
-_SHAPEBURST_TWO_COLOUR = {"color1": "color", "color2": "gradient_color2"}
-_SHAPEBURST_TWO_COLOUR_TYPES = {"", "0", "simpletwocolor", "twocolor", "twocolour"}
-
-
-def _apply_property_aliases(type_name: str, given) -> tuple:
-
-    if not isinstance(given, dict) or not given:
-        return given, {}
-    lower = {str(k).lower(): k for k in given}
-    out = dict(given)
-    mapped: dict = {}
-
-    def rename(alias_key: str, real_key: str) -> None:
-        if alias_key in lower and real_key.lower() not in lower:
-            original = lower[alias_key]
-            out[real_key] = out.pop(original)
-            mapped[original] = real_key
-
-    for alias_key, real_key in _LEGACY_ALIASES.get(type_name, {}).items():
-        rename(alias_key, real_key)
-    if type_name == "ShapeburstFill":
-        raw_type = given[lower["color_type"]] if "color_type" in lower else ""
-        if _norm(raw_type) in _SHAPEBURST_TWO_COLOUR_TYPES:
-            for alias_key, real_key in _SHAPEBURST_TWO_COLOUR.items():
-                rename(alias_key, real_key)
-    return out, mapped
 
 
 def _stable_key(key: str, default) -> bool:
@@ -528,6 +457,8 @@ def _data_defined(layer, where: str, given) -> tuple:
         if text in fields:
             prop = QgsProperty.fromField(text)
         else:
+            from .style_tools import _expression_error
+
             bad = _expression_error(layer, text, f"data_defined {found[1]}")
             if bad:
                 return None, bad
@@ -540,6 +471,14 @@ def _range_of(layer, expressions: list) -> tuple:
 
     from qgis.core import Qgis, QgsAggregateCalculator
 
+    from ..core import layer_order, limits
+
+
+    if layer_order.is_remote_vector(layer) or layer_order.source_gone(layer):
+        return None
+    count = layer_order.feature_count_of(layer)
+    if count is not None and count > limits.current("MAX_FEATURES_MATERIALISED"):
+        return None
     low = enum_member(Qgis, "Aggregate", "Min", None) or enum_member(QgsAggregateCalculator, "Aggregate", "Min")
     high = enum_member(Qgis, "Aggregate", "Max", None) or enum_member(QgsAggregateCalculator, "Aggregate", "Max")
     lows, highs = [], []
@@ -582,14 +521,13 @@ def _symbol_layer(layer, spec, allowed: list, where: str, depth: int = 0) -> tup
         return None, None, False, tool_error(f"{where}: QGIS could not create a {type_name}.", "EXECUTION_FAILED")
     defaults = base.properties()
     raw_properties = spec.get("properties")
-    aliased_properties, mapped = _apply_property_aliases(type_name, raw_properties)
-    props, error = _merged_properties(f"{where} ({type_name})", defaults, aliased_properties)
+    props, error = _merged_properties(f"{where} ({type_name})", defaults, raw_properties)
     if error:
         return None, None, False, error
     dd, error = _data_defined(layer, f"{where} ({type_name})", spec.get("data_defined"))
     if error:
         return None, None, False, error
-    given = {str(k).lower() for k in (aliased_properties or {})}
+    given = {str(k).lower() for k in (raw_properties or {})}
     notes = []
     for dd_names, switch, low_key, high_key in _VALUE_RANGES.get(type_name, ()):
         driven = [text for key, name, _prop, text in dd if name in dd_names]
@@ -633,8 +571,6 @@ def _symbol_layer(layer, spec, allowed: list, where: str, depth: int = 0) -> tup
     summary = {"type": type_name}
     if raw_properties:
         summary["properties"] = {k: final.get(k) for k in requested_keys}
-    if mapped:
-        summary["mapped"] = mapped
     if not_applied:
         summary["not_applied"] = not_applied
     if dd:
@@ -922,6 +858,8 @@ def _rule_renderer(layer, rules, allowed, top_layers=None) -> tuple:
         text = str(spec.get("filter") or "").strip()
         is_else = text.upper() == "ELSE"
         if text and not is_else:
+            from .style_tools import _expression_error
+
             bad = _expression_error(layer, text, f"{where} filter")
             if bad:
                 return None, None, bad
@@ -1121,6 +1059,8 @@ def _resample(layer, zoomed_in, zoomed_out) -> dict:
     if resample_early(layer, zoomed_in, zoomed_out):
         return {"zoomed_in": zoomed_in, "zoomed_out": zoomed_out, "stage": "provider"}
     resample = layer.resampleFilter()
+    if resample is None:
+        return {"zoomed_in": "nearest", "zoomed_out": "nearest", "stage": "unavailable"}
     resample.setZoomedInResampler(None)
     resample.setZoomedOutResampler(_resampler(zoomed_out))
     done = {"zoomed_in": "nearest", "zoomed_out": zoomed_out, "stage": "filter"}
@@ -1176,7 +1116,10 @@ def _set_layer_symbology(args: dict) -> dict:
             renderer_effect, names, error = _effect_stack(args["effect"], "effect")
             if error:
                 return error
-            renderer = renderer if renderer is not None else layer.renderer().clone()
+            if renderer is None:
+                if layer.renderer() is None:
+                    return tool_error("This layer has no renderer to apply an effect to.", "INVALID_ARGS")
+                renderer = layer.renderer().clone()
             result["effect"] = names
     modes = {}
     for key in ("blend_mode", "feature_blend_mode"):
@@ -1194,6 +1137,8 @@ def _set_layer_symbology(args: dict) -> dict:
     if not (renderer is not None or modes or any(args.get(k) is not None for k in ("opacity",) + _RASTER_ONLY)):
         return tool_error("Nothing to change.", "INVALID_ARGS", hint="symbology_nothing_to_change")
 
+
+    from .style_tools import _previous_style_keys, _style_to_put_back, _wider_than_the_selection
 
     kept_style = _style_to_put_back(layer)
     if renderer is not None:
@@ -1249,8 +1194,10 @@ def _raster_rendering(layer, args: dict) -> dict:
             getattr(brightness, setter)(args[key])
             out[key] = args[key]
     if args.get("saturation") is not None:
-        layer.hueSaturationFilter().setSaturation(int(args["saturation"]))
-        out["saturation"] = args["saturation"]
+        hue_filter = layer.hueSaturationFilter()
+        if hue_filter is not None:
+            hue_filter.setSaturation(int(args["saturation"]))
+            out["saturation"] = args["saturation"]
     return out
 
 
@@ -1456,7 +1403,11 @@ def _apply_range(layer, plan: dict) -> dict:
                 out["stretch"] = "stretch_to_min_max"
                 out["stretch_note"] = "the layer had no stretch, which ignores min and max, so it now stretches"
         kept = _kept_stops(renderer) if plan["kind"] == "singlebandpseudocolor" else None
-        sample = 0 if plan["accuracy"] == "actual" else int(QgsRasterLayer.SAMPLE_SIZE)
+
+        from .project_tools import is_remote_raster
+        pixels = max(0, int(layer.width())) * max(0, int(layer.height()))
+        full_scan_safe = (not is_remote_raster(layer)) and 0 < pixels <= 16_000_000
+        sample = 0 if (plan["accuracy"] == "actual" and full_scan_safe) else int(QgsRasterLayer.SAMPLE_SIZE)
 
 
         layer.setContrastEnhancement(algorithm, origin.limits(), plan["rect"] or QgsRectangle(), sample)

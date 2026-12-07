@@ -128,6 +128,7 @@ class Mascot(QWidget):
         self._lively = False
         self._size = 24.0
         self._at = None
+        self._watch = None
         self._frac = (0.0, 0.0)
         self._playful = False
         self._base = "idle"
@@ -209,6 +210,20 @@ class Mascot(QWidget):
 
     def mode(self) -> str:
         return self._mode
+
+    def set_watch(self, widget) -> None:
+
+        self._watch = widget
+
+    def _pointer_inside(self, point) -> bool:
+        scope = self._watch or self.parentWidget()
+        if scope is None:
+            return False
+        try:
+            return scope.rect().contains(scope.mapFromGlobal(point))
+        except RuntimeError:
+            self._watch = None
+            return False
 
     def _on_app_state(self, state) -> None:
         self._app_active = state == Qt.ApplicationState.ApplicationActive
@@ -491,7 +506,7 @@ class Mascot(QWidget):
                 point = pointer_pos()
                 key = (point.x(), point.y())
                 if key != self._pointer[0]:
-                    inside = parent.rect().contains(parent.mapFromGlobal(point))
+                    inside = self._pointer_inside(point)
                     self._pointer = (key, now if inside else self._pointer[1])
                     if inside:
                         self._active = now
@@ -611,7 +626,7 @@ class Mascot(QWidget):
         if parent is None or not self.isVisible():
             return
         point = pointer_pos()
-        if (point.x(), point.y()) != self._pointer[0] and parent.rect().contains(parent.mapFromGlobal(point)):
+        if (point.x(), point.y()) != self._pointer[0] and self._pointer_inside(point):
             self.stir()
         elif time.perf_counter() >= self._nap_until:
             self._sync()

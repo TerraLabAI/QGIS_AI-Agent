@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtGui import QPixmap
-from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from .font_scale import scale_px_length, scale_qss_font_px, widget_pixel_ratio
 from .shared import PLUGIN_ICON_PATH, PRODUCT_NAME
@@ -83,17 +83,25 @@ class UpdateGate(QWidget):
         super().__init__(parent)
         self.version = ""
         self.setStyleSheet(_QSS)
-        outer = QVBoxLayout(self)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }"
+                             "QScrollArea > QWidget > QWidget { background: transparent; }")
+        body_host = QWidget(scroll)
+        outer = QVBoxLayout(body_host)
         outer.setContentsMargins(SPACE_STAGE, DIALOG_PADDING, SPACE_STAGE, DIALOG_PADDING)
         outer.setSpacing(0)
         outer.addStretch(1)
+        self._outer = outer
 
-        self._card = QFrame(self)
+        self._card = QFrame(body_host)
         self._card.setObjectName("updateGateCard")
-
-
-
-        self._card.setFixedWidth(_CARD_MAX_W)
+        self._card.setMaximumWidth(_CARD_MAX_W)
         col = QVBoxLayout(self._card)
         col.setContentsMargins(DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING)
         col.setSpacing(SPACE_OUTER)
@@ -170,6 +178,8 @@ class UpdateGate(QWidget):
 
         outer.addWidget(self._card, 0, Qt.AlignmentFlag.AlignHCenter)
         outer.addStretch(2)
+        scroll.setWidget(body_host)
+        root.addWidget(scroll)
         self.hide()
 
     def offer(self, version: str, note: str = "", installed: str = "") -> None:
@@ -180,6 +190,7 @@ class UpdateGate(QWidget):
         self._note.setText(str(note or ""))
         self._note.setVisible(bool(note))
         self._body.show()
+        self._button.setText(self.tr("Update now"))
         if installed:
             self._hint.setText(self.tr("You have {installed}.").format(installed=installed))
         self._hint.setVisible(bool(installed))
@@ -193,13 +204,14 @@ class UpdateGate(QWidget):
         self._title.setText(self.tr("Update {product} to continue").format(product=PRODUCT_NAME))
         self._note.setText(str(sentence or ""))
         self._note.setVisible(bool(sentence))
+        self._button.setText(self.tr("Open Plugin Manager"))
         for part in (self._body, self._hint):
             part.hide()
         self.show()
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
-        margins = self.layout().contentsMargins()
+        margins = self._outer.contentsMargins()
         room = max(200, self.width() - margins.left() - margins.right())
         self._card.setFixedWidth(min(_CARD_MAX_W, room))
 

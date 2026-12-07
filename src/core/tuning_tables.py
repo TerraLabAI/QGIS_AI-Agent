@@ -373,7 +373,7 @@ def _routing_document(value: Any, where: str) -> dict:
             raise _RoutingInvalid(f"{where}.mixed_themes names {theme!r}, a theme with no field list")
     way_themes = [theme_named(theme, f"{where}.way_themes") for theme in
                   _routing_words(value["way_themes"], _ROUTING_THEME, f"{where}.way_themes", empty=True)]
-    return {
+    out = {
         "version": _ROUTING_VERSION,
         "theme_keys": theme_keys,
         "value_themes": value_themes,
@@ -383,6 +383,12 @@ def _routing_document(value: Any, where: str) -> dict:
         "key_values": key_values,
         "way_themes": way_themes,
     }
+    if "point_values" in value:
+        out["point_values"] = _routing_words(value["point_values"], _ROUTING_VALUE, f"{where}.point_values", empty=True)
+    if "dense_terms" in value:
+        out["dense_terms"] = _routing_words(value["dense_terms"], re.compile(r"[A-Za-z0-9_=:-]{1,40}"),
+                                            f"{where}.dense_terms", empty=True)
+    return out
 
 
 def _clean_osm_routing(value: Any, where: str) -> dict | None:
@@ -716,7 +722,8 @@ def _clean_layout_rules(value: Any, where: str) -> dict | None:
                                  "drop_band_heading", "round_ramp_labels"), _FLAG),
         "placement": {"item_gap_mm": _in_range(0.0, 30.0), "page_edge_mm": _in_range(0.0, 30.0),
                       "inset_area_ratio": _in_range(0.0, 1.0), "subject_margin": _in_range(0.0, 0.5),
-                      "covered_share": _in_range(0.1, 1.0), "min_fill": _in_range(0.0, 1.0)},
+                      "covered_share": _in_range(0.1, 1.0), "min_fill": _in_range(0.0, 1.0),
+                      "full_page_share": _in_range(0.5, 1.0)},
     }
     out: dict = {"version": _RULES_VERSION}
     for section, fields in sections.items():

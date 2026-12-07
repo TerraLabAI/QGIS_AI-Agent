@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import math
+import re
 
 from qgis.core import QgsLayoutMeasurementConverter, QgsRectangle, QgsUnitTypes
 
@@ -138,15 +139,31 @@ def _credit_layers(layout) -> list:
 
 def _credit_lines(layout) -> list:
 
-    credits = []
+
+
+    credits, seen = [], set()
     for layer in _credit_layers(layout):
         try:
             text = licence.credit_line(layer)
+            metadata = layer.metadata()
+            holder = licence.layer_attribution(layer) or next(
+                (str(entry).strip() for entry in metadata.rights() if str(entry).strip()), "")
+            cc_by = any(_CC_BY.search(str(entry)) for entry in metadata.licenses())
         except (RuntimeError, AttributeError):
             continue
-        if text and text not in credits:
-            credits.append(text)
+        if text and text not in seen:
+            seen.add(text)
+            credits.append((text, holder, cc_by))
     return credits
+
+
+_CC_BY = re.compile(r"\bcc[\s-]*by\b", re.IGNORECASE)
+
+
+def _plain(text: str) -> str:
+
+    text = re.sub(r"\([^)]*\)", " ", str(text or "").casefold().replace("\u00a9", " ").replace("(c)", " "))
+    return " ".join(re.sub(r"[^\w]+", " ", text).split())
 
 
 def _layout_credits(layout) -> list:
@@ -156,7 +173,18 @@ def _layout_credits(layout) -> list:
 
 
 
+
+
+
+
     from qgis.core import QgsLayoutItemLabel
 
     shown = [str(item.text() or "") for item in layout.items() if isinstance(item, QgsLayoutItemLabel)]
-    return [credit for credit in _credit_lines(layout) if not any(credit in label for label in shown)]
+    plain = [_plain(label) for label in shown]
+    missing = []
+    for text, holder, cc_by in _credit_lines(layout):
+        wanted = _plain(holder) or _plain(text)
+        named = bool(wanted) and any(f" {wanted} " in f" {label} " for label in plain)
+        if not named or (cc_by and not any(_CC_BY.search(label) for label in shown)):
+            missing.append(text)
+    return missing

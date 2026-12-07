@@ -177,23 +177,32 @@ def _note(text: str) -> None:
         _trail.append([now, text, 1])
 
 
-def step(text: str) -> None:
+_last_step_write = 0.0
+_STEP_COALESCE_S = 1.0
+_WINDOWS_END_LOCK = threading.Lock()
 
+
+def step(text: str, immediate: bool = True) -> None:
+
+    global _last_step_write
     try:
         _note(text)
         if _record:
-            _update()
+            now = time.monotonic()
+            if immediate or (now - _last_step_write) >= _STEP_COALESCE_S:
+                _last_step_write = now
+                _update()
     except Exception as exc:  # noqa: BLE001
         log_warning(f"Crash trail not written: {type(exc).__name__}: {exc}")
 
 
 def _on_layers_added(layers) -> None:
     kinds = sorted({str(layer.providerType() or "?") for layer in layers if layer is not None})
-    step("add " + ",".join(kinds)[:40])
+    step("add " + ",".join(kinds)[:40], immediate=False)
 
 
 def _on_layers_removed(ids) -> None:
-    step("remove")
+    step("remove", immediate=False)
 
 
 def _on_project_read(*_args) -> None:
@@ -208,6 +217,16 @@ def _on_layout_added(*_args) -> None:
     step("layout add")
 
 
+def _on_layout_removed(*_args) -> None:
+    step("layout remove")
+
+
+def _on_views_3d(*_args) -> None:
+
+
+    step("3d views")
+
+
 def _hook_project() -> None:
 
 
@@ -219,9 +238,15 @@ def _hook_project() -> None:
     project = QgsProject.instance()
     for signal, slot in ((project.layersAdded, _on_layers_added), (project.layersWillBeRemoved, _on_layers_removed),
                          (project.readProject, _on_project_read), (project.cleared, _on_project_cleared),
-                         (project.layoutManager().layoutAdded, _on_layout_added)):
+                         (project.layoutManager().layoutAdded, _on_layout_added),
+                         (project.layoutManager().layoutRemoved, _on_layout_removed)):
         signal.connect(slot)
         _project_hooks.append((signal, slot))
+    views = getattr(project, "viewsManager", None)
+    if views is not None:
+        signal = views().views3DListChanged
+        signal.connect(_on_views_3d)
+        _project_hooks.append((signal, _on_views_3d))
 
 
 def _unhook_project() -> None:
@@ -691,8 +716,11 @@ def _note_windows_ends() -> None:
             if not pid or pid == os.getpid() or pid_alive(pid):
                 continue
             path = os.path.join(AGENT_HOME, name)
-            with open(path, encoding="utf-8") as handle:
-                record = json.loads(handle.read(8192))
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    record = json.loads(handle.read(8192))
+            except (OSError, ValueError):
+                continue
             if (isinstance(record, dict) and not record.get("closed") and not record.get("session_end_at")
                     and not record.get("end_checked")):
                 records[pid] = (path, record)
@@ -702,16 +730,21 @@ def _note_windows_ends() -> None:
         ends = windows_ends(set(records), since)
         for pid, (path, record) in records.items():
             record.update(ends.get(pid, {}), end_checked=True)
-            if os.path.exists(path):
-                mtime = os.path.getmtime(path)
-                fd, tmp = tempfile.mkstemp(prefix=".agent-", suffix=".tmp", dir=AGENT_HOME)
+            with _WINDOWS_END_LOCK:
+                if not os.path.exists(path):
+                    continue
                 try:
-                    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                        handle.write(json.dumps(record, ensure_ascii=False))
-                    retry_file_op(os.replace, tmp, path)
-                    os.utime(path, (mtime, mtime))
-                finally:
-                    remove_quietly(tmp)
+                    mtime = os.path.getmtime(path)
+                    fd, tmp = tempfile.mkstemp(prefix=".agent-", suffix=".tmp", dir=AGENT_HOME)
+                    try:
+                        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                            handle.write(json.dumps(record, ensure_ascii=False))
+                        retry_file_op(os.replace, tmp, path)
+                        os.utime(path, (mtime, mtime))
+                    finally:
+                        remove_quietly(tmp)
+                except OSError:
+                    continue
     except Exception as exc:  # noqa: BLE001
         log_warning(f"Windows end of a dead QGIS not read: {type(exc).__name__}: {exc}")
 
@@ -798,14 +831,15 @@ def taken_chat() -> tuple:
 def acknowledge() -> None:
 
 
-    for path in _pending.get("drop", ()):
-        try:
-            os.remove(path)
-        except FileNotFoundError:
-            pass
-        except Exception as exc:  # noqa: BLE001
-            log_warning(f"Crash file not removed: {type(exc).__name__}: {exc}")
-    _pending.clear()
+    with _WINDOWS_END_LOCK:
+        for path in _pending.get("drop", ()):
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"Crash file not removed: {type(exc).__name__}: {exc}")
+        _pending.clear()
 
 
 

@@ -21,15 +21,18 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QHBoxLayout,
+    QLabel,
     QLineEdit,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
+from ..core.background import start_kept_thread
 from ..core.numbers import as_float
 from ..core.qt_compat import one_shot
 from .card_base import (
@@ -37,6 +40,7 @@ from .card_base import (
     _Card,
     glyph_row,
     humanise_tool_name,
+    local_decimal,
     mono_font,
     msg_kind_colour,
     msg_kind_icon,
@@ -63,6 +67,7 @@ from .cards_map_proposal import MapProposalMixin
 from .code_block import CodeBlock
 from .external_links import open_external_url
 from .font_scale import scale_px_length, scale_qss_font_px
+from .icons import pixmap_for
 from .shared import AGENT_ACTION, AGENT_CARD_KIND, AGENT_REQUEST_ID, AGENT_REQUEST_IDS, tr
 from .style import (
     FONT_BASE,
@@ -78,7 +83,8 @@ from .style import (
     SPACE_TIGHT,
 )
 from .tool_describe import call_title, card_effect, source_text, spec
-from .widgets import ChatLabel, ElidedLabel, Spinner
+from .trace_tools import feature_look, tag_tile
+from .widgets import ChatLabel, ElidedLabel, FlowLayout, Spinner
 
 
 __all__ = [
@@ -140,6 +146,10 @@ _EDIT_VISIBLE_ROWS = 4
 _CODE_COLLAPSE_LINES = 12
 _ADDRESSES_SHOWN = 8
 _ADDRESS_MAX_CHARS = 600
+_TILE_PX = 32
+_FACT_QSS = scale_qss_font_px(
+    f"QLabel {{ font-size: {FONT_HINT}px; color: {INK_2}; background: transparent; border: none; }}"
+)
 _REASON_QSS = scale_qss_font_px(
     f"QLabel {{ font-size: {FONT_BODY}px; font-weight: 400; color: {INK_2};"
     " background: transparent; border: none; }"
@@ -314,6 +324,26 @@ def _as_float(text: str):
     return as_float(raw, text)
 
 
+def _t(text: str) -> str:
+    return QCoreApplication.translate("PermissionCard", text)
+
+
+def _detects(name: str, args) -> bool:
+    return name == "segment_objects" and isinstance(args, dict) and str(args.get("action") or "zone") == "zone"
+
+
+def duration_text(seconds) -> str:
+
+    if not seconds:
+        return ""
+    low, high = seconds
+    if high < 90:
+        low, high = (max(10, int(round(value / 10.0)) * 10) for value in (low, high))
+        return _t("{n} s").format(n=high) if low == high else _t("{low} to {high} s").format(low=low, high=high)
+    low, high = max(1, int(low // 60)), max(2, int(round(high / 60.0)))
+    return _t("{n} min").format(n=high) if low >= high else _t("{low} to {high} min").format(low=low, high=high)
+
+
 class PermissionCard(_Card, FoldMixin, MapProposalMixin):
 
 
@@ -325,6 +355,8 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
 
 
     decided = pyqtSignal(str, str, object)
+
+    _duration_ready = pyqtSignal(object)
 
     quiet = False
 
@@ -372,6 +404,42 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
         self._decision_row.hide()
         self._col.addWidget(self._decision_row)
 
+    def _detection_lines(self, body) -> None:
+
+
+
+        plan = getattr(self, "_seg_plan", None)
+        if plan:
+            area = plan.get("area_km2") or 0
+            body.addWidget(self._facts_row([
+                ("lu.map", self.tr("{area} km²").format(area=local_decimal(area, 1 if area >= 1 else 2))
+                 if area > 0 else "", self.tr("Zone outlined on the map")),
+                ("lu.clock", duration_text(plan["range_s"]), ""),
+                *self._leaves_fact()]))
+            return
+        if getattr(self, "_seg_planning", False):
+            return
+        self._seg_planning = True
+        self._duration_ready.connect(self._plan_ready)
+        args = dict(self.args)
+
+        def plan() -> None:
+            from ..geoai.segment import card_estimate
+
+            answer = card_estimate(args)
+            try:
+                self._duration_ready.emit(answer)
+            except RuntimeError:
+                pass
+
+        start_kept_thread(plan, name="ai-agent-seg-card")
+
+    def _plan_ready(self, plan) -> None:
+        if not plan or self.decision is not None or len(self._calls) != 1:
+            return
+        self._seg_plan = plan
+        self._schedule_rebuild()
+
     def _remember(self, tool_call_id: str, sentence: str, args, name: str, addresses) -> None:
 
 
@@ -387,7 +455,9 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
         self._calls.append({"id": tool_call_id, "sentence": said, "args": args, "name": name,
                             "addresses": urls[:_ADDRESSES_SHOWN],
 
-                            "fields": [] if source_text(name, args)[0] or _writes_page(name)
+
+                            "fields": [] if source_text(name, args)[0] or _writes_page(name) or _asks_image(name, args)
+                            or _detects(name, args)
                             else editable_fields(args, said)})
         self._open.append(tool_call_id)
 
@@ -416,6 +486,8 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
         if tool_call_id not in self._open:
             return not self._open
         self._open.remove(tool_call_id)
+        if not self._open and getattr(self, "_image_ask", None) is not None:
+            self._image_ask.close_ask()
         if self.decision is None and self._open:
             self._calls = [c for c in self._calls if c["id"] != tool_call_id]
             self.tool_call_id = self._open[0]
@@ -497,6 +569,75 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
             return self.tr("{action}, {n} times.").format(action=sentences[0].rstrip(". "), n=len(sentences))
         return self.tr("{n} actions wait for your approval.").format(n=len(sentences))
 
+    def _what_leaves(self, name: str, args) -> list[str]:
+
+
+        action = str(args.get("action") or "") if isinstance(args, dict) else ""
+        if name == "ai_segment" and action == "detect_auto":
+            return [self.tr("A picture of this area is sent to our servers to find the objects.")]
+        if name == "ai_segment" and action == "detect_points":
+            return [self.tr("In Cloud AI mode, a picture of this area is sent to our servers.")]
+        return []
+
+    def _leaves_fact(self) -> list:
+
+        said = (self.tr("A picture of this area is sent to our servers to make the image.")
+                if _asks_image(self._calls[0]["name"], self.args)
+                else self.tr("A picture of this area is sent to our servers to find the objects."))
+        return [("lu.image", self.tr("Picture sent"), said)]
+
+    def _facts_row(self, facts) -> QWidget:
+
+        row = QWidget(self._body)
+        row.setObjectName("permissionFacts")
+        line = QHBoxLayout(row)
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(SPACE_CARD + 4)
+        for glyph, text, tip in facts:
+            if not text:
+                continue
+            fact = QWidget(row)
+            fact.setToolTip(tip)
+            box = QHBoxLayout(fact)
+            box.setContentsMargins(0, 0, 0, 0)
+            box.setSpacing(SPACE_TIGHT + 2)
+            mark = QLabel(fact)
+            mark.setPixmap(pixmap_for(mark, glyph, 12, QColor(INK_2)))
+            mark.setStyleSheet("background: transparent;")
+            box.addWidget(mark, 0, Qt.AlignmentFlag.AlignVCenter)
+            words = ElidedLabel(text, fact)
+            words.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
+            words.setStyleSheet(_FACT_QSS)
+            box.addWidget(words, 1)
+            if tip:
+                fact.setAccessibleName(f"{text}. {tip}")
+            line.addWidget(fact)
+        line.addStretch(1)
+        return row
+
+    def _feature_head(self, name: str, subject: str) -> QWidget:
+
+        glyph, tone, title = feature_look(name)
+        head = QWidget(self._body)
+        lay = QHBoxLayout(head)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(SPACE_CARD + 2)
+        lay.addWidget(tag_tile(head, _TILE_PX, glyph, tone), 0, Qt.AlignmentFlag.AlignVCenter)
+        words = QVBoxLayout()
+        words.setContentsMargins(0, 0, 0, 0)
+        words.setSpacing(2)
+        head.text_label = ChatLabel(title, head, wrap=True, selectable=True)
+        head.text_label.setObjectName("askText")
+        head.text_label.setStyleSheet(_ASK_TEXT_QSS)
+        words.addWidget(head.text_label)
+        if subject:
+            line = ChatLabel(subject, head, wrap=True, selectable=True)
+            line.setObjectName("permissionSubject")
+            line.setStyleSheet(_REASON_QSS)
+            words.addWidget(line)
+        lay.addLayout(words, 1)
+        return head
+
     def _build_body(self) -> QWidget:
 
         grouped = len(self._calls) > 1
@@ -523,10 +664,29 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
             self._tag_answers(self._answer_buttons)
             self._show_map_preview()
             return self._body
-        head = ask_head(self._body, title)
-        self._sentence = head.text_label
+        self._image_ask = None
+        if not grouped and not self.addresses and _asks_image(first["name"], self.args):
+
+            from ..geoai.ask import ImageAsk
+
+            glyph, tone, name = feature_look("generate_image")
+            self._image_ask = head = ImageAsk(self.args, self._body, name,
+                                              tag_tile(self._body, _TILE_PX // 2 + 4, glyph, tone))
+            self._sentence = None
+            reasons = ""
+        elif not grouped and not self.addresses and _detects(first["name"], self.args):
+
+            subject = title.partition(":")[2].strip() or title
+            head = self._feature_head(first["name"], subject[:1].upper() + subject[1:])
+            self._sentence = head.text_label
+            reasons = ""
+        else:
+            head = ask_head(self._body, title)
+            self._sentence = head.text_label
         body.addWidget(head)
         notes = [reasons] if reasons else []
+        if not grouped and not self.addresses:
+            notes.extend(self._what_leaves(first["name"], self.args))
         offers, _, folder = str(self._grant or "").partition("\n")
         offers = offers.split()
         if "server" in offers:
@@ -537,11 +697,16 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
         if "folder" in offers and folder:
             notes.append(self.tr("Allow lets AI Agent read and write in {folder} for this project.").format(
                 folder=folder))
-        for note in notes:
-            line = ChatLabel(note, self._body, wrap=True, selectable=True)
-            line.setObjectName("permissionReason")
-            line.setStyleSheet(_REASON_QSS)
-            body.addWidget(line)
+        if notes:
+            notes_col = QVBoxLayout()
+            notes_col.setContentsMargins(0, 0, 0, 0)
+            notes_col.setSpacing(SPACE_TIGHT)
+            for note in notes:
+                line = ChatLabel(note, self._body, wrap=True, selectable=True)
+                line.setObjectName("permissionReason")
+                line.setStyleSheet(_REASON_QSS)
+                notes_col.addWidget(line)
+            body.addLayout(notes_col)
         if grouped and len({c["sentence"] for c in self._calls}) > 1:
             for call in self._calls:
                 line = ChatLabel("· " + call["sentence"], self._body, wrap=True, selectable=True)
@@ -569,11 +734,21 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
         self._code_open = False
         self._code_lines = 0
         code, language = ("", "") if grouped else source_text(first["name"], self.args)
-        for text in ([] if grouped else self._preview_lines()):
-            line = ChatLabel(text, self._body, wrap=True, selectable=True)
-            line.setObjectName("permissionPreview")
-            line.setStyleSheet(_REASON_QSS)
-            body.addWidget(line)
+        if self._image_ask is not None:
+            body.addWidget(self._facts_row(self._leaves_fact()))
+        if not grouped and not self.addresses and _detects(first["name"], self.args):
+            self._detection_lines(body)
+        preview_lines = [] if grouped else self._preview_lines()
+        if preview_lines:
+            preview_col = QVBoxLayout()
+            preview_col.setContentsMargins(0, 0, 0, 0)
+            preview_col.setSpacing(SPACE_TIGHT)
+            for text in preview_lines:
+                line = ChatLabel(text, self._body, wrap=True, selectable=True)
+                line.setObjectName("permissionPreview")
+                line.setStyleSheet(_REASON_QSS)
+                preview_col.addWidget(line)
+            body.addLayout(preview_col)
         if code:
             body.addWidget(self._build_code_section(code, language))
 
@@ -842,6 +1017,9 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
             return
 
         changed = {cid: (self.edits(cid) if decision != "deny" else {}) for cid in self._open}
+        image_ask = getattr(self, "_image_ask", None)
+        if image_ask is not None and decision != "deny":
+            changed[self._open[0]] = {**changed.get(self._open[0], {}), **image_ask.edits()}
         self.collapse(decision)
 
 
@@ -858,6 +1036,8 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
 
 
         self.decision = decision
+        if getattr(self, "_image_ask", None) is not None:
+            self._image_ask.close_ask()
         titles = [title_and_reasons(call["sentence"], call["name"])[0]
                   for call in self._calls] or [self.sentence]
         if len(titles) == 1:
@@ -894,6 +1074,10 @@ _SERVER_SAYS_IT_BETTER = ("execute_code",)
 
 
 _SERVER_ADDS_TERMS = ("add_xyz_layer",)
+
+
+def _asks_image(name: str, args) -> bool:
+    return name == "generate_image" and isinstance(args, dict) and str(args.get("action") or "generate") == "generate"
 
 
 def title_and_reasons(sentence: str, name: str = "") -> tuple:
@@ -1009,6 +1193,9 @@ def run_ending(code: str, reason: str, fallback: str) -> tuple[str, str]:
                 tr("Earlier steps are kept. Report sends us the details."))
     if key == ("CONTEXT_TOO_LARGE", "context_too_large"):
         return (tr("This conversation is too long."), "")
+    if key == ("INVALID_ARGS", "history_refused"):
+        return (tr("The AI model can no longer read this conversation."),
+                tr("Retry would send it again. Start a new chat to carry on."))
     if key == ("RESTARTED", "restart_loop"):
         return (tr("The AI agent service restarted twice during a step."),
                 tr("Earlier steps are kept. A lighter request (smaller area, lower resolution) is more likely to "
@@ -1036,8 +1223,10 @@ def _first_sentence(text: str) -> tuple[str, str]:
 
 
 
-_NO_RETRY = {("PLUGIN_GONE", "crashed"), ("CONTEXT_TOO_LARGE", "context_too_large")}
-_NEW_CHAT = {("CONTEXT_TOO_LARGE", "context_too_large")}
+
+_NO_RETRY = {("PLUGIN_GONE", "crashed"), ("CONTEXT_TOO_LARGE", "context_too_large"),
+             ("INVALID_ARGS", "history_refused")}
+_NEW_CHAT = {("CONTEXT_TOO_LARGE", "context_too_large"), ("INVALID_ARGS", "history_refused")}
 
 
 class ErrorCard(_Card):
@@ -1086,9 +1275,8 @@ class ErrorCard(_Card):
                 self._more_label = None
             else:
                 self._more_label.hide()
-        row = QHBoxLayout()
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(SPACE_CARD)
+        actions_host = QWidget(self)
+        self._actions_layout = row = FlowLayout(actions_host, SPACE_CARD, SPACE_CARD)
         if new_chat:
             row.addWidget(_pill(self._button(self.tr("New chat"), _BTN_PRIMARY_PILL,
                                              lambda: self.new_chat_requested.emit())))
@@ -1117,8 +1305,7 @@ class ErrorCard(_Card):
         if self._more_label is not None:
             self._more_btn = self._button(self.tr("Details"), _BTN_QUIET_LINK, self._toggle_more)
             row.addWidget(self._more_btn)
-        row.addStretch(1)
-        self._col.addLayout(row)
+        self._col.addWidget(actions_host)
 
     def _toggle_more(self) -> None:
         showing = self._more_label.isHidden()
@@ -1138,6 +1325,7 @@ class ErrorCard(_Card):
     def set_undo_retry(self, available: bool) -> None:
         if self._undo_retry is not None:
             self._undo_retry.setVisible(bool(available))
+            self._actions_layout.invalidate()
 
     def _on_continue(self) -> None:
         self.continue_requested.emit(self.run_id)

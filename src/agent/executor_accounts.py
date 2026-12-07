@@ -52,6 +52,12 @@ class _ExecutorAccounts:
 
                 self._session.send_permission_response(tool_call_id, run_id, Decision.PENDING)
             unlocked = accounts.vault_ready(prompt=True)
+
+            if (self._closed or tool_call_id in self._answered or run_id in self._cancelled
+                    or run_id not in self._run_mode):
+                accounts.release_call(tool_call_id)
+                self._executing.discard(tool_call_id)
+                return True
         else:
             unlocked = False
         if unlocked:
@@ -86,8 +92,15 @@ class _ExecutorAccounts:
         key = str(need.get("key") or "")
         answer = (answer or "").strip()
         choice = answer[len(accounts.ANSWER):] if answer.startswith(accounts.ANSWER) else ""
-        thread_id = self._threads.get(str(call.get("run_id") or ""), "")
-        if choice in ("once", "thread", "always", "signed_in") and key and accounts.vault_ready(prompt=True):
+        run_id = str(call.get("run_id") or "")
+        thread_id = self._threads.get(run_id, "")
+        wants_unlock = choice in ("once", "thread", "always", "signed_in") and bool(key)
+        unlocked = accounts.vault_ready(prompt=True) if wants_unlock else False
+
+        if self._closed or tool_call_id in self._answered or run_id in self._cancelled or run_id not in self._run_mode:
+            accounts.release_call(tool_call_id)
+            return
+        if unlocked:
             accounts.grant(key, tool_call_id, "once" if choice == "once" else "thread", thread_id)
             if choice == "always":
                 accounts.set_always(key, True)

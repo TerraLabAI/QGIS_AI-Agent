@@ -97,13 +97,87 @@ _URL_USERINFO_RE = _re.compile(r"(?<=[a-zA-Z0-9+.-])(://[^/\s:@]+):([^/\s?#]+)@"
 REDACTED = "***"
 
 
-def scrub_uri_secrets(text: str) -> str:
+
+_QUERY_KEY_WORDS = ("key", "sig", "session", "auth", "credential", "token", "secret", "passw", "jwt")
+_SUFFIX_WORDS = ("token", "secret", "passw", "signature", "credential", "key", "jwt")
+_KV_WORDS = ("pwd", "passw", "token", "key", "secret", "sig", "auth")
+
+
+_KV_BACK = max(min(k.lower().find(w) for w in _KV_WORDS if w in k.lower()) for k in _URI_SECRET_KEYS)
+
+
+_ASCII_FOLD = str.maketrans({"\u0130": "i", "\u0131": "i", "\u017f": "s", "\u212a": "k"})
+
+
+def gate_text(text: str) -> str:
+
+    return text.lower() if text.isascii() else text.translate(_ASCII_FOLD).lower()
+
+
+_LITERAL_MIN_LEN = 20000
+_LITERAL_CAP = 400
+_WALK_CAP = 256
+_NAME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
+
+
+def literal_sub(rx, repl, text: str, words: tuple, back: int = 0, walk: bool = False):
+
+
+
+    if len(text) < _LITERAL_MIN_LEN or not text.isascii():
+        return rx.sub(repl, text)
+    low = text.lower()
+    starts = set()
+    for word in words:
+        i = low.find(word)
+        while i != -1:
+            if len(starts) > _LITERAL_CAP:
+                return rx.sub(repl, text)
+            if walk:
+                j = i
+                while j > 0 and text[j - 1] in _NAME_CHARS:
+                    j -= 1
+                    if i - j > _WALK_CAP:
+                        return rx.sub(repl, text)
+                starts.add(j - 1 if j else 0)
+            else:
+                for b in range(back + 1):
+                    if i >= b:
+                        starts.add(i - b)
+            i = low.find(word, i + 1)
+    if not starts:
+        return text
+    out = []
+    pos = end = 0
+    for i in sorted(starts):
+        if i < end:
+            continue
+        m = rx.match(text, i)
+        if m is None:
+            continue
+        out.append(text[pos:i])
+        out.append(repl(m) if callable(repl) else m.expand(repl))
+        pos = end = m.end()
+    if not out:
+        return text
+    out.append(text[pos:])
+    return "".join(out)
+
+
+def scrub_uri_secrets(text: str, lowered: str = "") -> str:
+
+
+
+
 
     if not text:
         return text or ""
-    text = _URL_USERINFO_RE.sub(r"\1:" + REDACTED + "@", text)
-    text = _URL_QUERY_KEY_RE.sub(r"\1" + REDACTED, text)
-    text = _URL_QUERY_SUFFIX_RE.sub(r"\1" + REDACTED, text)
-    return _URI_KV_RE.sub(lambda m: f"{m.group(1)}={REDACTED}", text)
-
-
+    lowered = lowered or gate_text(text)
+    if "://" in lowered and "@" in lowered:
+        text = literal_sub(_URL_USERINFO_RE, r"\1:" + REDACTED + "@", text, ("://",), 0)
+    if any(w in lowered for w in _QUERY_KEY_WORDS):
+        text = literal_sub(_URL_QUERY_KEY_RE, r"\1" + REDACTED, text, _QUERY_KEY_WORDS, 3)
+        text = literal_sub(_URL_QUERY_SUFFIX_RE, r"\1" + REDACTED, text, _SUFFIX_WORDS, walk=True)
+    if any(w in lowered for w in _KV_WORDS):
+        text = literal_sub(_URI_KV_RE, lambda m: f"{m.group(1)}={REDACTED}", text, _KV_WORDS, _KV_BACK)
+    return text

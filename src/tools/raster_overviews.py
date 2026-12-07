@@ -26,6 +26,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import time
 
@@ -231,16 +232,59 @@ def prepare_layout_map(args: dict):
 _MEASURED_STYLES = ("singleband_pseudocolor", "singleband_gray", "multiband_color")
 
 
+def _requested_cut(args: dict) -> tuple | None:
+
+    raw = args.get("cumulative_cut")
+    if raw in (None, "", []):
+        return (2.0, 98.0)
+    try:
+        low, high = (float(v) for v in raw)
+    except (TypeError, ValueError):
+        return None
+    return (low, high) if 0 <= low < high <= 100 else None
+
+
+def _typed_float(value) -> float | None:
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def prepare_layer_style(args: dict):
+
+    layer = resolve_layer(str(args.get("layer_name") or ""))
+    if not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.bandCount() != 1:
+        return None
+    raster_args = {
+        "layer_name": args.get("layer_name"),
+        "style_type": "singleband_pseudocolor",
+        "band": args.get("band") or 1,
+    }
+    path = _needs_overviews(layer)
+    reads = _plan_reads(layer, raster_args)
+    if not path and not reads:
+        return None
+    return _work_for({layer.id(): path} if path else {}, "measuring its range for the style", reads)
+
+
 def prepare_raster_style(args: dict):
 
 
 
 
 
-    if str(args.get("style_type") or "") not in _MEASURED_STYLES:
+
+    style = str(args.get("style_type") or "")
+    if style not in _MEASURED_STYLES:
         return None
     typed = args.get("min_value") is not None and args.get("max_value") is not None
-    if typed and args.get("cumulative_cut") in (None, "", []) and args.get("min_max") == "min_max":
+    cut_empty = args.get("cumulative_cut") in (None, "", [])
+    min_max = args.get("min_max")
+    if typed and cut_empty and (min_max == "min_max" or (style == "multiband_color" and min_max is None)):
         return None
 
     layer = resolve_layer(str(args.get("layer_name") or ""))
@@ -277,10 +321,37 @@ def _plan_reads(layer, args: dict) -> dict | None:
         bands = _bands(args, provider.bandCount())
         if not bands:
             return None
-        rules = _rules("stretch")
-        cut = (rules.get("cut_low"), rules.get("cut_high"))
-        return {"layer_id": layer.id(), "clone": provider.clone(), "bands": bands,
-                "extent": QgsRectangle(layer.extent()), "cut": cut if None not in cut else None}
+        style = str(args.get("style_type") or "")
+        cut_given = args.get("cumulative_cut") not in (None, "", [])
+        limits = args.get("min_max") or ("cumulative_cut" if cut_given else None)
+        if limits == "cumulative_cut":
+            mode = "cut"
+            cut = _requested_cut(args)
+        elif limits == "min_max":
+            mode = "min_max"
+            cut = None
+        else:
+            mode = "auto"
+            if style == "multiband_color":
+                cut = None
+            else:
+                rules = _rules("stretch")
+                raw_cut = (rules.get("cut_low"), rules.get("cut_high"))
+                cut = raw_cut if None not in raw_cut else None
+        need_range = style == "singleband_pseudocolor" and not args.get("color_ramp") and not args.get("color_stops")
+        typed_low = _typed_float(args.get("min_value"))
+        typed_high = _typed_float(args.get("max_value"))
+        typed = (typed_low, typed_high) if typed_low is not None and typed_high is not None else None
+        return {
+            "layer_id": layer.id(),
+            "clone": provider.clone(),
+            "bands": bands,
+            "extent": QgsRectangle(layer.extent()),
+            "mode": mode,
+            "cut": cut,
+            "need_range": need_range,
+            "typed": typed,
+        }
     except (AttributeError, RuntimeError) as exc:
         log_warning(f"Band reads not made ahead: {exc}")
         return None
@@ -296,18 +367,43 @@ def _read(reads: dict, reopen: bool = False) -> dict:
     if reopen:
         clone.reloadData()
     cancel = net.current_cancel_check()
+    mode = reads.get("mode", "auto")
+    cut = reads.get("cut")
+    need_range = bool(reads.get("need_range"))
+    typed = reads.get("typed")
     for band in reads["bands"]:
         if cancel is not None and cancel():
             break
         try:
-            stats = clone.bandStatistics(band, sampleSize=_STATS_SAMPLE)
-            answers[("stats", band)] = (stats.minimumValue, stats.maximumValue)
-            stats = clone.bandStatistics(band, min_max_stats(), extent, 250000)
-            answers[("range", band)] = (stats.minimumValue, stats.maximumValue)
-            if reads["cut"] is not None:
-                low, high = reads["cut"]
-                answers[("cut", band, low, high)] = tuple(clone.cumulativeCut(band, low / 100.0, high / 100.0,
-                                                                               extent, _RASTER_SAMPLE))
+            if mode == "cut":
+                need_stats = need_range
+                if cut is not None:
+                    low, high = cut
+                    cut_vals = tuple(clone.cumulativeCut(band, low / 100.0, high / 100.0, extent, _STATS_SAMPLE))
+                    answers[("cut", band, low, high)] = cut_vals
+                    if not (math.isfinite(float(cut_vals[0])) and math.isfinite(float(cut_vals[1]))):
+                        need_stats = True
+                if need_stats:
+                    stats = clone.bandStatistics(band, min_max_stats(), extent, _STATS_SAMPLE)
+                    span = (stats.minimumValue, stats.maximumValue)
+                    answers[("stats", band)] = span
+                    answers[("range", band)] = span
+                continue
+            stats = clone.bandStatistics(band, min_max_stats(), extent, _STATS_SAMPLE)
+            span = (stats.minimumValue, stats.maximumValue)
+            answers[("stats", band)] = span
+            answers[("range", band)] = span
+            if mode == "auto" and cut is not None:
+                run_cut = True
+                if typed is not None:
+                    full_lo, full_hi = float(span[0]), float(span[1])
+                    slack = 0.01 * (full_hi - full_lo)
+                    run_cut = (slack > 0 and abs(typed[0] - full_lo) <= slack
+                               and abs(typed[1] - full_hi) <= slack)
+                if run_cut:
+                    low, high = cut
+                    answers[("cut", band, low, high)] = tuple(clone.cumulativeCut(
+                        band, low / 100.0, high / 100.0, extent, _RASTER_SAMPLE))
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Band {band} not read ahead: {exc}")
     return answers
@@ -338,8 +434,11 @@ def _reads_whole_blocks(path: str) -> bool:
 def prepare_render(args: dict):
 
 
-    if str(args.get("target") or "canvas").strip().lower() == "layout":
+    target = str(args.get("target") or "canvas").strip().lower()
+    if target == "layout":
         return prepare_layout(args)
+    if target != "canvas":
+        return None
     names = [str(name) for name in args.get("layer_names") or [] if str(name).strip()]
     if names:
         layers = [resolve_layer(name) for name in names]

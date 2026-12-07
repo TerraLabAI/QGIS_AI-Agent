@@ -50,7 +50,7 @@ from ._compat import (
     SHADER_EXACT,
     SHADER_INTERPOLATED,
 )
-from ._layers import layer_not_found, resolve_layer
+from ._layers import layer_not_found, resolve_layer, source_gone_error
 from .colour_text import hex_from_qcolor, qcolor_from_text
 from .elevation_style import degrees_z_factor, min_max_origin
 from .layer_lookup import _field_not_found_error, require_raster, require_vector
@@ -389,15 +389,16 @@ def _raster_option(args: dict, name: str):
                               hint="raster_option_values", option=name, values=sorted(choices))
 
 
-def _raster_ramp(args: dict, default=None, default_name: str = "Viridis") -> tuple:
+def _default_raster_ramp() -> str:
+    from ..core import tool_rules
+
+    return str(tool_rules.section("cartography").get("raster_default_ramp") or "Viridis")
 
 
+def _raster_ramp(args: dict, default=None, default_name: str = "") -> tuple:
 
-
-
-
-
-
+    if not default_name:
+        default_name = _default_raster_ramp()
     from qgis.core import QgsColorBrewerColorRamp, QgsGradientColorRamp, QgsGradientStop
 
     invert = args.get("invert_ramp") is True
@@ -457,8 +458,10 @@ def _raster_ramp(args: dict, default=None, default_name: str = "Viridis") -> tup
 def _band_span(provider, band: int, low, high) -> tuple:
 
     if low is None or high is None:
+        from .elevation_style import min_max_stats
+
         def measure() -> tuple:
-            stats = provider.bandStatistics(band, sampleSize=_STATS_SAMPLE)
+            stats = provider.bandStatistics(band, min_max_stats(), QgsRectangle(), _STATS_SAMPLE)
             return stats.minimumValue, stats.maximumValue
 
         found_low, found_high = band_reads.read_ahead(("stats", int(band)), measure)
@@ -529,8 +532,10 @@ def _band_limits(layer, band: int, plan, min_value, max_value, notes: dict, long
     provider = layer.dataProvider()
     if plan is not None and plan["cut"] is not None:
         low, high = plan["cut"]
-        lo, hi = (float(v) for v in provider.cumulativeCut(band, low / 100.0, high / 100.0, QgsRectangle(),
-                                                            _STATS_SAMPLE))
+        lo, hi = (float(v) for v in band_reads.read_ahead(
+            ("cut", int(band), low, high),
+            lambda: tuple(provider.cumulativeCut(band, low / 100.0, high / 100.0, QgsRectangle(), _STATS_SAMPLE)),
+        ))
         if not (math.isfinite(lo) and math.isfinite(hi)):
             lo, hi = _band_span(provider, band, None, None)
         how = f"cumulative_cut {_percent(low)}-{_percent(high)} %, computed by QGIS (Min / Max value settings)"
@@ -720,7 +725,7 @@ def _build_pseudocolor(job: dict) -> tuple:
         return None, None, tool_error(
             f"classes={classes} is outside 2 to {_MAX_RASTER_CLASSES}.", "INVALID_ARGS",
             hint="raster_classes_range", classes=classes, max_classes=_MAX_RASTER_CLASSES)
-    fallback, fallback_name = None, "Viridis"
+    fallback, fallback_name = None, _default_raster_ramp()
     if not args.get("color_ramp") and not args.get("color_stops"):
         from .elevation_style import elevation_ramp, looks_like_elevation
 
@@ -1268,7 +1273,7 @@ def _non_null_count(layer, field: str, limit: int = 500) -> int:
     request.setSubsetOfAttributes([idx])
     count = 0
     for feature in layer.getFeatures(request):
-        value = feature.attribute(idx)
+        value = feature[idx]
         if value is not None and not (hasattr(value, "isNull") and value.isNull()) \
                 and str(value) != "NULL":
             count += 1
@@ -1355,7 +1360,7 @@ def _sample_key_values(layer, field: str, limit: int = 5, scan: int = 200) -> li
     seen: set = set()
     values: list = []
     for feature in layer.getFeatures(request):
-        value = feature.attribute(idx)
+        value = feature[idx]
         if value is None or (hasattr(value, "isNull") and value.isNull()):
             continue
         if repr(value) in seen:
@@ -1385,6 +1390,7 @@ def _shortest_double_precision() -> int:
 _SHORTEST_DOUBLE = _shortest_double_precision()
 _ISO_DATE = enum_member(Qt, "DateFormat", "ISODate")
 _ISO_WITH_MS = enum_member(Qt, "DateFormat", "ISODateWithMs")
+_C_LOCALE = QLocale.c()
 
 
 def _join_key(value):
@@ -1399,14 +1405,14 @@ def _join_key(value):
 
     if value is None or (hasattr(value, "isNull") and value.isNull()):
         return None
+    if isinstance(value, str):
+        return value
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
-        return QLocale.c().toString(value, "g", _SHORTEST_DOUBLE)
-    if isinstance(value, str):
-        return value
+        return _C_LOCALE.toString(value, "g", _SHORTEST_DOUBLE)
     if isinstance(value, QDateTime):
         return value.toString(_ISO_WITH_MS)
     if isinstance(value, QDate):
@@ -1426,15 +1432,17 @@ def _join_match_count(target, target_field: str, join, join_field: str):
 
 
 
+    import heapq
+
     from qgis.core import QgsFeatureRequest
 
     join_idx = join.fields().indexOf(join_field)
-    if layer_order.is_web_service(join):
+    if layer_order.is_remote_vector(join):
 
         request = QgsFeatureRequest().setLimit(_JOIN_CHECK_REMOTE_ROWS + 1)
         request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
         request.setSubsetOfAttributes([join_idx])
-        join_values = [feature.attribute(join_idx) for feature in join.getFeatures(request)]
+        join_values = [feature[join_idx] for feature in join.getFeatures(request)]
         if len(join_values) > _JOIN_CHECK_REMOTE_ROWS:
             return None
     else:
@@ -1450,14 +1458,14 @@ def _join_match_count(target, target_field: str, join, join_field: str):
             join_keys.add(key)
 
     target_idx = target.fields().indexOf(target_field)
-    if layer_order.is_web_service(target):
+    if layer_order.is_remote_vector(target):
 
         request = QgsFeatureRequest().setLimit(_JOIN_CHECK_REMOTE_ROWS)
         request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
         request.setSubsetOfAttributes([target_idx])
         by_repr: dict = {}
         for feature in target.getFeatures(request):
-            value = feature.attribute(target_idx)
+            value = feature[target_idx]
             by_repr.setdefault(repr(value), value)
         target_values = list(by_repr.values())
         complete = False
@@ -1467,16 +1475,17 @@ def _join_match_count(target, target_field: str, join, join_field: str):
         target_values = target_values[:_JOIN_CHECK_MAX_KEYS]
 
     checked = matched = 0
-    unmatched_keys: list = []
-    for value in sorted(target_values, key=repr):
+    unmatched: list = []
+    for value in target_values:
         key = _join_key(value)
         if key is _UNMODELLED_KEY:
             return None
         checked += 1
         if key is not None and key in join_keys:
             matched += 1
-        elif len(unmatched_keys) < 5:
-            unmatched_keys.append(value)
+        else:
+            unmatched.append(value)
+    unmatched_keys = heapq.nsmallest(5, unmatched, key=repr) if unmatched else []
     return {"checked": checked, "matched": matched, "unmatched_keys": unmatched_keys, "complete": complete}
 
 
@@ -1491,7 +1500,10 @@ def _join_spec(join, join_field: str, target_field: str, prefix):
     spec.setJoinLayer(join)
     if prefix:
         spec.setPrefix(prefix)
-    spec.setUsingMemoryCache(True)
+
+
+    join_count = layer_order.feature_count_of(join)
+    spec.setUsingMemoryCache(join_count is not None and join_count <= 50_000)
     return spec
 
 
@@ -1631,6 +1643,8 @@ def _duplicate_layer(args: dict) -> dict:
     layer, error = _layer(args["layer_name"])
     if error:
         return error
+    if layer_order.source_gone(layer):
+        return source_gone_error(layer)
     if isinstance(layer, QgsVectorLayer):
 
 

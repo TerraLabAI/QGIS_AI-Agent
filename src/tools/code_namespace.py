@@ -119,6 +119,25 @@ def console_names(denied: frozenset, gui: bool = True) -> dict:
     return out
 
 
+_PRIMITIVES = (int, float, str, bytes, bytearray, bool, type(None))
+_SIP_QOBJECT: tuple | None = None
+
+
+def _sip_and_qobject():
+    global _SIP_QOBJECT
+    if _SIP_QOBJECT is not None:
+        return _SIP_QOBJECT
+    if "qgis" not in sys.modules:
+        return None
+    try:
+        from qgis.PyQt import sip
+        from qgis.PyQt.QtCore import QObject
+    except ImportError:
+        return None
+    _SIP_QOBJECT = (sip, QObject)
+    return _SIP_QOBJECT
+
+
 def _owned_by_qgis(value) -> bool:
 
 
@@ -130,13 +149,12 @@ def _owned_by_qgis(value) -> bool:
 
 
 
-    if "qgis" not in sys.modules:
+    if isinstance(value, _PRIMITIVES):
         return False
-    try:
-        from qgis.PyQt import sip
-        from qgis.PyQt.QtCore import QObject
-    except ImportError:
+    loaded = _sip_and_qobject()
+    if loaded is None:
         return False
+    sip, QObject = loaded
     if not isinstance(value, sip.simplewrapper):
         return False
     try:
@@ -145,15 +163,53 @@ def _owned_by_qgis(value) -> bool:
         return True
 
 
-def keepable(value, depth: int = 0) -> bool:
-
+def _keepable_walk(value, depth: int, budget: list, seen: set) -> bool:
+    if isinstance(value, _PRIMITIVES):
+        return True
     if _owned_by_qgis(value):
         return False
-    if isinstance(value, (list, tuple, set, frozenset)) and depth < 2:
-        return all(keepable(item, depth + 1) for item in list(value)[:1000])
-    if isinstance(value, dict) and depth < 2:
-        return all(keepable(item, depth + 1) for item in list(value.values())[:1000])
+    budget[0] -= 1
+    if budget[0] < 0:
+        return False
+    obj_id = id(value)
+    if obj_id in seen:
+        return True
+    if isinstance(value, (list, tuple, set, frozenset)):
+        if depth >= 3 or len(value) > 1000:
+            return all(isinstance(item, _PRIMITIVES) for item in list(value)[:1000]) if len(value) <= 1000 else False
+        seen.add(obj_id)
+        return all(_keepable_walk(item, depth + 1, budget, seen) for item in value)
+    if isinstance(value, dict):
+        if depth >= 3 or len(value) > 1000:
+            return False
+        seen.add(obj_id)
+        return all(_keepable_walk(k, depth + 1, budget, seen) and _keepable_walk(v, depth + 1, budget, seen)
+                   for k, v in value.items())
+    closure = getattr(value, "__closure__", None)
+    if closure:
+        seen.add(obj_id)
+        for cell in closure:
+            try:
+                if not _keepable_walk(cell.cell_contents, depth + 1, budget, seen):
+                    return False
+            except ValueError:
+                continue
+        return True
+    if not isinstance(value, (type, type(sys))) and hasattr(value, "__dict__"):
+        inst_dict = value.__dict__
+        if isinstance(inst_dict, dict) and inst_dict:
+            if depth >= 3 or len(inst_dict) > 200:
+                return False
+            seen.add(obj_id)
+            return all(_keepable_walk(v, depth + 1, budget, seen) for v in inst_dict.values())
     return True
+
+
+def keepable(value, depth: int = 0) -> bool:
+
+    if isinstance(value, _PRIMITIVES):
+        return True
+    return _keepable_walk(value, depth, [2000], set())
 
 
 def reference(value, depth: int = 0):

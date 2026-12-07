@@ -46,7 +46,7 @@ from qgis.core import (
 from ..core import ground, invariants, tuning
 from ..core.feature_requests import feature_request
 from ..core.geometry_budget import VertexBudget
-from ..core.layer_order import extent_known, is_remote_vector
+from ..core.layer_order import extent_known, is_remote_vector, source_gone
 from ._layers import _source_key, loaded_feature_count, resolve_layer
 from .processing_crs_checks import _TERRAIN_BY_CELL, is_metric
 from .processing_guards import _INPUT_KEYS
@@ -313,6 +313,19 @@ def _key_sample(layer, field_name) -> list[str]:
     return sorted(str(value) for value in list(values)[:_KEY_SAMPLE])
 
 
+def _pop_ahead(kind: str, layer) -> dict | None:
+    if layer is None:
+        return None
+    found = _READ_AHEAD.pop((kind, layer.id()), None)
+    if found is not None:
+        return found
+    try:
+        src = str(layer.source() or "")
+    except Exception:  # noqa: BLE001
+        return None
+    return _READ_AHEAD.pop((kind, _source_key(src)), None) if src else None
+
+
 def _joined_columns_filled(input_layer, output_layer) -> dict:
 
 
@@ -322,7 +335,7 @@ def _joined_columns_filled(input_layer, output_layer) -> dict:
 
     if input_layer is None or not isinstance(output_layer, QgsVectorLayer):
         return {}
-    ahead = _READ_AHEAD.pop(("filled", output_layer.id()), None)
+    ahead = _pop_ahead("filled", output_layer)
     if ahead is not None:
         return ahead
     try:
@@ -473,6 +486,24 @@ _CALC_INPUTS = ("INPUT_A", "INPUT_B", "INPUT_C", "INPUT_D", "INPUT_E", "INPUT_F"
 _CALC_GRID = 256
 
 
+_CALC_MAX_INPUTS = 4
+_CALC_SKIP_EXTS = (".vrt", ".xml", ".ovr")
+
+
+def _plain_local_raster(path: str) -> bool:
+    text = str(path or "").strip()
+    if not text or "://" in text or text.lower().startswith("/vsi"):
+        return False
+    if text.lstrip().startswith(("\\\\", "//")):
+        return False
+    if os.path.splitext(text)[1].lower() in _CALC_SKIP_EXTS:
+        return False
+    try:
+        return os.path.isfile(text)
+    except (OSError, ValueError):
+        return False
+
+
 def calculator_inputs(algorithm_id: str, parameters: dict) -> list | None:
 
 
@@ -487,14 +518,14 @@ def calculator_inputs(algorithm_id: str, parameters: dict) -> list | None:
             continue
         layer = _layer_of(value)
         path = str(layer.source()) if layer is not None else str(value)
-        if "://" in path or path.lower().startswith("/vsi") or not os.path.isfile(path):
+        if not _plain_local_raster(path):
             return None
         try:
             band = int(parameters.get("BAND_" + key[-1]) or 1)
         except (TypeError, ValueError):
             band = 1
         inputs.append((path, band))
-    return inputs if len(inputs) >= 2 else None
+    return inputs if 2 <= len(inputs) <= _CALC_MAX_INPUTS else None
 
 
 def _calc_key(path: str) -> str:
@@ -505,14 +536,30 @@ def read_raster_ahead(path: str, inputs: list) -> None:
 
 
 
+
+
+
+
+    if not inputs or len(inputs) > _CALC_MAX_INPUTS or not _plain_local_raster(path):
+        return
+    if not all(_plain_local_raster(source) for source, _band in inputs):
+        return
+    out = None
     try:
         from osgeo import gdal
 
-        out = gdal.OpenEx(path, gdal.OF_RASTER)
-        gt = out.GetGeoTransform(can_return_null=True) if out is not None else None
+        out = gdal.OpenEx(path, gdal.OF_RASTER | gdal.OF_READONLY)
+        if out is None:
+            return
+        out_driver = out.GetDriver()
+        if out_driver is not None and out_driver.ShortName == "VRT":
+            return
+        gt = out.GetGeoTransform(can_return_null=True)
         if gt is None or gt[2] or gt[4]:
             return
         width, height = out.RasterXSize, out.RasterYSize
+        if width <= 0 or height <= 0:
+            return
         bounds = (gt[0], gt[3] + gt[5] * height, gt[0] + gt[1] * width, gt[3])
         wkt = out.GetProjection()
         out = None
@@ -520,17 +567,44 @@ def read_raster_ahead(path: str, inputs: list) -> None:
         size = (max(1, width // step), max(1, height // step))
 
         def covered(source: str, band: int):
-            single = gdal.Translate("", source, format="VRT", bandList=[band])
-            warped = gdal.Warp("", single, format="MEM", outputBounds=bounds, width=size[0], height=size[1],
-                               dstSRS=wkt or None, resampleAlg="near", dstAlpha=True)
-            alpha = warped.GetRasterBand(warped.RasterCount).ReadAsArray() > 0
-            warped = single = None
-            return alpha
+            probe = single = warped = None
+            try:
+                probe = gdal.OpenEx(source, gdal.OF_RASTER | gdal.OF_READONLY)
+                if probe is None:
+                    return None
+                driver = probe.GetDriver()
+                if driver is not None and driver.ShortName == "VRT":
+                    return None
+                if band < 1 or band > probe.RasterCount:
+                    return None
+                probe = None
+                single = gdal.Translate("", source, format="VRT", bandList=[band])
+                if single is None:
+                    return None
+                warped = gdal.Warp("", single, format="MEM", outputBounds=bounds, width=size[0], height=size[1],
+                                   dstSRS=wkt or None, resampleAlg="near", dstAlpha=True)
+                if warped is None or warped.RasterCount < 1:
+                    return None
+                arr = warped.GetRasterBand(warped.RasterCount).ReadAsArray()
+                return None if arr is None else (arr > 0)
+            finally:
+                warped = None
+                single = None
+                probe = None
 
-        masks = [covered(source, band) for source, band in inputs]
+        masks = []
+        for source, band in inputs:
+            mask = covered(source, band)
+            if mask is None:
+                return
+            masks.append(mask)
         output = covered(path, 1)
+        if output is None:
+            return
     except Exception:  # noqa: BLE001  # nosec B110
         return
+    finally:
+        out = None
     cells = float(output.size)
     anyone, every = masks[0].copy(), masks[0].copy()
     for mask in masks[1:]:
@@ -574,13 +648,18 @@ def read_ahead(layer, layer_id: str, joined_from: list | None = None) -> None:
 
     try:
         source = str(layer.source())
+        src_key = _source_key(source)
         found = _geometry_sample(_ogr_rows(source))
         if found is not None:
             _remember("geometries", layer_id, found)
+            if src_key:
+                _remember("geometries", src_key, found)
         if joined_from is not None:
             filled = _ogr_filled(source, set(joined_from))
             if filled is not None:
                 _remember("filled", layer_id, filled)
+                if src_key:
+                    _remember("filled", src_key, filled)
     except Exception:  # noqa: BLE001  # nosec B110
         pass
 
@@ -723,7 +802,7 @@ def sampled_invalid_geometries(layer) -> dict | None:
 
 
 
-    if is_remote_vector(layer):
+    if is_remote_vector(layer) or source_gone(layer):
         return None
     try:
         return _geometry_sample((feature.id(), feature.geometry()) for feature in layer.getFeatures(_request()))
@@ -752,6 +831,7 @@ def _geometry_sample(rows) -> dict | None:
 
         no_geometry = 0
         skipped = []
+        invalid_fids = []
         for fid, geometry in rows:
             if budget.exhausted():
                 break
@@ -764,11 +844,15 @@ def _geometry_sample(rows) -> dict | None:
             checked += 1
             if not geometry.isGeosValid():
                 invalid += 1
+                if len(invalid_fids) < 5:
+                    invalid_fids.append(fid)
     except Exception:
         return None
     if not checked and not no_geometry:
         return None
     out = {"invalid": invalid, "sampled": checked}
+    if invalid_fids:
+        out["invalid_fids"] = invalid_fids
     if no_geometry:
         out["no_geometry"] = no_geometry
     if skipped:
@@ -780,6 +864,32 @@ def _geometry_sample(rows) -> dict | None:
         out["note"] = (f"{len(skipped)} geometr{'y was' if len(skipped) == 1 else 'ies were'} past the vertex cap "
                        "and not checked: validity unknown, not valid.")
     return out
+
+
+def skipped_invalid_inputs(parameters: dict) -> list:
+
+
+
+
+
+    found, seen = [], set()
+    for value in parameters.values():
+        for one in value if isinstance(value, (list, tuple)) else (value,):
+            layer = _layer_of(one)
+            if not isinstance(layer, QgsVectorLayer) or layer.id() in seen or is_remote_vector(layer):
+                continue
+            seen.add(layer.id())
+            request = _request()
+            if _selection_source(one) is not None:
+                request.setFilterFids(layer.selectedFeatureIds())
+            try:
+                sample = _geometry_sample((f.id(), f.geometry()) for f in layer.getFeatures(request))
+            except Exception:  # noqa: BLE001
+                sample = None
+            if sample and sample.get("invalid"):
+                found.append({"layer": layer.name(), "count": sample["invalid"], "sampled": sample["sampled"],
+                              "fids_sample": sample.get("invalid_fids", [])})
+    return found
 
 
 def _dissolves(algorithm_id: str, parameters: dict | None) -> bool:
@@ -862,6 +972,8 @@ def _sampled_range(layer) -> tuple[float, float] | None:
 
 
 
+    if invariants._is_remote_or_vrt_raster(layer):
+        return None
     try:
         import warnings as _warnings
 
@@ -972,6 +1084,7 @@ def _raster_checks(algorithm_id: str, parameters: dict, input_layer, output_laye
     if sampled is not None:
         low, high = sampled
         checks["has_data"] = low <= high
+        checks["_sampled_range"] = sampled
         if low > high:
             warnings.append(_Coded(
                 f"every one of the {_RASTER_SAMPLE_PIXELS} sampled pixels is nodata.",
@@ -1032,7 +1145,7 @@ def _same_fields_layer(names: list[str], skip: tuple):
     return None
 
 
-def compute_checks(algorithm_id: str, parameters: dict, outputs: dict) -> dict | None:
+def compute_checks(algorithm_id: str, parameters: dict, outputs: dict, skips_invalid: bool = False) -> dict | None:
 
 
 
@@ -1108,7 +1221,7 @@ def compute_checks(algorithm_id: str, parameters: dict, outputs: dict) -> dict |
                     warnings.append(_Coded(f"the input raster covers only {covered:g}% of the mask's box.",
                                            "mask_partly_covered", covered_pct=covered))
 
-        geometry = _READ_AHEAD.pop(("geometries", output_layer.id()), None) if output_layer is not None else None
+        geometry = _pop_ahead("geometries", output_layer)
         if geometry is None:
             geometry = sampled_invalid_geometries(output_layer)
         if geometry is not None:
@@ -1146,7 +1259,24 @@ def compute_checks(algorithm_id: str, parameters: dict, outputs: dict) -> dict |
                 elif not _dissolves(algorithm_id, parameters) and not grew:
                     checks["row_count_reconciled"] = True
 
-        _invariant_checks(algorithm_id, parameters, output_layer, features_in, features_out, checks, warnings)
+        sampled_range = checks.pop("_sampled_range", None)
+        _invariant_checks(algorithm_id, parameters, output_layer, features_in, features_out,
+                          checks, warnings, sampled_range=sampled_range)
+
+
+
+        need_skip_scan = skips_invalid and not (
+            features_in is not None and features_out is not None and features_out >= features_in
+        )
+        skipped = skipped_invalid_inputs(parameters) if need_skip_scan else []
+        if skipped:
+            checks["skipped_invalid"] = skipped
+            checks["row_count_reconciled"] = False
+            for entry in skipped:
+                warnings.append(_Coded(
+                    f"{entry['count']} of {entry['sampled']} sampled features of '{entry['layer']}' have invalid "
+                    "geometry and were skipped by the run: they are missing from the output.",
+                    "skipped_invalid", layer=entry["layer"], count=entry["count"], sampled=entry["sampled"]))
 
         if warnings:
             checks["warnings"] = [str(text) for text in warnings]
@@ -1193,7 +1323,7 @@ _FIELD_CALCULATORS = frozenset({"native:fieldcalculator", "qgis:fieldcalculator"
 
 
 def _invariant_checks(algorithm_id: str, parameters: dict, output_layer, features_in, features_out,
-                      checks: dict, warnings: list) -> None:
+                      checks: dict, warnings: list, sampled_range=None) -> None:
 
 
 
@@ -1224,7 +1354,7 @@ def _invariant_checks(algorithm_id: str, parameters: dict, output_layer, feature
             return
     if _is_raster(output_layer):
         measured = [("value_range", invariants.index_range(
-            output_layer, invariants.expected_range(algorithm_id, parameters)))]
+            output_layer, invariants.expected_range(algorithm_id, parameters), sampled=sampled_range))]
     else:
         measured = [("area_of_interest", invariants.overlay_area(algorithm_id, output_layer, overlay)),
                     ("zone_coverage", invariants.zonal_coverage(algorithm_id, parameters, output_layer))]
@@ -1235,8 +1365,8 @@ def _invariant_checks(algorithm_id: str, parameters: dict, output_layer, feature
                 warnings.append(found["warning"])
 
 
-def report_checks(out: dict, algorithm_id: str, parameters: dict) -> None:
+def report_checks(out: dict, algorithm_id: str, parameters: dict, skips_invalid: bool = False) -> None:
 
-    checks = compute_checks(algorithm_id, parameters, out.get("outputs") or {})
+    checks = compute_checks(algorithm_id, parameters, out.get("outputs") or {}, skips_invalid)
     if checks:
         out["checks"] = checks

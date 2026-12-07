@@ -260,6 +260,30 @@ def _select_row(dialog, plugin_name: str) -> bool:
     return True
 
 
+def _listed_name(dialog, plugin_name: str) -> str:
+
+
+
+
+
+
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtWidgets import QListView
+
+    view = dialog.findChild(QListView, "vwPlugins")
+    model = view.model() if view is not None else None
+    source = model.sourceModel() if model is not None and callable(getattr(model, "sourceModel", None)) else model
+    if source is None:
+        return plugin_name
+    wanted = plugin_name.strip().casefold()
+    for row in range(source.rowCount()):
+        index = source.index(row, 0)
+        key = source.data(index, Qt.ItemDataRole.UserRole + _PLUGIN_KEY_ROLE_OFFSET)
+        if str(key or "").strip().casefold() == wanted:
+            return str(source.data(index, Qt.ItemDataRole.DisplayRole) or "") or plugin_name
+    return plugin_name
+
+
 
 
 
@@ -298,8 +322,9 @@ def reveal_in_open_manager(plugin_name: str, tab: int = -1, filter_text: bool = 
                     tabs.setCurrentRow(tab)
                 tab = -1
             edit = _filter_edit(dialog) if filter_text else None
-            if edit is not None and edit.text() != plugin_name:
-                edit.setText(plugin_name)
+            shown = _listed_name(dialog, plugin_name) if edit is not None else plugin_name
+            if edit is not None and edit.text() != shown:
+                edit.setText(shown)
                 confirmed = 0
             elif _select_row(dialog, plugin_name):
                 confirmed += 1

@@ -47,7 +47,7 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QEvent, QObject, QTimer
 
-from . import canvas_glide, datum_choice, tuning
+from . import canvas_glide, datum_choice, switches, tuning
 from .layer_order import is_backdrop, reading_back, source_gone
 from .logger import log, log_warning
 from .qt_compat import disconnect_quietly, enum_member, one_shot, qgis_iface, qt_deleted
@@ -62,13 +62,28 @@ PAD_SHARE = 0.25
 CONTAINED_SHARE = 0.1
 
 
+
+
 POINT_SHARE = 0.08
+_LOCAL_VIEW_M = 50_000.0
+_LOCAL_POINT_HALF_M = 600.0
+_LOCAL_VIEW_DEG = 0.5
+_LOCAL_POINT_HALF_DEG = 0.006
+
+
+
+
+TINY_SHARE = 0.04
+WHOLE_MIN_SHARE = 0.14
+
 
 
 
 
 
 AREA_OF_USE_MARGIN = 1.0
+_MIN_HOLD_MARGIN_DEG = 4.0
+_CENTERED_MAX_SPAN_DEG = 15.0
 
 SETTLE_MS = 180
 
@@ -103,7 +118,8 @@ def _canvas():
     if iface is None:
         return None
     try:
-        return iface.mapCanvas()
+        canvas = iface.mapCanvas()
+        return None if (canvas is None or qt_deleted(canvas)) else canvas
     except Exception:  # noqa: BLE001
         return None
 
@@ -201,15 +217,16 @@ class EditWatcher:
     def stop(self) -> None:
 
         if self._project is not None:
-            for signal_name, slot in (("layersAdded", self._on_layers_added),
-                                      ("layersWillBeRemoved", self._on_layers_removed),
-                                      ("layersRemoved", self._on_layers_gone)):
-                signal = getattr(self._project, signal_name, None)
-                try:
-                    if signal is not None:
-                        signal.disconnect(slot)
-                except (TypeError, RuntimeError):
-                    pass
+            if not qt_deleted(self._project):
+                for signal_name, slot in (("layersAdded", self._on_layers_added),
+                                          ("layersWillBeRemoved", self._on_layers_removed),
+                                          ("layersRemoved", self._on_layers_gone)):
+                    signal = getattr(self._project, signal_name, None)
+                    try:
+                        if signal is not None:
+                            signal.disconnect(slot)
+                    except (TypeError, RuntimeError):
+                        pass
             self._project = None
         for layer, bound in self._layers:
             if qt_deleted(layer):
@@ -629,7 +646,7 @@ def _undo_first_layer_frame(canvas) -> None:
             return
 
 
-        QTimer.singleShot(0, lambda: _restore(canvas, kept, state["crs"]))
+        QTimer.singleShot(0, lambda c=canvas, k=kept, r=state["crs"]: (not qt_deleted(c)) and _restore(c, k, r))
 
     try:
         canvas.extentsChanged.connect(on_change)
@@ -684,7 +701,7 @@ def keep_view_over_add(canvas=None) -> None:
             return
         finish()
 
-        QTimer.singleShot(0, lambda: _restore(canvas, kept, crs))
+        QTimer.singleShot(0, lambda c=canvas, k=kept, r=crs: (not qt_deleted(c)) and _restore(c, k, r))
 
     try:
         canvas.extentsChanged.connect(on_change)
@@ -698,7 +715,41 @@ def _area(rect) -> float:
     return max(0.0, float(rect.width())) * max(0.0, float(rect.height()))
 
 
+def _point_pad(current: QgsRectangle, canvas) -> float:
+
+    span = max(current.width(), current.height())
+    local = span * FEEL["point_share"] / 2
+    crs = _canvas_crs(canvas)
+    if crs is None or not crs.isValid():
+        return local
+    if crs.isGeographic():
+        return _LOCAL_POINT_HALF_DEG if span > _LOCAL_VIEW_DEG else local
+    factor = 1.0
+    try:
+        from qgis.core import Qgis, QgsUnitTypes
+
+        unit = crs.mapUnits()
+        metres = enum_member(Qgis, "DistanceUnit", "Meters", None)
+        if metres is not None and unit != metres:
+            converted = QgsUnitTypes.fromUnitToUnitFactor(metres, unit)
+            if converted > 0 and math.isfinite(converted):
+                factor = float(converted)
+    except Exception:  # noqa: BLE001
+        factor = 1.0
+    return (_LOCAL_POINT_HALF_M * factor) if span > (_LOCAL_VIEW_M * factor) else local
+
+
+def _is_too_small(padded: QgsRectangle, current: QgsRectangle, whole: bool) -> bool:
+
+    cw, ch = current.width(), current.height()
+    if cw <= 0 or ch <= 0:
+        return False
+    share = WHOLE_MIN_SHARE if whole else TINY_SHARE
+    return (padded.width() / cw) < share and (padded.height() / ch) < share
+
+
 def move_to(rect, canvas=None, whole: bool = False) -> str:
+
 
 
 
@@ -720,16 +771,16 @@ def move_to(rect, canvas=None, whole: bool = False) -> str:
     if target.isNull():
         return ""
     if target.width() <= 0 and target.height() <= 0:
-        pad = max(current.width(), current.height()) * FEEL["point_share"] / 2
-        target.grow(pad)
+        target.grow(_point_pad(current, canvas))
     padded = _grown(target, FEEL["pad_share"])
+    too_small = _is_too_small(padded, current, whole)
 
-    if current.contains(padded):
+    if current.contains(padded) and not too_small:
         return "kept"
     if not whole and target.contains(current) and _area(current) >= _area(target) * FEEL["contained_share"]:
         return "kept"
     picture = canvas_glide.take(canvas)
-    if padded.width() <= current.width() and padded.height() <= current.height():
+    if not too_small and padded.width() <= current.width() and padded.height() <= current.height():
 
         half_w, half_h = current.width() / 2, current.height() / 2
         cx, cy = target.center().x(), target.center().y()
@@ -744,7 +795,9 @@ def move_to(rect, canvas=None, whole: bool = False) -> str:
     return action
 
 
-def _crs_holds(crs, geo_rect) -> bool:
+def _crs_holds(crs, geo_rect, *, min_margin: float = 0.0, centered_max_span: float = 0.0) -> bool:
+
+
 
 
 
@@ -754,9 +807,13 @@ def _crs_holds(crs, geo_rect) -> bool:
         return True
     if bounds.isNull() or bounds.isEmpty():
         return True
-
-
-    dx, dy = bounds.width() * AREA_OF_USE_MARGIN, bounds.height() * AREA_OF_USE_MARGIN
+    if (centered_max_span > 0
+            and bounds.contains(geo_rect.center())
+            and geo_rect.width() <= centered_max_span
+            and geo_rect.height() <= centered_max_span):
+        return True
+    dx = max(bounds.width() * AREA_OF_USE_MARGIN, min_margin)
+    dy = max(bounds.height() * AREA_OF_USE_MARGIN, min_margin)
     widened = QgsRectangle(bounds.xMinimum() - dx, bounds.yMinimum() - dy,
                            bounds.xMaximum() + dx, bounds.yMaximum() + dy)
     return widened.contains(geo_rect)
@@ -799,7 +856,7 @@ def hold_view(canvas=None, prefer=None, target=None) -> dict | None:
         try:
             geo_rect = QgsCoordinateTransform(crs, geographic, project).transformBoundingBox(QgsRectangle(rect))
         except Exception:  # noqa: BLE001
-            geo_rect = None
+            return None
     if geo_rect is None:
         try:
             geo_rect = QgsCoordinateTransform(current, geographic, project).transformBoundingBox(
@@ -808,11 +865,16 @@ def hold_view(canvas=None, prefer=None, target=None) -> dict | None:
             geo_rect = None
     if geo_rect is None or geo_rect.isNull():
         return None
-    if _crs_holds(current, geo_rect):
+    if _crs_holds(current, geo_rect, min_margin=_MIN_HOLD_MARGIN_DEG, centered_max_span=_CENTERED_MAX_SPAN_DEG):
         return None
+
+
+    preferred = [prefer] if (prefer is not None and prefer.isValid() and not prefer.isGeographic()) else []
     chosen = None
-    for candidate in (prefer, QgsCoordinateReferenceSystem("EPSG:3857"), geographic):
-        if candidate is not None and candidate.isValid() and _crs_holds(candidate, geo_rect):
+    for candidate in (*preferred, QgsCoordinateReferenceSystem("EPSG:3857"), geographic):
+        if (candidate is not None and candidate.isValid()
+                and _crs_holds(candidate, geo_rect, min_margin=_MIN_HOLD_MARGIN_DEG,
+                               centered_max_span=_CENTERED_MAX_SPAN_DEG)):
             chosen = candidate
             break
     if chosen is None or chosen == current:
@@ -1231,10 +1293,12 @@ class HandWatch(QObject):
     def detach(self) -> None:
         canvas, self._canvas = self._canvas, None
         self._held = self._touching = False
-        if canvas is None:
+        if canvas is None or qt_deleted(canvas):
             return
         try:
-            canvas.viewport().removeEventFilter(self)
+            vp = canvas.viewport()
+            if vp is not None and not qt_deleted(vp):
+                vp.removeEventFilter(self)
             canvas.removeEventFilter(self)
             canvas.extentsChanged.disconnect(self._on_extents)
         except (TypeError, RuntimeError):
@@ -1329,7 +1393,7 @@ class Follower:
 
     def _on(self) -> bool:
 
-        return self.enabled and not self._halted and not self.view_taken
+        return self.enabled and not self._halted and not self.view_taken and switches.on("follow")
 
     def _user_took_view(self) -> None:
         if self.view_taken:

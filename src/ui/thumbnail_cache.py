@@ -96,7 +96,5 @@ def store_thumbnail(url: str, data: bytes) -> None:
         retry_file_op(os.replace, part, path)
     except OSError:
         if part:
-            try:
-                os.remove(part)
-            except OSError:
-                pass
+            from ..core.host_platform import remove_quietly
+            remove_quietly(part)

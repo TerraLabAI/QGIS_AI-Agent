@@ -14,6 +14,7 @@ from ..core.logger import log_warning
 
 
 
+from ..core.qgis_plugins import QGIS_PROVIDERS
 from ..core.qgis_plugins import explore_menu as _explore_menu
 from ..core.qgis_plugins import menu_of as _menu_of
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
@@ -407,6 +408,13 @@ def _trigger_plugin_action(args: dict) -> dict:
             "hint": "plugin_actions_listed",
         }
 
+    if not (_ours(name) or _ships_with_qgis(name)):
+
+        return tool_error(
+            f"'{action_path}' is an action of {name}, another author's plugin: AI Agent does not open another "
+            "plugin's windows. A plugin on AI Agent's list is reached through its Processing algorithms "
+            "(get_algorithm_help, then run_processing).", "PERMISSION_DENIED", hint="plugin_window_refused",
+            plugin=name)
     target_action, error = _resolve_menu_action(menu, action_path)
     if error:
         return error
@@ -419,6 +427,93 @@ def _trigger_plugin_action(args: dict) -> dict:
     return result
 
 
+def _ours(folder: str) -> bool:
+
+    from ..core import siblings
+
+    return is_own_folder(folder) or folder in {f for sibling in siblings.ALL for f in sibling.folders}
+
+
+def _qgis_plugins_root() -> str:
+    import os
+
+    from qgis.core import QgsApplication
+
+    return os.path.normcase(os.path.abspath(os.path.join(QgsApplication.pkgDataPath(), "python", "plugins")))
+
+
+def _ships_with_qgis(folder: str) -> bool:
+
+
+    import os
+    import sys
+
+    file = str(getattr(sys.modules.get(folder), "__file__", "") or "")
+    return bool(file) and os.path.normcase(os.path.abspath(file)).startswith(_qgis_plugins_root() + os.sep)
+
+
+def _holds(menu, target, depth: int = 0) -> bool:
+
+    if depth > 6:
+        return False
+    for action in menu.actions():
+        if action is target or (action.menu() is not None and _holds(action.menu(), target, depth + 1)):
+            return True
+    return False
+
+
+def _qgis_algorithm_entry(action) -> bool:
+
+
+    if not str(action.objectName() or "").startswith("mProcessingUserMenu_"):
+        return False
+    return str(action.data() or "").split(":", 1)[0].strip().casefold() in QGIS_PROVIDERS
+
+
+def _plugin_entry(target) -> bool:
+
+
+
+
+
+
+
+    from qgis.PyQt import sip
+
+    if not sip.ispycreated(target) or _qgis_algorithm_entry(target):
+        return False
+    for folder in list(plugins):
+        if not (_ours(folder) or _ships_with_qgis(folder)):
+            continue
+
+
+        if any(value is target for value in (getattr(plugins.get(folder), "__dict__", None) or {}).values()):
+            return False
+        try:
+            menu = _menu_of(folder)
+            if menu is not None and _holds(menu, target):
+                return False
+        except RuntimeError:
+            continue
+    return True
+
+
+def _menu_bar_action(menu_bar, action_path: str):
+
+
+
+
+    action, error = _resolve_menu_action(menu_bar, action_path)
+    if error:
+        return None, error
+    if _plugin_entry(action):
+        return None, tool_error(
+            f"'{action_path}' is an entry another plugin added: AI Agent does not open another plugin's "
+            "windows. A plugin's work is reached through its Processing algorithms (get_algorithm_help, then "
+            "run_processing), when it registers any.", "PERMISSION_DENIED")
+    return action, None
+
+
 def _trigger_menu_path(action_path: str) -> None:
 
 
@@ -429,7 +524,7 @@ def _trigger_menu_path(action_path: str) -> None:
 
     try:
         window = iface.mainWindow() if iface is not None else None
-        action, error = _resolve_menu_action(window.menuBar(), action_path) if window else (None, True)
+        action, error = _menu_bar_action(window.menuBar(), action_path) if window else (None, True)
         if action is not None and not error:
             action.trigger()
     except Exception as exc:  # noqa: BLE001
@@ -452,7 +547,7 @@ def _trigger_menu_action(args: dict) -> dict:
             "hint": "menu_actions_listed",
         }
 
-    target_action, error = _resolve_menu_action(menu_bar, action_path)
+    target_action, error = _menu_bar_action(menu_bar, action_path)
     if error:
         return error
 

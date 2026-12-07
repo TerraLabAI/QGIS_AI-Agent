@@ -39,7 +39,7 @@ from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 from ..core import limits
 from ..core.feature_requests import feature_request
 from ..core.layer_release import register_task
-from ..core.qt_compat import qt_deleted
+from ..core.qt_compat import enum_member, qt_deleted
 from ..core.quiet_credentials import no_login_prompt
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
 from ._layers import layer_not_found, resolve_layer
@@ -88,7 +88,15 @@ def register_postgis_import_tools(registry: ToolRegistry):
 
 
 _writing: tuple | None = None
-_ACTIVE = (QgsTask.TaskStatus.Queued, QgsTask.TaskStatus.OnHold, QgsTask.TaskStatus.Running)
+
+_ACTIVE = tuple(
+    s for s in (
+        enum_member(QgsTask, "TaskStatus", "Queued", None),
+        enum_member(QgsTask, "TaskStatus", "OnHold", None),
+        enum_member(QgsTask, "TaskStatus", "Running", None),
+    )
+    if s is not None
+)
 
 
 def _import_still_writing() -> tuple | None:

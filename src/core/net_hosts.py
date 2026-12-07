@@ -147,7 +147,6 @@ VOLUNTEER_CEILINGS = {
     "overpass-api.de": _Policy(rate=0.5, burst=2, concurrency=2),
     "overpass.private.coffee": _Policy(rate=0.5, burst=2, concurrency=2),
     "overpass.kumi.systems": _Policy(rate=0.5, burst=2, concurrency=2),
-    "maps.mail.ru": _Policy(rate=0.5, burst=2, concurrency=2),
 }
 
 

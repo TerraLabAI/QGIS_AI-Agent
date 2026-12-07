@@ -39,6 +39,8 @@ def read_bounded_image(source, max_pixels: int,
             if target is not None:
                 reader.setScaledSize(target)
         image = reader.read()
-        return None if image.isNull() else image
+        if image.isNull() or image.width() * image.height() > max_pixels:
+            return None
+        return image
     except (AttributeError, RuntimeError, TypeError, ValueError):
         return None

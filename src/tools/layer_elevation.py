@@ -50,7 +50,6 @@ from qgis.core import (
     QgsPropertyCollection,
     QgsRasterLayer,
     QgsVectorLayer,
-    QgsVectorLayerFeatureSource,
     QgsWkbTypes,
 )
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
@@ -302,7 +301,11 @@ def _open(plan: dict) -> dict:
         feedback = background.prime(QgsFeedback())
         if hasattr(request, "setFeedback"):
             request.setFeedback(feedback)
-        state["rings"] = {"source": QgsVectorLayerFeatureSource(layer), "request": request, "feedback": feedback}
+        from .layer_lookup import safe_feature_source
+        ring_source, ring_err = safe_feature_source(layer)
+        if ring_err:
+            return ring_err
+        state["rings"] = {"source": ring_source, "request": request, "feedback": feedback}
     context =QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
     for key, positive in (("height_from", True), ("z_from", False)):
         if not plan.get(key):

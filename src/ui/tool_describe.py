@@ -63,7 +63,9 @@ def tr(text: str, disambiguation: str | None = None, n: int = -1) -> str:
     return QCoreApplication.translate(TR_CONTEXT, text, disambiguation, n)
 
 
-_MAX_VALUE = 48
+
+
+_MAX_VALUE = 200
 
 
 
@@ -173,6 +175,9 @@ def _value_word(key: str, args: dict) -> str:
         return "" if _is_raw(value) else _query_words(value)
     if key in ("algorithm_id", "algorithm") and value:
         return _short(_algorithm_name({"algorithm_id": value}))
+    if key == "prompt" and isinstance(value, str):
+
+        return _short(value, 2000)
     return _word(value)
 
 
@@ -839,7 +844,7 @@ _PLUGIN_TOOL_NAMES = frozenset({
     "reload_plugin", "trigger_plugin_action", "trigger_menu_action",
 })
 
-_PLUGIN_PREFIXES = ("plugin_", "qgis_plugin", "ai_edit", "ai_segment")
+_PLUGIN_PREFIXES = ("plugin_", "qgis_plugin", "ai_segment")
 
 
 
@@ -867,22 +872,15 @@ TONE_TABLE = TONE_PLAIN
 TONE_SELECTION = TONE_VIEW
 G, R, T, S, M, D = (TONE_GEOMETRY, TONE_RASTER, TONE_TABLE, TONE_SELECTION, TONE_MAP,
                     TONE_DELETE)
-
+_TONE_BY_NAME = {"geometry": G, "raster": R, "table": T, "selection": S, "map": M, "delete": D}
 
 
 _TOOL_GLYPHS = {
-    "resolve_place": ("map-pin", G), "find_statistic": ("chart-column", T),
-    "find_data_on_web": ("globe", G), "qgis_docs": ("book-open", G),
-    "terralab_docs": ("book-open", G), "search_stac_items": ("satellite", R),
-    "list_stac_collections": ("satellite", R), "search_earthdata_collections": ("satellite", R),
-    "search_earthdata_granules": ("satellite", R), "get_earthdata_collection_info": ("satellite", R),
-    "search_gee_catalog": ("satellite", R), "search_copernicus_items": ("satellite", R),
-    "get_sentinel_image": ("satellite", R),
     "run_model": ("workflow", G), "create_processing_model": ("workflow", G),
     "list_processing_models": ("workflow", G), "get_processing_providers": ("list", G),
-    "aggregate_by_zone": ("sigma", T), "call_tool": ("plug", G), "cancel_task": ("circle-stop", D),
+    "cancel_task": ("circle-stop", D),
     "compare_raster_compatibility": ("git-compare", R), "configure_relations": ("link", T),
-    "get_debug_info": ("bug", S), "get_dem": ("mountain", R), "get_message_log": ("scroll-text", G),
+    "get_debug_info": ("bug", S), "get_message_log": ("scroll-text", G),
     "get_provider_capabilities": ("list-checks", G), "get_task_status": ("hourglass", G),
     "list_tasks": ("hourglass", G), "import_qgis_hub_resource": ("download", G),
     "initialize_earth_engine": ("earth", R), "install_dependency": ("download", G),
@@ -897,7 +895,7 @@ _TOOL_GLYPHS = {
     "create_memory_layer": ("layers", G), "create_new_project": ("file-plus", G),
     "load_project": ("folder-open", G), "duplicate_layer": ("copy", G),
     "get_layer_info": ("info", G), "get_project_info": ("info", G), "get_project_context": ("info", G),
-    "get_layer_tree": ("list-tree", G), "list_layers": ("list-tree", G), "manage_layers": ("layers", G),
+    "get_layer_tree": ("list-tree", G), "list_layers": ("list-tree", G),
     "repair_layer_paths": ("wrench", S), "set_layer_filter": ("list-filter", S),
     "set_layer_legend_image": ("image", M), "set_layer_metadata": ("file-text", G),
     "set_layer_order": ("arrow-up-down", G), "set_layer_property": ("sliders-horizontal", G),
@@ -927,7 +925,7 @@ _TOOL_GLYPHS = {
     "add_features": ("square-plus", T), "add_field": ("between-vertical-start", T),
     "add_table_join": ("merge", T), "spatial_join": ("merge", G),
     "configure_attribute_form": ("clipboard-list", T), "get_features": ("table-2", T),
-    "get_ign_features": ("map", G), "get_unique_values": ("list", T),
+    "get_unique_values": ("list", T),
     "open_attribute_table": ("sheet", T), "qgis_merge_features": ("combine", G),
     "rename_field": ("text-cursor-input", T), "set_field_aliases": ("tag", T),
     "update_features": ("pen-line", T),
@@ -947,11 +945,11 @@ _TOOL_GLYPHS = {
     "get_layer_extent": ("square-dashed", G), "set_canvas_decoration": ("image", M),
     "zoom_to_layer": ("zoom-in", G), "zoom_to_selected": ("zoom-in", S),
     "create_chart": ("chart-column", T), "elevation_profile": ("chart-spline", R),
-    "get_field_statistics": ("sigma", T), "get_statistics": ("sigma", T),
+    "get_field_statistics": ("sigma", T),
     "get_raster_band_stats": ("chart-column", R), "zonal_statistics": ("chart-column", R),
     "spatial_statistics": ("chart-scatter", T), "map_statistic": ("chart-line", T),
-    "find_datasets": ("database", G), "find_local_data": ("folder-search", G),
-    "list_algorithms": ("list", G), "search_web": ("globe", G),
+    "find_local_data": ("folder-search", G),
+    "list_algorithms": ("list", G),
     "clear_selection": ("square-x", S), "identify_features": ("mouse-pointer-click", S),
     "export_animation_frames": ("film", M), "make_animation": ("clapperboard", M),
     "render_map": ("image", M), "reverse_geocode": ("map-pinned", G), "get_bookmarks": ("bookmark", G),
@@ -1127,8 +1125,24 @@ def _tone(name: str, hinted: str) -> str:
     return TONE_PLAIN if hinted == TONE_PLAIN else TONE_ANALYSIS
 
 
+def _served_glyph(name: str):
+    try:
+        from ..core import tool_rules
+
+        pair = (tool_rules.section("ui_tools").get("tool_glyphs") or {}).get(name)
+        if isinstance(pair, list) and len(pair) == 2 and pair[1] in _TONE_BY_NAME:
+            return pair[0], _TONE_BY_NAME[pair[1]]
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
 def _base_glyph(name: str) -> tuple[str, str]:
     name = str(name or "").lower()
+    served = _served_glyph(name)
+    if served is not None:
+        glyph, tone = served
+        return f"lu.{glyph}", _tone(name, tone)
     if name in _TOOL_GLYPHS:
         glyph, tone = _TOOL_GLYPHS[name]
         return f"lu.{glyph}", _tone(name, tone)
@@ -1178,8 +1192,7 @@ def tool_glyph(name: str, args=None) -> tuple[str, str, str]:
     family = tool_family(name, args)
     if family == FAMILY_PLUGIN:
         name = str(name or "")
-        glyph = ("lu.wand-sparkles" if name.startswith("ai_edit")
-                 else "lu.scan" if name.startswith("ai_segment") else "lu.puzzle")
+        glyph = "lu.scan" if name.startswith("ai_segment") else "lu.puzzle"
         return glyph, COLOUR_PLUGIN, family
     if family == FAMILY_CONNECTOR:
         return "lu.globe", COLOUR_CONNECTOR, family
@@ -1262,7 +1275,7 @@ def call_subject(name: str, args) -> tuple[str, bool]:
                 words = _query_words(value) if key in _QUERY_KEYS else " ".join(str(value).split())
                 if not words:
                     continue
-                subject = _short(words, 40)
+                subject = _short(words)
                 break
     over_area = bool(subject) and any(args.get(key) for key in _AREA_KEYS)
     return subject, over_area

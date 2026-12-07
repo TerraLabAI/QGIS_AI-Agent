@@ -18,7 +18,9 @@ from qgis.PyQt.QtCore import QCoreApplication, QLocale, Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from ..core import switches
 from ..core.host_platform import prefers_reduced_motion
+from ..core.telemetry_errors import report_exception
 from .font_scale import scale_point_size, scale_qss_font_px
 from .icons import ink_of, pixmap_for
 from .style import (
@@ -196,20 +198,36 @@ class _Card(QWidget):
 
 
         self.kind = kind or None
-        if kind:
-            self.setStyleSheet(_msg_card_qss(self.objectName(), kind) + _CARD_CHILD_BTN_RESET_QSS)
-        else:
-            self.setStyleSheet(_CARD_QSS.format(name=self.objectName())
-                               + "QLabel { background: transparent; border: none; }"
-                               + _CARD_CHILD_BTN_RESET_QSS)
+        try:
+            if kind:
+                sheet = _msg_card_qss(self.objectName(), kind) + _CARD_CHILD_BTN_RESET_QSS
+            else:
+                sheet = (_CARD_QSS.format(name=self.objectName())
+                         + "QLabel { background: transparent; border: none; }"
+                         + _CARD_CHILD_BTN_RESET_QSS)
+        except Exception as error:  # noqa: BLE001
+            self._unframed(error)
+            return
+        self.setStyleSheet(sheet)
 
     def set_frame(self, frame_qss: str) -> None:
 
 
         self.kind = None
-        self.setStyleSheet(frame_qss.replace("{name}", self.objectName())
-                           + "QLabel { background: transparent; border: none; }"
-                           + _CARD_CHILD_BTN_RESET_QSS)
+        try:
+            sheet = (frame_qss.replace("{name}", self.objectName())
+                     + "QLabel { background: transparent; border: none; }"
+                     + _CARD_CHILD_BTN_RESET_QSS)
+        except Exception as error:  # noqa: BLE001
+            self._unframed(error)
+            return
+        self.setStyleSheet(sheet)
+
+    def _unframed(self, error: BaseException) -> None:
+
+
+        report_exception(error, "card_fallback", __name__, slot="frame")
+        self.setStyleSheet("")
 
     def set_margins(self, left: int, top: int, right: int, bottom: int) -> None:
         self._col.setContentsMargins(left, top, right, bottom)
@@ -281,7 +299,7 @@ def reduced_motion(widget) -> bool:
 
 
 
-    return prefers_reduced_motion() or not on_screen(widget)
+    return prefers_reduced_motion() or not switches.on("motion") or not on_screen(widget)
 
 
 def fade_up(widget) -> None:
@@ -305,7 +323,7 @@ def fade_up(widget) -> None:
     effect = QGraphicsOpacityEffect(widget)
     effect.setOpacity(0.0)
     widget.setGraphicsEffect(effect)
-    anim = QVariantAnimation()
+    anim = QVariantAnimation(widget)
     anim.setDuration(MOTION_FADE_MS)
     anim.setStartValue(0.0)
     anim.setEndValue(1.0)
@@ -319,6 +337,7 @@ def fade_up(widget) -> None:
 
     anim.valueChanged.connect(step)
     anim.finished.connect(lambda: stop_fade_up(widget))
+    anim.finished.connect(anim.deleteLater)
     widget._fade_up_anim = anim
     widget._fade_up_effect = effect
     anim.start()

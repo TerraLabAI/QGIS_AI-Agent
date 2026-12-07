@@ -53,7 +53,7 @@ from __future__ import annotations
 from qgis.core import QgsLayerTree, QgsProject
 
 from . import tool_registry
-from .layer_order import is_backdrop, reading_back
+from .layer_order import canvas_frozen, is_backdrop, reading_back
 from .layer_release import GROUP_PROPERTY, remove_layers
 from .logger import log_warning
 from .qt_compat import disconnect_quietly
@@ -498,34 +498,38 @@ def group(layer_ids, title: str) -> int:
         return 0
     moved = 0
     holder = None
-    for layer_id in list(layer_ids or ()):
-        node = root.findLayer(str(layer_id))
-        if node is None:
-            continue
-        if holder is None:
 
 
 
-            groups = [child for child in root.children() if QgsLayerTree.isGroup(child)]
-            holder = next((child for child in groups if child.customProperty(GROUP_PROPERTY)), None) \
-                or next((child for child in groups if child.name() == title), None) \
-                or root.addGroup(title)
+    with canvas_frozen():
+        for layer_id in list(layer_ids or ()):
+            node = root.findLayer(str(layer_id))
+            if node is None:
+                continue
             if holder is None:
-                return 0
-            holder.setCustomProperty(GROUP_PROPERTY, True)
-        try:
-            clone = node.clone()
-            holder.addChildNode(clone)
-            parent = node.parent()
-            if parent is not None:
-                parent.removeChildNode(node)
-            clone.setItemVisibilityChecked(False)
-            moved += 1
-        except Exception as exc:  # noqa: BLE001
-            log_warning(f"Scratch: {layer_id} not grouped: {exc}")
-    if holder is not None:
-        holder.setExpanded(False)
-        holder.setItemVisibilityChecked(False)
+
+
+
+                groups = [child for child in root.children() if QgsLayerTree.isGroup(child)]
+                holder = next((child for child in groups if child.customProperty(GROUP_PROPERTY)), None) \
+                    or next((child for child in groups if child.name() == title), None) \
+                    or root.addGroup(title)
+                if holder is None:
+                    return 0
+                holder.setCustomProperty(GROUP_PROPERTY, True)
+                holder.setItemVisibilityChecked(False)
+                holder.setExpanded(False)
+            try:
+                clone = node.clone()
+                clone.setItemVisibilityChecked(False)
+                clone.setExpanded(False)
+                holder.addChildNode(clone)
+                parent = node.parent()
+                if parent is not None:
+                    parent.removeChildNode(node)
+                moved += 1
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"Scratch: {layer_id} not grouped: {exc}")
     return moved
 
 

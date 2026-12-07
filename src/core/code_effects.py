@@ -95,6 +95,8 @@ _R_MODULES = frozenset({
 
 
     "html", "xml", "xml.etree", "xml.etree.ElementTree", "xml.sax.saxutils",
+
+    "base64", "posixpath", "ntpath",
 })
 _P_MODULES = frozenset({"processing"})
 
@@ -110,7 +112,8 @@ _FILE_MODULES = frozenset({"os", "shutil", "pathlib", "glob", "tempfile", "zipfi
 
 
 
-_LIBRARY_MODULES = frozenset({"numpy", "matplotlib", "PIL", "pypdf", "shapely", "pyproj", "html", "xml", "re"})
+_LIBRARY_MODULES = frozenset({"numpy", "matplotlib", "PIL", "pypdf", "shapely", "pyproj", "html", "xml", "re",
+                              "base64"})
 
 
 
@@ -172,6 +175,10 @@ _R_ATTRS = frozenset({
     "iglob", "is_file", "is_dir", "iterdir", "read_text", "read_bytes", "resolve", "with_suffix",
     "with_name", "suffix", "stem", "gettempdir", "namelist", "infolist", "getinfo", "as_posix", "testzip",
 
+
+    "st_size", "st_mtime", "st_ctime", "st_atime", "st_mode",
+    "filename", "file_size", "compress_size", "date_time", "parent", "parents",
+
     "StringIO", "BytesIO", "TextIOWrapper",
 
 
@@ -212,7 +219,7 @@ _UNPROVABLE = frozenset({
 
 
 _APP_PATH_READS = frozenset({"svgPaths", "defaultSvgPaths", "prefixPath", "pkgDataPath", "qgisSettingsDirPath",
-                             "qgisUserDatabaseFilePath"})
+                             "qgisUserDatabaseFilePath", "locale", "osName", "platform", "applicationName"})
 
 
 
@@ -353,7 +360,26 @@ def _callee(node: ast.Call) -> tuple[str, str]:
     return "expr", ""
 
 
-def _library_names(tree: ast.AST, libraries: frozenset, seeds: frozenset | set = frozenset()) -> set:
+_SEQ_WRAPPERS = frozenset({"list", "tuple", "sorted", "reversed", "iter"})
+
+
+def _library_root(expr: ast.AST, rebound: set | None) -> str:
+
+
+    while True:
+        if isinstance(expr, ast.Subscript):
+            expr = expr.value
+        elif (rebound is not None and isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name)
+              and expr.func.id in _SEQ_WRAPPERS and expr.func.id not in rebound
+              and len(expr.args) == 1 and not expr.keywords and not isinstance(expr.args[0], ast.Starred)):
+            expr = expr.args[0]
+        else:
+            break
+    return _receiver_root(expr)
+
+
+def _library_names(tree: ast.AST, libraries: frozenset, seeds: frozenset | set = frozenset(),
+                   kept_names: object = ()) -> set:
 
 
 
@@ -368,6 +394,7 @@ def _library_names(tree: ast.AST, libraries: frozenset, seeds: frozenset | set =
 
 
     bound: set = set(seeds)
+    rebound = None if kept_names is None else (_stored_names(tree) | set(kept_names))
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             if isinstance(node, ast.ImportFrom):
@@ -383,20 +410,22 @@ def _library_names(tree: ast.AST, libraries: frozenset, seeds: frozenset | set =
         for node in ast.walk(tree):
             if isinstance(node, ast.Assign) and isinstance(node.value, (ast.Call, ast.Subscript)):
                 source, targets = node.value, node.targets
+            elif isinstance(node, ast.NamedExpr) and isinstance(node.value, (ast.Call, ast.Subscript)):
+                source, targets = node.value, [node.target]
             elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
                 source, targets = node.iter, [node.target]
             else:
                 continue
-            if _receiver_root(source) not in bound:
+            if _library_root(source, rebound) not in bound:
                 continue
             for target in _flatten(targets):
                 if isinstance(target, ast.Name):
                     bound.add(target.id)
     bound.discard("")
-    return bound - _also_other_things(tree, bound, libraries)
+    return bound - _also_other_things(tree, bound, libraries, rebound)
 
 
-def _also_other_things(tree: ast.AST, bound: set, libraries: frozenset) -> set:
+def _also_other_things(tree: ast.AST, bound: set, libraries: frozenset, rebound: set | None = None) -> set:
 
 
 
@@ -407,8 +436,8 @@ def _also_other_things(tree: ast.AST, bound: set, libraries: frozenset) -> set:
             names = [t.id for t in _flatten([target]) if isinstance(t, ast.Name)]
             if not any(name in bound and name not in spoiled for name in names):
                 continue
-            if isinstance(value, ast.Constant) or (_receiver_root(value) in bound
-                                                   and _receiver_root(value) not in spoiled):
+            root = _library_root(value, rebound)
+            if isinstance(value, ast.Constant) or (root in bound and root not in spoiled):
                 continue
             spoiled.update(names)
     for node in ast.walk(tree):
@@ -442,29 +471,36 @@ def _literal_lookup(node: ast.Call) -> str:
     return ""
 
 
-def _pyqgis_class(node: ast.AST, own_bound: set[str]) -> bool:
+def _pyqgis_class(node: ast.AST, tree: ast.AST, stores: dict[str, int], kept: set[str]) -> bool:
+
 
 
 
     while isinstance(node, ast.Attribute):
         node = node.value
-    return (isinstance(node, ast.Name) and node.id not in own_bound
-            and (node.id == "Qgis" or node.id.startswith("Qgs")))
+    if not (isinstance(node, ast.Name) and (node.id == "Qgis" or node.id.startswith("Qgs"))):
+        return False
+    return _clean_class_import(tree, node.id, ("qgis.core", "qgis.gui", "qgis._3d", "qgis.analysis"), stores, kept)
 
 
-def _dir_inspections(tree: ast.AST, own_bound: set[str]) -> set[int]:
+def _dir_inspections(tree: ast.AST, own_bound: set[str], kept: set[str]) -> set[int]:
 
 
 
 
 
-    if own_bound & {"dir", "getattr"}:
+
+    if (own_bound | kept) & {"dir", "getattr"}:
         return set()
+    stores: dict[str, int] = {}
+    for name in _bound_names(tree):
+        stores[name] = stores.get(name, 0) + 1
+    display = _INSPECTORS | {"print"}
     parents = {id(child): parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
     out = set()
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr"
-                and node.args and _pyqgis_class(node.args[0], own_bound)):
+                and node.args and _pyqgis_class(node.args[0], tree, stores, kept)):
             continue
         loop = _loop_binding(node, tree)
         if not (isinstance(loop, ast.Call) and isinstance(loop.func, ast.Name) and loop.func.id == "dir"
@@ -474,9 +510,20 @@ def _dir_inspections(tree: ast.AST, own_bound: set[str]) -> set[int]:
         if isinstance(parent, ast.Attribute) and parent.attr in ("__doc__", "__name__"):
             if not isinstance(parents.get(id(parent)), ast.Call) or parents[id(parent)].func is not parent:
                 out.add(id(node.func))
-        elif (isinstance(parent, ast.Call) and parent.func is not node and isinstance(parent.func, ast.Name)
-              and parent.func.id in _INSPECTORS and parent.func.id not in own_bound
-              and any(arg is node for arg in parent.args)):
+            continue
+        cur: ast.AST = node
+        while parent is not None:
+            if isinstance(parent, (ast.Tuple, ast.List, ast.Set, ast.Dict, ast.FormattedValue, ast.JoinedStr)):  # noqa: SIM114
+                cur, parent = parent, parents.get(id(parent))
+            elif isinstance(parent, (ast.ListComp, ast.SetComp, ast.GeneratorExp)) and parent.elt is cur:  # noqa: SIM114
+                cur, parent = parent, parents.get(id(parent))
+            elif isinstance(parent, ast.DictComp) and (parent.key is cur or parent.value is cur):
+                cur, parent = parent, parents.get(id(parent))
+            else:
+                break
+        if (isinstance(parent, ast.Call) and parent.func is not cur and isinstance(parent.func, ast.Name)
+                and parent.func.id in display and parent.func.id not in (own_bound | kept)
+                and any(arg is cur for arg in parent.args)):
             out.add(id(node.func))
     return out
 
@@ -1124,6 +1171,154 @@ def _name_restores(tree: ast.AST, kept_names: object) -> set:
     return restores
 
 
+def _clean_class_import(tree: ast.AST, name: str, allowed_modules: tuple[str, ...],
+                        stores: dict[str, int], kept: set[str]) -> bool:
+
+
+    if name in kept:
+        return False
+    count = stores.get(name, 0)
+    if count == 0:
+        return True
+    if count != 1:
+        return False
+    return any(
+        isinstance(node, ast.ImportFrom) and not node.level and node.module in allowed_modules
+        and any(a.name == name and a.asname is None for a in node.names)
+        for node in ast.walk(tree)
+    )
+
+
+_SYNC_RENDER_CTORS = ("QgsMapRendererParallelJob", "QgsMapRendererSequentialJob")
+_QT_CORE_MODULES = ("qgis.PyQt.QtCore", "PyQt5.QtCore", "PyQt6.QtCore")
+
+
+def _sync_render_jobs(tree: ast.AST, kept_names: object) -> tuple[set[int], set[int]]:
+
+
+
+
+
+
+    if kept_names is None:
+        return set(), set()
+    stores: dict[str, int] = {}
+    for name in _bound_names(tree):
+        stores[name] = stores.get(name, 0) + 1
+    kept = set(kept_names)
+    clean_ctors = {c for c in _SYNC_RENDER_CTORS if _clean_class_import(tree, c, ("qgis.core",), stores, kept)}
+    if not clean_ctors:
+        return set(), set()
+
+    def _job_call(stmt: ast.stmt, method_name: str, jobs: set[str]) -> tuple[str, ast.Call] | None:
+        if not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call)):
+            return None
+        call = stmt.value
+        if (isinstance(call.func, ast.Attribute) and call.func.attr == method_name
+                and isinstance(call.func.value, ast.Name) and call.func.value.id in jobs
+                and not call.args and not call.keywords):
+            return call.func.value.id, call
+        return None
+
+    starts: set[int] = set()
+    waits: set[int] = set()
+
+    def _scan(stmts: list[ast.stmt], visible: set[str]) -> None:
+        local = set(visible)
+        for i, stmt in enumerate(stmts):
+            if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)
+                    and stores.get(stmt.targets[0].id) == 1 and stmt.targets[0].id not in kept
+                    and isinstance(stmt.value, ast.Call) and isinstance(stmt.value.func, ast.Name)
+                    and stmt.value.func.id in clean_ctors):
+                local.add(stmt.targets[0].id)
+                continue
+            hit = _job_call(stmt, "start", local)
+            if hit is not None and i + 1 < len(stmts):
+                wait_hit = _job_call(stmts[i + 1], "waitForFinished", local)
+                if wait_hit is not None and wait_hit[0] == hit[0]:
+                    starts.add(id(hit[1].func.value))
+                    waits.add(id(wait_hit[1].func.value))
+                    continue
+            if isinstance(stmt, ast.Try) and len(stmt.body) == 1 and stmt.finalbody:
+                try_hit = _job_call(stmt.body[0], "start", local)
+                fin_hit = _job_call(stmt.finalbody[0], "waitForFinished", local)
+                if try_hit is not None and fin_hit is not None and try_hit[0] == fin_hit[0]:
+                    starts.add(id(try_hit[1].func.value))
+                    waits.add(id(fin_hit[1].func.value))
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+
+                _scan(stmt.body, set())
+                continue
+            for field_name in ("body", "orelse", "finalbody"):
+                sub = getattr(stmt, field_name, None)
+                if isinstance(sub, list):
+                    _scan(sub, local)
+            if isinstance(stmt, ast.Try):
+                for handler in stmt.handlers:
+                    _scan(handler.body, local)
+
+    if isinstance(tree, ast.Module):
+        _scan(tree.body, set())
+    return starts, waits
+
+
+def _walk_same_scope(node: ast.AST):
+
+    yield node
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        yield from _walk_same_scope(child)
+
+
+def _memory_buffer_saves(tree: ast.AST, kept_names: object) -> set[int]:
+
+
+
+    if kept_names is None:
+        return set()
+    stores: dict[str, int] = {}
+    for name in _bound_names(tree):
+        stores[name] = stores.get(name, 0) + 1
+    kept = set(kept_names)
+    if not _clean_class_import(tree, "QBuffer", _QT_CORE_MODULES, stores, kept):
+        return set()
+
+    saves: set[int] = set()
+
+    def _scan(stmts: list[ast.stmt], visible: set[str]) -> None:
+        local = set(visible)
+        for stmt in stmts:
+            if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)
+                    and stores.get(stmt.targets[0].id) == 1 and stmt.targets[0].id not in kept
+                    and isinstance(stmt.value, ast.Call) and isinstance(stmt.value.func, ast.Name)
+                    and stmt.value.func.id == "QBuffer"):
+                local.add(stmt.targets[0].id)
+                continue
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                _scan(stmt.body, set())
+                continue
+            if local:
+                for node in _walk_same_scope(stmt):
+                    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                            and node.func.attr == "save" and 1 <= len(node.args) <= 3
+                            and not any(isinstance(a, ast.Starred) for a in node.args)
+                            and isinstance(node.args[0], ast.Name) and node.args[0].id in local
+                            and all(k.arg in ("format", "quality") for k in node.keywords)):
+                        saves.add(id(node))
+            for field_name in ("body", "orelse", "finalbody"):
+                sub = getattr(stmt, field_name, None)
+                if isinstance(sub, list):
+                    _scan(sub, local)
+            if isinstance(stmt, ast.Try):
+                for handler in stmt.handlers:
+                    _scan(handler.body, local)
+
+    if isinstance(tree, ast.Module):
+        _scan(tree.body, set())
+    return saves
+
+
 def _bound_names(tree: ast.AST) -> list:
 
 
@@ -1236,7 +1431,7 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
     own_bound = _stored_names(tree)
     path_names = _path_names(tree)
     modules = frozenset(t.get("library_modules") or ()) | frozenset(libraries)
-    libraries = _library_names(tree, modules, {name for name in kept_libraries if name not in own_bound})
+    libraries = _library_names(tree, modules, {name for name in kept_libraries if name not in own_bound}, kept_names)
 
 
     imported = _imported_names(tree, modules) & libraries
@@ -1250,6 +1445,8 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
     drops = False
     tree_moves = _tree_moves(tree)
     name_restores = _name_restores(tree, kept_names)
+    sync_starts, sync_waits = _sync_render_jobs(tree, kept_names)
+    memory_saves = _memory_buffer_saves(tree, kept_names)
     commits = False
 
 
@@ -1263,7 +1460,7 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
             found.append((cls, reason))
 
     def method(root: str, name: str, handed_on: bool, on_user: bool = False, recv: ast.AST | None = None,
-               moves: bool = False, navigated: bool = False) -> None:
+               moves: bool = False, navigated: bool = False, call_id: int = 0) -> None:
 
 
 
@@ -1272,7 +1469,11 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
         if on_user and not handed_on and name not in t["r_attrs"] and name not in _VIEW_ATTRS:
             user = True
             drops = drops or (name in _USER_DROPS and id(recv) not in tree_moves)
-        if root == "QgsApplication" and name in _APP_PATH_READS and not handed_on:
+        if root == "QgsApplication" and name in _APP_PATH_READS and not handed_on:  # noqa: SIM114
+            pass
+        elif name == "start" and not handed_on and id(recv) in sync_starts:  # noqa: SIM114
+            pass
+        elif name == "waitForFinished" and not handed_on and id(recv) in sync_waits:
             pass
         elif root == "tools":
             cls = tool_class(name) if tool_class is not None else None
@@ -1302,7 +1503,9 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
                 reach(FP, "writes a file")
         elif name in t["d_attrs"]:
             reach(D, "deletes data")
-        elif name == "setFileName" and not handed_on and id(recv) in name_restores:
+        elif name == "setFileName" and not handed_on and id(recv) in name_restores:  # noqa: SIM114
+            pass
+        elif name == "save" and not handed_on and call_id in memory_saves:
             pass
         elif name in t["fw_attrs"]:
             reach(FW, "writes over a file")
@@ -1330,7 +1533,7 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
     called = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
     lookups = {id(n.func) for n in ast.walk(tree)
                if isinstance(n, ast.Call) and (_literal_lookup(n) or _loop_lookup(n, tree))}
-    inspected = _dir_inspections(tree, own_bound | set(kept_names)) if kept_names is not None else set()
+    inspected = _dir_inspections(tree, own_bound, set(kept_names)) if kept_names is not None else set()
 
     membership = {id(c.func) for n in ast.walk(tree) if isinstance(n, ast.Compare)
                   and all(isinstance(op, (ast.In, ast.NotIn)) for op in n.ops)
@@ -1417,7 +1620,7 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
             elif not callee.startswith("__"):
                 method(_receiver_root(node.func.value), callee, handed_on=False, on_user=owner.call_reaches(node),
                        recv=node.func.value, moves=len(node.args) == 1 and not node.keywords
-                       and not isinstance(node.args[0], ast.Starred))
+                       and not isinstance(node.args[0], ast.Starred), call_id=id(node))
                 if callee in ("Info", "InfoOptions") and (gdal_info_options or any(
                         k.arg is None or (k.arg in _GDAL_INFO_WRITES
                                           and not (isinstance(k.value, ast.Constant) and not k.value.value))

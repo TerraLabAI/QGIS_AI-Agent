@@ -29,7 +29,6 @@
 
 
 
-
 from __future__ import annotations
 
 from qgis.core import (
@@ -45,11 +44,9 @@ from ..core.follow import hold_view
 from ..core.logger import log, log_warning
 from ..core.numbers import as_float
 from . import integration_handoff
-from .adapters.ai_edit_access import ACCESS
 from .handoff_reads import _aiseg_raster_layer
 from .zone_facts import (
     DECLINED_PROPERTY,
-    EDIT,
     SEGMENTATION,
     _area_km2,
     _canvas_crs,
@@ -64,6 +61,8 @@ from .zone_facts import (
 
 CONFIRM_KM2 = 1.0
 
+DETECTION = "Object detection"
+
 
 
 
@@ -75,7 +74,6 @@ DETACH_KM2 = 5.0
 
 COSTLY = {
     ("ai_segment", "detect_auto"): SEGMENTATION,
-    ("ai_edit", "generate"): EDIT,
 }
 
 
@@ -135,14 +133,7 @@ def zone_geometry(args: dict, label: str = "") -> QgsGeometry | None:
         return geom
     if label == SEGMENTATION:
         return plugin_zone()
-    if label == EDIT:
-        held = ACCESS.current_zone()
-        return _to_canvas_crs(*held) if held is not None else None
     return None
-
-
-
-EDIT_FALLBACK_CREDITS_2K = 30.0
 
 
 def zone_area_km2(args: dict, label: str = "") -> float | None:
@@ -168,7 +159,6 @@ def segmentation_km2_left() -> float | None:
 
 
 def _balance_sentence(label: str, area: float) -> str:
-
 
 
 
@@ -224,7 +214,9 @@ def show_outline(args: dict, costly: dict):
             log_warning("The zone of interest layer could not be written before the credits card.")
             _frame(geom.boundingBox())
             return None
-        if zone_from_args(args) is not None:
+        if zone_from_args(args) is not None or costly.get("pin_zone"):
+
+
 
 
             for key in ("zone_wkt", "bbox", "crs", "use_canvas_extent"):
@@ -355,12 +347,52 @@ def detaches(args: dict, label: str = SEGMENTATION) -> bool:
     return area is not None and area > DETACH_KM2
 
 
+def _image_card(args: dict) -> dict:
+
+
+    if str(args.get("action") or "generate") != "generate":
+        return {}
+    return {"label": _tr("AI image"),
+            "sentence": _tr("Generate an image? A picture of this area is sent to our servers to make it.")}
+
+
+def _detection_card(args: dict) -> dict:
+
+
+
+
+    if str(args.get("action") or "zone") != "zone":
+        return {}
+    if args.get("use_zone") and zone_declined():
+        return {"error": "The detection was not run: the Area of interest holds the zone the user declined "
+                         "on the last card.",
+                "suggestion": "", "code": limits.CEILING_CODE, "hint": "zone_declined", "label": DETECTION}
+    from ..geoai.segment import card_ground
+
+    ground = card_ground(args)
+    if ground.get("_error"):
+        return {"error": ground["_error"], "suggestion": ground.get("suggestion") or "",
+                "code": ground.get("code") or limits.CEILING_CODE, "hint": ground.get("hint") or "",
+                "label": DETECTION}
+    shown = area_text(ground["area_km2"])
+    zone_name = _zone_name_on_card(args)
+    if zone_name:
+        shown = _tr("the '{layer}' layer ({area})").format(layer=zone_name, area=shown)
+    sentence = _tr("Detect {subject} on {zone}.").format(subject=ground["label"], zone=shown)
+    return {"label": DETECTION, "area_km2": round(ground["area_km2"], 3), "sentence": sentence,
+            "outline_wkt": ground["outline"].asWkt(), "pin_zone": True}
+
+
 def check(name: str, args: dict) -> dict:
 
 
 
 
 
+    if name == "generate_image":
+        return _image_card(args)
+    if name == "segment_objects":
+        return _detection_card(args)
     label = costly_label(name, args)
     if label is None:
         return {}
@@ -432,27 +464,12 @@ def check(name: str, args: dict) -> dict:
 
                 "suggestion": "",
                 "code": limits.CEILING_CODE,
-                "hint": "area_confirmation_needed", "variant": "segmentation" if label == SEGMENTATION else "edit",
+                "hint": "area_confirmation_needed", "variant": "segmentation",
                 "label": label, "area_km2": round(area, 1),
             }
     shown = area_text(area)
     if zone_name:
         shown = _tr("the '{layer}' layer ({area})").format(layer=zone_name, area=shown)
-    if label == SEGMENTATION:
-        sentence = _tr("Run {label} on {zone}. This spends your {label} credits.").format(label=label, zone=shown)
-    else:
-        resolution = inputs.get("resolution")
-        size = (_tr(" at {resolution}").format(resolution=resolution) if resolution
-                else _tr(" at the panel's selected resolution"))
-        price = inputs.get("generation_credits")
-        if price is not None:
-            cost = _tr("{price} credits per generation").format(price=f"{price:g}")
-        else:
-
-
-            cost = _tr("about {price} credits per generation (the 2K price; the live price was unavailable)"
-                       ).format(price=f"{EDIT_FALLBACK_CREDITS_2K:g}")
-        sentence = _tr("Run AI Edit{size}: {cost}. Image footprint: {zone}; billing is per generation."
-                       ).format(size=size, cost=cost, zone=shown)
+    sentence = _tr("Run {label} on {zone}. This spends your {label} credits.").format(label=label, zone=shown)
     return {"label": label, "area_km2": round(area, 3), "sentence": sentence, "inputs": inputs,
             "outline_wkt": geom.asWkt()}

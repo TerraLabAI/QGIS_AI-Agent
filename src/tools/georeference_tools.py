@@ -163,17 +163,19 @@ def _source_facts(raster, crs_text) -> dict:
             hint="georef_crs_unknown", crs=str(crs_text or "")[:60])
     ref = str(raster or "").strip()
     expanded = security.expand_path(ref) if ref else ""
-    if expanded and os.path.isfile(expanded):
+    layer_hit = resolve_layer(ref) if ref else None
+    if layer_hit is None and expanded and ("/" in ref or "\\" in ref or os.path.splitext(ref)[1]):
         error = security.validate_path(expanded)
         if error:
             hint = "" if isinstance(error, CodedText) else "georef_read_scope"
             return tool_error(error, "PERMISSION_DENIED", hint=hint)
-        name, source, path, layer_id = os.path.splitext(os.path.basename(expanded))[0], expanded, expanded, None
+        if os.path.isfile(expanded):
+            name, source, path, layer_id = os.path.splitext(os.path.basename(expanded))[0], expanded, expanded, None
+        else:
+            return tool_error(f"No file at {expanded}.", "INVALID_ARGS", hint="georef_no_such_file")
     else:
-        layer = resolve_layer(ref)
+        layer = layer_hit
         if layer is None:
-            if "/" in ref or "\\" in ref or os.path.splitext(ref)[1]:
-                return tool_error(f"No file at {expanded}.", "INVALID_ARGS", hint="georef_no_such_file")
             return layer_not_found(ref)
         if not isinstance(layer, QgsRasterLayer):
             return tool_error(f"{layer.name()} is not a raster layer.", "INVALID_ARGS",
@@ -300,6 +302,10 @@ def _output_target(args: dict, facts: dict):
 
     asked = str(args.get("output_path") or "").strip()
     expanded = security.expand_path(asked) if asked else ""
+    if expanded:
+        early_error = security.validate_path(expanded, write=True)
+        if early_error:
+            return None, tool_error(early_error, "PERMISSION_DENIED", hint="georef_write_scope")
     if expanded and not os.path.isdir(expanded):
         target = expanded
         extension = os.path.splitext(target)[1].lower()
@@ -315,6 +321,9 @@ def _output_target(args: dict, facts: dict):
         error = security.validate_path(target, write=True)
         if error:
             return None, tool_error(error, "PERMISSION_DENIED", hint="georef_write_scope")
+        if not security.fits_path(target, len(".aux.xml")):
+            return None, tool_error(f"{target} is longer than Windows opens.", "INVALID_ARGS",
+                                    hint="georef_output_name")
         if os.path.exists(target) and args.get("overwrite") is not True:
             return None, tool_error(f"{target} already exists.", "INVALID_ARGS",
                                     hint="georef_output_exists", path=target)
@@ -581,10 +590,10 @@ def _write_points(facts: dict, target: str, text: str) -> tuple[str, str]:
         if key in seen:
             continue
         seen.add(key)
+        if security.validate_path(path, write=True) or not security.fits_path(path, len(".agent-.tmp") + 8):
+            continue
         if os.path.exists(path) and _WRITTEN_POINTS.get(key) != _digest(path):
             reason = f"{path} already holds points this tool did not write"
-            continue
-        if security.validate_path(path, write=True) or not security.fits_path(path, len(".agent-.tmp") + 8):
             continue
         try:
             write_atomic(path, text)
@@ -601,19 +610,26 @@ def _fitted_errors(gdal, gcp_vrt: str, points: list, transform: str):
     order = _ORDER.get(transform)
     options = ["SRC_METHOD=GCP_TPS"] if order is None else ["SRC_METHOD=GCP_POLYNOMIAL", f"MAX_GCP_ORDER={order}"]
     unsolvable = _unsolvable(transform)
+    vrt_ds = None
     try:
-        fitted = gdal.Transformer(gdal.Open(gcp_vrt), None, options)
+        vrt_ds = gdal.Open(gcp_vrt)
+        if vrt_ds is None:
+            return unsolvable
+        fitted = gdal.Transformer(vrt_ds, None, options)
+        if fitted is None:
+            return unsolvable
+        errors = []
+        for p in points:
+            ok, where = fitted.TransformPoint(0, p["pixel"], p["line"])
+            if not ok or not all(math.isfinite(v) for v in where[:2]):
+                return unsolvable
+            errors.append((where[0] - p["x"], where[1] - p["y"]))
+        return errors
     except RuntimeError:
         return unsolvable
-    if fitted is None:
-        return unsolvable
-    errors = []
-    for p in points:
-        ok, where = fitted.TransformPoint(0, p["pixel"], p["line"])
-        if not ok or not all(math.isfinite(v) for v in where[:2]):
-            return unsolvable
-        errors.append((where[0] - p["x"], where[1] - p["y"]))
-    return errors
+    finally:
+        fitted = None
+        vrt_ds = None
 
 
 def _unlink(gdal, path: str) -> None:

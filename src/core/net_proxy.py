@@ -22,8 +22,11 @@ def _proxy_url(found: dict | None) -> str | None:
     user = str(found.get("user") or "")
     password = str(found.get("password") or "")
     auth = f"{urllib.parse.quote(user, safe='')}:{urllib.parse.quote(password, safe='')}@" if user else ""
+    host = str(found["host"])
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
     port = found.get("port") or 0
-    return f"http://{auth}{found['host']}{':' + str(port) if port else ''}"
+    return f"http://{auth}{host}{':' + str(port) if port else ''}"
 
 
 _exported_no_proxy: str | None = None

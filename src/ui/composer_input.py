@@ -46,10 +46,12 @@ import sys
 
 from qgis.PyQt.QtCore import QEvent, QPointF, QRectF, QSize, Qt, pyqtSignal
 from qgis.PyQt.QtGui import (
+    QColor,
     QFont,
     QFontMetrics,
     QKeySequence,
     QPainter,
+    QPen,
     QSyntaxHighlighter,
     QTextCharFormat,
     QTextCursor,
@@ -59,17 +61,18 @@ from qgis.PyQt.QtGui import (
 )
 from qgis.PyQt.QtWidgets import QDockWidget, QFrame, QPlainTextEdit, QWidget
 
-from .icons import icon_for
+from . import tokens
+from .icons import has_glyph, icon_for
 from .layer_icons import follows_layers, layer_name
-from .mention_search import FILES, LAYER, PLUGIN, SOURCE, layer_rows, sheet_rows
+from .mention_search import FILES, LAYER, PLUGIN, SOURCE, TOOL, layer_rows, sheet_rows
 from .mention_sheet import MentionSheet, popup_keys
 from .style import (
     _SCROLL_AREA_QSS,
     ACCENT_INK,
     ACCENT_TINT,
+    DARK_UI,
     INK_3,
     LINE_STRONG,
-    RADIUS_CHIP,
     RED,
     RED_TINT,
     accent_color,
@@ -107,13 +110,50 @@ _CHIP_KIND = QTextFormat.Property.UserProperty + 1
 _CHIP_VALUE = QTextFormat.Property.UserProperty + 2
 _CHIP_LABEL = QTextFormat.Property.UserProperty + 3
 _CHIP_GLYPH_NAME = QTextFormat.Property.UserProperty + 4
+_CHIP_TONE = QTextFormat.Property.UserProperty + 5
 
-
-_CHIP_PAD = 3
+_CHIP_PAD_LEFT = 5
+_CHIP_PAD_RIGHT = 6
+_CHIP_PAD_Y = 1.0
+_CHIP_RADIUS = 7.0
 _CHIP_GLYPH = 13
 
 
-_CHIP_GLYPH_ROOM = _CHIP_GLYPH + 3
+def _chip_palette(kind: str, tone: str = "", stale: bool = False) -> tuple[QColor, QColor, QColor]:
+
+    border_alpha = 52 if DARK_UI else 32
+    if stale:
+        ink = qcolor(RED)
+        border = QColor(ink)
+        border.setAlpha(68 if DARK_UI else 48)
+        return qcolor(RED_TINT), border, ink
+    tags = tokens.TAGS_DARK if DARK_UI else tokens.TAGS_LIGHT
+    if kind == TOOL:
+        ground, fg = tags.get(tone or "purple") or tags["purple"]
+        ink = qcolor(fg)
+        border = QColor(ink)
+        border.setAlpha(border_alpha)
+        return qcolor(ground), border, ink
+    if kind == SOURCE:
+        ground, fg = tags["info"]
+        ink = qcolor(fg)
+        border = QColor(ink)
+        border.setAlpha(border_alpha)
+        return qcolor(ground), border, ink
+    if kind == PLUGIN:
+        ground, fg = tags["neutral"]
+        ink = qcolor(fg)
+        border = QColor(ink)
+        border.setAlpha(46 if DARK_UI else 30)
+        return qcolor(ground), border, ink
+    ink = qcolor(ACCENT_INK)
+    border = QColor(ink)
+    border.setAlpha(border_alpha)
+    return qcolor(ACCENT_TINT), border, ink
+
+
+
+_CHIP_GLYPH_ROOM = _CHIP_GLYPH + 5
 
 EMPTY_CHAT_LINES = 1
 
@@ -149,7 +189,8 @@ def _chips_in(document, text: str, offset: int = 0) -> list[tuple]:
                 break
             end += 1
         spans.append((offset + at, offset + end, str(fmt.property(_CHIP_KIND) or ""), value,
-                      str(fmt.property(_CHIP_LABEL) or ""), str(fmt.property(_CHIP_GLYPH_NAME) or "")))
+                      str(fmt.property(_CHIP_LABEL) or ""), str(fmt.property(_CHIP_GLYPH_NAME) or ""),
+                      str(fmt.property(_CHIP_TONE) or "")))
         at = text.find("@", end)
     return spans
 
@@ -170,7 +211,7 @@ class _StaleMarks(QSyntaxHighlighter):
         if not stale or "@" not in text:
             return
         block = self.currentBlock()
-        for start, end, _kind, value, label, _glyph in _chips_in(block.document(), text, block.position()):
+        for start, end, _kind, value, label, _glyph, _tone in _chips_in(block.document(), text, block.position()):
             if (value, label) not in stale:
                 continue
             at = start - block.position()
@@ -245,6 +286,8 @@ class ComposerInput(QPlainTextEdit):
         self._stale_marks = _StaleMarks(self)
         follows_layers(self)
         self._plugins: list | None = None
+        self._tools: list | None = None
+        self._local_country: str | None = None
 
 
 
@@ -305,32 +348,13 @@ class ComposerInput(QPlainTextEdit):
 
         if self._plugins is not None:
             return self._plugins
-        self._plugins = []
         try:
-            from ..core.host_platform import is_own_folder
-            from ..core.qgis_plugins import installed_plugins, plugin_logo
-            from ..core.served_state import get_hidden_plugins, known_plugins_by_folder
+            from ..core.qgis_plugins import drivable_plugins
 
-            local = installed_plugins()
-            known = known_plugins_by_folder()
-
-            skip = get_hidden_plugins()
+            self._plugins = drivable_plugins()
         except Exception:  # noqa: BLE001
-            return []
-        rows = []
-        for folder, row in (local or {}).items():
-            if folder in skip or is_own_folder(folder) or not row.get("loaded"):
-                continue
-            merged = dict(known.get(folder) or {})
-            merged.update(row)
-            if not str(merged.get("icon") or "").strip():
-                try:
-                    merged["icon"] = plugin_logo(folder)
-                except Exception:  # noqa: BLE001
-                    merged["icon"] = ""
-            rows.append(merged)
-        self._plugins = rows
-        return rows
+            self._plugins = []
+        return self._plugins
 
     def _visible_layer_ids(self) -> set:
 
@@ -348,6 +372,29 @@ class ComposerInput(QPlainTextEdit):
             self._visible_ids = self._visible_layer_ids()
         return self._visible_ids
 
+    def _tool_candidates(self) -> list:
+
+        if self._tools is not None:
+            return self._tools
+        try:
+            from ..core import catalog
+
+            self._tools = catalog.capabilities()
+        except Exception:  # noqa: BLE001
+            self._tools = []
+        return self._tools
+
+    def _local_country_once(self) -> str:
+        if self._local_country is not None:
+            return self._local_country
+        try:
+            from ..core.source_rows import user_place
+
+            self._local_country = str(user_place()[0] or "")
+        except Exception:  # noqa: BLE001
+            self._local_country = ""
+        return self._local_country
+
     def _refresh_mentions(self, word: str = "") -> None:
 
         if self._candidates is None:
@@ -360,10 +407,14 @@ class ComposerInput(QPlainTextEdit):
             self._connector_rows = self._connectors() if self._provider is not None else []
         connectors = self._connector_rows
         rows = sheet_rows(word, items, connectors, self._plugin_candidates(),
-                          {"layers": self.tr("Layers"), "sources": self.tr("Data sources"),
+                          {"layers": self.tr("Layers"),
+                           "tools": self.tr("Tools"),
+                           "sources": self.tr("Data sources"),
                            "plugins": self.tr("QGIS plugins"),
-                           "hint": self.tr("Type to search layers, data sources and QGIS plugins")},
-                          self._visible_once())
+                           "hint": self.tr("Type to search layers, tools, data sources and plugins")},
+                          self._visible_once(),
+                          tools=self._tool_candidates(),
+                          local_country=self._local_country_once())
         self._sheet.set_rows(rows)
 
     @staticmethod
@@ -378,6 +429,8 @@ class ComposerInput(QPlainTextEdit):
 
         self._mode = mode
         self._plugins = None
+        self._tools = None
+        self._local_country = None
         self._candidates = None
         self._visible_ids = None
         self._connector_rows = None
@@ -440,6 +493,8 @@ class ComposerInput(QPlainTextEdit):
         self._sheet.hide()
         self._mode = "@"
         self._plugins = None
+        self._tools = None
+        self._local_country = None
         self._candidates = None
         self._visible_ids = None
         self._connector_rows = None
@@ -494,19 +549,22 @@ class ComposerInput(QPlainTextEdit):
 
     def _chip_formats(self, kind: str, value: str, label: str, data: dict) -> tuple:
 
+        tone = str(data.get("tone") or "")
+        _fill, _border, ink = _chip_palette(kind, tone)
         body = QTextCharFormat()
         body.setProperty(_CHIP_KIND, kind)
         body.setProperty(_CHIP_VALUE, value)
         body.setProperty(_CHIP_LABEL, label)
         body.setProperty(_CHIP_GLYPH_NAME, str(data.get("glyph") or ""))
-        body.setForeground(qcolor(ACCENT_INK))
+        body.setProperty(_CHIP_TONE, tone)
+        body.setForeground(ink)
         body.setFontWeight(medium_font_weight())
         return self._mark_format(body, data), body
 
     def chip_marks(self) -> list[dict]:
 
-        return [{"kind": kind, "label": label, "value": value, "glyph": glyph, "at": start}
-                for start, _end, kind, value, label, glyph in self._spans]
+        return [{"kind": kind, "label": label, "value": value, "glyph": glyph, "tone": tone, "at": start}
+                for start, _end, kind, value, label, glyph, tone in self._spans]
 
     def restore_chips(self, marks) -> int:
 
@@ -543,7 +601,7 @@ class ComposerInput(QPlainTextEdit):
     def _mark_stale(self, gone=frozenset()) -> None:
 
         stale = {}
-        for _start, _end, kind, value, label, _glyph in self._spans:
+        for _start, _end, kind, value, label, _glyph, _tone in self._spans:
             if kind != LAYER:
                 continue
             name = None if value in gone else layer_name(value)
@@ -583,19 +641,48 @@ class ComposerInput(QPlainTextEdit):
 
     def _chip_icon(self, data: dict, color=None):
 
-        glyph = str(data.get("glyph") or "")
+        from .library.common import line_glyph
+
         kind = str(data.get("kind") or "")
-        if not glyph:
-            glyph = {SOURCE: "globe", PLUGIN: "package", LAYER: "layers"}.get(kind, "")
+        value = str(data.get("value") or "")
+        if kind == SOURCE and value and color is not None and not self._is_stale(data):
+            logo = self._source_chip_icon(value)
+            if logo is not None:
+                return logo
+        raw = str(data.get("glyph") or "")
+        mapped = line_glyph(raw) if raw else ""
+        defaults = {SOURCE: "lu.database", PLUGIN: "lu.puzzle", LAYER: "lu.layers", TOOL: "lu.sparkles"}
+        glyph = (mapped if mapped and has_glyph(mapped)
+                 else (raw if raw and has_glyph(raw) else defaults.get(kind, "")))
         if not glyph:
             return None
         icon = icon_for(self, glyph, _CHIP_GLYPH, color if color is not None else accent_color())
         return None if icon.isNull() else icon
 
+    def _source_chip_icon(self, connector_id: str):
+
+        try:
+            from qgis.PyQt.QtGui import QIcon
+
+            from .font_scale import widget_pixel_ratio
+            from .library.pictures import cached_on_disk, square_mark_pixmap, usable
+            from .source_marks import connector_row
+
+            row = connector_row(connector_id)
+            if not row:
+                return None
+            url = str(row.get("logo_url") or "")
+            if not (usable(url) and cached_on_disk(url)):
+                return None
+            pm = square_mark_pixmap(row, "", _CHIP_GLYPH + 1, widget_pixel_ratio(self), 3, 1)
+            return QIcon(pm) if pm is not None and not pm.isNull() else None
+        except Exception:  # noqa: BLE001
+            return None
+
     def mentions(self) -> list[dict]:
 
         out, seen = [], set()
-        for _start, _end, kind, value, label, _glyph in self._spans:
+        for _start, _end, kind, value, label, _glyph, _tone in self._spans:
             key = (kind, value)
             if key in seen:
                 continue
@@ -615,9 +702,9 @@ class ComposerInput(QPlainTextEdit):
             return 0
         cursor = QTextCursor(self.document())
         cursor.beginEditBlock()
-        for start, end, kind, value, label, glyph in reversed(renamed):
+        for start, end, kind, value, label, glyph, tone in reversed(renamed):
             name = self._stale[(value, label)]
-            mark, body = self._chip_formats(kind, value, name, {"kind": kind, "glyph": glyph})
+            mark, body = self._chip_formats(kind, value, name, {"kind": kind, "glyph": glyph, "tone": tone})
             cursor.setPosition(start)
             cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
             cursor.insertText("@", mark)
@@ -681,7 +768,17 @@ class ComposerInput(QPlainTextEdit):
             from qgis.PyQt.QtGui import QImage
 
             data = source.imageData()
-            image = data.toImage() if hasattr(data, "toImage") else QImage(data)
+            if data is None:
+                return
+            if isinstance(data, QImage):
+                image = data
+            elif hasattr(data, "toImage"):
+                image = data.toImage()
+            else:
+                try:
+                    image = QImage(data)
+                except (TypeError, ValueError):
+                    return
             if not image.isNull():
                 self.image_pasted.emit(image)
             return
@@ -1036,20 +1133,43 @@ class ComposerInput(QPlainTextEdit):
 
         out = []
         cursor = QTextCursor(self.document())
-        for start, end, kind, value, label, glyph in self._spans:
+        for start, end, kind, value, label, glyph, tone in self._spans:
             cursor.setPosition(start)
             head = self.cursorRect(cursor)
             cursor.setPosition(start + 1)
             after_mark = self.cursorRect(cursor)
             cursor.setPosition(end)
             tail = self.cursorRect(cursor)
-            if tail.top() != head.top():
-                continue
-            rect = QRectF(head.left() - _CHIP_PAD, head.top() + 1,
-                          tail.left() - head.left() + 2 * _CHIP_PAD, head.height() - 2)
             mark = QRectF(head.left(), head.top(), after_mark.left() - head.left(), head.height())
-            out.append((rect, mark, {"kind": kind, "value": value, "label": label,
-                                     "glyph": glyph}))
+            if tail.top() == head.top():
+                rects = [QRectF(head.left() - _CHIP_PAD_LEFT, head.top() - _CHIP_PAD_Y,
+                                tail.left() - head.left() + _CHIP_PAD_LEFT + _CHIP_PAD_RIGHT,
+                                head.height() + 2 * _CHIP_PAD_Y)]
+            else:
+
+                rects = []
+                seg_top = head.top()
+                seg_left = head.left()
+                seg_right = head.right()
+                seg_h = head.height()
+                for pos in range(start + 1, end + 1):
+                    cursor.setPosition(pos)
+                    cr = self.cursorRect(cursor)
+                    if cr.top() != seg_top:
+                        rects.append(QRectF(seg_left - _CHIP_PAD_LEFT, seg_top - _CHIP_PAD_Y,
+                                            max(4.0, seg_right - seg_left) + _CHIP_PAD_LEFT + _CHIP_PAD_RIGHT,
+                                            seg_h + 2 * _CHIP_PAD_Y))
+                        seg_top = cr.top()
+                        seg_left = cr.left()
+                        seg_right = cr.right()
+                        seg_h = cr.height()
+                    else:
+                        seg_right = max(seg_right, cr.left())
+                rects.append(QRectF(seg_left - _CHIP_PAD_LEFT, seg_top - _CHIP_PAD_Y,
+                                    max(4.0, seg_right - seg_left) + _CHIP_PAD_LEFT + _CHIP_PAD_RIGHT,
+                                    seg_h + 2 * _CHIP_PAD_Y))
+            out.append((rects, mark, {"kind": kind, "value": value, "label": label,
+                                      "glyph": glyph, "tone": tone}))
         return out
 
     def _paint_ghost(self) -> None:
@@ -1072,7 +1192,10 @@ class ComposerInput(QPlainTextEdit):
 
     def _key_font(self) -> QFont:
         font = QFont(self.document().defaultFont())
-        font.setPointSizeF(font.pointSizeF() * 0.8)
+        if font.pixelSize() > 0:
+            font.setPixelSize(max(8, round(font.pixelSize() * 0.8)))
+        elif font.pointSizeF() > 0:
+            font.setPointSizeF(max(7.0, font.pointSizeF() * 0.8))
         return font
 
     def _key_size(self) -> tuple[float, float]:
@@ -1103,22 +1226,29 @@ class ComposerInput(QPlainTextEdit):
         if rects:
             painter = QPainter(self.viewport())
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-            painter.setPen(Qt.PenStyle.NoPen)
-            for rect, _mark, data in rects:
-                painter.setBrush(qcolor(RED_TINT if self._is_stale(data) else ACCENT_TINT))
-                painter.drawRoundedRect(rect, RADIUS_CHIP, RADIUS_CHIP)
+            for pill_rects, _mark, data in rects:
+                fill, border, _ink = _chip_palette(
+                    data.get("kind") or "", data.get("tone") or "", self._is_stale(data),
+                )
+                painter.setPen(QPen(border, 1.0))
+                painter.setBrush(fill)
+                for rect in pill_rects:
+                    painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), _CHIP_RADIUS, _CHIP_RADIUS)
             painter.end()
         super().paintEvent(event)
         self._paint_ghost()
         if not rects:
             return
         painter = QPainter(self.viewport())
-        for _rect, mark, data in rects:
-            icon = self._chip_icon(data, qcolor(RED) if self._is_stale(data) else None)
+        for _pill_rects, mark, data in rects:
+            _fill, _border, ink = _chip_palette(
+                data.get("kind") or "", data.get("tone") or "", self._is_stale(data),
+            )
+            icon = self._chip_icon(data, ink)
             if icon is None or mark.width() < _CHIP_GLYPH:
                 continue
-            left = int(mark.left() + (mark.width() - _CHIP_GLYPH) / 2.0)
-            top = int(mark.center().y() - _CHIP_GLYPH / 2.0)
+            left = int(mark.left())
+            top = int(round(mark.center().y() - _CHIP_GLYPH / 2.0))
             icon.paint(painter, left, top, _CHIP_GLYPH, _CHIP_GLYPH)
         painter.end()
 

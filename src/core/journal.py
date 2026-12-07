@@ -21,12 +21,12 @@ from __future__ import annotations
 
 import os
 import time
-import unicodedata
 
 from qgis.core import QgsVectorLayer
 
 from . import tuning
 from .snapshot import _keeps_count, _sidecars, _stamp, source_path
+from .snapshot_files import _Listing, _listing, _name_key
 
 
 
@@ -119,38 +119,6 @@ class _Disk:
 
         stamps = [self._stamps.get(name) for name in self._files.get(path) or ()]
         return [list(stamp) if stamp else None for stamp in stamps] if any(stamps) else None
-
-
-def _name_key(name: str) -> str:
-    return os.path.normcase(name)
-
-
-class _Listing(dict):
-
-
-
-
-
-    def __init__(self, entries, folder: str):
-        super().__init__(entries)
-        self._folder = folder
-        self._folded = {unicodedata.normalize("NFC", name).casefold() for name in self}
-
-    def get(self, key, default=None):
-        if key in self:
-            return self[key]
-        if unicodedata.normalize("NFC", key).casefold() in self._folded:
-            return os.path.isfile(os.path.join(self._folder, key))
-        return default
-
-
-def _listing(folder: str) -> _Listing | None:
-
-    try:
-        with os.scandir(folder) as entries:
-            return _Listing({_name_key(entry.name): entry.is_file() for entry in entries}, folder)
-    except OSError:
-        return None
 
 
 def _paths(layers, files: bool) -> dict:
@@ -330,7 +298,10 @@ def before_call(project, layer_ids, paths, snapshot=None, files: bool = True) ->
                       for path in _unique(paths)[:_items()]}}
 
 
-def after_call(project, tool: str, args, before: dict, layer_ids, paths, ok: bool) -> dict | None:
+def after_call(project, tool: str, args, before: dict, layer_ids, paths, ok: bool, snapshot=None) -> dict | None:
+
+
+
 
     layers = project.mapLayers()
     ids_before = before.get("ids") or {}
@@ -379,10 +350,16 @@ def after_call(project, tool: str, args, before: dict, layer_ids, paths, ok: boo
                 layers[lid], then.get("style"), now.get("style")):
             continue
         items.append(item)
-    known = before.get("files") or {}
+    known = dict(before.get("files") or {})
+    found = [path for path in _unique(paths)[:_items()] if os.path.exists(path)]
+    unknown = [path for path in found if path not in known]
+    if unknown and snapshot is not None:
+        backed_up = backup_check(snapshot)
+        for path in unknown:
+            copied = backed_up("", path)
+            known[path] = {"existed": copied, "backup": copied}
     files = [{"path": path, "existed": bool((known.get(path) or {}).get("existed")),
-              "backup": bool((known.get(path) or {}).get("backup"))}
-             for path in _unique(paths)[:_items()] if os.path.exists(path)]
+              "backup": bool((known.get(path) or {}).get("backup"))} for path in found]
     if not items and not files:
         return None
     try:

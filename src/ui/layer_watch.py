@@ -81,9 +81,15 @@ class LayerWatch(QObject):
     def follow(self, gone=frozenset()) -> int:
 
 
+        from ..core.qt_compat import qt_deleted
+
         root = self._root
+        if root is None or qt_deleted(root):
+            return 0
         read = 0
         for widget in layer_followers():
+            if widget is None or qt_deleted(widget):
+                continue
             try:
                 if not root.isAncestorOf(widget):
                     continue

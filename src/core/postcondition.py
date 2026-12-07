@@ -298,9 +298,8 @@ def _added_nothing(result: dict) -> bool:
 
 
 def _missing(ref: str) -> dict:
-    return {"layer": ref, "present": False,
-            "warning": (f"{ref!r} is not in the project after this call; list_layers shows what is "
-                        "there now.")}
+    return {"layer": ref, "present": False, "ref": ref, "hint": "post_missing_layer",
+            "warning": f"{ref!r} not in project."}
 
 
 
@@ -562,8 +561,8 @@ def _verify(shape: str, args: dict, result: dict) -> dict | None:
             return None
         if layer is None:
             return {"layer": ref, "present": False, "removed": True}
-        return {"layer": ref, "present": True, "removed": False,
-                "warning": f"{ref!r} is still in the project after remove_layer."}
+        return {"layer": ref, "present": True, "removed": False, "ref": ref, "hint": "post_still_present",
+                "warning": f"{ref!r} still in project."}
     if layer is None:
         if not ref or not strong or shared or _added_nothing(result):
             return None
@@ -585,9 +584,11 @@ def _verify(shape: str, args: dict, result: dict) -> dict | None:
     out.update(_placement(layer, _project(), canvas_view()))
     warning = ""
     if count == 0:
-        warning = f"{layer.name()!r} is in the project with 0 features."
+        out["hint"] = "post_empty_layer"
+        warning = f"{layer.name()!r}: 0 features."
     elif extent is None and count is not None:
-        warning = (f"{layer.name()!r} has no extent, so nothing of it can be shown on the map.")
+        out["hint"] = "post_no_extent"
+        warning = f"{layer.name()!r}: empty extent."
     if shape == "field":
         field_name = _field_name(args, result)
         if field_name:

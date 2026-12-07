@@ -266,6 +266,9 @@ class _ExecutorRuns:
             return False
         task_id, _entry = adopt_running_call(task, str(call.get("name")))
         self._handed_back[tool_call_id] = task_id
+
+
+        self._background.pop(tool_call_id, None)
         done, total, host = self._heard.get(tool_call_id, (0, None, ""))
         result = {"status": "running", "task_id": task_id, "waited_s": round(spent),
                   "received_bytes": int(done or 0), "poll": False,
@@ -518,8 +521,7 @@ class _ExecutorRuns:
         self._run_denied.pop(run_id, None)
         self._task_ids.pop(run_id, None)
         snapshot = self._snapshots.pop(run_id, None)
-        if snapshot is not None and snapshot.captured:
-
+        if snapshot is not None and snapshot.captured and run_id in self._replaced:
 
             snapshot_watch.forget()
         thread_id = self._threads.pop(run_id, "")
@@ -581,6 +583,7 @@ class _ExecutorRuns:
             diff = snapshot.diff()
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Snapshot diff failed: {exc}")
+            snapshot_watch.forget()
             return
         snapshot.last_diff = diff
         changed = int(diff.get("changed_layers") or 0)
@@ -589,6 +592,8 @@ class _ExecutorRuns:
 
         if not diff_changed(diff):
             return
+
+        snapshot_watch.forget()
         self._after_pending = (run_id, thread_id, run_index, snapshot, changed, changed_layer_items(diff), prompt)
 
     def record_pending_after(self, only_run: str = "") -> bool:

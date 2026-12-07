@@ -86,7 +86,6 @@ def dense_max_km2() -> float:
 
 
 
-OWN_OVERPASS_HOST = "overpass.terra-lab.ai"
 
 
 
@@ -121,15 +120,7 @@ COUNT_KEYS = ("max_features", "limit", "max_items", "max_results")
 
 
 
-
-_DENSE_RE = re.compile(
-    r"building|highway|road|street|footway|path|addr|landuse|natural|water|wood|forest|"
-    r"parcel|cadast|land_?cover|power=|railway", re.IGNORECASE)
-
-
-
-WHOLE_BEFORE_PART = (" A smaller box is only part of the zone; the part outside it stays "
-                     "unloaded.")
+WHOLE_BEFORE_PART = ""
 
 
 
@@ -141,7 +132,7 @@ class _Routing:
 
 
     __slots__ = ("theme_keys", "value_themes", "fields", "mixed_themes", "road_classes", "key_values",
-                 "way_themes")
+                 "way_themes", "point_re", "dense_re")
 
     def __init__(self, doc: dict):
         self.theme_keys = dict(doc["theme_keys"])
@@ -155,6 +146,11 @@ class _Routing:
                                    frozenset(row.get("except") or ()), bool(row["bare"]))
                            for theme, row in doc["key_values"].items()}
         self.way_themes = frozenset(doc["way_themes"])
+        pts = [re.escape(w) for w in (doc.get("point_values") or ()) if isinstance(w, str) and w]
+        self.point_re = re.compile(r"\b(?:highway|railway)\W{0,3}(" + "|".join(pts) + r")\b", re.IGNORECASE) \
+            if pts else None
+        dense = [re.escape(w) for w in (doc.get("dense_terms") or ()) if isinstance(w, str) and w]
+        self.dense_re = re.compile("|".join(dense), re.IGNORECASE) if dense else None
 
 
 def _holds(value, only, left_out) -> bool:
@@ -199,17 +195,6 @@ _SELECTOR = re.compile(
 
 
 _ELEMENT = re.compile(r"\b(node|way|relation|rel|nwr|nw|nr|wr)\s*[\[(]", re.IGNORECASE)
-
-
-
-
-
-_POINT_VALUE = re.compile(
-    r"\b(?:highway|railway)\W{0,3}("
-    r"bus_stop|crossing|traffic_signals|street_lamp|stop|give_way|turning_circle|turning_loop|"
-    r"mini_roundabout|motorway_junction|speed_camera|elevator|passing_place|milestone|toll_gantry|"
-    r"trailhead|emergency_bay|station|halt|tram_stop|level_crossing|subway_entrance|buffer_stop|"
-    r"switch|signal)\b", re.IGNORECASE)
 
 
 def own_region_km2(name: str, args: dict) -> float:
@@ -478,7 +463,7 @@ def hosted_plan(query) -> list:
             return []
 
 
-        if theme != "transit_stops" and _POINT_VALUE.search(match.group(2)):
+        if theme != "transit_stops" and routing.point_re is not None and routing.point_re.search(match.group(2)):
             return []
         wanted = _statement_filter(theme, selectors, routing)
         if wanted is None:
@@ -561,13 +546,13 @@ def own_overpass_host() -> str:
 
         mirrors = list(catalog.overpass_mirrors())
     except Exception as exc:  # noqa: BLE001
-        log_warning(f"Overpass mirror list unreadable, keeping the shipped host: {exc}")
-        return OWN_OVERPASS_HOST
+        log_warning(f"Overpass mirror list unreadable, skipping own-host ceiling: {exc}")
+        return ""
     for url in mirrors:
         host = (urllib.parse.urlsplit(str(url)).hostname or "").lower()
         if host.endswith(".terra-lab.ai") or host == "terra-lab.ai":
             return host
-    return OWN_OVERPASS_HOST
+    return ""
 
 
 def hosted_cap_km2(themes) -> float:
@@ -629,7 +614,8 @@ def own_overpass() -> bool:
         first = (catalog.overpass_mirrors() or [""])[0]
     except Exception:  # noqa: BLE001
         return False
-    return own_overpass_host() in str(first or "").lower()
+    host = own_overpass_host()
+    return bool(host) and host in str(first or "").lower()
 
 
 def hard_cap_km2(name: str, args: dict) -> float:
@@ -646,11 +632,9 @@ def hard_cap_km2(name: str, args: dict) -> float:
     return max(hard, own_split_km2(name, args))
 
 
+def near_miss() -> float:
 
-
-
-
-NEAR_MISS = 1.5
+    return float(tuning.threshold("volume_near_miss_factor", 1.0, 1.0, 3.0))
 
 
 def clamp_to_cap(name: str, args: dict) -> dict:
@@ -666,7 +650,7 @@ def clamp_to_cap(name: str, args: dict) -> dict:
     if box is None or not isinstance(args, dict) or lifted(args):
         return {}
     area, hard = zone_km2(args), hard_cap_km2(name, args)
-    if area is None or hard <= 0 or area <= hard or area > hard * NEAR_MISS:
+    if area is None or hard <= 0 or area <= hard or area > hard * near_miss():
         return {}
     fitted = limits.shrink_bbox(box, hard)
     if fitted is None:
@@ -738,7 +722,7 @@ def bbox_of(args: dict) -> tuple[float, float, float, float] | None:
         return None
     if not (-90 <= south <= 90 and -90 <= north <= 90 and -180 <= west <= 180 and -180 <= east <= 180):
         return None
-    if north <= south or east <= west:
+    if north <= south or (east <= west and not limits.crosses_180(west, east)):
         return None
     return (south, west, north, east)
 
@@ -790,7 +774,8 @@ def is_dense(name: str, args: dict) -> bool:
     if kind == "sparse":
         return False
     text = " ".join(str(v) for k, v in args.items() if isinstance(v, str) and k != "layer_name")
-    return bool(_DENSE_RE.search(text))
+    routing = _routing()
+    return bool(routing and routing.dense_re and routing.dense_re.search(text))
 
 
 def requested_count(args: dict) -> int | None:
@@ -873,44 +858,26 @@ def check(name: str, args: dict) -> dict:
 
 
             ceiling, asked = (hosted_cap if hosted else hard), area
-            if 0 < ceiling < area <= ceiling * NEAR_MISS and bbox_of(args) is not None:
+            if 0 < ceiling < area <= ceiling * near_miss() and bbox_of(args) is not None:
                 area = min(area, ceiling)
             if hosted and area > hosted_cap:
                 fit = fitting_zone(args, hosted_cap)
                 return {
-
-
-
-                    "error": (f"This zone is too large to load at once: {area:,.1f} km², and TerraLab's tiles "
-                              f"clip {', '.join(hosted)} to at most {hosted_cap:,.0f} km² at a time."
-                              + (WHOLE_BEFORE_PART if fit else "")),
+                    "error": (
+                        f"Zone exceeds area limit: {area:,.1f} km² "
+                        f"(cap {hosted_cap:,.0f} km² for {', '.join(hosted)})."
+                    ),
                     "code": limits.CEILING_CODE,
                     **coded(hint="area_cap", variant=name), "cap_km2": round(hosted_cap, 1), **fit,
                 }
             if hosted:
-
-
-
                 return {}
             if area > hard:
                 fit = fitting_zone(args, hard)
                 return {
-                    "error": ((f"This zone is too large to load at once: {area:,.1f} km², and {provider}."
-                               if provider else
-
-
-                              f"This zone is too large to load at once: {area:,.1f} km², the most one "
-                              f"load reads in tiles from TerraLab's Overpass is {hard:,.0f} km²."
-                              if own and hard == own else
-                              f"This zone is too large to load at once: {area:,.1f} km², the cap for "
-                              f"{'dense features' if dense else 'one load'} is {hard:.0f} km². Loading it "
-                              "would take minutes and leave a layer QGIS cannot draw.")
-                              + (WHOLE_BEFORE_PART if fit else "")),
-
-
-
-
-
+                    "error": (f"Zone exceeds area limit: {area:,.1f} km² ({provider})."
+                              if provider else
+                              f"Zone exceeds area limit: {area:,.1f} km² (cap {hard:,.0f} km²)."),
                     "code": limits.CEILING_CODE,
                     **coded(hint="area_cap", variant=name), "cap_km2": round(hard, 1), **fit,
                 }

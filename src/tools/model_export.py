@@ -63,7 +63,8 @@ from __future__ import annotations
 import math
 import os
 import struct
-from array import array
+
+import numpy as np
 
 from ..core import net, security
 from ..core.background import heartbeat, run_on_main_thread
@@ -92,17 +93,25 @@ _CHECK_EVERY_ROWS = 32
 
 _NEIGHBOURS = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1))
 _TRIANGLE = struct.Struct("<12fH")
-
-
-def _array_code(size: int, is_float: bool, is_signed: bool) -> str:
-
-    if is_float:
-        return {4: "f", 8: "d"}.get(size, "")
-    codes = {1: "bB", 2: "hH", 4: "iI", 8: "qQ"}.get(size, "")
-    if not codes:
-        return ""
-    code = codes[0] if is_signed else codes[1]
-    return code if array(code).itemsize == size else ""
+_STL_DTYPE = np.dtype([
+    ("n", "<f4", 3),
+    ("v1", "<f4", 3),
+    ("v2", "<f4", 3),
+    ("v3", "<f4", 3),
+    ("attr", "<u2"),
+])
+_NP_DTYPES = {
+    (4, True, True): np.float32,
+    (8, True, True): np.float64,
+    (1, False, False): np.uint8,
+    (1, False, True): np.int8,
+    (2, False, False): np.uint16,
+    (2, False, True): np.int16,
+    (4, False, False): np.uint32,
+    (4, False, True): np.int32,
+    (8, False, False): np.uint64,
+    (8, False, True): np.int64,
+}
 
 
 def _read_grid(args: dict) -> dict:
@@ -202,25 +211,18 @@ def _read_grid(args: dict) -> dict:
         item_size = int(QgsRasterBlock.typeSize(data_type))
     except Exception:  # noqa: BLE001
         item_size = 0
-    code = _array_code(item_size, is_float, data_type not in unsigned)
-    values: list = []
-    raw = bytes(block.data()) if code else b""
-    if code and len(raw) == item_size * nx * ny:
-        packed = array(code)
-        packed.frombytes(raw)
-        values = [float(v) for v in packed]
+    signed = data_type not in unsigned
+    np_dtype = _NP_DTYPES.get((item_size, is_float, signed))
+    raw = bytes(block.data()) if np_dtype is not None else b""
+    if np_dtype is not None and len(raw) == item_size * nx * ny:
+
+
+        values = np.frombuffer(raw, dtype=np_dtype).reshape(ny, nx)[::-1].astype(np.float64, copy=True)
     else:
 
 
-        values = [float(block.value(row, col)) for row in range(ny) for col in range(nx)]
-
-
-
-
-
-
-    values = [value for row in range(ny - 1, -1, -1)
-              for value in values[row * nx:(row + 1) * nx]]
+        raw_grid = [float(block.value(row, col)) for row in range(ny - 1, -1, -1) for col in range(nx)]
+        values = np.asarray(raw_grid, dtype=np.float64).reshape(ny, nx)
 
     nodata: list[float] = []
     try:
@@ -258,7 +260,7 @@ def _unit_name(crs) -> str:
         return "degrees" if getattr(crs, "isGeographic", lambda: False)() else ""
 
 
-def _fill_holes(values: list, nx: int, ny: int, nodata: list) -> tuple[int, int]:
+def _fill_holes(values, nx: int, ny: int, nodata: list) -> tuple[int, int]:
 
 
 
@@ -266,44 +268,74 @@ def _fill_holes(values: list, nx: int, ny: int, nodata: list) -> tuple[int, int]
 
 
 
-    sentinels = {v for v in nodata if not math.isnan(v)}
-    missing_idx = []
-    for i, value in enumerate(values):
-        if math.isnan(value) or value in sentinels or math.isinf(value):
-            values[i] = None
-            missing_idx.append(i)
-    if not missing_idx:
+    is_array = isinstance(values, np.ndarray)
+    grid = values.reshape(ny, nx) if is_array else np.asarray(values, dtype=np.float64).reshape(ny, nx)
+    unknown = ~np.isfinite(grid)
+    for sentinel in nodata:
+        if not math.isnan(sentinel):
+            unknown |= grid == sentinel
+    missing = int(unknown.sum())
+    if missing == 0:
         return 0, 0
-    unknown = set(missing_idx)
-    frontier = [i for i in range(len(values)) if values[i] is not None]
+    if missing == nx * ny:
+        if not is_array:
+            for idx in range(len(values)):
+                values[idx] = None
+        return missing, 0
+
+
+    rows = np.flatnonzero(unknown.any(axis=1))
+    cols = np.flatnonzero(unknown.any(axis=0))
+    r0, r1 = int(rows[0]), int(rows[-1]) + 1
+    c0, c1 = int(cols[0]), int(cols[-1]) + 1
+    br0, br1 = max(0, r0 - 1), min(ny, r1 + 1)
+    bc0, bc1 = max(0, c0 - 1), min(nx, c1 + 1)
+    h, w = r1 - r0, c1 - c0
+    valid_pad = np.zeros((h + 2, w + 2), dtype=np.uint8)
+    val_pad = np.zeros((h + 2, w + 2), dtype=np.float64)
+    pr0, pc0 = 1 - (r0 - br0), 1 - (c0 - bc0)
+    sub_u_full = unknown[br0:br1, bc0:bc1]
+    sub_g_full = grid[br0:br1, bc0:bc1]
+    valid_pad[pr0:pr0 + (br1 - br0), pc0:pc0 + (bc1 - bc0)] = ~sub_u_full
+    val_pad[pr0:pr0 + (br1 - br0), pc0:pc0 + (bc1 - bc0)] = np.where(sub_u_full, 0.0, sub_g_full)
+
+    sub_unknown = unknown[r0:r1, c0:c1]
+    sub_grid = grid[r0:r1, c0:c1]
+    inner_valid = valid_pad[1:h + 1, 1:w + 1]
+    inner_val = val_pad[1:h + 1, 1:w + 1]
     filled = 0
-    while unknown and frontier:
+    remaining = missing
+    while remaining > 0:
         heartbeat()
-        wave: dict = {}
-        for i in frontier:
-            value = values[i]
-            x, y = i % nx, i // nx
-            for dx, dy in _NEIGHBOURS:
-                px, py = x + dx, y + dy
-                if not (0 <= px < nx and 0 <= py < ny):
-                    continue
-                j = py * nx + px
-                if j not in unknown:
-                    continue
-                seen = wave.get(j)
-                if seen is None:
-                    wave[j] = [value, 1]
-                else:
-                    seen[0] += value
-                    seen[1] += 1
-        if not wave:
+        cnt = (
+            valid_pad[0:h, 0:w] + valid_pad[0:h, 1:w + 1] + valid_pad[0:h, 2:w + 2]
+            + valid_pad[1:h + 1, 0:w] + valid_pad[1:h + 1, 2:w + 2]
+            + valid_pad[2:h + 2, 0:w] + valid_pad[2:h + 2, 1:w + 1] + valid_pad[2:h + 2, 2:w + 2]
+        )
+        wave = sub_unknown & (cnt > 0)
+        if not wave.any():
             break
-        for j, (total, count) in wave.items():
-            values[j] = total / count
-            unknown.discard(j)
-        filled += len(wave)
-        frontier = list(wave)
-    return len(missing_idx), filled
+        tot = (
+            val_pad[0:h, 0:w] + val_pad[0:h, 1:w + 1] + val_pad[0:h, 2:w + 2]
+            + val_pad[1:h + 1, 0:w] + val_pad[1:h + 1, 2:w + 2]
+            + val_pad[2:h + 2, 0:w] + val_pad[2:h + 2, 1:w + 1] + val_pad[2:h + 2, 2:w + 2]
+        )
+        wave_vals = tot[wave] / cnt[wave]
+        sub_grid[wave] = wave_vals
+        inner_val[wave] = wave_vals
+        inner_valid[wave] = 1
+        sub_unknown[wave] = False
+        n_wave = int(wave.sum())
+        filled += n_wave
+        remaining -= n_wave
+
+    if not is_array:
+        flat = grid.ravel().tolist()
+        if remaining > 0:
+            for idx in np.flatnonzero(unknown.ravel()).tolist():
+                flat[idx] = None
+        values[:] = flat
+    return missing, filled
 
 
 def _write_obj(handle, values, nx, ny, dx, dy, z_factor, comments, places: int) -> tuple[int, int]:
@@ -314,38 +346,40 @@ def _write_obj(handle, values, nx, ny, dx, dy, z_factor, comments, places: int) 
 
 
     cancel = net.current_cancel_check()
-    xy = f"%.{places}f"
-    line = f"v {xy} {xy} %.4f\n"
+    z_grid = np.asarray(values, dtype=np.float64).reshape(ny, nx) * z_factor
+    x_strs = [f"v {i * dx:.{places}f} " for i in range(nx)]
+    y_strs = [f"{j * dy:.{places}f} " for j in range(ny)]
     for comment in comments:
         handle.write(f"# {comment}\n")
-    out: list = []
+    out: list[str] = []
     for j in range(ny):
-        y = j * dy
-        base = j * nx
-        out.extend(line % (i * dx, y, values[base + i] * z_factor) for i in range(nx))
+        y_str = y_strs[j]
+        out.extend(f"{xs}{y_str}{z:.4f}\n" for xs, z in zip(x_strs, z_grid[j].tolist()))
         if j % _CHECK_EVERY_ROWS == 0:
             handle.write("".join(out))
             out = []
             heartbeat()
             if cancel is not None and cancel():
                 raise InterruptedError("export_3d_model cancelled")
-    handle.write("".join(out))
+    if out:
+        handle.write("".join(out))
 
     handle.write("g terrain\n")
     out = []
     for j in range(ny - 1):
         row, above = j * nx + 1, (j + 1) * nx + 1
-        for i in range(nx - 1):
-            a, b = row + i, row + i + 1
-            c, d = above + i + 1, above + i
-            out.append(f"f {a} {b} {c}\nf {a} {c} {d}\n")
+        out.extend(
+            f"f {a} {a + 1} {c}\nf {a} {c} {c - 1}\n"
+            for a, c in zip(range(row, row + nx - 1), range(above + 1, above + nx))
+        )
         if j % _CHECK_EVERY_ROWS == 0:
             handle.write("".join(out))
             out = []
             heartbeat()
             if cancel is not None and cancel():
                 raise InterruptedError("export_3d_model cancelled")
-    handle.write("".join(out))
+    if out:
+        handle.write("".join(out))
     return nx * ny, 2 * (nx - 1) * (ny - 1)
 
 
@@ -361,8 +395,10 @@ def _solid_triangles(values, nx, ny, dx, dy, z_factor, z_base):
 
 
 
+    flat = values.ravel() if isinstance(values, np.ndarray) else values
+
     def vertex(i, j):
-        return (i * dx, j * dy, values[j * nx + i] * z_factor)
+        return (i * dx, j * dy, float(flat[j * nx + i]) * z_factor)
 
     for j in range(ny - 1):
         for i in range(nx - 1):
@@ -370,6 +406,13 @@ def _solid_triangles(values, nx, ny, dx, dy, z_factor, z_base):
             c, d = vertex(i + 1, j + 1), vertex(i, j + 1)
             yield a, b, c
             yield a, c, d
+
+    yield from _base_and_wall_triangles(flat, nx, ny, dx, dy, z_factor, z_base)
+
+
+def _base_and_wall_triangles(flat, nx, ny, dx, dy, z_factor, z_base):
+    def vertex(i, j):
+        return (i * dx, j * dy, float(flat[j * nx + i]) * z_factor)
 
     x1, y1 = (nx - 1) * dx, (ny - 1) * dy
     c00 = (0.0, 0.0, z_base)
@@ -389,6 +432,21 @@ def solid_triangle_count(nx: int, ny: int) -> int:
     return 2 * (nx - 1) * (ny - 1) + 2 + 2 * nx + 2 * ny
 
 
+def _pack_triangle_normal(pack, a, b, c) -> bytes:
+    ax, ay, az = a
+    bx, by, bz = b
+    cx, cy, cz = c
+    ux, uy, uz = bx - ax, by - ay, bz - az
+    vx, vy, vz = cx - ax, cy - ay, cz - az
+    nxn, nyn, nzn = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+    length = math.sqrt(nxn * nxn + nyn * nyn + nzn * nzn)
+    if length > 0:
+        nxn, nyn, nzn = nxn / length, nyn / length, nzn / length
+    else:
+        nxn = nyn = nzn = 0.0
+    return pack(nxn, nyn, nzn, ax, ay, az, bx, by, bz, cx, cy, cz, 0)
+
+
 def _write_stl(handle, values, nx, ny, dx, dy, z_factor, z_base, title: str) -> int:
 
     cancel = net.current_cancel_check()
@@ -397,29 +455,92 @@ def _write_stl(handle, values, nx, ny, dx, dy, z_factor, z_base, title: str) -> 
 
     handle.write(title.encode("ascii", "replace")[:80].ljust(80, b"\0"))
     handle.write(struct.pack("<I", total))
-    pack = _TRIANGLE.pack
-    chunk: list = []
+
+    z_grid = np.asarray(values, dtype=np.float64).reshape(ny, nx) * z_factor
+    xs = (np.arange(nx, dtype=np.float64) * dx).astype(np.float32)
+    ys = (np.arange(ny, dtype=np.float64) * dy).astype(np.float32)
+    w = nx - 1
+    dx_dy = dx * dy
+    dx_dy_sq = dx_dy * dx_dy
+    strip_rows = max(1, min(ny - 1, max(1, 32768 // max(1, w))))
+    buf = np.empty(2 * strip_rows * w, dtype=_STL_DTYPE)
+    buf["attr"] = 0
     written = 0
-    for (ax, ay, az), (bx, by, bz), (cx, cy, cz) in _solid_triangles(
-            values, nx, ny, dx, dy, z_factor, z_base):
-        ux, uy, uz = bx - ax, by - ay, bz - az
-        vx, vy, vz = cx - ax, cy - ay, cz - az
-        nxn, nyn, nzn = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
-        length = math.sqrt(nxn * nxn + nyn * nyn + nzn * nzn)
-        if length > 0:
-            nxn, nyn, nzn = nxn / length, nyn / length, nzn / length
-        else:
-            nxn = nyn = nzn = 0.0
-        chunk.append(pack(nxn, nyn, nzn, ax, ay, az, bx, by, bz, cx, cy, cz, 0))
-        written += 1
-        if len(chunk) >= 8192:
-            handle.write(b"".join(chunk))
-            chunk = []
-            heartbeat()
-            if cancel is not None and cancel():
-                raise InterruptedError("export_3d_model cancelled")
-    if chunk:
-        handle.write(b"".join(chunk))
+
+    for r0 in range(0, ny - 1, strip_rows):
+        r1 = min(ny - 1, r0 + strip_rows)
+        h = r1 - r0
+        n_quads = h * w
+        out = buf[:2 * n_quads]
+        t1 = out[0::2]
+        t2 = out[1::2]
+
+        z00 = z_grid[r0:r1, :-1]
+        z10 = z_grid[r0:r1, 1:]
+        z11 = z_grid[r0 + 1:r1 + 1, 1:]
+        z01 = z_grid[r0 + 1:r1 + 1, :-1]
+
+
+        nx1 = (z00 - z10) * dy
+        ny1 = (z10 - z11) * dx
+        inv1 = np.sqrt(nx1 * nx1 + ny1 * ny1 + dx_dy_sq)
+        inv1 = np.where(inv1 > 0.0, 1.0 / inv1, 0.0)
+        t1["n"][:, 0] = (nx1 * inv1).ravel()
+        t1["n"][:, 1] = (ny1 * inv1).ravel()
+        t1["n"][:, 2] = (dx_dy * inv1).ravel()
+
+
+        nx2 = (z01 - z11) * dy
+        ny2 = (z00 - z01) * dx
+        inv2 = np.sqrt(nx2 * nx2 + ny2 * ny2 + dx_dy_sq)
+        inv2 = np.where(inv2 > 0.0, 1.0 / inv2, 0.0)
+        t2["n"][:, 0] = (nx2 * inv2).ravel()
+        t2["n"][:, 1] = (ny2 * inv2).ravel()
+        t2["n"][:, 2] = (dx_dy * inv2).ravel()
+
+        x0_b = np.broadcast_to(xs[:-1], (h, w)).ravel()
+        x1_b = np.broadcast_to(xs[1:], (h, w)).ravel()
+        y0_b = np.broadcast_to(ys[r0:r1, None], (h, w)).ravel()
+        y1_b = np.broadcast_to(ys[r0 + 1:r1 + 1, None], (h, w)).ravel()
+        z00_f = z00.astype(np.float32).ravel()
+        z10_f = z10.astype(np.float32).ravel()
+        z11_f = z11.astype(np.float32).ravel()
+        z01_f = z01.astype(np.float32).ravel()
+
+        t1["v1"][:, 0] = x0_b
+        t1["v1"][:, 1] = y0_b
+        t1["v1"][:, 2] = z00_f
+        t1["v2"][:, 0] = x1_b
+        t1["v2"][:, 1] = y0_b
+        t1["v2"][:, 2] = z10_f
+        t1["v3"][:, 0] = x1_b
+        t1["v3"][:, 1] = y1_b
+        t1["v3"][:, 2] = z11_f
+
+        t2["v1"][:, 0] = x0_b
+        t2["v1"][:, 1] = y0_b
+        t2["v1"][:, 2] = z00_f
+        t2["v2"][:, 0] = x1_b
+        t2["v2"][:, 1] = y1_b
+        t2["v2"][:, 2] = z11_f
+        t2["v3"][:, 0] = x0_b
+        t2["v3"][:, 1] = y1_b
+        t2["v3"][:, 2] = z01_f
+
+        handle.write(memoryview(out))
+        written += 2 * n_quads
+        heartbeat()
+        if cancel is not None and cancel():
+            raise InterruptedError("export_3d_model cancelled")
+
+    pack = _TRIANGLE.pack
+    flat = np.asarray(values, dtype=np.float64).ravel()
+    wall_chunks = [
+        _pack_triangle_normal(pack, a, b, c)
+        for a, b, c in _base_and_wall_triangles(flat, nx, ny, dx, dy, z_factor, z_base)
+    ]
+    handle.write(b"".join(wall_chunks))
+    written += len(wall_chunks)
     return written
 
 
@@ -494,8 +615,8 @@ def _export_3d_model(args: dict) -> dict:
             f"Band {grid['band']} of {grid['layer_name']!r} has no elevation at all over that extent "
             f"({missing} of {nx * ny} cells are NoData).", "INVALID_ARGS", hint="mesh_no_elevation")
 
-    z_min = min(values) * z_factor
-    z_max = max(values) * z_factor
+    z_min = float(np.min(values)) * z_factor
+    z_max = float(np.max(values)) * z_factor
     span = z_max - z_min
     thickness, error = _number(args, "base_thickness", span * _BASE_FRACTION if span > 0 else 1.0,
                                1e-9, 1e12)

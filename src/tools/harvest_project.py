@@ -513,8 +513,11 @@ def _tables_failure(conn, connection: str, exc) -> dict:
     if names_a_file and not os.path.exists(uri.split("|")[0]):
         return tool_error(f"The file behind connection {connection!r} is missing: {uri}", "EXECUTION_FAILED",
                           hint="connection_file_missing")
-    return tool_error(f"Could not list the tables of {connection!r}: {exc}", "EXECUTION_FAILED",
-                      hint="connection_tables_unlisted")
+    locked = "authcfg=" in uri and not QgsApplication.authManager().masterPasswordIsSet()
+    return tool_error(f"Could not list the tables of {connection!r}: {_redact_uri(str(exc))}"
+                      + (". The connection's login is in QGIS's password vault, which is locked in this"
+                         " session: it opens when the user enters QGIS's master password." if locked else ""),
+                      "EXECUTION_FAILED", hint="connection_tables_unlisted")
 
 
 def _list_connection_tables(args: dict) -> dict:
@@ -526,14 +529,16 @@ def _list_connection_tables(args: dict) -> dict:
     schemas = []
     if _can(conn, "Schemas"):
         try:
-            schemas = list(conn.schemas())
+            with no_login_prompt():
+                schemas = list(conn.schemas())
         except Exception:  # nosec B110
             schemas = []
     head = {"provider": provider, "connection": connection}
     if schemas and schema is None:
         return {**head, "schemas": schemas, "message": "schema lists the tables of one of these schemas"}
     try:
-        found = conn.tables(schema or "")
+        with no_login_prompt():
+            found = conn.tables(schema or "")
     except Exception as e:
         return _tables_failure(conn, connection, e)
     flag_by_label = {label: enum_value((_DB, f"TableFlag.{member}"), (_DB, member)) for label, member in _TABLE_KINDS}
@@ -563,12 +568,14 @@ def _add_layer_from_connection(args: dict) -> dict:
     if refusal:
         return refusal
     if sql:
-        layer, what = _query_layer(conn, provider, sql, args)
+        with no_login_prompt():
+            layer, what = _query_layer(conn, provider, sql, args)
         if layer is None and isinstance(what, dict):
             return what
     elif table:
-        layer = QgsVectorLayer(conn.tableUri(args.get("schema") or "", table), args.get("name") or table,
-                               conn.providerKey())
+        with no_login_prompt():
+            layer = QgsVectorLayer(conn.tableUri(args.get("schema") or "", table), args.get("name") or table,
+                                   conn.providerKey())
         what = f"table {table!r}"
     else:
         return tool_error("Either table or sql must be provided", "INVALID_ARGS", hint="connection_table_or_sql")

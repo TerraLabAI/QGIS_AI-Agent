@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import ctypes
+import os
+import sys
 import threading
 import time
 from typing import Any, Callable
@@ -38,6 +40,34 @@ def clock_ran_out() -> bool:
     return bool(CLOCK_OUT) and CLOCK_OUT[-1].is_set()
 
 
+def _call(fn: Callable[[], Any]) -> Any:
+
+    return fn()
+
+
+
+
+_DEFER_BASENAMES = frozenset({
+    "<snippet-owner>", "code_owners.py", "code_tripwire.py", "code_guard_runtime.py",
+    "save_guard.py", "layer_order.py", "crash_note.py", "telemetry_errors.py",
+    "snapshot.py", "snapshot_in_place.py", "snapshot_files.py", "designer_guard.py",
+})
+
+
+def _running(thread_id: int) -> bool:
+    frame = sys._current_frames().get(thread_id)
+    if frame is None:
+        return False
+    top_file = os.path.basename(frame.f_code.co_filename or "")
+    if top_file in _DEFER_BASENAMES:
+        return False
+    while frame is not None:
+        if frame.f_code is _call.__code__:
+            return True
+        frame = frame.f_back
+    return False
+
+
 def run_with_timeout(fn: Callable[[], Any], seconds: float) -> Any:
 
 
@@ -60,30 +90,39 @@ def run_with_timeout(fn: Callable[[], Any], seconds: float) -> Any:
 
 
 
+
+
+
+
+        pause = 0.5
         while True:
             with CLOCK_LOCK:
                 if done.is_set():
                     return
-                if not TASK_WAITS:
+                if TASK_WAITS:
+                    TASK_WAITS[-1]()
+                elif _running(thread_id):
 
 
                     armed = ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread_id),
                                                                        ctypes.py_object(CodeTimeout))
                     if armed > 1:
                         ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread_id), None)
-                    return
-                TASK_WAITS[-1]()
-            if done.wait(0.5):
+            if done.wait(pause):
                 return
+            pause = min(pause * 2, 4.0)
 
     with CLOCK_LOCK:
         CLOCK_OUT.append(expired)
     watchdog = threading.Thread(target=_watch, name="execute_code-watchdog", daemon=True)
     watchdog.start()
     try:
-        return fn()
+        return _call(fn)
     finally:
         with CLOCK_LOCK:
             done.set()
             if expired in CLOCK_OUT:
                 CLOCK_OUT.remove(expired)
+            if expired.is_set():
+
+                ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread_id), None)

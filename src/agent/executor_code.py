@@ -50,19 +50,23 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import time
+import uuid
 
 from qgis.PyQt.QtCore import QCoreApplication
 
 from ..core import code_effects as ce
-from ..core import datum_choice, tuning
+from ..core import datum_choice, security, tuning
 from ..core.context import _made_here
+from ..core.host_platform import resolved, retry_file_op
 from ..core.layer_release import remove_layers
 from ..core.logger import log, log_warning
 from ..core.plan import org_confirms_every_snippet
 from ..core.protocol import Approval, Decision, Mode
 from ..core.serialization import error_details
-from ..core.snapshot import RunSnapshot, unsaved_edit_layers
+from ..core.snapshot import INLINE_BACKUP_BYTES, RunSnapshot, unsaved_edit_layers
+from ..core.snapshot_files import _backup_size, _copy_files, _sidecars
 from ..core.snapshot_in_place import last_refusal, put_back_in_place
 from ..core.tool_registry import coded_fact
 from ..tools import code_runtime, isolated_code
@@ -70,6 +74,7 @@ from ..tools.code_guard_runtime import DENIED_NAMES, build_safe_builtins
 from ..tools.code_namespace import PRELUDE, console_names
 from ..tools.code_owners import HELPER
 from ..tools.code_tripwire import is_own, server_target
+from ..tools.guards import file_part
 from ..tools.layer_files import same_file
 
 CODE_TOOL = "execute_code"
@@ -182,6 +187,20 @@ def _card_words(reasons: list) -> str:
                      if r == ce.UNSEEN else str(r) for r in reasons[:4])
 
 
+def _layer_file(full: str) -> bool:
+
+    from qgis.core import QgsProject, QgsProviderRegistry
+
+    registry = QgsProviderRegistry.instance()
+    for layer in QgsProject.instance().mapLayers().values():
+
+        source = str(registry.decodeUri(layer.providerType(), layer.source()).get("path") or "")
+        source = source or file_part(layer.source() or "")
+        if source and same_file(source, full):
+            return True
+    return False
+
+
 class _ExecutorCode:
 
     def _code_plan(self, call: dict, args: dict, danger: str) -> str:
@@ -220,7 +239,15 @@ class _ExecutorCode:
         reasons = verdict.reasons
         if verdict.user and cls in (ce.P, ce.FP):
             reasons = _user_layer_reasons(verdict.layers, reasons)
-        call["code_plan"] = {"cls": cls, "granted": cls if cls != ce.ASK else ce.FW,
+
+
+        granted = cls
+        if cls == ce.ASK:
+            granted = ce.higher(verdict.floor, ce.FP) if (
+                not verdict.unprovable and ce.RANK[verdict.floor] <= ce.RANK[ce.FP]) else ce.FW
+            if remembered:
+                granted = ce.higher(granted, remembered)
+        call["code_plan"] = {"cls": cls, "granted": granted,
                              "reasons": reasons, "user": verdict.user, "drops_user": verdict.drops_user,
                              "door": verdict.unprovable,
                              "layers": None if verdict.layers is None else sorted(verdict.layers)}
@@ -477,7 +504,7 @@ class _ExecutorCode:
         run_id = str(call.get("run_id") or "")
         if name != CODE_TOOL:
             return code_runtime.calling(code_runtime.CallContext(
-                chat=self._threads.get(run_id, "") or run_id, registry=self._registry,
+                chat=self._threads.get(run_id, "") or run_id, registry=self._registry, run_id=run_id,
                 restore_previous=getattr(self, "restore_previous", None),
                 card_allowed=bool(call.get("card_allowed"))))
         plan = call.get("code_plan") or {}
@@ -490,7 +517,75 @@ class _ExecutorCode:
                        else tuning.ceiling("execute_code_no_card_budget_s", NO_CARD_BUDGET_S, 20.0)),
             registry=self._registry, run_id=run_id, stop=lambda: self.stop_requested.emit(run_id),
             before_in_qgis=lambda: self._code_point_now(call),
-            keep_project_file=lambda path: self._code_keep_project_file(run_id, path)))
+            keep_project_file=lambda path: self._code_keep_project_file(run_id, path),
+            keep_file=lambda path: self._code_keep_file(call, path)))
+
+    def _code_keep_file(self, call: dict, path) -> bool:
+
+
+
+
+
+
+
+
+        if org_confirms_every_snippet() or self._approval_now() == Approval.CAREFUL:
+            return False
+        snapshot = self._snapshots.get(str(call.get("run_id") or ""))
+        if snapshot is None or not snapshot.captured:
+            return False
+        try:
+            full = resolved(os.path.abspath(os.fsdecode(path).split("|", 1)[0].strip()))
+        except (TypeError, ValueError):
+            return False
+        starts = call.setdefault("code_files_at_start", {})
+        if full in starts:
+            return True
+        if full.startswith(("\\\\", "//")):
+
+            return False
+        if (os.path.splitext(full)[1].lower() in (".qgs", ".qgz") or not os.path.isfile(full)
+                or security.validate_path(full, write=True) is not None or _layer_file(full)):
+            return False
+        try:
+            size = sum(_backup_size(part) for part in _sidecars(full))
+        except OSError:
+            return False
+        if size > INLINE_BACKUP_BYTES or snapshot._copy_lock.locked():
+            return False
+        name = os.path.basename(full)
+        if full in snapshot.file_backups:
+
+
+            folder = os.path.join(snapshot.dir, "calls", uuid.uuid4().hex[:8])
+            copies = [(part, os.path.join(folder, os.path.basename(part))) for part in _sidecars(full)]
+            reason = _copy_files(folder, copies, name)
+            if reason:
+                log_warning(f"execute_code: no copy of {name} at this call's start: {reason}")
+                return False
+            starts[full] = copies
+            return True
+        try:
+            snapshot.backup_files([full])
+        except OSError as exc:
+            log_warning(f"execute_code: no Undo copy of a file it writes over: {exc}")
+            return False
+        if full not in snapshot.file_backups or f"file:{full}" in snapshot.unbacked:
+            return False
+        starts[full] = list(snapshot.file_backups[full]["copies"])
+        log(f"ALLOW execute_code write over {name}: Undo keeps its copy")
+        return True
+
+    @staticmethod
+    def _code_put_files_back(call: dict) -> None:
+
+
+        for full, copies in (call.pop("code_files_at_start", None) or {}).items():
+            for src, dst in copies:
+                try:
+                    retry_file_op(shutil.copy2, dst, src)
+                except OSError as exc:
+                    log_warning(f"execute_code: {os.path.basename(full)} not put back after a trip: {exc}")
 
     def _code_keep_project_file(self, run_id: str, path: str):
 
@@ -565,7 +660,8 @@ class _ExecutorCode:
         snapshot = RunSnapshot(f"{run_id or 'run'}-code")
         started = time.monotonic()
         try:
-            ok = snapshot.capture(layer_ids=self._code_point_layers(run_id, plan.get("layers")))
+            ok = snapshot.capture(layer_ids=self._code_point_layers(run_id, plan.get("layers")),
+                                  reuse=True, remember=False)
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Restore point before execute_code failed: {exc}")
             ok = False
@@ -651,7 +747,9 @@ class _ExecutorCode:
                 outcome = put_back_in_place(snapshot)
                 if outcome is None:
                     _report_whole_restore(str(call.get("run_id") or ""))
-                    outcome = snapshot.restore()
+
+                    with self.history.restoring_whole():
+                        outcome = snapshot.restore()
 
             if isinstance(outcome, dict) and outcome.get("ok") is False:
                 failed = str(outcome.get("message") or "the restore was refused")
@@ -713,6 +811,7 @@ class _ExecutorCode:
             self._code_release(call)
         else:
             not_put_back = self._code_roll_back(call)
+            self._code_put_files_back(call)
         self._executing.discard(tool_call_id)
         reasons = [reason] if reason else list(plan.get("reasons") or [])
         plan.update({"cls": cls, "granted": cls, "reasons": reasons + ([not_put_back] if not_put_back else [])})

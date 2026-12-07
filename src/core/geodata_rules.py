@@ -182,29 +182,46 @@ def clean(value: Any, where: str = "services.geodata_rules") -> dict | None:
     return out
 
 
+_TUNING = None
+_SERVED_MISSING = None
+
+
+def _tuning():
+    global _TUNING
+    if _TUNING is None:
+        from . import tuning
+
+        _TUNING = tuning
+    return _TUNING
+
+
 def rule(section: str, *path: str):
 
-    from . import tuning
-    from .tool_registry import ServedValueMissing
-
-    found: Any = tuning.service_doc("geodata_rules") or {}
+    global _SERVED_MISSING
+    found: Any = _tuning().service_doc("geodata_rules") or {}
     found = found.get(section)
     for key in path:
         found = found.get(key) if isinstance(found, dict) else None
     if found is None:
-        raise ServedValueMissing(".".join(("services", "geodata_rules", section, *path)))
+        if _SERVED_MISSING is None:
+            from .tool_registry import ServedValueMissing
+
+            _SERVED_MISSING = ServedValueMissing
+        raise _SERVED_MISSING(".".join(("services", "geodata_rules", section, *path)))
     return found
 
 
 def fill(template: str, **values) -> str:
 
+    if not isinstance(template, str):
+        return ""
     return re.sub(r"\{(\w+)\}", lambda m: str(values.get(m.group(1), m.group(0))), template)
 
 
 def note(section: str, name: str, **values) -> str | None:
 
-    from . import tuning
-
-    texts = ((tuning.service_doc("geodata_rules") or {}).get(section) or {}).get("notes") or {}
-    text = texts.get(name)
+    texts = _tuning().service_doc("geodata_rules")
+    for key in (section, "notes"):
+        texts = texts.get(key) if isinstance(texts, dict) else None
+    text = texts.get(name) if isinstance(texts, dict) else None
     return fill(text, **values) if isinstance(text, str) else None

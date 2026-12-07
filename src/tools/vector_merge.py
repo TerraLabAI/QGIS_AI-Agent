@@ -21,11 +21,13 @@ import re
 from qgis.core import QgsTask
 
 from ..core import layer_order, net, text_encoding, tuning
-from ..core.host_platform import remove_quietly, remove_tree
+from ..core.crs_ref import ensure_osr_proj_paths, osr_wgs84
+from ..core.host_platform import remove_quietly, remove_tree, retry_file_op
 from ..core.layer_release import register_task
 from ..core.logger import log_warning
+from ..core.output_paths import avoid_reserved_name
 from ..core.policy import create_managed_temp_dir
-from ..core.qt_compat import enum_member
+from ..core.qt_compat import task_flags
 from ..core.tool_registry import coded_fact, tool_error
 from . import kml_description
 from .processing_run import _process_outputs
@@ -71,7 +73,7 @@ def _ogr():
     return gdal, ogr, osr
 
 
-def folder_files(folder: str) -> tuple[dict, int]:
+def folder_files(folder: str, is_canceled=None) -> tuple[dict, int]:
 
 
 
@@ -82,13 +84,18 @@ def folder_files(folder: str) -> tuple[dict, int]:
     stack = [(folder, 0)]
     max_seen = tuning.ceiling("vector_merge_max_seen", _MAX_SEEN, 10_000)
     max_depth = _max_depth()
+    cancelled = is_canceled if callable(is_canceled) else net.is_cancelled
     while stack and seen < max_seen:
+        if cancelled():
+            break
         current, depth = stack.pop()
         try:
             entries = sorted(os.scandir(current), key=lambda e: e.name.lower())
         except OSError:
             continue
         for entry in entries:
+            if seen % 256 == 0 and cancelled():
+                return found, seen
             if entry.name.startswith((".", "__MACOSX")):
                 continue
             try:
@@ -142,9 +149,42 @@ def _parts(ogr, geometry) -> dict:
 
 
 def _as_multi(ogr, family: str, geometry):
-    force = {"points": ogr.ForceToMultiPoint, "lines": ogr.ForceToMultiLineString,
-             "polygons": ogr.ForceToMultiPolygon}[family]
-    return force(geometry.GetLinearGeometry() if geometry.HasCurveGeometry() else geometry)
+    flat = ogr.GT_Flatten(geometry.GetGeometryType())
+    if family == "polygons":
+        if flat == ogr.wkbMultiPolygon:
+            return geometry
+        if geometry.HasCurveGeometry():
+            geometry = geometry.GetLinearGeometry()
+        return ogr.ForceToMultiPolygon(geometry)
+    if family == "points":
+        if flat == ogr.wkbMultiPoint:
+            return geometry
+        if geometry.HasCurveGeometry():
+            geometry = geometry.GetLinearGeometry()
+        return ogr.ForceToMultiPoint(geometry)
+    if flat == ogr.wkbMultiLineString:
+        return geometry
+    if geometry.HasCurveGeometry():
+        geometry = geometry.GetLinearGeometry()
+    return ogr.ForceToMultiLineString(geometry)
+
+
+def _field_mode(ogr, src_type: int, stored_type: int, is_list: bool, subtype: int) -> int:
+    if is_list:
+        return 3
+    if stored_type == ogr.OFTString:
+        return 0
+    if (
+        (src_type == ogr.OFTInteger or src_type == ogr.OFTInteger64)
+        and subtype != ogr.OFSTBoolean
+    ):
+        if stored_type == ogr.OFTInteger or stored_type == ogr.OFTInteger64:
+            return 1
+        if stored_type == ogr.OFTReal:
+            return 2
+    elif src_type == ogr.OFTReal and stored_type == ogr.OFTReal:
+        return 2
+    return 4
 
 
 class _Family:
@@ -160,6 +200,7 @@ class _Family:
 
         self.fields: dict[str, list] = {}
         self.order: list[str] = []
+        self.col_index: dict[str, int] = {}
         self.taken: set[str] = set(_RESERVED)
 
 
@@ -167,13 +208,17 @@ class _Family:
         self.columns = kml_description.Columns(self.taken)
         self.parsed: set[str] = set()
         self.count = 0
+        self.defn = layer.GetLayerDefn()
 
     def _create(self, ogr, name: str, field_type: int, width: int = 0) -> None:
         definition = ogr.FieldDefn(name, field_type)
         if width and field_type == ogr.OFTString:
             definition.SetWidth(width)
-        self.layer.CreateField(definition)
+        if self.layer.CreateField(definition) != 0:
+            raise RuntimeError(f"Could not create field {name!r} in merged GeoPackage.")
+        self.col_index[name] = len(self.order)
         self.order.append(name)
+        self.defn = self.layer.GetLayerDefn()
 
     def own(self, ogr, name: str) -> None:
 
@@ -226,9 +271,10 @@ class _Family:
         else:
             wider = ogr.OFTString
         if wider != current:
-            index = self.layer.GetLayerDefn().GetFieldIndex(column)
+            index = self.col_index[column]
             self.layer.AlterFieldDefn(index, ogr.FieldDefn(column, wider), ogr.ALTER_TYPE_FLAG)
             self.fields[key][1] = wider
+            self.defn = self.layer.GetLayerDefn()
         return wider == ogr.OFTString
 
 
@@ -309,14 +355,27 @@ def _write(gdal, ogr, osr, sources, gpkg, provenance, root, is_canceled, progres
         return {"canceled": True}
     out.CommitTransaction()
     tables = [(name, families[name]) for name in _FAMILIES if name in families and families[name].count]
+    all_tables_kept = len(tables) == len(families)
+    for fam in families.values():
+        fam.layer = None
     out = None
     if not tables:
         remove_quietly(stage)
         return {"layers": [], "files": len(sources), "read": read, "unreadable": unreadable,
                 "no_geometry": state["no_geometry"], "description_fields": [],
                 "type_conflicts": sorted(state["conflicts"])}
-    added = _finalise(gdal, stage, gpkg, tables, is_canceled)
-    remove_quietly(stage)
+    needs_rewrite = not all_tables_kept or any(family.parsed for _name, family in tables)
+    added = None
+    if not needs_rewrite and not is_canceled():
+        try:
+            retry_file_op(os.replace, stage, gpkg)
+            added = [{"family": family_name, "table": f"{state['stem']}_{family_name}", "count": family.count}
+                     for family_name, family in tables]
+        except OSError:
+            added = None
+    if added is None:
+        added = _finalise(gdal, stage, gpkg, tables, is_canceled)
+        remove_quietly(stage)
     if isinstance(added, dict):
         if added.get("canceled"):
             remove_quietly(gpkg)
@@ -365,9 +424,9 @@ def _read_file(ogr, osr, out, path: str, wanted, relative: str, state: dict, is_
             continue
         srs = layer.GetSpatialRef()
         if kml:
-            srs = osr.SpatialReference()
-            srs.ImportFromEPSG(4326)
-        if srs is not None:
+            srs = osr_wgs84(osr)
+        elif srs is not None:
+            ensure_osr_proj_paths(osr)
             srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
         if state["target"] is None and srs is not None:
             state["target"] = srs.Clone()
@@ -376,8 +435,28 @@ def _read_file(ogr, osr, out, path: str, wanted, relative: str, state: dict, is_
         if srs is not None and target is not None and not srs.IsSame(target):
             transform = osr.CoordinateTransformation(srs, target)
         definition = layer.GetLayerDefn()
-        names = [definition.GetFieldDefn(i) for i in range(definition.GetFieldCount())]
-        description = next((i for i, f in enumerate(names) if f.GetName().lower() == _DESCRIPTION), None)
+        list_types = (ogr.OFTIntegerList, ogr.OFTInteger64List, ogr.OFTRealList, ogr.OFTStringList)
+        field_specs = []
+        description = None
+        for i in range(definition.GetFieldCount()):
+            defn = definition.GetFieldDefn(i)
+            fname = defn.GetName()
+            lower = fname.lower()
+            if lower == _DESCRIPTION and description is None:
+                description = i
+            if kml and lower in _KML_RENDERING:
+                continue
+            ftype = defn.GetType()
+            if ftype == ogr.OFTBinary:
+                continue
+            is_list = ftype in list_types
+            field_specs.append((i, fname, fname.casefold(), ogr.OFTString if is_list else ftype,
+                                defn.GetWidth(), is_list, defn.GetSubType()))
+        reserved_families: set[str] = set()
+        layer_plans: dict[str, list] = {}
+        layer_name = layer.GetName()
+        layer_relative = relative if state["provenance"] else None
+        kml_desc = description if kml else None
         layer.ResetReading()
         for number, feature in enumerate(layer, 1):
             if number % _FEATURES_PER_CHECK == 0 and is_canceled():
@@ -395,7 +474,15 @@ def _read_file(ogr, osr, out, path: str, wanted, relative: str, state: dict, is_
                 if not moved:
                     state["no_geometry"] += 1
                     continue
-            for family_name, part in _parts(ogr, geometry).items():
+            flat = ogr.GT_Flatten(geometry.GetGeometryType())
+            single_family = _family(ogr, flat)
+            if single_family is not None:
+                part_items = ((single_family, geometry),)
+            elif flat == ogr.wkbGeometryCollection:
+                part_items = tuple(_parts(ogr, geometry).items())
+            else:
+                continue
+            for family_name, part in part_items:
                 family = families.get(family_name)
                 if family is None:
                     kind = {"points": ogr.wkbMultiPoint, "lines": ogr.wkbMultiLineString,
@@ -404,66 +491,201 @@ def _read_file(ogr, osr, out, path: str, wanted, relative: str, state: dict, is_
                     created = out.CreateLayer(f"{state['stem']}_{family_name}", target,
                                               ogr.GT_SetZ(kind) if is_3d else kind,
                                               ["GEOMETRY_NAME=geom", "SPATIAL_INDEX=YES"])
+                    if created is None:
+                        raise RuntimeError(f"Could not create layer {state['stem']}_{family_name}.")
                     family = families[family_name] = _Family(created, is_3d)
                     if state["provenance"]:
                         family.own(ogr, "source_file")
                         family.own(ogr, "source_layer")
-                _write_feature(ogr, family, family_name, part, feature, names, description if kml else None,
-                               state, relative if state["provenance"] else None, layer.GetName(), kml)
+                if kml:
+                    if family_name not in reserved_families:
+                        for _idx, fname, _key, _ft, _w, _il, _st in field_specs:
+                            family.reserve(fname)
+                        reserved_families.add(family_name)
+                    _write_feature(ogr, family, family_name, part, feature, field_specs, kml_desc,
+                                   state, layer_relative, layer_name, kml)
+                else:
+                    plan = layer_plans.get(family_name)
+                    if plan is None:
+                        plan = _build_layer_plan(ogr, family, field_specs, kml_desc)
+                        layer_plans[family_name] = plan
+                    _write_feature_planned(ogr, family, family_name, part, feature, plan,
+                                           state, layer_relative, layer_name)
 
 
-def _write_feature(ogr, family, family_name, geometry, feature, names, description, state, relative, layer_name,
+def _build_layer_plan(ogr, family: _Family, field_specs: list, description: int | None) -> list:
+
+
+
+
+
+
+    resolved: list[tuple[int, int, int]] = []
+    pending: list[tuple[int, str, str, int, int, bool, int]] = []
+    family_fields = family.fields
+    col_index = family.col_index
+    for index, name, key, field_type, width, is_list, subtype in field_specs:
+        existing = family_fields.get(key)
+        if existing is None:
+            if index == description:
+                pending.append((index, name, key, field_type, width, is_list, subtype))
+            else:
+                column = family.field(ogr, name, field_type, width)
+                resolved.append((index, col_index[column], _field_mode(ogr, field_type, field_type, is_list, subtype)))
+        else:
+            column, stored_type = existing
+            if stored_type == field_type:
+                resolved.append((index, col_index[column], _field_mode(ogr, field_type, stored_type, is_list, subtype)))
+            else:
+                pending.append((index, name, key, field_type, width, is_list, subtype))
+    prov_slots = (col_index["source_file"], col_index["source_layer"]) if "source_file" in col_index else None
+    return [resolved, pending, prov_slots]
+
+
+def _write_feature_planned(ogr, family: _Family, family_name: str, geometry, feature, plan: list,
+                           state: dict, relative, layer_name: str) -> None:
+    geometry = _as_multi(ogr, family_name, geometry)
+    if geometry is None:
+        state["no_geometry"] += 1
+        return
+    if family.is_3d:
+        if not geometry.Is3D():
+            geometry.Set3D(True)
+    elif geometry.Is3D():
+        geometry.FlattenTo2D()
+    if geometry.IsMeasured():
+        geometry.SetMeasured(False)
+    resolved, pending, prov_slots = plan
+    is_set = feature.IsFieldSetAndNotNull
+    if pending:
+        still_pending = []
+        family_fields = family.fields
+        col_index = family.col_index
+        for spec in pending:
+            index, name, key, field_type, width, is_list, subtype = spec
+            if not is_set(index):
+                still_pending.append(spec)
+                continue
+            existing = family_fields.get(key)
+            if existing is None:
+                column = family.field(ogr, name, field_type, width)
+                stored_type = field_type
+            else:
+                column, stored_type = existing
+                if stored_type != field_type:
+                    if family.widen(ogr, key, field_type):
+                        state["conflicts"].add(column)
+                    stored_type = family_fields[key][1]
+            resolved.append((index, col_index[column], _field_mode(ogr, field_type, stored_type, is_list, subtype)))
+        plan[1] = still_pending
+    row = ogr.Feature(family.defn)
+    row.SetGeometryDirectly(geometry)
+    set_str = row.SetFieldString
+    set_i64 = row.SetFieldInteger64
+    set_any = row.SetField
+    if relative is not None and prov_slots is not None:
+        set_str(prov_slots[0], relative)
+        set_str(prov_slots[1], layer_name)
+    get_str = feature.GetFieldAsString
+    get_i64 = feature.GetFieldAsInteger64
+    get_dbl = feature.GetFieldAsDouble
+    get_any = feature.GetField
+    for src_idx, dst_slot, mode in resolved:
+        if not is_set(src_idx):
+            continue
+        if mode == 0:
+            set_str(dst_slot, get_str(src_idx))
+        elif mode == 1:
+            set_i64(dst_slot, get_i64(src_idx))
+        elif mode == 2:
+            set_any(dst_slot, get_dbl(src_idx))
+        elif mode == 3:
+            set_str(dst_slot, ", ".join(str(item) for item in get_any(src_idx) or []))
+        else:
+            set_any(dst_slot, get_any(src_idx))
+    if family.layer.CreateFeature(row) != 0:
+        row = None
+        raise RuntimeError("Could not write a merged feature to GeoPackage.")
+    state["written"].append((family, row.GetFID()))
+    row = None
+    family.count += 1
+
+
+def _write_feature(ogr, family, family_name, geometry, feature, field_specs, description, state, relative, layer_name,
                    kml):
     geometry = _as_multi(ogr, family_name, geometry)
-    if family.is_3d and not geometry.Is3D():
-        geometry.Set3D(True)
-    elif not family.is_3d and geometry.Is3D():
+    if geometry is None:
+        state["no_geometry"] += 1
+        return
+    if family.is_3d:
+        if not geometry.Is3D():
+            geometry.Set3D(True)
+    elif geometry.Is3D():
         geometry.FlattenTo2D()
     if geometry.IsMeasured():
         geometry.SetMeasured(False)
 
 
-    values = [("source_file", relative), ("source_layer", layer_name)] if relative is not None else []
-    lists = (ogr.OFTIntegerList, ogr.OFTInteger64List, ogr.OFTRealList, ogr.OFTStringList)
-    if kml:
-        for definition in names:
-            if definition.GetName().lower() not in _KML_RENDERING:
-                family.reserve(definition.GetName())
-    for index, definition in enumerate(names):
-        name = definition.GetName()
-        if kml and name.lower() in _KML_RENDERING:
-            continue
-        field_type = definition.GetType()
-        if field_type == ogr.OFTBinary:
-            continue
-        if field_type in lists:
-            field_type = ogr.OFTString
-        if not feature.IsFieldSetAndNotNull(index):
+    col_index = family.col_index
+    values = ([(col_index["source_file"], relative, 0), (col_index["source_layer"], layer_name, 0)]
+              if relative is not None else [])
+    family_fields = family.fields
+    is_set = feature.IsFieldSetAndNotNull
+    get_str = feature.GetFieldAsString
+    get_i64 = feature.GetFieldAsInteger64
+    get_dbl = feature.GetFieldAsDouble
+    get_any = feature.GetField
+    for index, name, key, field_type, width, is_list, subtype in field_specs:
+        if not is_set(index):
 
 
-            if index != description and not kml:
-                family.field(ogr, name, field_type, definition.GetWidth())
+            if index != description and not kml and key not in family_fields:
+                family.field(ogr, name, field_type, width)
             continue
-        column = family.field(ogr, name, field_type, definition.GetWidth())
-        key = name.casefold()
-        if family.fields[key][1] != field_type and family.widen(ogr, key, field_type):
-            state["conflicts"].add(column)
-        if definition.GetType() in lists:
-            values.append((column, ", ".join(str(item) for item in feature.GetField(index) or [])))
-        elif family.fields[key][1] == ogr.OFTString:
-            values.append((column, feature.GetFieldAsString(index)))
+        existing = family_fields.get(key)
+        if existing is None:
+            column = family.field(ogr, name, field_type, width)
+            stored_type = field_type
         else:
-            values.append((column, feature.GetField(index)))
-    if description is not None and feature.IsFieldSetAndNotNull(description):
-        for column, value in family.columns.read(feature.GetField(description)).items():
-            family.parsed_column(ogr, column)
+            column, stored_type = existing
+            if stored_type != field_type:
+                if family.widen(ogr, key, field_type):
+                    state["conflicts"].add(column)
+                stored_type = family_fields[key][1]
+        slot = col_index[column]
+        mode = _field_mode(ogr, field_type, stored_type, is_list, subtype)
+        if mode == 0:
+            values.append((slot, get_str(index), 0))
+        elif mode == 1:
+            values.append((slot, get_i64(index), 1))
+        elif mode == 2:
+            values.append((slot, get_dbl(index), 2))
+        elif mode == 3:
+            values.append((slot, ", ".join(str(item) for item in get_any(index) or []), 0))
+        else:
+            values.append((slot, get_any(index), 4))
+    if description is not None and is_set(description):
+        parsed_set = family.parsed
+        for column, value in family.columns.read(get_str(description)).items():
+            if column not in parsed_set:
+                family.parsed_column(ogr, column)
             if value is not None:
-                values.append((column, value))
-    row = ogr.Feature(family.layer.GetLayerDefn())
-    row.SetGeometry(geometry)
-    for name, value in values:
-        row.SetField(name, value)
-    family.layer.CreateFeature(row)
+                values.append((col_index[column], value, 0))
+    row = ogr.Feature(family.defn)
+    row.SetGeometryDirectly(geometry)
+    set_field_str = row.SetFieldString
+    set_field_i64 = row.SetFieldInteger64
+    set_field = row.SetField
+    for slot, value, mode in values:
+        if mode == 0:
+            set_field_str(slot, value)
+        elif mode == 1:
+            set_field_i64(slot, value)
+        else:
+            set_field(slot, value)
+    if family.layer.CreateFeature(row) != 0:
+        row = None
+        raise RuntimeError("Could not write a merged feature to GeoPackage.")
     state["written"].append((family, row.GetFID()))
     row = None
     family.count += 1
@@ -520,14 +742,14 @@ def _finalise(gdal, stage: str, gpkg: str, tables: list, is_canceled):
 
 def _safe_stem(value: str) -> str:
     stem = re.sub(r"[^A-Za-z0-9_-]+", "_", str(value or "merged"))[:60].strip("._-") or "merged"
-    return f"merged_{stem}" if stem.upper() in {"CON", "PRN", "AUX", "NUL"} else stem
+    return avoid_reserved_name(stem)
 
 
 class FolderMergeTask(QgsTask):
 
 
     def __init__(self, folder: str, paths: list, name: str):
-        super().__init__(f"AI Agent: merge {len(paths)} files", enum_member(QgsTask, "Flag", "CanCancel"))
+        super().__init__(f"AI Agent: merge {len(paths)} files", task_flags(QgsTask, False))
         self.folder = folder
         self.paths = paths
         self.name = name

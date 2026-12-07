@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import tempfile
 import time
 
 from qgis.core import (
@@ -191,7 +190,7 @@ def _repeat_error(specs: list):
         seen = set()
         repeated = None
         for feature in layer.getFeatures(request):
-            key = tuple(str(feature.attribute(i)) for i in indexes)
+            key = tuple(str(feature[i]) for i in indexes)
             if key in seen:
                 repeated = key[-1]
                 break
@@ -378,7 +377,8 @@ def _plan(report, fmt: str, dpi: int, base: str, ext: str, budget: float, starte
 
 
 
-    scratch = tempfile.mkdtemp(prefix="terralab_report_")
+    from ..core.policy import create_managed_temp_dir
+    scratch = create_managed_temp_dir("report-plan")
     cost: dict = {}
     held: list = []
     state = {"seconds": 0.0, "fit": None, "names": [], "pages": 0}

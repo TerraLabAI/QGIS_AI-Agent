@@ -49,7 +49,7 @@ from qgis.PyQt.QtWidgets import (
 from . import run_objects
 from .attach_card import HoverReveal
 from .cards_click import PressSurface
-from .file_links import suffix_of
+from .file_links import is_remote_or_device, is_remote_path, suffix_of
 from .icons import theme_pixmap
 from .layer_links import _MoreChip
 from .shared import event_pos
@@ -230,7 +230,6 @@ class FileOutputCard(PressSurface):
         self._name_label.setMinimumWidth(NAME_MIN_WIDTH)
         row.addWidget(self._name_label, 1)
 
-
         for label in (self._badge, self._name_label):
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
 
@@ -311,8 +310,14 @@ class FileOutputCard(PressSurface):
             self.action_requested.emit(self.path, action)
 
     def _exists(self) -> bool:
+        if not self.path or is_remote_or_device(self.path):
+            return False
+
+
+        if is_remote_path(self.path):
+            return True
         try:
-            return bool(self.path) and os.path.exists(self.path)
+            return os.path.exists(self.path)
         except (OSError, ValueError):
             return False
 

@@ -70,29 +70,9 @@
             <translation>Sebelum Anda mulai</translation>
         </message>
         <message>
-            <location filename="src/ui/dock/about.py" />
-            <source>Book a video call</source>
-            <translation>Jadwalkan panggilan video</translation>
-        </message>
-        <message>
-            <location filename="src/ui/dock/about.py" />
-            <source>Bring back the last message you sent</source>
-            <translation>Kembalikan pesan terakhir yang Anda kirim</translation>
-        </message>
-        <message>
-            <location filename="src/ui/dock/about.py" />
-            <source>Bug, question, feature request?</source>
-            <translation>Bug, pertanyaan, atau permintaan fitur?</translation>
-        </message>
-        <message>
             <location filename="src/ui/delete_account_dialog.py" />
             <source>Cancel</source>
             <translation>Batal</translation>
-        </message>
-        <message>
-            <location filename="src/ui/dock/about.py" />
-            <source>Close the list, or stop the run</source>
-            <translation>Tutup daftar, atau hentikan proses</translation>
         </message>
         <message>
             <location filename="src/ui/dock/about.py" />
@@ -120,11 +100,6 @@
             <translation>Disalin</translation>
         </message>
         <message>
-            <location filename="src/ui/dock/about.py" />
-            <source>Copy email address</source>
-            <translation>Salin alamat email</translation>
-        </message>
-        <message>
             <location filename="src/ui/external_links.py" />
             <source>Copy the address below and paste it into a browser.</source>
             <translation>Salin alamat di bawah ini dan tempelkan ke browser.</translation>
@@ -133,11 +108,6 @@
             <location filename="src/ui/external_links.py" />
             <source>Copy the folder below and paste it into your file manager.</source>
             <translation>Salin folder di bawah ini dan tempelkan ke pengelola file.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/external_links.py" />
-            <source>Copy the support address below into your email app.</source>
-            <translation>Salin alamat dukungan di bawah ini ke aplikasi email Anda.</translation>
         </message>
         <message>
             <location filename="src/ui/delete_account_dialog.py" />
@@ -168,11 +138,6 @@
             <location filename="src/ui/library/dialog.py" />
             <source>Examples</source>
             <translation>Contoh</translation>
-        </message>
-        <message>
-            <location filename="src/ui/dock/about.py" />
-            <source>History</source>
-            <translation>Riwayat</translation>
         </message>
         <message>
             <location filename="src/ui/dock/about.py" />
@@ -220,11 +185,6 @@
             <translation>Kebijakan privasi</translation>
         </message>
         <message>
-            <location filename="src/ui/privacy_notice_dialog.py" />
-            <source>Pro</source>
-            <translation>Pro</translation>
-        </message>
-        <message>
             <location filename="src/ui/external_links.py" />
             <source>QGIS could not open a browser.</source>
             <translation>QGIS tidak dapat membuka browser.</translation>
@@ -243,11 +203,6 @@
             <location filename="src/ui/tool_describe.py" />
             <source>Ran a Python script of {count} lines</source>
             <translation>Menjalankan skrip Python {count} baris</translation>
-        </message>
-        <message>
-            <location filename="src/ui/privacy_notice_dialog.py" />
-            <source>Runs in Europe, stored in France.</source>
-            <translation>Berjalan di Eropa, disimpan di Prancis.</translation>
         </message>
         <message>
             <location filename="src/ui/dock/about.py" />
@@ -270,54 +225,14 @@
             <translation>Ketentuan</translation>
         </message>
         <message>
-            <location filename="src/ui/external_links.py" />
-            <source>The address is copied to your clipboard: paste it into a browser to continue.</source>
-            <translation>Alamat disalin ke clipboard Anda: tempelkan ke browser untuk melanjutkan.</translation>
-        </message>
-        <message>
             <location filename="src/ui/cards_run.py" />
             <source>The AI agent wants to run this action.</source>
             <translation>Agen ingin menjalankan aksi ini.</translation>
         </message>
         <message>
-            <location filename="src/ui/external_links.py" />
-            <source>The folder is copied to your clipboard: paste it into your file manager.</source>
-            <translation>Folder disalin ke clipboard Anda: tempelkan ke pengelola file.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/external_links.py" />
-            <source>The support address is copied to your clipboard: paste it into your email app.</source>
-            <translation>Alamat dukungan disalin ke clipboard Anda: tempelkan ke aplikasi email.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/privacy_notice_dialog.py" />
-            <source>They help us fix bugs. You can switch them off in Settings whenever you want.</source>
-            <translation>Data tersebut membantu kami memperbaiki bug. Anda dapat mematikannya di Pengaturan kapan saja.</translation>
-        </message>
-        <message>
             <location filename="src/ui/delete_account_dialog.py" />
             <source>Type that address to confirm.</source>
             <translation>Ketik alamat tersebut untuk konfirmasi.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/privacy_notice_dialog.py" />
-            <source>Usage stats are on.</source>
-            <translation>Statistik penggunaan aktif.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/dock/about.py" />
-            <source>We read every message.</source>
-            <translation>Kami membaca setiap pesan.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/privacy_notice_dialog.py" />
-            <source>Your history stays on your computer.</source>
-            <translation>Riwayat Anda tetap di komputer Anda.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/privacy_notice_dialog.py" />
-            <source>Your message and your layer names, never your files. No model is trained on them.</source>
-            <translation>Pesan Anda dan nama layer Anda, bukan file Anda. Tidak ada model yang dilatih dari data tersebut.</translation>
         </message>
         <message>
             <location filename="src/ui/tool_describe.py" />
@@ -353,11 +268,6 @@
             <location filename="src/ui/tool_describe.py" />
             <source>{count} found</source>
             <translation>{count} ditemukan</translation>
-        </message>
-        <message>
-            <location filename="src/ui/dock/about.py" />
-            <source>{product} {version}</source>
-            <translation>{product} {version}</translation>
         </message>
         <message>
             <source>Your account and the data attached to it are erased. Every TerraLab plugin stops working right away, on this computer and on any other, and a paid subscription stops renewing.
@@ -400,16 +310,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>terlalu besar</translation>
         </message>
         <message>
-            <source>This link does not point to a web page, so it was not opened.</source>
-            <translation>Tautan ini tidak menunjuk ke halaman web, jadi tidak dibuka.</translation>
-        </message>
-        <message>
             <source>This link was not opened</source>
             <translation>Tautan ini tidak dibuka</translation>
-        </message>
-        <message>
-            <source>The message you send is the part that reaches us: we keep it 90 days to make AI Agent better. On {pro}, no copy at all.</source>
-            <translation>Pesan yang Anda kirim adalah bagian yang sampai ke kami: kami menyimpannya selama 90 hari untuk membuat AI Agent lebih baik. Pada {pro}, tidak ada salinan sama sekali.</translation>
         </message>
         <message>
             <source>Restore</source>
@@ -456,10 +358,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>This layer is no longer in the project.</source>
             <translation>Layer ini sudah tidak ada di proyek.</translation>
-        </message>
-        <message>
-            <source>AI Edit: {action}</source>
-            <translation>AI Edit: {action}</translation>
         </message>
         <message>
             <source>AI Segmentation[: detect {object_class}][ ({action})]</source>
@@ -802,10 +700,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Ukur jarak</translation>
         </message>
         <message>
-            <source>More on the blog</source>
-            <translation>Selengkapnya di blog</translation>
-        </message>
-        <message>
             <source>Move the map view</source>
             <translation>Geser tampilan peta</translation>
         </message>
@@ -1054,10 +948,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Perbarui feature {layer_name}</translation>
         </message>
         <message>
-            <source>What it can do, what it asks before doing, and how to undo a run.</source>
-            <translation>Apa yang bisa dilakukannya, apa yang ditanyakan sebelum bertindak, dan cara mengurungkan sebuah proses.</translation>
-        </message>
-        <message>
             <source>Zonal statistics of {raster_layer} in {polygon_layer}</source>
             <translation>Statistik zonal {raster_layer} di {polygon_layer}</translation>
         </message>
@@ -1072,10 +962,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Zoom to {layer_name}</source>
             <translation>Zoom ke {layer_name}</translation>
-        </message>
-        <message>
-            <source>{count} ms</source>
-            <translation>{count} ms</translation>
         </message>
         <message>
             <source>{count} s</source>
@@ -1122,16 +1008,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Input hanya dibaca, tidak diubah.</translation>
         </message>
         <message>
-            <source>The project then uses the saved copy; the original file is not changed.</source>
-            <translation>Proyek kemudian menggunakan salinan yang disimpan; file asli tidak diubah.</translation>
-        </message>
-        <message>
             <source>The result is a new temporary layer; no file is written.</source>
             <translation>Hasilnya adalah layer sementara baru; tidak ada file yang ditulis.</translation>
-        </message>
-        <message>
-            <source>This algorithm has no output of its own: it changes its input in place.</source>
-            <translation>Algoritma ini tidak memiliki output sendiri: algoritma ini mengubah input secara langsung.</translation>
         </message>
         <message>
             <location filename="src/tools/harvest_project.py" />
@@ -1151,10 +1029,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Sumber data</translation>
         </message>
         <message>
-            <source>Go back to an earlier version of your project</source>
-            <translation>Mundur ke versi proyek sebelumnya</translation>
-        </message>
-        <message>
             <source>Good to know</source>
             <translation>Perlu diketahui</translation>
         </message>
@@ -1165,10 +1039,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Inspect {raster} for georeferencing</source>
             <translation>Periksa {raster} untuk georeferensi</translation>
-        </message>
-        <message>
-            <source>Put it back</source>
-            <translation>Ulangi</translation>
         </message>
         <message>
             <source>Read a web page</source>
@@ -1193,10 +1063,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Steps</source>
             <translation>Langkah</translation>
-        </message>
-        <message>
-            <source>Undo the AI agent's last request</source>
-            <translation>Urungkan permintaan terakhir agen</translation>
         </message>
         <message>
             <source>Change a label of the layout {layout_name}</source>
@@ -1544,10 +1410,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Buka</translation>
         </message>
         <message>
-            <source>A lighter request (fewer layers, a smaller area, a lower resolution) is more likely to finish than the same one again.</source>
-            <translation>Permintaan yang lebih ringan (lebih sedikit layer, area lebih kecil, resolusi lebih rendah) lebih mungkin selesai daripada mengulang permintaan yang sama.</translation>
-        </message>
-        <message>
             <source>A shorter or more precise request gets an answer sooner.</source>
             <translation>Permintaan yang lebih singkat atau lebih tepat akan dijawab lebih cepat.</translation>
         </message>
@@ -1558,10 +1420,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Done. Only the map preview did not draw.</source>
             <translation>Selesai. Hanya pratinjau peta yang tidak tergambar.</translation>
-        </message>
-        <message>
-            <source>It may still be working on an earlier step. Once QGIS responds again, a lighter request (fewer layers, a smaller area, a lower resolution) is more likely to finish.</source>
-            <translation>Mungkin masih mengerjakan langkah sebelumnya. Setelah QGIS merespons lagi, permintaan yang lebih ringan (lebih sedikit layer, area lebih kecil, resolusi lebih rendah) lebih mungkin selesai.</translation>
         </message>
         <message>
             <source>No answer came back. Try again.</source>
@@ -1588,20 +1446,12 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>QGIS berhenti merespons. Langkah-langkah sebelumnya tetap tersimpan.</translation>
         </message>
         <message>
-            <source>Set up AI Edit</source>
-            <translation>Siapkan AI Edit</translation>
-        </message>
-        <message>
             <source>Set up AI Segmentation</source>
             <translation>Siapkan AI Segmentation</translation>
         </message>
         <message>
             <source>Something went wrong on our side. Try again.</source>
             <translation>Terjadi masalah di sisi kami. Coba lagi.</translation>
-        </message>
-        <message>
-            <source>That step did not finish. Files the run had already written are still on disk. Layers it added come back only if the project was saved after them, and a temporary layer is gone. The same step may close QGIS again: ask for something lighter (a smaller area, fewer layers).</source>
-            <translation>Langkah itu tidak selesai. File yang sudah ditulis oleh proses tetap ada di disk. Layer yang ditambahkannya hanya kembali jika proyek disimpan setelahnya, dan layer sementara hilang. Langkah yang sama bisa menutup QGIS lagi: minta sesuatu yang lebih ringan (area lebih kecil, lebih sedikit layer).</translation>
         </message>
         <message>
             <source>The AI agent got stuck on the same step.</source>
@@ -1616,18 +1466,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Jawaban terpotong. Tanya lagi untuk melanjutkan.</translation>
         </message>
         <message>
-            <source>The connection to QGIS dropped and did not come back, so that step did not finish. If QGIS is still open, the project is as the run left it. If it closed, files the run wrote are still on disk, and its layers come back only if the project was saved after them. Reopen QGIS if it closed, then press Retry.</source>
-            <translation>Koneksi ke QGIS terputus dan tidak pulih, jadi langkah itu tidak selesai. Jika QGIS masih terbuka, proyek berada dalam keadaan terakhir dari proses tadi. Jika QGIS tertutup, file yang ditulis proses tetap ada di disk, dan layernya hanya kembali jika proyek disimpan setelahnya. Buka kembali QGIS jika tertutup, lalu tekan Coba lagi.</translation>
-        </message>
-        <message>
-            <source>The model kept sending a step the AI agent could not read. Earlier steps are kept.</source>
-            <translation>Model terus mengirim langkah yang tidak bisa dibaca agen AI. Langkah-langkah sebelumnya tetap tersimpan.</translation>
-        </message>
-        <message>
-            <source>The step on that card has not run, unless it was clicked just before. Earlier steps are kept; sending the same message again brings the card back.</source>
-            <translation>Langkah pada kartu itu belum dijalankan, kecuali baru saja diklik. Langkah-langkah sebelumnya tetap tersimpan; mengirim pesan yang sama lagi akan memunculkan kartu itu kembali.</translation>
-        </message>
-        <message>
             <source>This conversation is too long.</source>
             <translation>Percakapan ini terlalu panjang.</translation>
         </message>
@@ -1636,24 +1474,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Terlalu banyak permintaan saat ini. Coba lagi dalam semenit.</translation>
         </message>
         <message>
-            <source>What it did before is kept. Rephrase the request or add a detail (a layer, a place, a value), then send it again.</source>
-            <translation>Apa yang sudah dikerjakan sebelumnya tetap tersimpan. Susun ulang permintaan atau tambahkan detail (layer, tempat, nilai), lalu kirim lagi.</translation>
-        </message>
-        <message>
-            <source>What the run did before is kept. Report sends us the details.</source>
-            <translation>Apa yang sudah dikerjakan proses sebelumnya tetap tersimpan. Laporkan mengirimkan detailnya kepada kami.</translation>
-        </message>
-        <message>
-            <source>What the run did before that step is kept. A lighter request (a smaller area, a lower resolution) is more likely to finish than the same one again.</source>
-            <translation>Apa yang dikerjakan proses sebelum langkah itu tetap tersimpan. Permintaan yang lebih ringan (area lebih kecil, resolusi lebih rendah) lebih mungkin selesai daripada mengulang permintaan yang sama.</translation>
-        </message>
-        <message>
             <source>It replaces {file} in {folder}.</source>
             <translation>Ini menggantikan {file} di {folder}.</translation>
-        </message>
-        <message>
-            <source>No example matches these words. The AI agent may still do it.</source>
-            <translation>Tidak ada contoh yang cocok dengan kata-kata ini. Asisten AI mungkin tetap bisa melakukannya.</translation>
         </message>
         <message>
             <source>Save the report {title}</source>
@@ -1760,48 +1582,16 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Lihat {layer_names} di peta</translation>
         </message>
         <message>
-            <source>Could not send. Check your connection and try again, or write to us at {email}.</source>
-            <translation>Tidak dapat mengirim. Periksa koneksi Anda lalu coba lagi, atau tulis ke kami di {email}.</translation>
-        </message>
-        <message>
-            <source>Example: the buffer came out in degrees instead of metres.</source>
-            <translation>Contoh: buffer menghasilkan satuan derajat, bukan meter.</translation>
-        </message>
-        <message>
-            <source>Report a bug, suggest an idea, or share what's working well.</source>
-            <translation>Laporkan bug, usulkan ide, atau ceritakan apa yang sudah berjalan baik.</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Kirim</translation>
-        </message>
-        <message>
-            <source>Send feedback</source>
-            <translation>Kirim masukan</translation>
         </message>
         <message>
             <source>Sending...</source>
             <translation>Mengirim...</translation>
         </message>
         <message>
-            <source>Sign in to send feedback from here, or write to us at {email}.</source>
-            <translation>Masuk untuk mengirim masukan dari sini, atau tulis ke kami di {email}.</translation>
-        </message>
-        <message>
-            <source>You sent several reports in a short time. Try again in a few minutes.</source>
-            <translation>Anda mengirim beberapa laporan dalam waktu singkat. Coba lagi dalam beberapa menit.</translation>
-        </message>
-        <message>
-            <source>This report includes your description and the current conversation. We use it to fix issues and improve AI Agent.</source>
-            <translation>Laporan ini berisi deskripsi Anda dan percakapan saat ini. Kami menggunakannya untuk memperbaiki masalah dan meningkatkan AI Agent.</translation>
-        </message>
-        <message>
             <source>Copy</source>
             <translation>Salin</translation>
-        </message>
-        <message>
-            <source>Real tasks the AI agent does from one sentence.</source>
-            <translation>Tugas nyata yang dikerjakan AI Agent dari satu kalimat.</translation>
         </message>
         <message>
             <source>Uses</source>
@@ -1828,16 +1618,12 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Bicara dengan agen AI Anda</translation>
         </message>
         <message>
-            <source>Speak, and your words become text you can edit before sending.</source>
-            <translation>Bicaralah, dan kata-kata Anda menjadi teks yang bisa Anda edit sebelum dikirim.</translation>
-        </message>
-        <message>
             <source>Your voice stays private</source>
             <translation>Suara Anda tetap privat</translation>
         </message>
         <message>
-            <source>Recorded only when you press the microphone, transcribed in the EU, never stored by TerraLab and never used to train AI.</source>
-            <translation>Direkam hanya saat Anda menekan mikrofon, ditranskripsikan di UE, tidak pernah disimpan oleh TerraLab, dan tidak pernah dipakai untuk melatih AI.</translation>
+            <source>Recorded only when you press the microphone, never stored by TerraLab and never used to train AI.</source>
+            <translation>Direkam hanya saat Anda menekan mikrofon, tidak pernah disimpan oleh TerraLab, dan tidak pernah dipakai untuk melatih AI.</translation>
         </message>
         <message>
             <source>Start dictating</source>
@@ -1908,42 +1694,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>{words} · {done} dari {total}</translation>
         </message>
         <message>
-            <source>Allow chat review</source>
-            <translation>Izinkan peninjauan chat</translation>
-        </message>
-        <message>
-            <source>Both switches stay in Settings, where you can change them whenever you want.</source>
-            <translation>Kedua pengaturan ini tetap ada di Pengaturan, tempat Anda bisa mengubahnya kapan saja.</translation>
-        </message>
-        <message>
-            <source>Counts and error codes, linked to your account. Never your text or your map.</source>
-            <translation>Jumlah dan kode kesalahan, terhubung ke akun Anda. Tidak pernah teks atau peta Anda.</translation>
-        </message>
-        <message>
-            <source>Each message sends your text, the map extent, your layer and field names, one sample row and, while it works, pictures of the map. Never your files unless you attach them. No model is trained on them.</source>
-            <translation>Setiap pesan mengirim teks Anda, cakupan peta, nama layer dan kolom Anda, satu baris contoh dan, saat bekerja, gambar peta. Tidak pernah file Anda kecuali Anda melampirkannya. Tidak ada model yang dilatih dengan data ini.</translation>
-        </message>
-        <message>
-            <source>Our team may read your chats to fix the AI agent.</source>
-            <translation>Tim kami dapat membaca chat Anda untuk memperbaiki AI agent.</translation>
-        </message>
-        <message>
-            <source>Runs on Microsoft Azure in Europe, stored in France.</source>
-            <translation>Berjalan di Microsoft Azure di Eropa, disimpan di Prancis.</translation>
-        </message>
-        <message>
-            <source>Share usage statistics</source>
-            <translation>Bagikan statistik penggunaan</translation>
-        </message>
-        <message>
-            <source>The message you send is the part that reaches us: we keep it 90 days, and with chat review on, our team may read it to fix the AI agent. On {pro}, 30 days, or none at 0 days of history.</source>
-            <translation>Pesan yang Anda kirim adalah bagian yang sampai ke kami: kami menyimpannya 90 hari, dan jika peninjauan chat aktif, tim kami dapat membacanya untuk memperbaiki AI agent. Di {pro}, 30 hari, atau tidak sama sekali jika riwayat diatur 0 hari.</translation>
-        </message>
-        <message>
-            <source>You choose below.</source>
-            <translation>Anda memilih di bawah.</translation>
-        </message>
-        <message>
             <source>Close the open list</source>
             <translation>Tutup daftar yang terbuka</translation>
         </message>
@@ -1952,24 +1702,16 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Tekan dua kali</translation>
         </message>
         <message>
-            <source>Deleted after 90 days at most</source>
-            <translation>Dihapus paling lama setelah 90 hari</translation>
-        </message>
-        <message>
             <source>Help improve AI Agent</source>
             <translation>Bantu tingkatkan AI Agent</translation>
         </message>
         <message>
-            <source>Hosted in the EU</source>
-            <translation>Dihosting di UE</translation>
+            <source>Chats stored in the EU</source>
+            <translation>Percakapan disimpan di UE</translation>
         </message>
         <message>
             <source>Never used to train AI</source>
             <translation>Tidak pernah dipakai untuk melatih AI</translation>
-        </message>
-        <message>
-            <source>Your chats are private</source>
-            <translation>Chat Anda bersifat privat</translation>
         </message>
         <message>
             <source>Your usage and chats help us fix bugs. Turn it off anytime.</source>
@@ -1982,42 +1724,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>left out</source>
             <translation>tidak disertakan</translation>
-        </message>
-        <message>
-            <source>The AI agent has been thinking for {time}</source>
-            <translation>Agen AI sudah berpikir selama {time}</translation>
-        </message>
-        <message>
-            <source>Code running in QGIS for {time}</source>
-            <translation>Kode berjalan di QGIS selama {time}</translation>
-        </message>
-        <message>
-            <source>Running in QGIS for {time}</source>
-            <translation>Berjalan di QGIS selama {time}</translation>
-        </message>
-        <message>
-            <source>Bugs</source>
-            <translation>Bug</translation>
-        </message>
-        <message>
-            <source>For a team, a call is quickest.</source>
-            <translation>Untuk tim, telepon adalah cara tercepat.</translation>
-        </message>
-        <message>
-            <source>Ideas</source>
-            <translation>Ide</translation>
-        </message>
-        <message>
-            <source>Licences, quotes and invoices for your team, too.</source>
-            <translation>Lisensi, penawaran, dan faktur untuk tim Anda juga.</translation>
-        </message>
-        <message>
-            <source>Questions</source>
-            <translation>Pertanyaan</translation>
-        </message>
-        <message>
-            <source>Team needs</source>
-            <translation>Kebutuhan tim</translation>
         </message>
         <message>
             <source>Map history</source>
@@ -2048,14 +1754,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Kami membaca setiap pesan dan menggunakannya untuk meningkatkan AI Agent.</translation>
         </message>
         <message>
-            <source>What happened, and what did you expect? For example: the buffer came out in degrees instead of metres.</source>
-            <translation>Apa yang terjadi, dan apa yang Anda harapkan? Misalnya: buffer keluar dalam derajat, bukan meter.</translation>
-        </message>
-        <message>
-            <source>Kept until you delete it</source>
-            <translation>Disimpan sampai Anda menghapusnya</translation>
-        </message>
-        <message>
             <location filename="src/core/context.py" />
             <source>Table</source>
             <translation>Tabel</translation>
@@ -2079,10 +1777,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Address copied: paste it into a browser to continue.</source>
             <translation>Alamat disalin: tempelkan ke browser untuk melanjutkan.</translation>
-        </message>
-        <message>
-            <source>Could not send. Check your connection, or write to {email}.</source>
-            <translation>Gagal mengirim. Periksa koneksi Anda, atau tulis ke {email}.</translation>
         </message>
         <message>
             <source>Earlier steps are kept. A lighter request (smaller area, lower resolution) is more likely to finish.</source>
@@ -2129,16 +1823,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Terlalu banyak laporan dalam waktu singkat. Coba lagi beberapa menit lagi.</translation>
         </message>
         <message>
-            <source>Sign in to send feedback here, or write to {email}.</source>
-            <translation>Masuk untuk mengirim masukan di sini, atau tulis ke {email}.</translation>
-        </message>
-        <message>
             <source>Speak, then edit the text before sending.</source>
             <translation>Bicara, lalu sunting teksnya sebelum dikirim.</translation>
-        </message>
-        <message>
-            <source>Support address copied: paste it into your email app.</source>
-            <translation>Alamat dukungan disalin: tempelkan ke aplikasi email Anda.</translation>
         </message>
         <message>
             <source>That card's step has not run. Earlier steps are kept; send the message again to bring it back.</source>
@@ -2161,8 +1847,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Proyek lalu memakai salinan yang disimpan; aslinya tidak berubah.</translation>
         </message>
         <message>
-            <source>To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI model, hosted in the EU.</source>
-            <translation>Untuk menjawab, agen AI membaca atribut, geometri, dan gambar peta yang dibutuhkan, lalu mengirimkannya ke model AI yang dihosting di UE.</translation>
+            <source>To answer, the AI agent reads the attributes, geometry and map images it needs and sends them to the AI model.</source>
+            <translation>Untuk menjawab, agen AI membaca atribut, geometri, dan gambar peta yang dibutuhkan, lalu mengirimkannya ke model AI.</translation>
         </message>
         <message>
             <source>We read a chat only if Help improve is on</source>
@@ -2171,6 +1857,234 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>What happened, and what did you expect? E.g. the buffer came out in degrees, not metres.</source>
             <translation>Apa yang terjadi, dan apa yang Anda harapkan? Mis. buffer keluar dalam derajat, bukan meter.</translation>
+        </message>
+        <message>
+            <source>1 image</source>
+            <translation>1 gambar</translation>
+        </message>
+        <message>
+            <source>AI Agent chat</source>
+            <translation>Chat AI Agent</translation>
+        </message>
+        <message>
+            <source>AI image: {subject}</source>
+            <translation>Gambar AI: {subject}</translation>
+        </message>
+        <message>
+            <source>AI images</source>
+            <translation>Gambar AI</translation>
+        </message>
+        <message>
+            <source>Answer</source>
+            <translation>Jawaban</translation>
+        </message>
+        <message>
+            <source>Detect objects[: {prompt}]</source>
+            <translation>Deteksi objek[: {prompt}]</translation>
+        </message>
+        <message>
+            <source>Drawing the area</source>
+            <translation>Menggambar area</translation>
+        </message>
+        <message>
+            <source>Error</source>
+            <translation>Error</translation>
+        </message>
+        <message>
+            <source>Exported from AI Agent for QGIS on {date}.</source>
+            <translation>Diekspor dari AI Agent untuk QGIS pada {date}.</translation>
+        </message>
+        <message>
+            <source>Generate an image[: {prompt}]</source>
+            <translation>Buat gambar[: {prompt}]</translation>
+        </message>
+        <message>
+            <source>Generating the image</source>
+            <translation>Membuat gambar</translation>
+        </message>
+        <message>
+            <source>No images left this month. They come back on {date}.</source>
+            <translation>Tidak ada gambar tersisa bulan ini. Kuota kembali pada {date}.</translation>
+        </message>
+        <message>
+            <source>Placing it on the map</source>
+            <translation>Menempatkannya di peta</translation>
+        </message>
+        <message>
+            <source>Plan</source>
+            <translation>Rencana</translation>
+        </message>
+        <message>
+            <source>Processing outputs go to temporary layers, so the files the agent wrote are not replaced.</source>
+            <translation>Hasil Processing masuk ke layer sementara, sehingga file yang ditulis agen tidak tertimpa.</translation>
+        </message>
+        <message>
+            <source>Report a problem</source>
+            <translation>Laporkan masalah</translation>
+        </message>
+        <message>
+            <source>Result</source>
+            <translation>Hasil</translation>
+        </message>
+        <message>
+            <source>Sending the area</source>
+            <translation>Mengirim area</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation>Pengaturan</translation>
+        </message>
+        <message>
+            <source>The Python steps AI Agent ran, in order. Steps that failed are left out.</source>
+            <translation>Langkah Python yang dijalankan AI Agent, berurutan. Langkah yang gagal tidak disertakan.</translation>
+        </message>
+        <message>
+            <source>Tool</source>
+            <translation>Tool</translation>
+        </message>
+        <message>
+            <source>failed</source>
+            <translation>gagal</translation>
+        </message>
+        <message>
+            <source>step {n}</source>
+            <translation>langkah {n}</translation>
+        </message>
+        <message>
+            <source>{n} objects found</source>
+            <translation>{n} objek ditemukan</translation>
+        </message>
+        <message>
+            <source>{n} visible layers</source>
+            <translation>{n} layer terlihat</translation>
+        </message>
+        <message>
+            <source>{n} {subject} found</source>
+            <translation>{n} {subject} ditemukan</translation>
+        </message>
+        <message>
+            <source>{subject} (AI detection from an AI image)</source>
+            <translation>{subject} (deteksi AI dari gambar AI)</translation>
+        </message>
+        <message>
+            <source>{subject} (AI detection)</source>
+            <translation>{subject} (deteksi AI)</translation>
+        </message>
+        <message>
+            <source>{subject} (live detection)</source>
+            <translation>{subject} (deteksi langsung)</translation>
+        </message>
+        <message>
+            <source>{words} · {percent} %</source>
+            <translation>{words} · {percent} %</translation>
+        </message>
+        <message>
+            <source>{words} · {percent} %</source>
+            <translation>{words} · {percent} %</translation>
+        </message>
+        <message>
+            <source>Copy the email address below into your email app.</source>
+            <translation>Salin alamat email di bawah ke aplikasi email Anda.</translation>
+        </message>
+        <message>
+            <source>Could not send. Check your connection, or use the {link}.</source>
+            <translation>Gagal mengirim. Periksa koneksi Anda, atau gunakan {link}.</translation>
+        </message>
+        <message>
+            <source>Email address copied: paste it into your email app.</source>
+            <translation>Alamat email disalin: tempel di aplikasi email Anda.</translation>
+        </message>
+        <message>
+            <source>Sign in to send this report here, or use the {link}.</source>
+            <translation>Masuk untuk mengirim laporan ini dari sini, atau gunakan {link}.</translation>
+        </message>
+        <message>
+            <source>contact form</source>
+            <translation>formulir kontak</translation>
+        </message>
+        <message>
+            <source>Detected objects</source>
+            <translation>Objek terdeteksi</translation>
+        </message>
+        <message>
+            <source>Retry would send it again. Start a new chat to carry on.</source>
+            <translation>Mencoba lagi akan mengirimnya sekali lagi. Mulai obrolan baru untuk melanjutkan.</translation>
+        </message>
+        <message>
+            <source>The AI model can no longer read this conversation.</source>
+            <translation>Model AI tidak dapat lagi membaca percakapan ini.</translation>
+        </message>
+        <message>
+            <source>Free chats deleted after 90 days</source>
+            <translation>Chat Free dihapus setelah 90 hari</translation>
+        </message>
+        <message>
+            <source>Code in QGIS · {time}</source>
+            <translation>Kode di QGIS · {time}</translation>
+        </message>
+        <message>
+            <source>Copy prompt to clipboard</source>
+            <translation>Salin prompt ke clipboard</translation>
+        </message>
+        <message>
+            <source>Data</source>
+            <translation>Data</translation>
+        </message>
+        <message>
+            <source>Describe what happened</source>
+            <translation>Jelaskan apa yang terjadi</translation>
+        </message>
+        <message>
+            <source>Detect all buildings visible in my current map view</source>
+            <translation>Deteksi semua bangunan yang terlihat di tampilan peta saya saat ini</translation>
+        </message>
+        <message>
+            <source>Email address confirmation</source>
+            <translation>Konfirmasi alamat email</translation>
+        </message>
+        <message>
+            <source>Find solar panels across the visible area</source>
+            <translation>Temukan panel surya di seluruh area yang terlihat</translation>
+        </message>
+        <message>
+            <source>Georeferenced raster (undoable)</source>
+            <translation>Raster georeferensi (dapat diurungkan)</translation>
+        </message>
+        <message>
+            <source>In QGIS · {time}</source>
+            <translation>Di QGIS · {time}</translation>
+        </message>
+        <message>
+            <source>Not set</source>
+            <translation>Belum diatur</translation>
+        </message>
+        <message>
+            <source>QGIS layers and styles (undoable)</source>
+            <translation>Layer dan gaya QGIS (dapat diurungkan)</translation>
+        </message>
+        <message>
+            <source>Retouch this aerial view to remove clouds and sharpen roads</source>
+            <translation>Retus citra udara ini untuk menghilangkan awan dan mempertajam jalan</translation>
+        </message>
+        <message>
+            <source>Runs inside your QGIS project</source>
+            <translation>Berjalan di dalam proyek QGIS Anda</translation>
+        </message>
+        <message>
+            <source>See all ({n})</source>
+            <translation>Lihat semua ({n})</translation>
+        </message>
+        <message>
+            <source>Show how this area would look with a new urban park and trees</source>
+            <translation>Tunjukkan tampilan area ini dengan taman kota baru dan pepohonan</translation>
+        </message>
+        <message>
+            <source>Vector layer (undoable)</source>
+            <translation>Layer vektor (dapat diurungkan)</translation>
+        </message>
+        <message>
+            <source>Map notes</source>
+            <translation>Catatan peta</translation>
         </message>
     </context>
     <context>
@@ -2240,15 +2154,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Buka AI Agent</translation>
         </message>
         <message>
-            <source>AI Agent by TerraLab is your AI agent inside QGIS: it loads data, styles layers, runs analyses and builds layouts. It asks before risky changes and you can undo a run.</source>
-            <translation>AI Agent dari TerraLab adalah agen AI Anda di dalam QGIS: memuat data, mengatur simbologi layer, menjalankan analisis, dan membuat layout. AI Agent meminta persetujuan sebelum perubahan berisiko dan Anda dapat mengurungkan satu proses.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/options_page.py" />
-            <source>Open the panel with {key}, or type "ai" followed by a question in the locator bar ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
-            <translation>Buka panel dengan {key}, atau ketik "ai" diikuti pertanyaan di bilah locator ({locator}). Klik kanan sebuah layer, fitur, atau peta untuk bertanya tentangnya.</translation>
-        </message>
-        <message>
             <source>Open the panel with {key}, or type "ai" and a question in the locator ({locator}). Right-click a layer, a feature or the map to ask about it.</source>
             <translation>Buka panel dengan {key}, atau ketik "ai" dan pertanyaan di locator ({locator}). Klik kanan layer, fitur, atau peta untuk bertanya tentangnya.</translation>
         </message>
@@ -2289,18 +2194,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>AI Agent tidak dapat membuka pengaturannya: {error}</translation>
         </message>
         <message>
-            <source>AI Agent was updated while QGIS was running. Restart QGIS to open its settings.</source>
-            <translation>AI Agent diperbarui saat QGIS sedang berjalan. Mulai ulang QGIS untuk membuka pengaturannya.</translation>
-        </message>
-        <message>
-            <source>QGIS changed theme. Reload AI Agent, or restart QGIS, for its panel to follow.</source>
-            <translation>QGIS berganti tema. Muat ulang AI Agent, atau mulai ulang QGIS, agar panel ikut berubah.</translation>
-        </message>
-        <message>
-            <source>Open the AI Agent panel: ask for anything in QGIS and it does the work.</source>
-            <translation>Buka panel AI Agent: minta apa saja di QGIS dan AI Agent akan mengerjakannya.</translation>
-        </message>
-        <message>
             <source>Show</source>
             <translation>Lihat</translation>
         </message>
@@ -2321,10 +2214,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Agen berhenti sebelum selesai.</translation>
         </message>
         <message>
-            <source>This layer's file can no longer be read, so the map cannot zoom to it.</source>
-            <translation>File layer ini tidak bisa dibaca lagi, jadi peta tidak bisa melakukan zoom ke layer tersebut.</translation>
-        </message>
-        <message>
             <source>AI Agent was updated. Restart QGIS to open its settings.</source>
             <translation>AI Agent telah diperbarui. Mulai ulang QGIS untuk membuka pengaturannya.</translation>
         </message>
@@ -2340,6 +2229,18 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <source>QGIS changed theme. Reload AI Agent to follow it.</source>
             <translation>QGIS mengganti tema. Muat ulang AI Agent untuk mengikutinya.</translation>
         </message>
+        <message>
+            <source>Show layer</source>
+            <translation>Tampilkan layer</translation>
+        </message>
+        <message>
+            <source>Zoom to layer</source>
+            <translation>Zoom ke layer</translation>
+        </message>
+        <message>
+            <source>{name} is hidden in the Layers panel.</source>
+            <translation>{name} disembunyikan di panel Layer.</translation>
+        </message>
     </context>
     <context>
         <name>Account</name>
@@ -2352,11 +2253,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <location filename="src/api/account.py" />
             <source>Checking your AI Agent subscription</source>
             <translation>Memeriksa langganan AI Agent Anda</translation>
-        </message>
-        <message>
-            <location filename="src/api/account.py" />
-            <source>Could not check your AI Agent account. If this lasts, sign out and sign in again.</source>
-            <translation>Tidak dapat memeriksa akun AI Agent Anda. Jika terus terjadi, keluar lalu masuk lagi.</translation>
         </message>
         <message>
             <location filename="src/api/account.py" />
@@ -2377,18 +2273,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <location filename="src/api/account.py" />
             <source>Opening your TerraLab account</source>
             <translation>Membuka akun TerraLab Anda</translation>
-        </message>
-        <message>
-            <location filename="src/api/account.py" />
-            <source>QGIS could not open a browser. Open this address to finish signing in, then come back here. It works once:
-{}</source>
-            <translation>QGIS tidak dapat membuka browser. Buka alamat ini untuk menyelesaikan proses masuk, lalu kembali ke sini. Alamat ini hanya dapat digunakan sekali:
-{}</translation>
-        </message>
-        <message>
-            <location filename="src/api/account.py" />
-            <source>QGIS could not open a browser. The sign-in address is copied to your clipboard: paste it into a browser to finish, then come back here. It works once.</source>
-            <translation>QGIS tidak dapat membuka browser. Alamat masuk disalin ke clipboard Anda: tempelkan ke browser untuk menyelesaikan proses, lalu kembali ke sini. Alamat ini hanya dapat digunakan sekali.</translation>
         </message>
         <message>
             <location filename="src/api/account.py" />
@@ -2422,28 +2306,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         </message>
         <message>
             <location filename="src/api/account.py" />
-            <source>There's a problem with your subscription. Open your TerraLab dashboard to update your payment method.</source>
-            <translation>Ada masalah dengan langganan Anda. Buka dasbor TerraLab untuk memperbarui metode pembayaran.</translation>
-        </message>
-        <message>
-            <location filename="src/api/account.py" />
-            <source>This account is already scheduled for deletion. Everything is erased for good on {date}. Sign in on terra-lab.ai to cancel it.</source>
-            <translation>Akun ini sudah dijadwalkan untuk dihapus. Semuanya akan dihapus permanen pada {date}. Masuk di terra-lab.ai untuk membatalkannya.</translation>
-        </message>
-        <message>
-            <location filename="src/api/account.py" />
             <source>This account is already scheduled for deletion. Sign in on terra-lab.ai to cancel it.</source>
             <translation>Akun ini sudah dijadwalkan untuk dihapus. Masuk di terra-lab.ai untuk membatalkannya.</translation>
-        </message>
-        <message>
-            <location filename="src/api/account.py" />
-            <source>This computer is not signed in to that account. Sign in again, then delete it.</source>
-            <translation>Komputer ini belum masuk ke akun tersebut. Masuk lagi, lalu hapus akun itu.</translation>
-        </message>
-        <message>
-            <location filename="src/api/account.py" />
-            <source>This sign-in code has expired. Click Cancel, then Sign in to get a new one.</source>
-            <translation>Kode masuk ini telah kedaluwarsa. Klik Batal, lalu Masuk untuk mendapatkan kode baru.</translation>
         </message>
         <message>
             <location filename="src/api/account.py" />
@@ -2462,21 +2326,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         </message>
         <message>
             <location filename="src/api/account.py" />
-            <source>Your account is scheduled for deletion. Everything is erased for good on {date}. Until then, sign in on terra-lab.ai to cancel it.</source>
-            <translation>Akun Anda dijadwalkan untuk dihapus. Semuanya akan dihapus permanen pada {date}. Sebelum itu, masuk di terra-lab.ai untuk membatalkannya.</translation>
-        </message>
-        <message>
-            <location filename="src/api/account.py" />
-            <source>Your account is scheduled for deletion. Until the grace period ends, sign in on terra-lab.ai to cancel it.</source>
-            <translation>Akun Anda dijadwalkan untuk dihapus. Sebelum masa tenggang berakhir, masuk di terra-lab.ai untuk membatalkannya.</translation>
-        </message>
-        <message>
-            <location filename="src/api/account.py" />
-            <source>Your plan is already running on its maximum number of computers. Close AI Agent on one of them, then try again.</source>
-            <translation>Paket Anda sudah digunakan di jumlah komputer maksimum. Tutup AI Agent di salah satunya, lalu coba lagi.</translation>
-        </message>
-        <message>
-            <location filename="src/api/account.py" />
             <source>Your subscription is not active. Open your TerraLab dashboard, then try again.</source>
             <translation>Langganan Anda tidak aktif. Buka dasbor TerraLab Anda, lalu coba lagi.</translation>
         </message>
@@ -2487,11 +2336,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Unexpected response from the server. Please try again.</source>
             <translation>Respons tak terduga dari server. Coba lagi.</translation>
-        </message>
-        <message>
-            <location filename="src/api/account.py" />
-            <source>You are signed in on this computer, but QGIS cannot read your sign-in until you enter its master password. Click Sign in to enter it.</source>
-            <translation>Anda sudah masuk di komputer ini, tetapi QGIS tidak dapat membaca status masuk sampai Anda memasukkan master password. Klik Masuk untuk memasukkannya.</translation>
         </message>
         <message>
             <source>Signed in (from {}).</source>
@@ -2508,14 +2352,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Link copied: paste it in your browser.</source>
             <translation>Tautan disalin: tempel di browser Anda.</translation>
-        </message>
-        <message>
-            <source>Still waiting for the sign-in page. No browser? Click Open browser: it also copies the link, to paste in your browser.</source>
-            <translation>Masih menunggu halaman masuk. Tidak ada browser? Klik Buka browser: tautan juga ikut disalin, lalu tempel di browser Anda.</translation>
-        </message>
-        <message>
-            <source>QGIS could not save your sign-in on this computer. Click Sign in to try again.</source>
-            <translation>QGIS tidak dapat menyimpan proses masuk Anda di komputer ini. Klik Masuk untuk mencoba lagi.</translation>
         </message>
         <message>
             <source>Already scheduled for deletion: everything is erased on {date}. Sign in on terra-lab.ai to cancel.</source>
@@ -2586,11 +2422,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         </message>
         <message>
             <location filename="src/ui/account_settings_dialog.py" />
-            <source>Copy email</source>
-            <translation>Salin email</translation>
-        </message>
-        <message>
-            <location filename="src/ui/account_settings_dialog.py" />
             <source>Free plan</source>
             <translation>Paket gratis</translation>
         </message>
@@ -2608,11 +2439,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <location filename="src/ui/account_settings_dialog.py" />
             <source>Pro plan</source>
             <translation>Paket Pro</translation>
-        </message>
-        <message>
-            <location filename="src/ui/account_settings_dialog.py" />
-            <source>Resets {date}</source>
-            <translation>Diatur ulang pada {date}</translation>
         </message>
         <message>
             <location filename="src/ui/account_settings_dialog.py" />
@@ -2643,11 +2469,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <location filename="src/ui/account_settings_dialog.py" />
             <source>You can sign back in anytime from QGIS.</source>
             <translation>Anda dapat masuk kembali kapan saja dari QGIS.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/account_settings_dialog.py" />
-            <source>{used} tasks this month</source>
-            <translation>{used} tugas bulan ini</translation>
         </message>
     </context>
     <context>
@@ -2689,26 +2510,12 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         </message>
         <message>
             <location filename="src/ui/dock/activation_state.py" />
-            <source>Sign in via your browser to start using AI Agent</source>
-            <translation>Masuk melalui browser Anda untuk mulai menggunakan AI Agent</translation>
-        </message>
-        <message>
-            <location filename="src/ui/dock/activation_state.py" />
             <source>Waiting for your browser sign-in...</source>
             <translation>Menunggu proses masuk di browser Anda...</translation>
         </message>
         <message>
-            <location filename="src/ui/dock/activation_state.py" />
-            <source>You are signed in.</source>
-            <translation>Anda sudah masuk.</translation>
-        </message>
-        <message>
             <source>Your AI agent inside QGIS</source>
             <translation>Agen AI Anda di dalam QGIS</translation>
-        </message>
-        <message>
-            <source>Only type a code you see on terra-lab.ai, on a page you opened from this QGIS.</source>
-            <translation>Ketik hanya kode yang Anda lihat di terra-lab.ai, di halaman yang Anda buka dari QGIS ini.</translation>
         </message>
         <message>
             <source>Sign in</source>
@@ -2719,28 +2526,12 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Ketik kode yang muncul di browser Anda:</translation>
         </message>
         <message>
-            <source>Ask it to load data, style layers, run analyses or edit features.</source>
-            <translation>Minta AI Agent untuk memuat data, mengatur gaya layer, menjalankan analisis, atau mengedit fitur.</translation>
-        </message>
-        <message>
-            <source>Free. Opens your browser, takes about 15 seconds.</source>
-            <translation>Gratis. Membuka browser Anda, sekitar 15 detik.</translation>
-        </message>
-        <message>
-            <source>Sign in or create an account</source>
-            <translation>Masuk atau buat akun</translation>
-        </message>
-        <message>
             <source>Opens your browser, takes about 15 seconds</source>
             <translation>Membuka browser Anda, butuh sekitar 15 detik</translation>
         </message>
         <message>
             <source>Sign in or create a free account</source>
             <translation>Masuk atau buat akun gratis</translation>
-        </message>
-        <message>
-            <source>The AI agent loads data, styles layers, runs analyses and edits features for you.</source>
-            <translation>AI agent memuat data, mengatur gaya layer, menjalankan analisis, dan mengedit fitur untuk Anda.</translation>
         </message>
         <message>
             <source>Loads data, styles layers, runs analyses and edits features for you.</source>
@@ -2870,14 +2661,21 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <source>Show on map</source>
             <translation>Tampilkan di peta</translation>
         </message>
+        <message>
+            <source>1 object</source>
+            <translation>1 objek</translation>
+        </message>
+        <message>
+            <source>{n} km²</source>
+            <translation>{n} km²</translation>
+        </message>
+        <message>
+            <source>{n} objects</source>
+            <translation>{n} objek</translation>
+        </message>
     </context>
     <context>
         <name>AgentBubble</name>
-        <message>
-            <location filename="src/ui/bubbles.py" />
-            <source>Agent</source>
-            <translation>Agen</translation>
-        </message>
         <message>
             <source>Undo</source>
             <translation>Urungkan</translation>
@@ -2934,28 +2732,12 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
     <context>
         <name>AgentController</name>
         <message>
-            <source>Before changes</source>
-            <translation>Sebelum perubahan</translation>
-        </message>
-        <message>
-            <source>Intermediate</source>
-            <translation>Antara</translation>
-        </message>
-        <message>
             <source>Readable</source>
             <translation>Mudah dibaca</translation>
         </message>
         <message>
             <source>layer names</source>
             <translation>nama layer</translation>
-        </message>
-        <message>
-            <source>questions</source>
-            <translation>pertanyaan</translation>
-        </message>
-        <message>
-            <source>reply language</source>
-            <translation>bahasa balasan</translation>
         </message>
         <message>
             <source>response style</source>
@@ -2985,16 +2767,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Proses AI Agent selesai.</translation>
         </message>
         <message>
-            <location filename="src/core/controller_actions.py" />
-            <source>Add a data file</source>
-            <translation>Tambahkan file data</translation>
-        </message>
-        <message>
-            <location filename="src/core/controller_actions.py" />
-            <source>Data files (*.gpkg *.geojson *.json *.shp *.csv *.tif *.tiff *.kml *.kmz *.zip);;All files (*)</source>
-            <translation>File data (*.gpkg *.geojson *.json *.shp *.csv *.tif *.tiff *.kml *.kmz *.zip);;Semua file (*)</translation>
-        </message>
-        <message>
             <location filename="src/core/controller.py" />
             <source>No layer, feature or file changed</source>
             <translation>Tidak ada layer, feature, atau file yang berubah</translation>
@@ -3003,11 +2775,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <location filename="src/core/snapshot_report.py" />
             <source>Layer order or groups changed</source>
             <translation>Urutan layer atau grup berubah</translation>
-        </message>
-        <message>
-            <location filename="src/core/controller_actions.py" />
-            <source>Nothing to add: open a layer first.</source>
-            <translation>Tidak ada yang ditambahkan: buka layer terlebih dahulu.</translation>
         </message>
         <message>
             <location filename="src/core/controller_actions.py" />
@@ -3086,10 +2853,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Layer kerja</translation>
         </message>
         <message>
-            <source>Your changes since this point could not be saved, so nothing was restored. Save the project and try again.</source>
-            <translation>Perubahan Anda sejak titik ini tidak dapat disimpan, jadi tidak ada yang dipulihkan. Simpan proyek dan coba lagi.</translation>
-        </message>
-        <message>
             <source>Reconnected. Checking how the run ended...</source>
             <translation>Terhubung kembali. Memeriksa bagaimana proses berakhir...</translation>
         </message>
@@ -3120,18 +2883,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         </message>
         <message>
             <location filename="src/core/controller_runs.py" />
-            <source>The message could not be sent. Retry, or reload the plugin if it keeps failing.</source>
-            <translation>Pesan tidak dapat dikirim. Coba lagi, atau muat ulang plugin jika terus gagal.</translation>
-        </message>
-        <message>
-            <location filename="src/core/controller_runs.py" />
             <source>This message can no longer be sent again.</source>
             <translation>Pesan ini tidak dapat dikirim lagi.</translation>
-        </message>
-        <message>
-            <location filename="src/core/controller_actions.py" />
-            <source>This point belongs to an unsaved project that was closed, so it cannot be restored here.</source>
-            <translation>Titik ini milik proyek yang belum disimpan dan telah ditutup, sehingga tidak dapat dipulihkan di sini.</translation>
         </message>
         <message>
             <location filename="src/core/controller_actions.py" />
@@ -3179,20 +2932,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Urungkan</translation>
         </message>
         <message>
-            <source>Your unsaved edits on {layer} could not be saved, so nothing was restored. Save or discard them in QGIS, then try again.</source>
-            <translation>Perubahan yang belum disimpan pada {layer} tidak dapat disimpan, jadi tidak ada yang dipulihkan. Simpan atau buang perubahan tersebut di QGIS, lalu coba lagi.</translation>
-        </message>
-        <message>
-            <source>{layer} could not be copied before its unsaved edits were saved, so nothing was restored. Save or discard the edits in QGIS, then try again.</source>
-            <translation>{layer} tidak dapat disalin sebelum perubahannya yang belum disimpan disimpan, jadi tidak ada yang dipulihkan. Simpan atau buang perubahan tersebut di QGIS, lalu coba lagi.</translation>
-        </message>
-        <message>
             <source>No internet connection. Retrying.</source>
             <translation>Tidak ada koneksi internet. Mencoba lagi.</translation>
-        </message>
-        <message>
-            <source>Not connected to TerraLab, so nothing was sent. Reconnecting now: your message is kept, and Retry sends it once the connection is back.</source>
-            <translation>Tidak terhubung ke TerraLab, jadi tidak ada yang terkirim. Menyambung kembali sekarang: pesan Anda tetap tersimpan, dan Coba lagi akan mengirimnya setelah koneksi pulih.</translation>
         </message>
         <message>
             <source>Not connected to TerraLab. Retry once the connection is back.</source>
@@ -3207,32 +2948,12 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Ulangi</translation>
         </message>
         <message>
-            <source>Stopped. The version before this request is no longer kept, so nothing was undone.</source>
-            <translation>Dihentikan. Versi sebelum permintaan ini tidak lagi disimpan, jadi tidak ada yang dibatalkan.</translation>
-        </message>
-        <message>
             <source>TerraLab is restarting. Your task will resume.</source>
             <translation>TerraLab sedang memulai ulang. Tugas Anda akan dilanjutkan.</translation>
         </message>
         <message>
             <source>TerraLab reported an error.</source>
             <translation>TerraLab melaporkan kesalahan.</translation>
-        </message>
-        <message>
-            <source>TerraLab stopped answering. The run was ended, you can retry it.</source>
-            <translation>TerraLab berhenti merespons. Proses diakhiri, Anda bisa mencobanya lagi.</translation>
-        </message>
-        <message>
-            <source>The connection dropped and TerraLab no longer has this run. You can retry it.</source>
-            <translation>Koneksi terputus dan TerraLab tidak lagi memiliki proses ini. Anda bisa mencobanya lagi.</translation>
-        </message>
-        <message>
-            <source>The connection to TerraLab was lost and did not come back. The run was ended, you can retry it once you are online.</source>
-            <translation>Koneksi ke TerraLab terputus dan tidak pulih. Proses diakhiri, Anda bisa mencobanya lagi setelah online.</translation>
-        </message>
-        <message>
-            <source>The message could not be sent: the connection to TerraLab is down.</source>
-            <translation>Pesan tidak dapat dikirim: koneksi ke TerraLab terputus.</translation>
         </message>
         <message>
             <source>The run ended without a summary from TerraLab.</source>
@@ -3247,36 +2968,12 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Seimbang</translation>
         </message>
         <message>
-            <source>Beginner</source>
-            <translation>Pemula</translation>
-        </message>
-        <message>
             <source>Concise</source>
             <translation>Ringkas</translation>
         </message>
         <message>
             <source>Detailed</source>
             <translation>Terperinci</translation>
-        </message>
-        <message>
-            <source>Expert</source>
-            <translation>Ahli</translation>
-        </message>
-        <message>
-            <source>GIS experience</source>
-            <translation>Pengalaman GIS</translation>
-        </message>
-        <message>
-            <source>Imperial</source>
-            <translation>Imperial</translation>
-        </message>
-        <message>
-            <source>Metric</source>
-            <translation>Metrik</translation>
-        </message>
-        <message>
-            <source>Rarely</source>
-            <translation>Jarang</translation>
         </message>
         <message>
             <source>Temporary file in the AI Agent's scratch folder. Saving the project stores it beside the project.</source>
@@ -3299,52 +2996,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Versi {file} milik Anda tidak dapat disimpan di Map history, jadi tidak ada yang dipulihkan.</translation>
         </message>
         <message>
-            <source>Still saving {layers}. Nothing was changed: try again in a few seconds.</source>
-            <translation>Masih menyimpan {layers}. Tidak ada yang diubah: coba lagi dalam beberapa detik.</translation>
-        </message>
-        <message>
             <source>a temporary layer</source>
             <translation>lapisan sementara</translation>
-        </message>
-        <message>
-            <source>Nothing is kept about this project yet.</source>
-            <translation>Belum ada yang disimpan tentang proyek ini.</translation>
-        </message>
-        <message>
-            <source>Project memory</source>
-            <translation>Memori proyek</translation>
-        </message>
-        <message>
-            <source>Project memory cleared.</source>
-            <translation>Memori proyek dihapus.</translation>
-        </message>
-        <message>
-            <source>Clear what the AI agent remembers about this project?</source>
-            <translation>Hapus apa yang diingat AI agent tentang proyek ini?</translation>
-        </message>
-        <message>
-            <source>Save the project first: its memory is kept under the project file.</source>
-            <translation>Simpan proyek dulu: memorinya disimpan bersama file proyek.</translation>
-        </message>
-        <message>
-            <source>The AI agent is not connected. Try again in a moment.</source>
-            <translation>AI agent tidak terhubung. Coba lagi sebentar lagi.</translation>
-        </message>
-        <message>
-            <source>Nothing was changed: the file of {layer} is read-only. Make it writable, then go back again.</source>
-            <translation>Tidak ada yang berubah: file {layer} bersifat hanya-baca. Buat agar dapat ditulis, lalu mundur lagi.</translation>
-        </message>
-        <message>
-            <source>Nothing was changed: {layer} is in use by another program. Close it there, then go back again.</source>
-            <translation>Tidak ada yang berubah: {layer} sedang digunakan program lain. Tutup di sana, lalu mundur lagi.</translation>
-        </message>
-        <message>
-            <source>Nothing was changed: {layer} is open in {program}. Close it there, then go back again.</source>
-            <translation>Tidak ada yang berubah: {layer} terbuka di {program}. Tutup di sana, lalu mundur lagi.</translation>
-        </message>
-        <message>
-            <source>QGIS closed while going back to an earlier step: some files are at that step and others are not. Open Map history and go back to that step again to finish. It may list those files as your own changes: they are the unfinished step.</source>
-            <translation>QGIS tertutup saat mundur ke langkah sebelumnya: sebagian file berada di langkah itu dan sebagian lagi tidak. Buka Riwayat peta dan mundur ke langkah itu lagi untuk menyelesaikannya. File tersebut mungkin tercantum sebagai perubahan Anda sendiri: itu adalah langkah yang belum selesai.</translation>
         </message>
         <message>
             <source>{n} more files are in the same case.</source>
@@ -3361,10 +3014,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Thanks. Your note went with the crash report.</source>
             <translation>Terima kasih. Catatan Anda ikut terkirim bersama laporan crash.</translation>
-        </message>
-        <message>
-            <source>{layer} lost its file, and QGIS closes when it saves a project that holds it, so nothing was restored. Remove {layer} from the project, or put its file back and turn its editing on and off once, then try again.</source>
-            <translation>{layer} kehilangan filenya, dan QGIS tertutup saat menyimpan proyek yang memuatnya, jadi tidak ada yang dipulihkan. Hapus {layer} dari proyek, atau kembalikan filenya lalu aktifkan dan nonaktifkan pengeditannya satu kali, kemudian coba lagi.</translation>
         </message>
         <message>
             <source>Your note could not be added to the crash report.</source>
@@ -3446,33 +3095,21 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <source>{layer} lost its file, and saving would close QGIS, so nothing was restored. Remove {layer}, or put its file back and toggle its editing once, then retry.</source>
             <translation>{layer} kehilangan filenya, dan menyimpan akan menutup QGIS, jadi tidak ada yang dipulihkan. Hapus {layer}, atau kembalikan filenya dan alihkan penyuntingannya sekali, lalu coba lagi.</translation>
         </message>
+        <message>
+            <source>Export this chat</source>
+            <translation>Ekspor chat ini</translation>
+        </message>
+        <message>
+            <source>Markdown (*.md)</source>
+            <translation>Markdown (*.md)</translation>
+        </message>
     </context>
     <context>
         <name>AgentSession</name>
         <message>
             <location filename="src/core/session.py" />
-            <source>A gateway blocked the connection (HTTP {code}). If this network shows a sign-in page, open it in your browser first.</source>
-            <translation>Gateway memblokir koneksi (HTTP {code}). Jika jaringan ini menampilkan halaman masuk, buka halaman tersebut di browser Anda terlebih dahulu.</translation>
-        </message>
-        <message>
-            <location filename="src/core/session.py" />
-            <source>The proxy asks for a login. Set the proxy user and password in QGIS (Settings &gt; Options &gt; Network).</source>
-            <translation>Diperlukan login untuk proxy. Atur pengguna dan kata sandi proxy di QGIS (Settings &gt; Options &gt; Network).</translation>
-        </message>
-        <message>
-            <location filename="src/core/session.py" />
-            <source>The proxy set in QGIS (Settings &gt; Options &gt; Network) cannot be reached.</source>
-            <translation>Tidak dapat menjangkau proxy yang diatur di QGIS (Settings &gt; Options &gt; Network).</translation>
-        </message>
-        <message>
-            <location filename="src/core/session.py" />
             <source>The server URL in the plugin settings is not valid.</source>
             <translation>URL server di pengaturan plugin tidak valid.</translation>
-        </message>
-        <message>
-            <location filename="src/core/session.py" />
-            <source>The server certificate could not be verified. If your network inspects secure traffic, add its certificate in QGIS (Settings &gt; Options &gt; Authentication).</source>
-            <translation>Sertifikat server tidak dapat diverifikasi. Jika jaringan Anda memeriksa lalu lintas terenkripsi, tambahkan sertifikatnya di QGIS (Settings &gt; Options &gt; Authentication).</translation>
         </message>
         <message>
             <location filename="src/core/session.py" />
@@ -3485,22 +3122,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Server tidak menjawab tepat waktu.</translation>
         </message>
         <message>
-            <location filename="src/core/session.py" />
-            <source>The server name could not be resolved. Check your internet connection.</source>
-            <translation>Nama server tidak ditemukan. Periksa koneksi internet Anda.</translation>
-        </message>
-        <message>
-            <location filename="src/core/session.py" />
-            <source>The server redirected the connection (HTTP {code}). Check the server URL in the plugin settings.</source>
-            <translation>Server mengalihkan koneksi (HTTP {code}). Periksa URL server di pengaturan plugin.</translation>
-        </message>
-        <message>
             <source>Session expired. Sign in again to continue.</source>
             <translation>Sesi berakhir. Masuk lagi untuk melanjutkan.</translation>
-        </message>
-        <message>
-            <source>This version of AI Agent is no longer supported. Update the plugin to continue.</source>
-            <translation>Versi AI Agent ini tidak lagi didukung. Perbarui plugin untuk melanjutkan.</translation>
         </message>
         <message>
             <source>Can't reach TerraLab. Retrying.</source>
@@ -3639,11 +3262,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Pengaturan dikembalikan</translation>
         </message>
         <message>
-            <location filename="src/ui/chat_panel.py" />
-            <source>Give the AI agent a task in QGIS...</source>
-            <translation>Beri agen AI tugas di QGIS...</translation>
-        </message>
-        <message>
             <location filename="src/ui/chat_panel_layout.py" />
             <source>Conversation compacted</source>
             <translation>Percakapan diringkas</translation>
@@ -3674,11 +3292,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Tambahkan beberapa kata: apa yang harus dilakukan agen dengan ini?</translation>
         </message>
         <message>
-            <location filename="src/ui/chat_panel_layout.py" />
-            <source>Keep working with Pro</source>
-            <translation>Terus bekerja dengan Pro</translation>
-        </message>
-        <message>
             <source>Nothing could be added from that drop.</source>
             <translation>Tidak ada yang dapat ditambahkan dari tindakan seret-lepas itu.</translation>
         </message>
@@ -3695,10 +3308,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Menunggu persetujuan Anda</translation>
         </message>
         <message>
-            <source>Added to memory: {0}</source>
-            <translation>Ditambahkan ke memori: {0}</translation>
-        </message>
-        <message>
             <source>Not answered</source>
             <translation>Belum dijawab</translation>
         </message>
@@ -3713,10 +3322,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Send this message now</source>
             <translation>Kirim pesan ini sekarang</translation>
-        </message>
-        <message>
-            <source>The AI agent now reads the earlier exchanges as a shorter record that keeps your requests and what it made.</source>
-            <translation>Agen kini membaca percakapan sebelumnya dalam bentuk catatan yang lebih ringkas, tetap memuat permintaan Anda dan apa yang telah dibuatnya.</translation>
         </message>
         <message>
             <source>{lead} · sent when the AI agent finishes</source>
@@ -3811,10 +3416,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>{n} layer tidak dapat dipulihkan</translation>
         </message>
         <message>
-            <source>Reply to the question...</source>
-            <translation>Balas pertanyaan...</translation>
-        </message>
-        <message>
             <source>Waiting for the install</source>
             <translation>Menunggu instalasi</translation>
         </message>
@@ -3841,10 +3442,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Undo anyway</source>
             <translation>Tetap urungkan</translation>
-        </message>
-        <message>
-            <source>Undo would put back the AI agent's version over your changes. Your version stays in Map history as Your edits.</source>
-            <translation>Mengurungkan akan mengembalikan versi AI agent dan menimpa perubahan Anda. Versi Anda tetap ada di Riwayat peta sebagai Suntingan Anda.</translation>
         </message>
         <message>
             <source>You changed {file} by hand</source>
@@ -3910,6 +3507,14 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <source>Undo would put the AI agent's version over your changes. Yours stays in Map history as Your edits.</source>
             <translation>Urungkan akan menempatkan versi agen AI di atas perubahan Anda. Versi Anda tetap ada di Riwayat peta sebagai Suntingan Anda.</translation>
         </message>
+        <message>
+            <source>Regenerate the image "{name}"</source>
+            <translation>Buat ulang gambar "{name}"</translation>
+        </message>
+        <message>
+            <source>Working</source>
+            <translation>Bekerja</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3961,6 +3566,22 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Get Pro</source>
             <translation>Dapatkan Pro</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Batal</translation>
+        </message>
+        <message>
+            <source>Delete chat</source>
+            <translation>Hapus chat</translation>
+        </message>
+        <message>
+            <source>Delete chat?</source>
+            <translation>Hapus chat?</translation>
+        </message>
+        <message>
+            <source>This deletes "{title}" and the project versions saved with it. It cannot be undone.</source>
+            <translation>Ini menghapus "{title}" dan versi proyek yang disimpan bersamanya. Tindakan ini tidak dapat dibatalkan.</translation>
         </message>
     </context>
     <context>
@@ -4056,11 +3677,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         </message>
         <message>
             <location filename="src/ui/composer.py" />
-            <source>Give the AI agent a task in QGIS...</source>
-            <translation>Beri agen AI tugas di QGIS...</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
             <source>No image in the clipboard.</source>
             <translation>Tidak ada gambar di clipboard.</translation>
         </message>
@@ -4083,11 +3699,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <location filename="src/ui/composer.py" />
             <source>Stop the run</source>
             <translation>Hentikan proses</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
-            <source>That does not read like a task yet. Say what you want in a sentence.</source>
-            <translation>Ini belum berupa tugas. Jelaskan apa yang Anda inginkan dalam satu kalimat.</translation>
         </message>
         <message>
             <source>You can attach up to {n} items.</source>
@@ -4125,16 +3736,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         </message>
         <message>
             <location filename="src/ui/composer.py" />
-            <source>These attachments are too large to send in one message. Remove {name} or another one.</source>
-            <translation>Lampiran ini terlalu besar untuk dikirim dalam satu pesan. Hapus {name} atau lampiran lain.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
-            <source>This message is {n} characters long, over the {cap} one message can carry. Shorten it.</source>
-            <translation>Pesan ini {n} karakter, melebihi batas {cap} karakter per pesan. Persingkat pesan Anda.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
             <source>Unlock this effort level with Pro.</source>
             <translation>Buka tingkat upaya ini dengan Pro.</translation>
         </message>
@@ -4169,20 +3770,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Antrean</translation>
         </message>
         <message>
-            <source>Queue it: the AI agent reads it at its next step (Enter)</source>
-            <translation>Masukkan ke antrean: agen membacanya pada langkah berikutnya (Enter)</translation>
-        </message>
-        <message>
             <source>The queue holds 5 messages. Send or remove one first.</source>
             <translation>Antrean menampung 5 pesan. Kirim atau hapus satu terlebih dahulu.</translation>
-        </message>
-        <message>
-            <source>Your message stays here and goes out as soon as the connection is back.</source>
-            <translation>Pesan Anda tetap berada di sini dan akan terkirim segera setelah koneksi kembali.</translation>
-        </message>
-        <message>
-            <source>Can't reach TerraLab. Press to retry now; your message is kept.</source>
-            <translation>Tidak dapat terhubung ke TerraLab. Tekan untuk mencoba lagi sekarang; pesan Anda tetap tersimpan.</translation>
         </message>
         <message>
             <source>Can't reach TerraLab. Retrying now.</source>
@@ -4193,24 +3782,12 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Tidak dapat terhubung ke TerraLab. Mencoba lagi.</translation>
         </message>
         <message>
-            <source>Can't reach TerraLab. Retrying. Your message stays here and goes out as soon as the connection is back.</source>
-            <translation>Tidak dapat terhubung ke TerraLab. Mencoba lagi. Pesan Anda tetap di sini dan terkirim begitu koneksi pulih.</translation>
-        </message>
-        <message>
-            <source>Connecting to TerraLab. Your message goes out as soon as the connection is up.</source>
-            <translation>Menyambung ke TerraLab. Pesan Anda terkirim begitu koneksi tersambung.</translation>
-        </message>
-        <message>
             <source>Connecting to TerraLab...</source>
             <translation>Menyambung ke TerraLab...</translation>
         </message>
         <message>
             <source>Add files from your computer</source>
             <translation>Tambahkan file dari komputer Anda</translation>
-        </message>
-        <message>
-            <source>Add files or one of this project's layers. A layer can also be dragged from the Layers panel; Ctrl+V pastes a picture.</source>
-            <translation>Tambahkan file atau salah satu layer proyek ini. Layer juga dapat diseret dari panel Layers; Ctrl+V menempelkan gambar.</translation>
         </message>
         <message>
             <source>Send this as it is?</source>
@@ -4223,39 +3800,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Ask or describe a task in QGIS</source>
             <translation>Tanyakan atau jelaskan tugas di QGIS</translation>
-        </message>
-        <message>
-            <source>Done: write what I said (Enter)</source>
-            <translation>Selesai: tulis ucapan saya (Enter)</translation>
-        </message>
-        <message>
-            <source>Finish dictation</source>
-            <translation>Selesaikan dikte</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
-            <source>{name} was removed from the project</source>
-            <translation>{name} dihapus dari proyek</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
-            <source>{name} is now called {new}</source>
-            <translation>{name} sekarang bernama {new}</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
-            <source>{names} were removed from the project</source>
-            <translation>{names} dihapus dari proyek</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
-            <source>{n} layers named here were removed or renamed</source>
-            <translation>{n} layer yang disebut di sini dihapus atau diganti namanya</translation>
-        </message>
-        <message>
-            <location filename="src/ui/composer.py" />
-            <source>Sent as plain words: the AI agent gets no link to the layer.</source>
-            <translation>Dikirim sebagai teks biasa: agen AI tidak mendapat tautan ke layer.</translation>
         </message>
         <message>
             <location filename="src/ui/composer.py" />
@@ -4334,6 +3878,14 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <source>Your message is kept and goes out once the connection is back.</source>
             <translation>Pesan Anda tersimpan dan terkirim setelah koneksi kembali.</translation>
         </message>
+        <message>
+            <source>Stop and send what I said (Enter)</source>
+            <translation>Berhenti dan kirim yang saya ucapkan (Enter)</translation>
+        </message>
+        <message>
+            <source>Stop dictation and send</source>
+            <translation>Hentikan dikte dan kirim</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -4352,12 +3904,16 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Sumber data</translation>
         </message>
         <message>
-            <source>Type to search layers, data sources and QGIS plugins</source>
-            <translation>Ketik untuk mencari layer, sumber data, dan plugin QGIS</translation>
-        </message>
-        <message>
             <source>Message AI Agent</source>
             <translation>Kirim pesan ke AI Agent</translation>
+        </message>
+        <message>
+            <source>Tools</source>
+            <translation>Tool</translation>
+        </message>
+        <message>
+            <source>Type to search layers, tools, data sources and plugins</source>
+            <translation>Ketik untuk mencari layer, tool, sumber data, dan plugin</translation>
         </message>
     </context>
     <context>
@@ -4398,11 +3954,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         </message>
         <message>
             <location filename="src/ui/connector_page.py" />
-            <source>Nothing. Open data, no account and no key.</source>
-            <translation>Tidak ada. Data terbuka, tanpa akun dan tanpa kunci.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/connector_page.py" />
             <source>Terms</source>
             <translation>Ketentuan</translation>
         </message>
@@ -4410,20 +3961,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <location filename="src/ui/connector_page.py" />
             <source>Website</source>
             <translation>Situs web</translation>
-        </message>
-        <message>
-            <location filename="src/ui/connector_page.py" />
-            <source>What it needs</source>
-            <translation>Yang dibutuhkan</translation>
-        </message>
-        <message>
-            <location filename="src/ui/connector_page.py" />
-            <source>Your own account with the provider: it will ask for a key.</source>
-            <translation>Akun Anda sendiri di penyedia: Anda akan diminta memasukkan kunci.</translation>
-        </message>
-        <message>
-            <source>Nothing, but it is run by volunteers. Expect it to be slower or stricter about how much you can ask for.</source>
-            <translation>Tidak ada, tetapi layanan ini dikelola oleh sukarelawan. Layanan bisa lebih lambat atau lebih ketat membatasi jumlah permintaan Anda.</translation>
         </message>
         <message>
             <source>Data sources</source>
@@ -4458,10 +3995,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Dataset ({n})</translation>
         </message>
         <message>
-            <source>Held by TerraLab's server, you need none</source>
-            <translation>Dipegang oleh server TerraLab, Anda tidak perlu apa pun</translation>
-        </message>
-        <message>
             <source>Key</source>
             <translation>Kunci</translation>
         </message>
@@ -4482,14 +4015,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Coba di obrolan</translation>
         </message>
         <message>
-            <source>All %n</source>
-            <translation>Semua %n</translation>
-        </message>
-        <message>
-            <source>Examples with this source</source>
-            <translation>Contoh dengan sumber ini</translation>
-        </message>
-        <message>
             <source>Fewer</source>
             <translation>Lebih sedikit</translation>
         </message>
@@ -4502,12 +4027,72 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Lainnya di {shelf}</translation>
         </message>
         <message>
-            <source>{first} and %n more licences</source>
-            <translation>{first} dan %n lisensi lainnya</translation>
+            <source>1 dataset</source>
+            <translation>1 dataset</translation>
         </message>
         <message>
-            <source>Free, but run by volunteers: expect it slower or stricter on limits.</source>
-            <translation>Gratis, tetapi dijalankan sukarelawan: harapkan lebih lambat atau batas lebih ketat.</translation>
+            <source>Access</source>
+            <translation>Akses</translation>
+        </message>
+        <message>
+            <source>Click any dataset to load in chat</source>
+            <translation>Klik dataset mana pun untuk memuatnya di chat</translation>
+        </message>
+        <message>
+            <source>Datasets ({shown} of {total})</source>
+            <translation>Dataset ({shown} dari {total})</translation>
+        </message>
+        <message>
+            <source>Filter datasets...</source>
+            <translation>Filter dataset...</translation>
+        </message>
+        <message>
+            <source>Filter {n} datasets...</source>
+            <translation>Filter {n} dataset...</translation>
+        </message>
+        <message>
+            <source>Free, run by volunteers: may be slower or rate-limited.</source>
+            <translation>Gratis, dijalankan sukarelawan: bisa lebih lambat atau dibatasi.</translation>
+        </message>
+        <message>
+            <source>Included automatically by AI Agent.</source>
+            <translation>Disertakan otomatis oleh AI Agent.</translation>
+        </message>
+        <message>
+            <source>Load {dataset} for my current map area</source>
+            <translation>Muat {dataset} untuk area peta saya saat ini</translation>
+        </message>
+        <message>
+            <source>No dataset matches this filter.</source>
+            <translation>Tidak ada dataset yang cocok dengan filter ini.</translation>
+        </message>
+        <message>
+            <source>Quick start</source>
+            <translation>Mulai cepat</translation>
+        </message>
+        <message>
+            <source>See %n examples using {source}</source>
+            <translation>Lihat %n contoh dengan {source}</translation>
+        </message>
+        <message>
+            <source>See 1 example using {source}</source>
+            <translation>Lihat 1 contoh dengan {source}</translation>
+        </message>
+        <message>
+            <source>Show fewer</source>
+            <translation>Tampilkan lebih sedikit</translation>
+        </message>
+        <message>
+            <source>Show {step} more ({remaining} remaining)</source>
+            <translation>Tampilkan {step} lagi (sisa {remaining})</translation>
+        </message>
+        <message>
+            <source>Uses your own provider account.</source>
+            <translation>Memakai akun penyedia Anda sendiri.</translation>
+        </message>
+        <message>
+            <source>{n} datasets</source>
+            <translation>{n} dataset</translation>
         </message>
     </context>
     <context>
@@ -4554,10 +4139,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Sumber lainnya</translation>
         </message>
         <message>
-            <source>No data source matches these words. The AI agent may still find the data.</source>
-            <translation>Tidak ada sumber data yang cocok dengan kata-kata ini. Asisten AI mungkin tetap bisa menemukan datanya.</translation>
-        </message>
-        <message>
             <source>See all</source>
             <translation>Lihat semua</translation>
         </message>
@@ -4572,10 +4153,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Search sources, datasets or a country</source>
             <translation>Cari sumber, dataset, atau negara</translation>
-        </message>
-        <message>
-            <source>{sources} sources the AI agent finds and loads by itself: {datasets} datasets in {countries} countries.</source>
-            <translation>{sources} sumber yang ditemukan dan dimuat sendiri oleh AI Agent: {datasets} dataset di {countries} negara.</translation>
         </message>
         <message>
             <source>%n datasets from other providers</source>
@@ -4602,8 +4179,76 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Afrika dan Timur Tengah</translation>
         </message>
         <message>
-            <source>No source matches. The AI agent may still find the data.</source>
-            <translation>Tidak ada sumber yang cocok. Agen AI mungkin tetap menemukan datanya.</translation>
+            <source>1 dataset</source>
+            <translation>1 dataset</translation>
+        </message>
+        <message>
+            <source>1 source</source>
+            <translation>1 sumber</translation>
+        </message>
+        <message>
+            <source>AI Agent accesses these sources automatically</source>
+            <translation>AI Agent mengakses sumber ini secara otomatis</translation>
+        </message>
+        <message>
+            <source>By country</source>
+            <translation>Menurut negara</translation>
+        </message>
+        <message>
+            <source>Click any dataset to load in chat</source>
+            <translation>Klik dataset mana pun untuk memuatnya di chat</translation>
+        </message>
+        <message>
+            <source>Elevation &amp; terrain</source>
+            <translation>Elevasi &amp; medan</translation>
+        </message>
+        <message>
+            <source>In {country}</source>
+            <translation>Di {country}</translation>
+        </message>
+        <message>
+            <source>Load {dataset} for my current map area</source>
+            <translation>Muat {dataset} untuk area peta saya saat ini</translation>
+        </message>
+        <message>
+            <source>Nature &amp; climate</source>
+            <translation>Alam &amp; iklim</translation>
+        </message>
+        <message>
+            <source>No source matches. AI Agent may still find the data.</source>
+            <translation>Tidak ada sumber yang cocok. AI Agent mungkin tetap menemukan datanya.</translation>
+        </message>
+        <message>
+            <source>Nothing to connect or configure. Just ask for what you need in chat.</source>
+            <translation>Tidak perlu menghubungkan atau mengatur apa pun. Cukup minta yang Anda butuhkan di chat.</translation>
+        </message>
+        <message>
+            <source>Open catalogs</source>
+            <translation>Katalog terbuka</translation>
+        </message>
+        <message>
+            <source>Population &amp; census</source>
+            <translation>Populasi &amp; sensus</translation>
+        </message>
+        <message>
+            <source>Satellite &amp; imagery</source>
+            <translation>Satelit &amp; citra</translation>
+        </message>
+        <message>
+            <source>Search {n} datasets, sources or a country</source>
+            <translation>Cari {n} dataset, sumber, atau negara</translation>
+        </message>
+        <message>
+            <source>See all (%n)</source>
+            <translation>Lihat semua (%n)</translation>
+        </message>
+        <message>
+            <source>Worldwide</source>
+            <translation>Seluruh dunia</translation>
+        </message>
+        <message>
+            <source>{n} datasets</source>
+            <translation>{n} dataset</translation>
         </message>
     </context>
     <context>
@@ -4642,11 +4287,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <location filename="src/ui/cards_proposal.py" />
             <source>Proposed changes</source>
             <translation>Usulan perubahan</translation>
-        </message>
-        <message>
-            <location filename="src/ui/cards_proposal.py" />
-            <source>applied {n}</source>
-            <translation>{n} diterapkan</translation>
         </message>
         <message>
             <location filename="src/ui/cards_proposal.py" />
@@ -4755,21 +4395,12 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
     <context>
         <name>EmptyState</name>
         <message>
-            <location filename="src/ui/empty_state.py" />
-            <source>What are we working on?</source>
-            <translation>Apa yang sedang kita kerjakan?</translation>
-        </message>
-        <message>
             <source>Examples</source>
             <translation>Contoh</translation>
         </message>
         <message>
             <source>Tutorial</source>
             <translation>Tutorial</translation>
-        </message>
-        <message>
-            <source>AI can make mistakes. Check its changes.</source>
-            <translation>AI dapat membuat kesalahan. Periksa perubahannya.</translation>
         </message>
         <message>
             <source>Data</source>
@@ -4801,10 +4432,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <location filename="src/ui/cards_run.py" />
             <source>Retry</source>
             <translation>Coba lagi</translation>
-        </message>
-        <message>
-            <source>Update the plugin</source>
-            <translation>Perbarui plugin</translation>
         </message>
         <message>
             <source>Undo and retry</source>
@@ -4857,11 +4484,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         </message>
         <message>
             <location filename="src/ui/header.py" />
-            <source>Open the AI Agent page</source>
-            <translation>Buka halaman AI Agent</translation>
-        </message>
-        <message>
-            <location filename="src/ui/header.py" />
             <source>Settings</source>
             <translation>Pengaturan</translation>
         </message>
@@ -4870,32 +4492,16 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Dapatkan Pro</translation>
         </message>
         <message>
-            <source>See what Pro unlocks</source>
-            <translation>Lihat apa yang dibuka Pro</translation>
-        </message>
-        <message>
             <source>by TerraLab</source>
             <translation>oleh TerraLab</translation>
-        </message>
-        <message>
-            <source>Settings ({email})</source>
-            <translation>Pengaturan ({email})</translation>
         </message>
         <message>
             <source>Map history ({key})</source>
             <translation>Riwayat peta ({key})</translation>
         </message>
         <message>
-            <source>Send feedback</source>
-            <translation>Kirim masukan</translation>
-        </message>
-        <message>
             <source>Free trial</source>
             <translation>Uji coba gratis</translation>
-        </message>
-        <message>
-            <source>Your Pro is set to end. Keep it in one click.</source>
-            <translation>Pro Anda akan berakhir. Pertahankan dengan satu klik.</translation>
         </message>
         <message>
             <source>Keep Pro</source>
@@ -4904,10 +4510,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Open the AI Agent page on terra-lab.ai</source>
             <translation>Buka halaman AI Agent di terra-lab.ai</translation>
-        </message>
-        <message>
-            <source>Your Pro ends on {date}. Keep it in one click.</source>
-            <translation>Pro Anda berakhir pada {date}. Pertahankan dengan satu klik.</translation>
         </message>
         <message>
             <source>AI Agent settings</source>
@@ -5122,6 +4724,14 @@ Click to open its page.</source>
             <translation>{name}
 Klik untuk membuka halamannya.</translation>
         </message>
+        <message>
+            <source>AI Agent tool</source>
+            <translation>Tool AI Agent</translation>
+        </message>
+        <message>
+            <source>QGIS plugin</source>
+            <translation>Plugin QGIS</translation>
+        </message>
     </context>
     <context>
         <name>LearnCard</name>
@@ -5230,22 +4840,8 @@ Klik untuk membuka halamannya.</translation>
         </message>
         <message>
             <location filename="src/api/pairing_poll_task.py" />
-            <source>Sign-in was cancelled in the browser. Click Sign in to try again.</source>
-            <translation>Proses masuk dibatalkan di browser. Klik Masuk untuk mencoba lagi.</translation>
-        </message>
-        <message>
-            <location filename="src/api/pairing_poll_task.py" />
-            <source>This account has no active AI Agent plan. Activate it on terra-lab.ai, then click Sign in again.</source>
-            <translation>Akun ini tidak memiliki paket AI Agent aktif. Aktifkan di terra-lab.ai, lalu klik Masuk lagi.</translation>
-        </message>
-        <message>
-            <location filename="src/api/pairing_poll_task.py" />
             <source>Unexpected response from the server. Please try again.</source>
             <translation>Respons tak terduga dari server. Coba lagi.</translation>
-        </message>
-        <message>
-            <source>Can't reach TerraLab. Check your internet connection, then click Sign in to try again.</source>
-            <translation>Tidak dapat terhubung ke TerraLab. Periksa koneksi internet Anda, lalu klik Masuk untuk mencoba lagi.</translation>
         </message>
         <message>
             <source>Can't reach TerraLab. Check your connection, then click Sign in.</source>
@@ -5286,11 +4882,6 @@ Klik untuk membuka halamannya.</translation>
             <location filename="src/ui/cards_run.py" />
             <source>Needs your approval</source>
             <translation>Perlu persetujuan Anda</translation>
-        </message>
-        <message>
-            <location filename="src/ui/cards_run.py" />
-            <source>Permission</source>
-            <translation>Izin</translation>
         </message>
         <message>
             <location filename="src/ui/cards_run.py" />
@@ -5441,10 +5032,6 @@ Klik untuk membuka halamannya.</translation>
             <translation>Feature {fid}: {values}</translation>
         </message>
         <message>
-            <source>Hatched in red on the map. Its data source stays as it is; nothing is removed yet.</source>
-            <translation>Diarsir merah di peta. Sumber datanya tetap utuh; belum ada yang dihapus.</translation>
-        </message>
-        <message>
             <source>Hatched in red on the map. Nothing is deleted yet.</source>
             <translation>Diarsir merah di peta. Belum ada yang dihapus.</translation>
         </message>
@@ -5455,10 +5042,6 @@ Klik untuk membuka halamannya.</translation>
         <message>
             <source>Hide details</source>
             <translation>Sembunyikan detail</translation>
-        </message>
-        <message>
-            <source>Its features exist only in this project and go with it. Hatched in red on the map; nothing is removed yet.</source>
-            <translation>Fitur-nya hanya ada di proyek ini dan ikut hilang bersamanya. Diarsir merah di peta; belum ada yang dihapus.</translation>
         </message>
         <message>
             <source>Overwrite 1 feature of {layer}</source>
@@ -5516,6 +5099,94 @@ Klik untuk membuka halamannya.</translation>
             <source>Its features live only in this project. Hatched in red; nothing removed yet.</source>
             <translation>Fiturnya hanya ada di proyek ini. Diarsir merah; belum ada yang dihapus.</translation>
         </message>
+        <message>
+            <source>Settings: {settings}</source>
+            <translation>Pengaturan: {settings}</translation>
+        </message>
+        <message>
+            <source>confidence {n}</source>
+            <translation>keyakinan {n}</translation>
+        </message>
+        <message>
+            <source>from {n} m²</source>
+            <translation>mulai dari {n} m²</translation>
+        </message>
+        <message>
+            <source>grown {n} m</source>
+            <translation>diperluas {n} m</translation>
+        </message>
+        <message>
+            <source>holes under {n} m² filled</source>
+            <translation>lubang di bawah {n} m² diisi</translation>
+        </message>
+        <message>
+            <source>right angles</source>
+            <translation>sudut siku-siku</translation>
+        </message>
+        <message>
+            <source>shrunk {n} m</source>
+            <translation>diperkecil {n} m</translation>
+        </message>
+        <message>
+            <source>simplified {n} m</source>
+            <translation>disederhanakan {n} m</translation>
+        </message>
+        <message>
+            <source>up to {n} m²</source>
+            <translation>hingga {n} m²</translation>
+        </message>
+        <message>
+            <source>{low} to {high} m²</source>
+            <translation>{low} hingga {high} m²</translation>
+        </message>
+        <message>
+            <source>A picture of this area is sent to our servers to find the objects.</source>
+            <translation>Gambar area ini dikirim ke server kami untuk menemukan objek.</translation>
+        </message>
+        <message>
+            <source>A picture of this area is sent to our servers to make the image.</source>
+            <translation>Gambar area ini dikirim ke server kami untuk membuat gambar.</translation>
+        </message>
+        <message>
+            <source>In Cloud AI mode, a picture of this area is sent to our servers.</source>
+            <translation>Dalam mode Cloud AI, gambar area ini dikirim ke server kami.</translation>
+        </message>
+        <message>
+            <source>AI image generation</source>
+            <translation>Pembuatan gambar AI</translation>
+        </message>
+        <message>
+            <source>AI object detection</source>
+            <translation>Deteksi objek AI</translation>
+        </message>
+        <message>
+            <source>Picture sent</source>
+            <translation>Gambar terkirim</translation>
+        </message>
+        <message>
+            <source>Zone outlined on the map</source>
+            <translation>Zona yang ditandai di peta</translation>
+        </message>
+        <message>
+            <source>{area} km²</source>
+            <translation>{area} km²</translation>
+        </message>
+        <message>
+            <source>{low} to {high} min</source>
+            <translation>{low}–{high} mnt</translation>
+        </message>
+        <message>
+            <source>{low} to {high} s</source>
+            <translation>{low}–{high} dtk</translation>
+        </message>
+        <message>
+            <source>{n} min</source>
+            <translation>{n} mnt</translation>
+        </message>
+        <message>
+            <source>{n} s</source>
+            <translation>{n} dtk</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5560,11 +5231,6 @@ Klik untuk membuka halamannya.</translation>
         </message>
         <message>
             <location filename="src/ui/permission_chip.py" />
-            <source>The next chat starts in Balanced again.</source>
-            <translation>Chat berikutnya dimulai lagi dalam mode Seimbang.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/permission_chip.py" />
             <source>Turn on Autopilot</source>
             <translation>Aktifkan Autopilot</translation>
         </message>
@@ -5574,17 +5240,8 @@ Klik untuk membuka halamannya.</translation>
             <translation>Aktifkan Autopilot?</translation>
         </message>
         <message>
-            <location filename="src/ui/permission_chip.py" />
-            <source>Undo covers the project, not every file on disk.</source>
-            <translation>Urungkan mencakup proyek, bukan setiap file di disk.</translation>
-        </message>
-        <message>
             <source>Asks before deleting, overwriting, installing or reaching an unknown site.</source>
             <translation>Bertanya sebelum menghapus, menimpa, menginstal, atau mengakses situs yang tidak dikenal.</translation>
-        </message>
-        <message>
-            <source>Deletes layers, overwrites files and runs Python code without asking.</source>
-            <translation>Menghapus layer, menimpa file, dan menjalankan kode Python tanpa bertanya.</translation>
         </message>
         <message>
             <source>Get Pro</source>
@@ -5597,10 +5254,6 @@ Klik untuk membuka halamannya.</translation>
         <message>
             <source>Pro · {price}</source>
             <translation>Pro · {price}</translation>
-        </message>
-        <message>
-            <source>Spending credits or reaching an unknown site still asks first.</source>
-            <translation>Menghabiskan kredit atau mengakses situs yang tidak dikenal tetap meminta izin terlebih dahulu.</translation>
         </message>
         <message>
             <source>Works on its own. Asks only about credits, installs, other plugins and unknown sites.</source>
@@ -5633,10 +5286,6 @@ Klik untuk membuka halamannya.</translation>
         <message>
             <source>Still asks for what matters</source>
             <translation>Tetap bertanya untuk hal penting</translation>
-        </message>
-        <message>
-            <source>The AI agent runs every step without asking, even to delete a layer or run code.</source>
-            <translation>Agen AI menjalankan setiap langkah tanpa bertanya, bahkan untuk menghapus layer atau menjalankan kode.</translation>
         </message>
         <message>
             <source>Undo is there</source>
@@ -5693,11 +5342,6 @@ Klik untuk membuka halamannya.</translation>
         </message>
         <message>
             <location filename="src/ui/cards_question.py" />
-            <source>Question</source>
-            <translation>Pertanyaan</translation>
-        </message>
-        <message>
-            <location filename="src/ui/cards_question.py" />
             <source>Send</source>
             <translation>Kirim</translation>
         </message>
@@ -5744,50 +5388,8 @@ Klik untuk membuka halamannya.</translation>
             <translation>Kartu ditolak</translation>
         </message>
         <message>
-            <source>Your trial didn't start. Nothing was charged.</source>
-            <translation>Uji coba Anda belum dimulai. Tidak ada biaya yang ditagih.</translation>
-        </message>
-        <message>
             <source>Try another card</source>
             <translation>Coba kartu lain</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Free for 7 days, nothing to pay today, then monthly at your local price. Cancel in one click.</source>
-            <translation>Gratis selama 7 hari, tidak ada yang dibayar hari ini, lalu bulanan dengan harga lokal Anda. Batalkan dengan satu klik.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Company paying by invoice? Get 7 free days</source>
-            <translation>Perusahaan membayar dengan faktur? Dapatkan 7 hari gratis</translation>
-        </message>
-        <message>
-            <source>Free AI Agent was already used by other accounts on this computer.</source>
-            <translation>AI Agent gratis sudah dipakai oleh akun lain di komputer ini.</translation>
-        </message>
-        <message>
-            <source>Upgrade to Pro to keep going. Shared computer, or a mistake? Contact {email} and we will unlock it.</source>
-            <translation>Tingkatkan ke Pro untuk melanjutkan. Komputer dipakai bersama, atau ini kesalahan? Hubungi {email} dan kami akan membukanya.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Didn't finish upgrading?</source>
-            <translation>Belum selesai upgrade?</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Your plan is still Free. If something got in the way:</source>
-            <translation>Paket Anda masih Free. Jika ada kendala:</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Back to the Pro page</source>
-            <translation>Kembali ke halaman Pro</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Write to us</source>
-            <translation>Hubungi kami</translation>
         </message>
         <message>
             <location filename="src/ui/quota_card.py" />
@@ -5796,101 +5398,20 @@ Klik untuk membuka halamannya.</translation>
         </message>
         <message>
             <location filename="src/ui/quota_card.py" />
-            <source>Start 7 day free trial</source>
-            <translation>Mulai uji coba gratis 7 hari</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Free for 7 days, nothing to pay today, then {price}/month. Cancel in one click.</source>
-            <translation>Gratis 7 hari, tidak ada yang dibayar hari ini, lalu {price}/bulan. Batalkan dengan satu klik.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
             <source>Copied</source>
             <translation>Disalin</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Copy email</source>
-            <translation>Salin email</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Need more this month? Write to us and we set up a custom quota.</source>
-            <translation>Butuh lebih banyak bulan ini? Tulis kepada kami dan kami akan menyiapkan kuota khusus.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Pro</source>
-            <translation>Pro</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>They come back on {date}.</source>
-            <translation>Proses tersedia kembali pada {date}.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Your free tasks for this month are used</source>
-            <translation>Tugas gratis Anda untuk bulan ini habis</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Your tasks for this month are used</source>
-            <translation>Tugas Anda untuk bulan ini habis</translation>
         </message>
         <message>
             <source>You used all {n} tasks this month.</source>
             <translation>Anda telah menggunakan semua {n} tugas bulan ini.</translation>
         </message>
         <message>
-            <source>You used all {n} tasks this month. They come back on {date}.</source>
-            <translation>Anda telah menggunakan semua {n} tugas bulan ini. Tugas tersedia lagi pada {date}.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Keep working with Pro</source>
-            <translation>Terus bekerja dengan Pro</translation>
-        </message>
-        <message>
             <source>Get Pro</source>
             <translation>Dapatkan Pro</translation>
         </message>
         <message>
-            <source>Invoice for my company</source>
-            <translation>Faktur untuk perusahaan saya</translation>
-        </message>
-        <message>
             <source>Autopilot</source>
             <translation>Autopilot</translation>
-        </message>
-        <message>
-            <source>Cancel anytime</source>
-            <translation>Batalkan kapan saja</translation>
-        </message>
-        <message>
-            <source>Free is for personal and study use. Pro covers work for clients and employers.</source>
-            <translation>Free cocok untuk penggunaan pribadi dan studi. Pro mencakup pekerjaan untuk klien dan pemberi kerja.</translation>
-        </message>
-        <message>
-            <source>Free tasks come back at your monthly reset.</source>
-            <translation>Tugas gratis kembali saat reset bulanan Anda.</translation>
-        </message>
-        <message>
-            <source>Free tasks come back on {date}.</source>
-            <translation>Tugas gratis kembali pada {date}.</translation>
-        </message>
-        <message>
-            <source>Medium and High effort for harder tasks</source>
-            <translation>Upaya Medium dan High untuk tugas yang lebih sulit</translation>
-        </message>
-        <message>
-            <source>Memory and your instructions</source>
-            <translation>Memori dan instruksi Anda</translation>
-        </message>
-        <message>
-            <source>Pro: {n} tasks a month and harder tasks</source>
-            <translation>Pro: {n} tugas per bulan dan tugas yang lebih sulit</translation>
         </message>
         <message>
             <source>{amount}/month</source>
@@ -5901,45 +5422,8 @@ Klik untuk membuka halamannya.</translation>
             <translation>{amount}/bulan belum termasuk PPN</translation>
         </message>
         <message>
-            <source>{n} tasks a month</source>
-            <translation>{n} tugas per bulan</translation>
-        </message>
-        <message>
-            <source>{price} · cancel anytime</source>
-            <translation>{price} · batalkan kapan saja</translation>
-        </message>
-        <message>
-            <source>What Pro includes</source>
-            <translation>Yang termasuk dalam Pro</translation>
-        </message>
-        <message>
-            <source>Free trial until {date}.</source>
-            <translation>Uji coba gratis sampai {date}.</translation>
-        </message>
-        <message>
             <source>OK</source>
             <translation>OK</translation>
-        </message>
-        <message>
-            <source>You're on Pro</source>
-            <translation>Anda menggunakan Pro</translation>
-        </message>
-        <message>
-            <source>{n} tasks a month.</source>
-            <translation>{n} tugas per bulan.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/quota_card.py" />
-            <source>Start my plan now</source>
-            <translation>Mulai paket saya sekarang</translation>
-        </message>
-        <message>
-            <source>1 free task left</source>
-            <translation>Sisa 1 tugas gratis</translation>
-        </message>
-        <message>
-            <source>{n} free tasks left</source>
-            <translation>Sisa {n} tugas gratis</translation>
         </message>
         <message>
             <source>Pay now</source>
@@ -5950,48 +5434,8 @@ Klik untuk membuka halamannya.</translation>
             <translation>Bayar {amount} sekarang</translation>
         </message>
         <message>
-            <source>Pro is off until it's paid. You're on the free plan for now.</source>
-            <translation>Pro nonaktif sampai dibayar. Untuk sementara Anda memakai paket gratis.</translation>
-        </message>
-        <message>
             <source>Your Pro payment failed</source>
             <translation>Pembayaran Pro Anda gagal</translation>
-        </message>
-        <message>
-            <source>Your payment of {amount} failed</source>
-            <translation>Pembayaran {amount} Anda gagal</translation>
-        </message>
-        <message>
-            <source>Free for 7 days, nothing to pay today, then monthly at your student price. Cancel in one click.</source>
-            <translation>Gratis selama 7 hari, tidak ada yang dibayar hari ini, lalu bulanan dengan harga mahasiswa Anda. Batalkan dengan satu klik.</translation>
-        </message>
-        <message>
-            <source>Free for 7 days, nothing to pay today, then {price}/month excl. VAT. Cancel in one click.</source>
-            <translation>Gratis 7 hari, tidak ada yang dibayar hari ini, lalu {price}/bulan belum termasuk PPN. Batalkan dengan satu klik.</translation>
-        </message>
-        <message>
-            <source>Medium effort now, High after the trial</source>
-            <translation>Upaya Medium sekarang, High setelah uji coba</translation>
-        </message>
-        <message>
-            <source>For a company or team</source>
-            <translation>Untuk perusahaan atau tim</translation>
-        </message>
-        <message>
-            <source>Your custom instructions</source>
-            <translation>Instruksi kustom Anda</translation>
-        </message>
-        <message>
-            <source>1 free task left this month</source>
-            <translation>Sisa 1 tugas gratis bulan ini</translation>
-        </message>
-        <message>
-            <source>AI Agent Pro for work, by invoice</source>
-            <translation>AI Agent Pro untuk kerja, dengan faktur</translation>
-        </message>
-        <message>
-            <source>AI Agent Pro for work, without a card</source>
-            <translation>AI Agent Pro untuk kerja, tanpa kartu</translation>
         </message>
         <message>
             <source>Copy</source>
@@ -6000,106 +5444,6 @@ Klik untuk membuka halamannya.</translation>
         <message>
             <source>Free trial</source>
             <translation>Uji coba gratis</translation>
-        </message>
-        <message>
-            <source>Hello,
-
-I used all my AI Agent tasks this month. Could you raise my quota?
-
-Thank you</source>
-            <translation>Halo,
-
-Saya sudah memakai semua tugas AI Agent bulan ini. Bisakah kuota saya dinaikkan?
-
-Terima kasih</translation>
-        </message>
-        <message>
-            <source>Hello,
-
-I'd like to use AI Agent Pro at work but I can't pay by card. Could you send my company an invoice or a quote?
-
-Company:
-Name:
-
-Thank you</source>
-            <translation>Halo,
-
-Saya ingin memakai AI Agent Pro untuk pekerjaan, tetapi saya tidak bisa membayar dengan kartu. Bisakah Anda mengirim faktur atau penawaran harga ke perusahaan saya?
-
-Perusahaan:
-Nama:
-
-Terima kasih</translation>
-        </message>
-        <message>
-            <source>Hello,
-
-I'd like to use AI Agent Pro at work but I can't pay by card. Could you set up the 7 free days for us?
-
-Company:
-Name:
-
-Thank you</source>
-            <translation>Halo,
-
-Saya ingin memakai AI Agent Pro untuk pekerjaan, tetapi saya tidak bisa membayar dengan kartu. Bisakah Anda mengaktifkan 7 hari gratis untuk kami?
-
-Perusahaan:
-Nama:
-
-Terima kasih</translation>
-        </message>
-        <message>
-            <source>More AI Agent tasks this month</source>
-            <translation>Tugas AI Agent lebih banyak bulan ini</translation>
-        </message>
-        <message>
-            <source>Need it for work?</source>
-            <translation>Perlu untuk pekerjaan?</translation>
-        </message>
-        <message>
-            <source>Need more this month? Write to us</source>
-            <translation>Butuh lebih bulan ini? Tulis ke kami</translation>
-        </message>
-        <message>
-            <source>No card to pay with? Write to us and we'll send your company an invoice.</source>
-            <translation>Tidak punya kartu untuk membayar? Tulis ke kami dan kami akan mengirim faktur ke perusahaan Anda.</translation>
-        </message>
-        <message>
-            <source>No card to pay with? Write to us and we'll set up your 7 free days.</source>
-            <translation>Tidak punya kartu untuk membayar? Tulis ke kami dan kami akan mengatur 7 hari gratis Anda.</translation>
-        </message>
-        <message>
-            <source>Nothing to pay today</source>
-            <translation>Tidak ada yang dibayar hari ini</translation>
-        </message>
-        <message>
-            <source>Pro is off until it's paid.</source>
-            <translation>Pro nonaktif sampai dibayar.</translation>
-        </message>
-        <message>
-            <source>That was your last free task</source>
-            <translation>Itu tugas gratis terakhir Anda</translation>
-        </message>
-        <message>
-            <source>Want more? Come back to Pro: {n} tasks a month.</source>
-            <translation>Mau lebih? Kembali ke Pro: {n} tugas per bulan.</translation>
-        </message>
-        <message>
-            <source>Want more? Pro has {n} tasks a month.</source>
-            <translation>Mau lebih? Pro punya {n} tugas per bulan.</translation>
-        </message>
-        <message>
-            <source>Want more? Pro is free for a week.</source>
-            <translation>Mau lebih? Pro gratis selama seminggu.</translation>
-        </message>
-        <message>
-            <source>{n} free tasks left this month</source>
-            <translation>Sisa {n} tugas gratis bulan ini</translation>
-        </message>
-        <message>
-            <source>{n} tasks a month, cancel anytime</source>
-            <translation>{n} tugas per bulan, batalkan kapan saja</translation>
         </message>
         <message>
             <source>1 task left this month</source>
@@ -6128,18 +5472,6 @@ Terima kasih</translation>
         <message>
             <source>Get Pro for {n} tasks a month.</source>
             <translation>Dapatkan Pro untuk {n} tugas per bulan.</translation>
-        </message>
-        <message>
-            <source>Need Pro for work?</source>
-            <translation>Butuh Pro untuk pekerjaan?</translation>
-        </message>
-        <message>
-            <source>No card? Contact us to pay by invoice.</source>
-            <translation>Tanpa kartu? Hubungi kami untuk membayar dengan faktur.</translation>
-        </message>
-        <message>
-            <source>No card? Contact us to start your free trial.</source>
-            <translation>Tanpa kartu? Hubungi kami untuk memulai uji coba gratis.</translation>
         </message>
         <message>
             <source>Pay nothing today</source>
@@ -6222,10 +5554,6 @@ Terima kasih</translation>
             <translation>Sisa {n} tugas bulan ini</translation>
         </message>
         <message>
-            <source>{price} excl. VAT</source>
-            <translation>{price} belum termasuk PPN</translation>
-        </message>
-        <message>
             <source>{price}/month. Cancel anytime.</source>
             <translation>{price}/bulan. Batalkan kapan saja.</translation>
         </message>
@@ -6234,8 +5562,128 @@ Terima kasih</translation>
             <translation>{price}/bulan belum termasuk PPN. Batalkan kapan saja.</translation>
         </message>
         <message>
-            <source>Upgrade to Pro to keep going. Shared computer or a mistake? Write to {email}.</source>
-            <translation>Upgrade ke Pro untuk melanjutkan. Komputer bersama atau salah? Tulis ke {email}.</translation>
+            <source>Other accounts on this computer already used the free plan. Upgrade to Pro to keep going.</source>
+            <translation>Akun lain di komputer ini sudah memakai paket gratis. Upgrade ke Pro untuk melanjutkan.</translation>
+        </message>
+        <message>
+            <source>No free tasks left on this computer</source>
+            <translation>Tidak ada tugas gratis tersisa di komputer ini</translation>
+        </message>
+        <message>
+            <source>AI Agent for your team</source>
+            <translation>AI Agent untuk tim Anda</translation>
+        </message>
+        <message>
+            <source>How many people work at your company?</source>
+            <translation>Berapa orang yang bekerja di perusahaan Anda?</translation>
+        </message>
+        <message>
+            <source>1 to 10</source>
+            <translation>1 sampai 10</translation>
+        </message>
+        <message>
+            <source>11 to 50</source>
+            <translation>11 sampai 50</translation>
+        </message>
+        <message>
+            <source>51 to 250</source>
+            <translation>51 sampai 250</translation>
+        </message>
+        <message>
+            <source>250+</source>
+            <translation>250+</translation>
+        </message>
+        <message>
+            <source>What kind of organization?</source>
+            <translation>Jenis organisasi apa?</translation>
+        </message>
+        <message>
+            <source>Engineering firm</source>
+            <translation>Firma teknik</translation>
+        </message>
+        <message>
+            <source>Public body</source>
+            <translation>Instansi publik</translation>
+        </message>
+        <message>
+            <source>Other company</source>
+            <translation>Perusahaan lain</translation>
+        </message>
+        <message>
+            <source>NGO or research</source>
+            <translation>LSM atau riset</translation>
+        </message>
+        <message>
+            <source>Back</source>
+            <translation>Kembali</translation>
+        </message>
+        <message>
+            <source>Your company</source>
+            <translation>Perusahaan Anda</translation>
+        </message>
+        <message>
+            <source>Work email (optional)</source>
+            <translation>Email kerja (opsional)</translation>
+        </message>
+        <message>
+            <source>Send</source>
+            <translation>Kirim</translation>
+        </message>
+        <message>
+            <source>Enter your company's name.</source>
+            <translation>Masukkan nama perusahaan Anda.</translation>
+        </message>
+        <message>
+            <source>This email address is not valid.</source>
+            <translation>Alamat email ini tidak valid.</translation>
+        </message>
+        <message>
+            <source>Request sent</source>
+            <translation>Permintaan terkirim</translation>
+        </message>
+        <message>
+            <source>We reply within one working day.</source>
+            <translation>Kami membalas dalam satu hari kerja.</translation>
+        </message>
+        <message>
+            <source>Free demo or team training, 20 minutes</source>
+            <translation>Demo gratis atau pelatihan tim, 20 menit</translation>
+        </message>
+        <message>
+            <source>With Grégoire Bruneau, for everyone interested at your company</source>
+            <translation>Bersama Grégoire Bruneau, untuk semua yang berminat di perusahaan Anda</translation>
+        </message>
+        <message>
+            <source>Book a time</source>
+            <translation>Pilih jadwal</translation>
+        </message>
+        <message>
+            <source>Opens in your browser</source>
+            <translation>Dibuka di browser Anda</translation>
+        </message>
+        <message>
+            <source>{n}/3</source>
+            <translation>{n}/3</translation>
+        </message>
+        <message>
+            <source>Sending your team request</source>
+            <translation>Mengirim permintaan tim Anda</translation>
+        </message>
+        <message>
+            <source>Your request did not go through. Try again.</source>
+            <translation>Permintaan Anda gagal terkirim. Coba lagi.</translation>
+        </message>
+        <message>
+            <source>We opened our contact form in your browser.</source>
+            <translation>Kami membuka formulir kontak kami di browser Anda.</translation>
+        </message>
+        <message>
+            <source>Shared computer or a mistake? Contact us</source>
+            <translation>Komputer bersama atau ada kesalahan? Hubungi kami</translation>
+        </message>
+        <message>
+            <source>Other accounts on this computer already used the free plan. Try Pro free for a week.</source>
+            <translation>Akun lain di komputer ini sudah memakai paket gratis. Coba Pro gratis selama seminggu.</translation>
         </message>
     </context>
     <context>
@@ -6301,11 +5749,6 @@ Terima kasih</translation>
             <location filename="src/ui/cards_proposal.py" />
             <source>Medium confidence</source>
             <translation>Keyakinan sedang</translation>
-        </message>
-        <message>
-            <location filename="src/ui/cards_proposal.py" />
-            <source>Proposal</source>
-            <translation>Usulan</translation>
         </message>
         <message>
             <location filename="src/ui/cards_proposal.py" />
@@ -6381,29 +5824,17 @@ Terima kasih</translation>
             <source>Thought</source>
             <translation>Pemikiran</translation>
         </message>
+        <message>
+            <source>Working</source>
+            <translation>Bekerja</translation>
+        </message>
+        <message>
+            <source>+{n} more</source>
+            <translation>+{n} lagi</translation>
+        </message>
     </context>
     <context>
         <name>SettingsDialog</name>
-        <message>
-            <source>Delete all notes</source>
-            <translation>Hapus semua catatan</translation>
-        </message>
-        <message>
-            <source>Delete all {n} notes? The AI will not add them back.</source>
-            <translation>Hapus semua {n} catatan? AI tidak akan menambahkannya lagi.</translation>
-        </message>
-        <message>
-            <source>We may read a chat, or have a model score it, to fix bugs and improve the agent, never to train AI. Chats are kept 30 days.</source>
-            <translation>Kami boleh membaca chat, atau meminta model memberinya skor, untuk memperbaiki bug dan meningkatkan agen, tidak pernah untuk melatih AI. Chat disimpan 30 hari.</translation>
-        </message>
-        <message>
-            <source>The AI saves notes on its own</source>
-            <translation>AI menyimpan catatan sendiri</translation>
-        </message>
-        <message>
-            <source>Your chats are kept 30 days so a conversation survives an update. Off, we never read or score them. 0 days of history stores nothing.</source>
-            <translation>Chat Anda disimpan 30 hari agar percakapan tetap ada setelah pembaruan. Jika dimatikan, kami tidak pernah membaca atau memberinya skor. Riwayat 0 hari tidak menyimpan apa pun.</translation>
-        </message>
         <message>
             <location filename="src/ui/settings_dialog.py" />
             <source>AI Agent</source>
@@ -6426,21 +5857,6 @@ Terima kasih</translation>
         </message>
         <message>
             <location filename="src/ui/settings_dialog.py" />
-            <source>Add</source>
-            <translation>Tambah</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Added by you</source>
-            <translation>Ditambahkan oleh Anda</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Answers</source>
-            <translation>Jawaban</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
             <source>Auto</source>
             <translation>Auto</translation>
         </message>
@@ -6448,16 +5864,6 @@ Terima kasih</translation>
             <location filename="src/ui/settings_dialog.py" />
             <source>Balanced</source>
             <translation>Seimbang</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Beginner</source>
-            <translation>Pemula</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Cancel</source>
-            <translation>Batal</translation>
         </message>
         <message>
             <location filename="src/ui/settings_dialog.py" />
@@ -6486,38 +5892,8 @@ Terima kasih</translation>
         </message>
         <message>
             <location filename="src/ui/settings_dialog.py" />
-            <source>Expert</source>
-            <translation>Ahli</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
             <source>Free plan</source>
             <translation>Paket Free</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>GIS experience</source>
-            <translation>Pengalaman GIS</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Allow chat review</source>
-            <translation>Izinkan peninjauan chat</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>How much the AI explains.</source>
-            <translation>Seberapa banyak AI menjelaskan.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>How often the AI asks before acting.</source>
-            <translation>Seberapa sering AI bertanya sebelum bertindak.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Imperial</source>
-            <translation>Imperial</translation>
         </message>
         <message>
             <location filename="src/ui/settings_dialog.py" />
@@ -6536,36 +5912,6 @@ Terima kasih</translation>
         </message>
         <message>
             <location filename="src/ui/settings_dialog.py" />
-            <source>Metric</source>
-            <translation>Metrik</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Need more than {n} tasks a month? Write to {email}.</source>
-            <translation>Butuh lebih dari {n} tugas per bulan? Tulis ke {email}.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>No notes yet.</source>
-            <translation>Belum ada catatan.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Often</source>
-            <translation>Sering</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Open the AI Agent page</source>
-            <translation>Buka halaman AI Agent</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Personalisation</source>
-            <translation>Personalisasi</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
             <source>Privacy</source>
             <translation>Privasi</translation>
         </message>
@@ -6576,48 +5922,8 @@ Terima kasih</translation>
         </message>
         <message>
             <location filename="src/ui/settings_dialog.py" />
-            <source>Pro reads your notes at the start of every conversation.</source>
-            <translation>Pro membaca catatan Anda di awal setiap percakapan.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Questions</source>
-            <translation>Pertanyaan</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Rarely</source>
-            <translation>Jarang</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Regular</source>
-            <translation>Menengah</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
             <source>Reset</source>
             <translation>Reset</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Reset all settings</source>
-            <translation>Reset semua pengaturan</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Reset all settings?</source>
-            <translation>Reset semua pengaturan?</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Resets {date}</source>
-            <translation>Direset pada {date}</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Response language</source>
-            <translation>Bahasa jawaban</translation>
         </message>
         <message>
             <location filename="src/ui/settings_dialog.py" />
@@ -6671,21 +5977,6 @@ Terima kasih</translation>
         </message>
         <message>
             <location filename="src/ui/settings_dialog.py" />
-            <source>The shortcuts could not be listed.</source>
-            <translation>Pintasan tidak dapat ditampilkan.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>This project</source>
-            <translation>Proyek ini</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>Units</source>
-            <translation>Satuan</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
             <source>Update payment method</source>
             <translation>Perbarui metode pembayaran</translation>
         </message>
@@ -6693,11 +5984,6 @@ Terima kasih</translation>
             <location filename="src/ui/settings_dialog.py" />
             <source>Urban planner</source>
             <translation>Perencana kota</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>When needed</source>
-            <translation>Bila diperlukan</translation>
         </message>
         <message>
             <location filename="src/ui/settings_dialog.py" />
@@ -6718,31 +6004,6 @@ Terima kasih</translation>
             <location filename="src/ui/settings_dialog.py" />
             <source>{count} / {limit}</source>
             <translation>{count} / {limit}</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_dialog.py" />
-            <source>{used} tasks this month</source>
-            <translation>{used} tugas bulan ini</translation>
-        </message>
-        <message>
-            <source>Language, style, permissions, your profile and your memory notes go back to their defaults. You stay signed in.</source>
-            <translation>Bahasa, gaya, izin, profil, dan catatan memori Anda dikembalikan ke default. Anda tetap masuk.</translation>
-        </message>
-        <message>
-            <source>Another project</source>
-            <translation>Proyek lain</translation>
-        </message>
-        <message>
-            <source>Move the map to what it changes</source>
-            <translation>Pindahkan peta ke area yang diubah</translation>
-        </message>
-        <message>
-            <source>The view goes to each edit as it happens. Off keeps your view where you put it.</source>
-            <translation>Tampilan berpindah ke setiap edit saat terjadi. Jika nonaktif, tampilan Anda tetap di tempat yang Anda tentukan.</translation>
-        </message>
-        <message>
-            <source>Open</source>
-            <translation>Buka</translation>
         </message>
         <message>
             <location filename="src/ui/settings_account.py" />
@@ -6766,36 +6027,6 @@ Terima kasih</translation>
         </message>
         <message>
             <location filename="src/ui/settings_account.py" />
-            <source>Errors, versions and which features you use, linked to your account. On Pro, only that you used the app and when.</source>
-            <translation>Error, versi, dan fitur yang Anda gunakan, ditautkan ke akun Anda. Di Pro, hanya tercatat bahwa Anda menggunakan aplikasi, beserta waktunya.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_account.py" />
-            <source>Language, style, permissions, your profile and your memory notes go back to their defaults.</source>
-            <translation>Bahasa, gaya, izin, profil, dan catatan memori Anda dikembalikan ke default.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_account.py" />
-            <source>We may read a chat, or have a model score it, to fix a wrong answer or a bug and improve the agent, never to train AI.</source>
-            <translation>Kami boleh membaca chat, atau meminta model memberinya skor, untuk memperbaiki jawaban yang salah atau bug dan meningkatkan agen, tidak pernah untuk melatih AI.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_account.py" />
-            <source>Never your prompts, layers, coordinates or files.</source>
-            <translation>Tidak pernah prompt, layer, koordinat, atau file Anda.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_billing.py" />
-            <source>See what Pro unlocks</source>
-            <translation>Lihat apa yang dibuka Pro</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_account.py" />
-            <source>Share usage statistics</source>
-            <translation>Bagikan statistik penggunaan</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_account.py" />
             <source>Sign in first to delete your account.</source>
             <translation>Masuk terlebih dahulu untuk menghapus akun Anda.</translation>
         </message>
@@ -6808,11 +6039,6 @@ Terima kasih</translation>
             <location filename="src/ui/settings_account.py" />
             <source>Try again in a moment.</source>
             <translation>Coba lagi sebentar lagi.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_account.py" />
-            <source>Turn it off any time, with no other effect.</source>
-            <translation>Anda dapat menonaktifkannya kapan saja, tanpa efek lain.</translation>
         </message>
         <message>
             <location filename="src/ui/settings_personalisation.py" />
@@ -6835,16 +6061,6 @@ Terima kasih</translation>
             <translation>Status masuk, paket, dan privasi Anda.</translation>
         </message>
         <message>
-            <location filename="src/ui/settings_account.py" />
-            <source>{left} of {limit} tasks left</source>
-            <translation>{left} dari {limit} tugas tersisa</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_account.py" />
-            <source>{plan} · Personal, non-commercial use</source>
-            <translation>{plan} · Penggunaan pribadi, non-komersial</translation>
-        </message>
-        <message>
             <source>Delete</source>
             <translation>Hapus</translation>
         </message>
@@ -6861,10 +6077,6 @@ Terima kasih</translation>
             <translation>Lainnya</translation>
         </message>
         <message>
-            <source>Opens a window</source>
-            <translation>Membuka jendela</translation>
-        </message>
-        <message>
             <source>Sign in</source>
             <translation>Masuk</translation>
         </message>
@@ -6877,52 +6089,12 @@ Terima kasih</translation>
             <translation>Komputer ini telah dikeluarkan dari akun</translation>
         </message>
         <message>
-            <source>Your plan, payment method and invoices, on the TerraLab website. Payment never happens inside QGIS.</source>
-            <translation>Paket, metode pembayaran, dan faktur Anda, di situs web TerraLab. Pembayaran tidak pernah dilakukan di dalam QGIS.</translation>
-        </message>
-        <message>
             <source>Your plan, tasks and settings appear here once you sign in.</source>
             <translation>Paket, tugas, dan pengaturan Anda muncul di sini setelah Anda masuk.</translation>
         </message>
         <message>
-            <source>+ Add a note</source>
-            <translation>+ Tambah catatan</translation>
-        </message>
-        <message>
-            <source>Added by the AI</source>
-            <translation>Ditambahkan oleh AI</translation>
-        </message>
-        <message>
-            <source>Markdown files on this computer</source>
-            <translation>File Markdown di komputer ini</translation>
-        </message>
-        <message>
-            <source>e.g. I work in EPSG:2154</source>
-            <translation>mis. Saya bekerja di EPSG:2154</translation>
-        </message>
-        <message>
             <source>Data sources</source>
             <translation>Sumber data</translation>
-        </message>
-        <message>
-            <source>Free trial ends {date}</source>
-            <translation>Uji coba gratis berakhir {date}</translation>
-        </message>
-        <message>
-            <source>Then billed monthly</source>
-            <translation>Lalu ditagih bulanan</translation>
-        </message>
-        <message>
-            <source>Then billed yearly</source>
-            <translation>Lalu ditagih tahunan</translation>
-        </message>
-        <message>
-            <source>{plan} · Free trial</source>
-            <translation>{plan} · Uji coba gratis</translation>
-        </message>
-        <message>
-            <source>Send feedback</source>
-            <translation>Kirim masukan</translation>
         </message>
         <message>
             <location filename="src/ui/settings_dialog.py" />
@@ -6932,14 +6104,6 @@ Terima kasih</translation>
         <message>
             <source>Always answer in French, never delete a layer without asking</source>
             <translation>Selalu jawab dalam bahasa Prancis, jangan pernah menghapus layer tanpa bertanya</translation>
-        </message>
-        <message>
-            <source>Clear project memory</source>
-            <translation>Hapus memori proyek</translation>
-        </message>
-        <message>
-            <source>Connected accounts</source>
-            <translation>Akun terhubung</translation>
         </message>
         <message>
             <source>Instructions</source>
@@ -6958,84 +6122,12 @@ Terima kasih</translation>
             <translation>Nama</translation>
         </message>
         <message>
-            <source>Pro reads both before every run.</source>
-            <translation>Pro membaca keduanya sebelum setiap proses.</translation>
-        </message>
-        <message>
-            <source>Project memory</source>
-            <translation>Memori proyek</translation>
-        </message>
-        <message>
-            <source>Read by the AI agent at the start of every conversation.</source>
-            <translation>Dibaca oleh AI Agent di awal setiap percakapan.</translation>
-        </message>
-        <message>
-            <source>Saved notes · {n}</source>
-            <translation>Catatan tersimpan · {n}</translation>
-        </message>
-        <message>
-            <source>Show project memory</source>
-            <translation>Tampilkan memori proyek</translation>
-        </message>
-        <message>
             <source>Urban planner at the city of Lyon, cadastre and PLU layers in EPSG:2154</source>
             <translation>Perencana kota di kota Lyon, layer kadaster dan PLU dalam EPSG:2154</translation>
         </message>
         <message>
-            <source>What Pro adds: {points}</source>
-            <translation>Yang ditambahkan Pro: {points}</translation>
-        </message>
-        <message>
-            <source>commercial use, more tasks, memory, your instructions and higher effort</source>
-            <translation>penggunaan komersial, lebih banyak tugas, memori, instruksi Anda, dan upaya lebih tinggi</translation>
-        </message>
-        <message>
-            <source>Delete this note? The AI will not add it back.</source>
-            <translation>Hapus catatan ini? Asisten AI tidak akan menambahkannya lagi.</translation>
-        </message>
-        <message>
-            <source>Everywhere · {n}</source>
-            <translation>Di mana saja · {n}</translation>
-        </message>
-        <message>
-            <source>Other projects · {n}</source>
-            <translation>Proyek lain · {n}</translation>
-        </message>
-        <message>
-            <source>The rules you give it and the corrections that hold for later.</source>
-            <translation>Aturan yang Anda berikan dan koreksi yang berlaku untuk selanjutnya.</translation>
-        </message>
-        <message>
-            <source>This project · {n}</source>
-            <translation>Proyek ini · {n}</translation>
-        </message>
-        <message>
-            <source>What the AI keeps between conversations, stored on this computer.</source>
-            <translation>Yang disimpan AI di antara percakapan, tersimpan di komputer ini.</translation>
-        </message>
-        <message>
-            <source>commercial use, more tasks, your instructions and higher effort</source>
-            <translation>penggunaan komersial, lebih banyak tugas, instruksi Anda, dan upaya lebih tinggi</translation>
-        </message>
-        <message>
-            <source>Animate the mascot</source>
-            <translation>Animasikan maskot</translation>
-        </message>
-        <message>
-            <source>The AI agent's mark moves and follows the work. Off keeps it still.</source>
-            <translation>Logo agen AI bergerak dan mengikuti pekerjaan. Jika nonaktif, logo diam.</translation>
-        </message>
-        <message>
             <source>Help improve AI Agent</source>
             <translation>Bantu tingkatkan AI Agent</translation>
-        </message>
-        <message>
-            <source>Usage stats: errors, versions and the features you use, never your prompts, layers or files. We may read a chat, or have a model score it, to fix bugs, never to train AI.</source>
-            <translation>Statistik penggunaan: error, versi, dan fitur yang Anda pakai, tidak pernah prompt, layer, atau file Anda. Kami dapat membaca sebuah chat, atau meminta model menilainya, untuk memperbaiki bug, tidak pernah untuk melatih AI.</translation>
-        </message>
-        <message>
-            <source>Usage stats: only that you used the app and when. Chats are kept 30 days so a conversation survives an update; we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
-            <translation>Statistik penggunaan: hanya bahwa Anda memakai aplikasi dan kapan. Chat disimpan 30 hari agar percakapan tetap ada setelah pembaruan; kami dapat membaca satu chat, atau meminta model menilainya, untuk memperbaiki bug, tidak pernah untuk melatih AI. Riwayat 0 hari tidak menyimpan apa pun.</translation>
         </message>
         <message>
             <source>Your usage and chats help us fix bugs. Turn it off anytime.</source>
@@ -7048,14 +6140,6 @@ Terima kasih</translation>
         <message>
             <source>Chime</source>
             <translation>Denting</translation>
-        </message>
-        <message>
-            <source>Icon and sound</source>
-            <translation>Ikon dan suara</translation>
-        </message>
-        <message>
-            <source>Icon only</source>
-            <translation>Hanya ikon</translation>
         </message>
         <message>
             <source>Little train</source>
@@ -7074,18 +6158,6 @@ Terima kasih</translation>
             <translation>Notifikasi</translation>
         </message>
         <message>
-            <source>Notify me</source>
-            <translation>Beri tahu saya</translation>
-        </message>
-        <message>
-            <source>Off</source>
-            <translation>Mati</translation>
-        </message>
-        <message>
-            <source>Only while QGIS is in the background or the panel is hidden.</source>
-            <translation>Hanya saat QGIS berada di latar belakang atau panel disembunyikan.</translation>
-        </message>
-        <message>
             <source>Play</source>
             <translation>Putar</translation>
         </message>
@@ -7098,32 +6170,12 @@ Terima kasih</translation>
             <translation>Proses selesai</translation>
         </message>
         <message>
-            <source>Volume</source>
-            <translation>Volume</translation>
-        </message>
-        <message>
             <source>1 task left</source>
             <translation>Sisa 1 tugas</translation>
         </message>
         <message>
-            <source>A badge on the QGIS icon and a sound, only while QGIS is in the background or the panel is hidden.</source>
-            <translation>Lencana pada ikon QGIS dan sebuah suara, hanya saat QGIS berjalan di latar belakang atau panel disembunyikan.</translation>
-        </message>
-        <message>
             <source>About you and Instructions</source>
             <translation>Tentang Anda dan Instruksi</translation>
-        </message>
-        <message>
-            <source>Back in {n} days</source>
-            <translation>Kembali dalam {n} hari</translation>
-        </message>
-        <message>
-            <source>Back tomorrow</source>
-            <translation>Kembali besok</translation>
-        </message>
-        <message>
-            <source>Call me back while I work elsewhere</source>
-            <translation>Beri tahu saya saat saya bekerja di tempat lain</translation>
         </message>
         <message>
             <source>Change</source>
@@ -7134,20 +6186,8 @@ Terima kasih</translation>
             <translation>Termasuk penggunaan komersial</translation>
         </message>
         <message>
-            <source>Context for every task</source>
-            <translation>Konteks untuk setiap tugas</translation>
-        </message>
-        <message>
             <source>Could not load your usage</source>
             <translation>Tidak dapat memuat penggunaan Anda</translation>
-        </message>
-        <message>
-            <source>Detect and outline objects on imagery: buildings, trees, water or fields become polygons you can edit.</source>
-            <translation>Deteksi dan gambar kontur objek pada citra: bangunan, pohon, air, atau lahan menjadi poligon yang dapat Anda edit.</translation>
-        </message>
-        <message>
-            <source>Edit your imagery with one sentence, the way you would ask a colleague.</source>
-            <translation>Edit citra Anda dengan satu kalimat, seperti meminta bantuan rekan kerja.</translation>
         </message>
         <message>
             <source>Every task, day by day, on terra-lab.ai</source>
@@ -7158,20 +6198,8 @@ Terima kasih</translation>
             <translation>Semua yang lain di sini berfungsi tanpa akun.</translation>
         </message>
         <message>
-            <source>From your TerraLab account.</source>
-            <translation>Dari akun TerraLab Anda.</translation>
-        </message>
-        <message>
             <source>General</source>
             <translation>Umum</translation>
-        </message>
-        <message>
-            <source>How the AI agent answers.</source>
-            <translation>Cara agen AI menjawab.</translation>
-        </message>
-        <message>
-            <source>How the AI agent calls you back.</source>
-            <translation>Cara agen AI memberi tahu Anda.</translation>
         </message>
         <message>
             <source>Install</source>
@@ -7194,28 +6222,12 @@ Terima kasih</translation>
             <translation>Tugas bulanan</translation>
         </message>
         <message>
-            <source>More from TerraLab</source>
-            <translation>Lainnya dari TerraLab</translation>
-        </message>
-        <message>
             <source>Needs your answer: {a} · Run finished: {b}</source>
             <translation>Perlu jawaban Anda: {a} · Proses selesai: {b}</translation>
         </message>
         <message>
-            <source>One TerraLab account signs you in to all three plugins.</source>
-            <translation>Satu akun TerraLab memasukkan Anda ke ketiga plugin.</translation>
-        </message>
-        <message>
-            <source>One task is one message you send, however many steps the AI agent takes. Tasks that fail on our side are given back.</source>
-            <translation>Satu tugas adalah satu pesan yang Anda kirim, berapa pun langkah yang diambil agen AI. Tugas yang gagal di pihak kami dikembalikan.</translation>
-        </message>
-        <message>
             <source>Open {plugin}</source>
             <translation>Buka {plugin}</translation>
-        </message>
-        <message>
-            <source>Opens the QGIS plugin manager on this plugin. Free to install.</source>
-            <translation>Membuka manajer plugin QGIS pada plugin ini. Gratis untuk diinstal.</translation>
         </message>
         <message>
             <source>Personal, non-commercial use</source>
@@ -7226,32 +6238,12 @@ Terima kasih</translation>
             <translation>Paket</translation>
         </message>
         <message>
-            <source>Profile</source>
-            <translation>Profil</translation>
-        </message>
-        <message>
             <source>Resets in {n} days</source>
             <translation>Direset dalam {n} hari</translation>
         </message>
         <message>
             <source>Resets tomorrow</source>
             <translation>Direset besok</translation>
-        </message>
-        <message>
-            <source>Rules the AI agent always follows.</source>
-            <translation>Aturan yang selalu diikuti agen AI.</translation>
-        </message>
-        <message>
-            <source>Saved on this computer.</source>
-            <translation>Disimpan di komputer ini.</translation>
-        </message>
-        <message>
-            <source>Search settings</source>
-            <translation>Cari pengaturan</translation>
-        </message>
-        <message>
-            <source>Show its panel.</source>
-            <translation>Tampilkan panelnya.</translation>
         </message>
         <message>
             <source>Sign in to see your plan and tasks</source>
@@ -7262,18 +6254,6 @@ Terima kasih</translation>
             <translation>Suara</translation>
         </message>
         <message>
-            <source>Tell the AI agent who you are and the rules it always follows. Included in Pro.</source>
-            <translation>Beri tahu agen AI siapa Anda dan aturan yang selalu diikutinya. Termasuk dalam Pro.</translation>
-        </message>
-        <message>
-            <source>Two more AI plugins for QGIS, from the makers of AI Agent.</source>
-            <translation>Dua plugin AI lagi untuk QGIS, dari pembuat AI Agent.</translation>
-        </message>
-        <message>
-            <source>Upgrade plan</source>
-            <translation>Tingkatkan paket</translation>
-        </message>
-        <message>
             <source>Upgrade to Pro</source>
             <translation>Tingkatkan ke Pro</translation>
         </message>
@@ -7282,16 +6262,8 @@ Terima kasih</translation>
             <translation>Penggunaan</translation>
         </message>
         <message>
-            <source>What counts as a task</source>
-            <translation>Apa yang dihitung sebagai tugas</translation>
-        </message>
-        <message>
             <source>What leaves this computer, and for how long.</source>
             <translation>Apa yang keluar dari komputer ini, dan berapa lama.</translation>
-        </message>
-        <message>
-            <source>What you work on, your data, your area.</source>
-            <translation>Apa yang Anda kerjakan, data Anda, wilayah Anda.</translation>
         </message>
         <message>
             <source>Your plan and the tasks you used this month.</source>
@@ -7314,10 +6286,6 @@ Terima kasih</translation>
             <translation>Sisa {n} tugas</translation>
         </message>
         <message>
-            <source>{p}% left</source>
-            <translation>Sisa {p}%</translation>
-        </message>
-        <message>
             <source>1 task left this month</source>
             <translation>Sisa 1 tugas bulan ini</translation>
         </message>
@@ -7334,32 +6302,16 @@ Terima kasih</translation>
             <translation>Kembali ke Pro</translation>
         </message>
         <message>
-            <source>Ends {date}</source>
-            <translation>Berakhir {date}</translation>
-        </message>
-        <message>
             <source>Payment failed</source>
             <translation>Pembayaran gagal</translation>
-        </message>
-        <message>
-            <source>Pro is off until it's paid.</source>
-            <translation>Pro nonaktif sampai dibayar.</translation>
         </message>
         <message>
             <source>Pro trial</source>
             <translation>Uji coba Pro</translation>
         </message>
         <message>
-            <source>Pro trial, 1 day left</source>
-            <translation>Uji coba Pro, sisa 1 hari</translation>
-        </message>
-        <message>
             <source>Pro trial, ends {date}</source>
             <translation>Uji coba Pro, berakhir {date}</translation>
-        </message>
-        <message>
-            <source>Pro trial, {n} days left</source>
-            <translation>Uji coba Pro, sisa {n} hari</translation>
         </message>
         <message>
             <source>Then {price}/month. Cancel anytime.</source>
@@ -7382,28 +6334,12 @@ Terima kasih</translation>
             <translation>Tugas Anda habis bulan ini</translation>
         </message>
         <message>
-            <source>You're out until {date}</source>
-            <translation>Tugas Anda habis sampai {date}</translation>
-        </message>
-        <message>
-            <source>Your trial didn't start. Nothing was charged.</source>
-            <translation>Uji coba Anda tidak dimulai. Tidak ada biaya yang ditagihkan.</translation>
-        </message>
-        <message>
             <source>{amount} due.</source>
             <translation>{amount} jatuh tempo.</translation>
         </message>
         <message>
             <source>{n} tasks left this month</source>
             <translation>Sisa {n} tugas bulan ini</translation>
-        </message>
-        <message>
-            <source>{plan}, renews {date}</source>
-            <translation>{plan}, diperpanjang {date}</translation>
-        </message>
-        <message>
-            <source>{price} excl. VAT</source>
-            <translation>{price} belum termasuk PPN</translation>
         </message>
         <message>
             <source>{price}/month. Cancel anytime.</source>
@@ -7478,28 +6414,12 @@ Terima kasih</translation>
             <translation>Coba Pro gratis selama 1 hari</translation>
         </message>
         <message>
-            <source>More AI plugins</source>
-            <translation>Plugin AI lainnya</translation>
-        </message>
-        <message>
             <source>Applies after restarting QGIS.</source>
             <translation>Berlaku setelah QGIS dimulai ulang.</translation>
         </message>
         <message>
-            <source>How AI Agent looks, what it knows about you, and how it calls you back.</source>
-            <translation>Tampilan AI Agent, hal yang diketahuinya tentang Anda, dan cara AI Agent menghubungi Anda kembali.</translation>
-        </message>
-        <message>
             <source>Language</source>
             <translation>Bahasa</translation>
-        </message>
-        <message>
-            <source>Usage stats: only that you used the app and when. Chats are kept as your History retention says, so a conversation survives an update; we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
-            <translation>Statistik penggunaan: hanya bahwa Anda memakai aplikasi dan kapan. Chat disimpan sesuai Retensi riwayat Anda agar percakapan tetap ada setelah pembaruan; kami dapat membaca satu chat, atau meminta model menilainya, untuk memperbaiki bug, tidak pernah untuk melatih AI. Riwayat 0 hari tidak menyimpan apa pun.</translation>
-        </message>
-        <message>
-            <source>Tab takes the grey text. To write it, what you type and your layer names go to TerraLab's server, which does not keep them.</source>
-            <translation>Tab menerima teks abu-abu. Untuk menulisnya, apa yang Anda ketik dan nama layer Anda dikirim ke server TerraLab, yang tidak menyimpannya.</translation>
         </message>
         <message>
             <source>Typing suggestions</source>
@@ -7514,32 +6434,12 @@ Terima kasih</translation>
             <translation>Reset pengaturan</translation>
         </message>
         <message>
-            <source>Added by the AI agent</source>
-            <translation>Ditambahkan oleh agen AI</translation>
-        </message>
-        <message>
             <source>Delete all {n} notes? They will not be added back.</source>
             <translation>Hapus semua {n} catatan? Tidak akan ditambahkan kembali.</translation>
         </message>
         <message>
             <source>Delete this note? It will not be added back.</source>
             <translation>Hapus catatan ini? Tidak akan ditambahkan kembali.</translation>
-        </message>
-        <message>
-            <source>Detect objects on imagery and turn them into polygons you can edit.</source>
-            <translation>Deteksi objek pada citra dan ubah menjadi poligon yang bisa Anda edit.</translation>
-        </message>
-        <message>
-            <source>Edit your imagery with one sentence.</source>
-            <translation>Edit citra Anda dengan satu kalimat.</translation>
-        </message>
-        <message>
-            <source>How it looks, what it knows about you, how it reaches you.</source>
-            <translation>Tampilannya, apa yang diketahuinya tentang Anda, cara menghubungi Anda.</translation>
-        </message>
-        <message>
-            <source>More plugins</source>
-            <translation>Plugin lainnya</translation>
         </message>
         <message>
             <source>Off on Pro until you turn it on. Usage stats: only that you used the app and when. Chats are kept as your History retention says, so a conversation survives an update; with this on we may read one, or have a model score it, to fix bugs, never to train AI. 0 days of history stores nothing.</source>
@@ -7550,32 +6450,148 @@ Terima kasih</translation>
             <translation>Satu tugas adalah satu pesan, berapa pun langkahnya. Tugas yang gagal di pihak kami dikembalikan.</translation>
         </message>
         <message>
-            <source>Opens the plugin manager on it. Free to install.</source>
-            <translation>Membuka pengelola plugin di sana. Gratis dipasang.</translation>
-        </message>
-        <message>
-            <source>Saves notes on its own</source>
-            <translation>Menyimpan catatan sendiri</translation>
-        </message>
-        <message>
             <source>Tab accepts the suggestion. Your text and layer names are sent, never stored.</source>
             <translation>Tab menerima saran. Teks dan nama layer Anda dikirim, tidak pernah disimpan.</translation>
-        </message>
-        <message>
-            <source>Two more plugins for QGIS, from the makers of AI Agent.</source>
-            <translation>Dua plugin lagi untuk QGIS, dari pembuat AI Agent.</translation>
         </message>
         <message>
             <source>Usage stats: errors, versions and features used, never your prompts, layers or files. We may read a chat, or have a model score it, to fix bugs, never to train AI.</source>
             <translation>Statistik penggunaan: error, versi, dan fitur yang dipakai, tidak pernah prompt, layer, atau file Anda. Kami bisa membaca obrolan, atau meminta model menilainya, untuk memperbaiki bug, tidak pernah untuk melatih AI.</translation>
         </message>
         <message>
-            <source>What the AI agent remembers between chats, on this computer.</source>
-            <translation>Apa yang diingat agen AI di antara obrolan, di komputer ini.</translation>
-        </message>
-        <message>
             <source>Who you are and the rules the AI agent follows. Included in Pro.</source>
             <translation>Siapa Anda dan aturan yang diikuti agen AI. Termasuk di Pro.</translation>
+        </message>
+        <message>
+            <source>Could not save: {error}</source>
+            <translation>Tidak dapat menyimpan: {error}</translation>
+        </message>
+        <message>
+            <source>Every step with its settings and code, as a Markdown file and a Python script.</source>
+            <translation>Setiap langkah beserta pengaturan dan kodenya, sebagai file Markdown dan skrip Python.</translation>
+        </message>
+        <message>
+            <source>Export this chat</source>
+            <translation>Ekspor chat ini</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>Ekspor…</translation>
+        </message>
+        <message>
+            <source>Images</source>
+            <translation>Gambar</translation>
+        </message>
+        <message>
+            <source>Other capabilities</source>
+            <translation>Kemampuan lain</translation>
+        </message>
+        <message>
+            <source>Saved: {files}</source>
+            <translation>Tersimpan: {files}</translation>
+        </message>
+        <message>
+            <source>Tools</source>
+            <translation>Tool</translation>
+        </message>
+        <message>
+            <source>{left} of {limit}</source>
+            <translation>{left} dari {limit}</translation>
+        </message>
+        <message>
+            <source>Company</source>
+            <translation>Perusahaan</translation>
+        </message>
+        <message>
+            <source>Data questions?</source>
+            <translation>Ada pertanyaan tentang data?</translation>
+        </message>
+        <message>
+            <source>European Union</source>
+            <translation>Uni Eropa</translation>
+        </message>
+        <message>
+            <source>Hosting</source>
+            <translation>Hosting</translation>
+        </message>
+        <message>
+            <source>TerraLab, France</source>
+            <translation>TerraLab, Prancis</translation>
+        </message>
+        <message>
+            <source>Where your data lives</source>
+            <translation>Tempat data Anda disimpan</translation>
+        </message>
+        <message>
+            <source>Your organisation keeps no AI Agent chat history at TerraLab: chats stay on this computer.</source>
+            <translation>Organisasi Anda tidak menyimpan riwayat obrolan AI Agent di TerraLab: obrolan tetap ada di komputer ini.</translation>
+        </message>
+        <message>
+            <source>All AI processing stays in the EU.</source>
+            <translation>Semua pemrosesan AI tetap di UE.</translation>
+        </message>
+        <message>
+            <source>Your conversations, files and account are stored in the EU. Some AI processing may take place outside the EU.</source>
+            <translation>Percakapan, file, dan akun Anda disimpan di UE. Sebagian pemrosesan AI dapat berlangsung di luar UE.</translation>
+        </message>
+        <message>
+            <source>1 note</source>
+            <translation>1 catatan</translation>
+        </message>
+        <message>
+            <source>How it looks and how it reaches you.</source>
+            <translation>Tampilan dan cara agen menghubungi Anda.</translation>
+        </message>
+        <message>
+            <source>Manage</source>
+            <translation>Kelola</translation>
+        </message>
+        <message>
+            <source>Personalization</source>
+            <translation>Personalisasi</translation>
+        </message>
+        <message>
+            <source>Saved notes</source>
+            <translation>Catatan tersimpan</translation>
+        </message>
+        <message>
+            <source>What the AI agent knows about you and remembers.</source>
+            <translation>Apa yang diketahui dan diingat agen AI tentang Anda.</translation>
+        </message>
+        <message>
+            <source>{n} notes</source>
+            <translation>{n} catatan</translation>
+        </message>
+        <message>
+            <source>Object detection</source>
+            <translation>Deteksi objek</translation>
+        </message>
+        <message>
+            <source>{left} of {limit} km²</source>
+            <translation>{left} dari {limit} km²</translation>
+        </message>
+        <message>
+            <source>Browse public data sources the agent can load directly</source>
+            <translation>Jelajahi sumber data publik yang bisa dimuat langsung oleh agen</translation>
+        </message>
+        <message>
+            <source>Delete all</source>
+            <translation>Hapus semua</translation>
+        </message>
+        <message>
+            <source>Delete all notes?</source>
+            <translation>Hapus semua catatan?</translation>
+        </message>
+        <message>
+            <source>Hide</source>
+            <translation>Sembunyikan</translation>
+        </message>
+        <message>
+            <source>Opens in your browser</source>
+            <translation>Dibuka di browser Anda</translation>
+        </message>
+        <message>
+            <source>Reset settings?</source>
+            <translation>Reset pengaturan?</translation>
         </message>
     </context>
     <context>
@@ -7698,33 +6714,8 @@ Terima kasih</translation>
         </message>
         <message>
             <location filename="src/api/terralab_client.py" />
-            <source>SSL certificate error. Your network may be blocking secure connections.</source>
-            <translation>Error sertifikat SSL. Jaringan Anda mungkin memblokir koneksi aman.</translation>
-        </message>
-        <message>
-            <location filename="src/api/terralab_client.py" />
             <source>Server refused the connection.</source>
             <translation>Server menolak koneksi.</translation>
-        </message>
-        <message>
-            <location filename="src/api/terralab_client.py" />
-            <source>The connection to the server was interrupted. Please try again.</source>
-            <translation>Koneksi ke server terputus. Coba lagi.</translation>
-        </message>
-        <message>
-            <location filename="src/api/terralab_client.py" />
-            <source>The reply did not come from the service. If this network shows a sign-in page, open it in your browser first, then try again.</source>
-            <translation>Balasan tidak berasal dari layanan. Jika jaringan ini menampilkan halaman masuk, buka halaman tersebut di browser Anda terlebih dahulu, lalu coba lagi.</translation>
-        </message>
-        <message>
-            <location filename="src/api/terralab_client.py" />
-            <source>The server returned an unexpected response. Please try again.</source>
-            <translation>Server mengembalikan respons tak terduga. Coba lagi.</translation>
-        </message>
-        <message>
-            <location filename="src/api/terralab_client.py" />
-            <source>The service is temporarily unavailable (server error). Your connection is fine, please try again in a few minutes.</source>
-            <translation>Layanan sementara tidak tersedia (error server). Koneksi Anda tidak bermasalah, coba lagi dalam beberapa menit.</translation>
         </message>
         <message>
             <source>Certificate error. Your network may block secure connections.</source>
@@ -7805,10 +6796,6 @@ Terima kasih</translation>
             <translation>{what} di area</translation>
         </message>
         <message>
-            <source>Copy the code with the setup lines it needs, ready to paste into the console.</source>
-            <translation>Salin kode beserta baris penyiapan yang diperlukan, siap ditempel ke konsol.</translation>
-        </message>
-        <message>
             <location filename="src/ui/cards_tool.py" />
             <source>denied</source>
             <translation>ditolak</translation>
@@ -7834,16 +6821,8 @@ Terima kasih</translation>
             <translation>dihentikan sebelum selesai</translation>
         </message>
         <message>
-            <source>Open AI Edit</source>
-            <translation>Buka AI Edit</translation>
-        </message>
-        <message>
             <source>Open AI Segmentation</source>
             <translation>Buka AI Segmentation</translation>
-        </message>
-        <message>
-            <source>Show that plugin's panel again. Nothing is run and nothing is spent.</source>
-            <translation>Tampilkan lagi panel plugin itu. Tidak ada yang dijalankan dan tidak ada biaya yang dikeluarkan.</translation>
         </message>
         <message>
             <source>Show less</source>
@@ -7896,16 +6875,6 @@ Terima kasih</translation>
             <location filename="src/core/executor.py" />
             <source>done</source>
             <translation>selesai</translation>
-        </message>
-        <message>
-            <location filename="src/core/executor.py" />
-            <source>done ({n} fields)</source>
-            <translation>selesai ({n} field)</translation>
-        </message>
-        <message>
-            <location filename="src/core/executor.py" />
-            <source>done ({n} items)</source>
-            <translation>selesai ({n} item)</translation>
         </message>
         <message>
             <location filename="src/core/executor.py" />
@@ -8003,10 +6972,6 @@ Terima kasih</translation>
             <translation>tidak dapat dikembalikan, jadi perubahan yang dibuatnya masih ada di proyek</translation>
         </message>
         <message>
-            <source>QGIS restarted during this request, so this step was not run again. The project may already hold what it changed.</source>
-            <translation>QGIS dimulai ulang selama permintaan ini, jadi langkah ini tidak dijalankan lagi. Proyek mungkin sudah memuat perubahan yang dibuatnya.</translation>
-        </message>
-        <message>
             <source>Stopped after this step had finished: its changes are in the project.</source>
             <translation>Dihentikan setelah langkah ini selesai: perubahannya sudah ada di proyek.</translation>
         </message>
@@ -8073,26 +7038,12 @@ Terima kasih</translation>
             <translation>Unduh</translation>
         </message>
         <message>
-            <source>This QGIS has no plugin repository turned on. Download the ZIP, then use Install from ZIP in Plugins &gt; Manage and Install Plugins.</source>
-            <translation>QGIS ini belum mengaktifkan repositori pelugin. Unduh file ZIP, lalu gunakan Pasang dari ZIP di Pelugin &gt; Kelola dan Pasang Pelugin.</translation>
-        </message>
-        <message>
             <source>No plugin repository is on in this QGIS. Download the ZIP, then Plugins &gt; Manage and Install Plugins &gt; Install from ZIP.</source>
             <translation>Tidak ada repositori plugin yang aktif di QGIS ini. Unduh ZIP, lalu Plugin &gt; Kelola dan Pasang Plugin &gt; Pasang dari ZIP.</translation>
         </message>
     </context>
     <context>
         <name>UserBubble</name>
-        <message>
-            <location filename="src/ui/bubbles.py" />
-            <source>Context</source>
-            <translation>Konteks</translation>
-        </message>
-        <message>
-            <location filename="src/ui/bubbles.py" />
-            <source>You</source>
-            <translation>Anda</translation>
-        </message>
         <message>
             <location filename="src/ui/bubbles.py" />
             <source>{name}. Click to open.</source>
@@ -8152,50 +7103,12 @@ Terima kasih</translation>
             <translation>simbologi</translation>
         </message>
         <message>
-            <location filename="src/ui/layer_links.py" />
-            <source>Click to select it in the Layers panel.</source>
-            <translation>Klik untuk memilihnya di panel Layers.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/layer_links.py" />
-            <source>Its CRS changed. Click to select it in the Layers panel.</source>
-            <translation>CRS layer ini berubah. Klik untuk memilihnya di panel Layers.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/layer_links.py" />
-            <source>Its file was written on disk. Click to select it in the Layers panel.</source>
-            <translation>File layer ini telah ditulis ke disk. Klik untuk memilihnya di panel Layers.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/layer_links.py" />
-            <source>New layer. Click to select it in the Layers panel.</source>
-            <translation>Layer baru. Klik untuk memilihnya di panel Layers.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/layer_links.py" />
-            <source>{n:+d} feature. Click to select it in the Layers panel.</source>
-            <translation>{n:+d} feature. Klik untuk memilihnya di panel Layers.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/layer_links.py" />
-            <source>{n:+d} features. Click to select it in the Layers panel.</source>
-            <translation>{n:+d} fitur. Klik untuk memilihnya di panel Layers.</translation>
-        </message>
-        <message>
             <source>This layer is no longer in the project.</source>
             <translation>Layer ini sudah tidak ada di proyek.</translation>
         </message>
         <message>
             <source>renamed</source>
             <translation>diubah namanya</translation>
-        </message>
-        <message>
-            <source>New layer, %n features. Click to select it in the Layers panel.</source>
-            <translation>Layer baru, %n fitur. Klik untuk memilihnya di panel Layer.</translation>
-        </message>
-        <message>
-            <source>New layer, 1 feature. Click to select it in the Layers panel.</source>
-            <translation>Layer baru, 1 fitur. Klik untuk memilihnya di panel Layer.</translation>
         </message>
         <message>
             <source>Credit: {value}</source>
@@ -8226,16 +7139,36 @@ Terima kasih</translation>
             <translation>Detail sumber</translation>
         </message>
         <message>
-            <source>New layer, %n features. Click to select it.</source>
-            <translation>Layer baru, %n fitur. Klik untuk memilihnya.</translation>
+            <source>Click to highlight or glide to it on the map.</source>
+            <translation>Klik untuk menyorot atau menggeser peta ke sana dengan mulus.</translation>
         </message>
         <message>
-            <source>New layer, 1 feature. Click to select it.</source>
-            <translation>Layer baru, 1 fitur. Klik untuk memilihnya.</translation>
+            <source>Its CRS changed. Click to highlight or glide to it on the map.</source>
+            <translation>CRS-nya berubah. Klik untuk menyorot atau menggeser peta ke sana dengan mulus.</translation>
         </message>
         <message>
-            <source>Written to disk. Click to select it in the Layers panel.</source>
-            <translation>Ditulis ke disk. Klik untuk memilihnya di panel Layer.</translation>
+            <source>New layer, %n features. Click to highlight or glide to it on the map.</source>
+            <translation>Layer baru, %n fitur. Klik untuk menyorot atau menggeser peta ke sana dengan mulus.</translation>
+        </message>
+        <message>
+            <source>New layer, 1 feature. Click to highlight or glide to it on the map.</source>
+            <translation>Layer baru, 1 fitur. Klik untuk menyorot atau menggeser peta ke sana dengan mulus.</translation>
+        </message>
+        <message>
+            <source>New layer. Click to highlight or glide to it on the map.</source>
+            <translation>Layer baru. Klik untuk menyorot atau menggeser peta ke sana dengan mulus.</translation>
+        </message>
+        <message>
+            <source>Written to disk. Click to highlight or glide to it on the map.</source>
+            <translation>Ditulis ke disk. Klik untuk menyorot atau menggeser peta ke sana dengan mulus.</translation>
+        </message>
+        <message>
+            <source>{n:+d} feature. Click to highlight or glide to it on the map.</source>
+            <translation>{n:+d} fitur. Klik untuk menyorot atau menggeser peta ke sana dengan mulus.</translation>
+        </message>
+        <message>
+            <source>{n:+d} features. Click to highlight or glide to it on the map.</source>
+            <translation>{n:+d} fitur. Klik untuk menyorot atau menggeser peta ke sana dengan mulus.</translation>
         </message>
     </context>
     <context>
@@ -8342,10 +7275,6 @@ Terima kasih</translation>
             <translation>{product} {version} telah tersedia</translation>
         </message>
         <message>
-            <source>Update to keep using {product}. It takes one click, and the plugin reloads on its own.</source>
-            <translation>Perbarui untuk terus menggunakan {product}. Cukup satu klik, dan plugin akan dimuat ulang dengan sendirinya.</translation>
-        </message>
-        <message>
             <source>Updating…</source>
             <translation>Memperbarui…</translation>
         </message>
@@ -8356,6 +7285,10 @@ Terima kasih</translation>
         <message>
             <source>Update to keep using {product}. One click; the plugin reloads itself.</source>
             <translation>Perbarui untuk terus memakai {product}. Satu klik; plugin memuat ulang sendiri.</translation>
+        </message>
+        <message>
+            <source>Open Plugin Manager</source>
+            <translation>Buka Plugin Manager</translation>
         </message>
     </context>
     <context>
@@ -8608,10 +7541,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Tampilkan di folder</translation>
         </message>
         <message>
-            <source>The first {shown} of {total} pages. Open the file to read the rest.</source>
-            <translation>{shown} halaman pertama dari {total} halaman. Buka file untuk membaca sisanya.</translation>
-        </message>
-        <message>
             <source>This file is no longer at {path}.</source>
             <translation>File ini tidak lagi berada di {path}.</translation>
         </message>
@@ -8631,24 +7560,8 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
     <context>
         <name>RunsLeftLine</name>
         <message>
-            <source>1 free task left</source>
-            <translation>Sisa 1 tugas gratis</translation>
-        </message>
-        <message>
             <source>Get Pro</source>
             <translation>Dapatkan Pro</translation>
-        </message>
-        <message>
-            <source>{n} free tasks left</source>
-            <translation>Sisa {n} tugas gratis</translation>
-        </message>
-        <message>
-            <source>Pro: {n} tasks a month, Medium and High effort for harder work, Autopilot</source>
-            <translation>Pro: {n} tugas per bulan, upaya Medium dan High untuk pekerjaan yang lebih sulit, Autopilot</translation>
-        </message>
-        <message>
-            <source>Get more tasks with Pro</source>
-            <translation>Dapatkan lebih banyak tugas dengan Pro</translation>
         </message>
         <message>
             <source>1 task left</source>
@@ -8762,10 +7675,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
     <context>
         <name>MemoryCard</name>
         <message>
-            <source>Add</source>
-            <translation>Tambah</translation>
-        </message>
-        <message>
             <source>Memory</source>
             <translation>Memori</translation>
         </message>
@@ -8859,11 +7768,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         </message>
         <message>
             <location filename="src/ui/settings_retention.py" />
-            <source>Free plan. Pro lets you choose 30 days to 1 year.</source>
-            <translation>Paket gratis. Pro memungkinkan Anda memilih 30 hari sampai 1 tahun.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_retention.py" />
             <source>History retention</source>
             <translation>Retensi riwayat</translation>
         </message>
@@ -8889,16 +7793,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         </message>
         <message>
             <location filename="src/ui/settings_retention.py" />
-            <source>No copy of your work is written. Your chats stay on this computer.</source>
-            <translation>Tidak ada salinan pekerjaan Anda yang dibuat. Obrolan Anda tetap ada di komputer ini.</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_retention.py" />
-            <source>Older history will be deleted for good, files included, within two days. Continue?</source>
-            <translation>Riwayat yang lebih lama akan dihapus permanen, termasuk file, dalam dua hari. Lanjutkan?</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_retention.py" />
             <source>Set by your contract</source>
             <translation>Diatur oleh kontrak Anda</translation>
         </message>
@@ -8916,11 +7810,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <location filename="src/ui/settings_retention.py" />
             <source>Until you delete it</source>
             <translation>Sampai Anda hapus</translation>
-        </message>
-        <message>
-            <location filename="src/ui/settings_retention.py" />
-            <source>Zero data retention: no copy of your work is kept beyond what your contract allows.</source>
-            <translation>Retensi data nol: tidak ada salinan pekerjaan Anda yang disimpan di luar yang diizinkan kontrak Anda.</translation>
         </message>
         <message>
             <location filename="src/ui/settings_retention.py" />
@@ -8947,6 +7836,18 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <source>Zero data retention: nothing kept beyond your contract.</source>
             <translation>Nol retensi data: tidak ada yang disimpan di luar kontrak Anda.</translation>
         </message>
+        <message>
+            <source>Your organisation keeps no AI Agent chat history at TerraLab.</source>
+            <translation>Organisasi Anda tidak menyimpan riwayat obrolan AI Agent di TerraLab.</translation>
+        </message>
+        <message>
+            <source>Free plan: AI Agent chats are deleted after 90 days. Pro lets you choose 30 days to 1 year.</source>
+            <translation>Paket Free: chat AI Agent dihapus setelah 90 hari. Dengan Pro, Anda bisa memilih 30 hari hingga 1 tahun.</translation>
+        </message>
+        <message>
+            <source>Saving…</source>
+            <translation>Menyimpan…</translation>
+        </message>
     </context>
     <context>
         <name>PairingV2</name>
@@ -8963,20 +7864,8 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Menghubungkan AI Agent</translation>
         </message>
         <message>
-            <source>Sign-in was cancelled in the browser. Click Sign in to try again.</source>
-            <translation>Masuk dibatalkan di browser. Klik Masuk untuk mencoba lagi.</translation>
-        </message>
-        <message>
-            <source>This account has no active AI Agent plan. Activate it on terra-lab.ai, then click Sign in again.</source>
-            <translation>Akun ini tidak punya paket AI Agent yang aktif. Aktifkan di terra-lab.ai, lalu klik Masuk lagi.</translation>
-        </message>
-        <message>
             <source>This sign-in has ended. Click Sign in to start again.</source>
             <translation>Sesi masuk ini sudah berakhir. Klik Masuk untuk mulai lagi.</translation>
-        </message>
-        <message>
-            <source>Too many wrong codes: this sign-in is closed. Click Sign in to start again.</source>
-            <translation>Terlalu banyak kode salah: masuk ini ditutup. Klik Masuk untuk mulai lagi.</translation>
         </message>
         <message>
             <source>Type the 6 characters shown in your browser, like K7P-4QX.</source>
@@ -9110,17 +7999,16 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>Menaruh permintaan ini di kotak obrolan, siap diubah.</translation>
         </message>
+        <message>
+            <source>Click to load this dataset with AI Agent.</source>
+            <translation>Klik untuk memuat dataset ini dengan AI Agent.</translation>
+        </message>
     </context>
     <context>
         <name>_PromptRow</name>
         <message>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>Menaruh permintaan ini di kotak obrolan, siap diubah.</translation>
-        </message>
-        <message>
-            <location filename="src/core/controller_actions.py" />
-            <source>Still saving {layers}. Nothing was changed: try again in a few seconds.</source>
-            <translation>Masih menyimpan {layers}. Tidak ada yang diubah: coba lagi dalam beberapa detik.</translation>
         </message>
         <message>
             <location filename="src/core/controller_actions.py" />
@@ -9147,28 +8035,12 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Layer sementara tidak disimpan</translation>
         </message>
         <message>
-            <source>The AI agent has not finished your request. Quit QGIS and stop it?</source>
-            <translation>AI agent belum selesai memproses permintaan Anda. Keluar dari QGIS dan hentikan?</translation>
-        </message>
-        <message>
-            <source>{n} temporary layer(s) ({names}) are not saved to disk: their contents will be lost when the project closes.</source>
-            <translation>{n} layer sementara ({names}) tidak disimpan ke disk: isinya akan hilang saat proyek ditutup.</translation>
-        </message>
-        <message>
             <source>Label positions not saved</source>
             <translation>Posisi label tidak tersimpan</translation>
         </message>
         <message>
-            <source>QGIS's temporary folder was deleted while the project was open: labels or diagrams moved since the previous save could not be saved. The positions saved before are kept. Move them again, then save.</source>
-            <translation>Folder sementara QGIS terhapus saat proyek masih terbuka: label atau diagram yang dipindahkan sejak penyimpanan sebelumnya tidak dapat disimpan. Posisi yang disimpan sebelumnya tetap ada. Pindahkan lagi, lalu simpan.</translation>
-        </message>
-        <message>
             <source>AI Agent is still saving layers</source>
             <translation>AI Agent masih menyimpan layer</translation>
-        </message>
-        <message>
-            <source>{n} layer(s) are still being written to the GeoPackage beside the project. If QGIS quits now, they are lost. Quit anyway?</source>
-            <translation>{n} layer masih ditulis ke GeoPackage di samping proyek. Jika QGIS ditutup sekarang, layer tersebut hilang. Tetap keluar?</translation>
         </message>
         <message>
             <source>QGIS's temporary folder was deleted: labels or diagrams moved since the last save were not saved. Move them again, then save.</source>
@@ -9189,10 +8061,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
     </context>
     <context>
         <name>RatingWords</name>
-        <message>
-            <source>Could not send. Try again.</source>
-            <translation>Tidak dapat mengirim. Coba lagi.</translation>
-        </message>
         <message>
             <source>Send</source>
             <translation>Kirim</translation>
@@ -9215,10 +8083,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Open in Processing</source>
             <translation>Buka di Pengolahan</translation>
-        </message>
-        <message>
-            <source>Open this algorithm's dialog with the same settings, to check them or run it again. The output goes to a new temporary layer.</source>
-            <translation>Buka dialog algoritma ini dengan pengaturan yang sama, untuk memeriksanya atau menjalankannya lagi. Hasilnya masuk ke layer sementara yang baru.</translation>
         </message>
         <message>
             <source>Show less</source>
@@ -9346,10 +8210,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Skipped</source>
             <translation>Dilewati</translation>
-        </message>
-        <message>
-            <source>Stored encrypted in QGIS on this computer. Never sent to TerraLab or the AI agent.</source>
-            <translation>Disimpan terenkripsi di QGIS pada komputer ini. Tidak pernah dikirim ke TerraLab atau AI Agent.</translation>
         </message>
         <message>
             <source>TerraLab's shared access is used up. A free token keeps you going.</source>
@@ -9491,132 +8351,16 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
     <context>
         <name>ConnectedAccountsPage</name>
         <message>
-            <source>API key</source>
-            <translation>API key</translation>
-        </message>
-        <message>
-            <source>Connected accounts</source>
-            <translation>Akun terhubung</translation>
-        </message>
-        <message>
-            <source>Kept in QGIS's encrypted vault, on this computer. Neither TerraLab nor the AI agent sees them.</source>
-            <translation>Disimpan di brankas terenkripsi QGIS, di komputer ini. TerraLab maupun AI Agent tidak dapat melihatnya.</translation>
-        </message>
-        <message>
-            <source>No account yet. When a source asks you to sign in, the AI agent shows a card, and the access you save appears here.</source>
-            <translation>Belum ada akun. Saat sebuah sumber meminta Anda masuk, AI Agent menampilkan kartu, dan akses yang Anda simpan muncul di sini.</translation>
-        </message>
-        <message>
             <source>Remove</source>
             <translation>Hapus</translation>
-        </message>
-        <message>
-            <source>S3 keys</source>
-            <translation>Kunci S3</translation>
-        </message>
-        <message>
-            <source>The sign-ins the AI agent may use, each only after you allow it.</source>
-            <translation>Akun masuk yang boleh digunakan AI Agent, masing-masing hanya setelah Anda mengizinkannya.</translation>
         </message>
         <message>
             <source>Token</source>
             <translation>Token</translation>
         </message>
         <message>
-            <source>Username and password</source>
-            <translation>Nama pengguna dan kata sandi</translation>
-        </message>
-        <message>
-            <source>Google account</source>
-            <translation>Akun Google</translation>
-        </message>
-        <message>
-            <source>No project picked</source>
-            <translation>Belum ada proyek dipilih</translation>
-        </message>
-        <message>
-            <source>Project {project}</source>
-            <translation>Proyek {project}</translation>
-        </message>
-        <message>
-            <source>Change project…</source>
-            <translation>Ubah proyek…</translation>
-        </message>
-        <message>
-            <source>Signed in with the browser</source>
-            <translation>Masuk melalui browser</translation>
-        </message>
-        <message>
-            <source>Add account</source>
-            <translation>Tambah akun</translation>
-        </message>
-        <message>
-            <source>Expired</source>
-            <translation>Kedaluwarsa</translation>
-        </message>
-        <message>
-            <source>Expires on {day}</source>
-            <translation>Kedaluwarsa pada {day}</translation>
-        </message>
-        <message>
-            <source>More actions for {label}</source>
-            <translation>Tindakan lainnya untuk {label}</translation>
-        </message>
-        <message>
-            <source>QGIS deletes it from its vault. Layers loaded with it stop loading, and the AI agent asks you to sign in again the next time {host} needs it.</source>
-            <translation>QGIS menghapusnya dari brankasnya. Layer yang dimuat dengannya berhenti dimuat, dan agen AI meminta Anda masuk lagi saat {host} membutuhkannya.</translation>
-        </message>
-        <message>
-            <source>Refused at its last use</source>
-            <translation>Ditolak pada penggunaan terakhir</translation>
-        </message>
-        <message>
-            <source>Remove your {label} access?</source>
-            <translation>Hapus akses {label} Anda?</translation>
-        </message>
-        <message>
-            <source>Remove…</source>
-            <translation>Hapus…</translation>
-        </message>
-        <message>
-            <source>Replace…</source>
-            <translation>Ganti…</translation>
-        </message>
-        <message>
-            <source>Storage keys</source>
-            <translation>Kunci penyimpanan</translation>
-        </message>
-        <message>
-            <source>Choose files…</source>
-            <translation>Pilih berkas…</translation>
-        </message>
-        <message>
-            <source>{name} sign-in</source>
-            <translation>Masuk ke {name}</translation>
-        </message>
-        <message>
-            <source>Always allow</source>
-            <translation>Selalu izinkan</translation>
-        </message>
-        <message>
             <source>Always allow {label}</source>
             <translation>Selalu izinkan {label}</translation>
-        </message>
-        <message>
-            <source>Used with no card each time. Off: the AI agent asks first.</source>
-            <translation>Dipakai tanpa kartu setiap kali. Nonaktif: AI agent bertanya dulu.</translation>
-        </message>
-        <message>
-            <source>Encrypted in QGIS on this computer. Neither TerraLab nor the AI agent sees them.</source>
-            <translation>Dienkripsi di QGIS pada komputer ini. TerraLab maupun agen AI tidak melihatnya.</translation>
-        </message>
-        <message>
-            <source>No account yet. Access you save when a source asks appears here.</source>
-            <translation>Belum ada akun. Akses yang Anda simpan saat sebuah sumber memintanya muncul di sini.</translation>
-        </message>
-        <message>
-            <source>QGIS deletes it. Layers using it stop loading, and the AI agent asks again next time {host} needs it.</source>
-            <translation>QGIS menghapusnya. Layer yang memakainya berhenti dimuat, dan agen AI bertanya lagi saat {host} membutuhkannya.</translation>
         </message>
     </context>
     <context>
@@ -9654,14 +8398,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Kunci</translation>
         </message>
         <message>
-            <source>Not saved. Fill in the fields, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>Belum disimpan. Isi kolom, dan buka brankas QGIS dengan kata sandi utamanya saat QGIS memintanya.</translation>
-        </message>
-        <message>
-            <source>Not saved. Paste both keys, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>Belum disimpan. Tempel kedua kunci, dan buka brankas QGIS dengan kata sandi utamanya saat QGIS memintanya.</translation>
-        </message>
-        <message>
             <source>Open {host}</source>
             <translation>Buka {host}</translation>
         </message>
@@ -9686,14 +8422,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Masuk ke {host}</translation>
         </message>
         <message>
-            <source>Sign in with a free account, add a credential and paste both keys here.</source>
-            <translation>Masuk dengan akun gratis, tambahkan kredensial, lalu tempel kedua kunci di sini.</translation>
-        </message>
-        <message>
-            <source>Stored encrypted in QGIS on this computer, behind your QGIS master password. Never sent to TerraLab or the AI agent.</source>
-            <translation>Disimpan terenkripsi di QGIS pada komputer ini, di balik kata sandi utama QGIS Anda. Tidak pernah dikirim ke TerraLab atau AI Agent.</translation>
-        </message>
-        <message>
             <source>Use a username and password instead</source>
             <translation>Gunakan nama pengguna dan kata sandi</translation>
         </message>
@@ -9712,10 +8440,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Checking…</source>
             <translation>Memeriksa…</translation>
-        </message>
-        <message>
-            <source>QGIS will ask you to choose a master password. It locks every sign-in saved in QGIS and cannot be recovered, so keep it somewhere safe.</source>
-            <translation>QGIS akan meminta Anda memilih kata sandi utama. Kata sandi ini mengunci semua data masuk yang disimpan di QGIS dan tidak dapat dipulihkan, jadi simpan di tempat yang aman.</translation>
         </message>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
@@ -9740,13 +8464,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Sign in with a free account, add a credential, paste both keys.</source>
             <translation>Masuk dengan akun gratis, tambahkan kredensial, tempel kedua kunci.</translation>
-        </message>
-    </context>
-    <context>
-        <name>ProLock</name>
-        <message>
-            <source>Pro</source>
-            <translation>Pro</translation>
         </message>
     </context>
     <context>
@@ -9836,10 +8553,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Kunci</translation>
         </message>
         <message>
-            <source>Not saved. Fill in the fields, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>Belum disimpan. Isi kolom, dan buka brankas QGIS dengan kata sandi utamanya saat QGIS memintanya.</translation>
-        </message>
-        <message>
             <source>Open {host}</source>
             <translation>Buka {host}</translation>
         </message>
@@ -9860,10 +8573,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Masuk ke {host}</translation>
         </message>
         <message>
-            <source>Stored encrypted in QGIS on this computer, behind your QGIS master password. Never sent to TerraLab or the AI agent.</source>
-            <translation>Disimpan terenkripsi di QGIS pada komputer ini, di balik kata sandi utama QGIS Anda. Tidak pernah dikirim ke TerraLab atau AI Agent.</translation>
-        </message>
-        <message>
             <source>Use a username and password instead</source>
             <translation>Gunakan nama pengguna dan kata sandi</translation>
         </message>
@@ -9878,10 +8587,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Checking…</source>
             <translation>Memeriksa…</translation>
-        </message>
-        <message>
-            <source>QGIS will ask you to choose a master password. It locks every sign-in saved in QGIS and cannot be recovered, so keep it somewhere safe.</source>
-            <translation>QGIS akan meminta Anda memilih kata sandi utama. Kata sandi ini mengunci semua data masuk yang disimpan di QGIS dan tidak dapat dipulihkan, jadi simpan di tempat yang aman.</translation>
         </message>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
@@ -9974,14 +8679,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Kunci</translation>
         </message>
         <message>
-            <source>Not saved. Fill in the fields, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>Belum disimpan. Isi kolom, dan buka brankas QGIS dengan kata sandi utamanya saat QGIS memintanya.</translation>
-        </message>
-        <message>
-            <source>Not saved. Paste the token, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>Belum disimpan. Tempel token, dan buka brankas QGIS dengan kata sandi utamanya saat QGIS memintanya.</translation>
-        </message>
-        <message>
             <source>Open {host}</source>
             <translation>Buka {host}</translation>
         </message>
@@ -10006,14 +8703,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Masuk ke {host}</translation>
         </message>
         <message>
-            <source>Sign in with a free account, choose Generate Token, copy it and paste it here.</source>
-            <translation>Masuk dengan akun gratis, pilih Generate Token, salin, lalu tempel di sini.</translation>
-        </message>
-        <message>
-            <source>Stored encrypted in QGIS on this computer, behind your QGIS master password. Never sent to TerraLab or the AI agent.</source>
-            <translation>Disimpan terenkripsi di QGIS pada komputer ini, di balik kata sandi utama QGIS Anda. Tidak pernah dikirim ke TerraLab atau AI Agent.</translation>
-        </message>
-        <message>
             <source>Token</source>
             <translation>Token</translation>
         </message>
@@ -10036,10 +8725,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Checking…</source>
             <translation>Memeriksa…</translation>
-        </message>
-        <message>
-            <source>QGIS will ask you to choose a master password. It locks every sign-in saved in QGIS and cannot be recovered, so keep it somewhere safe.</source>
-            <translation>QGIS akan meminta Anda memilih kata sandi utama. Kata sandi ini mengunci semua data masuk yang disimpan di QGIS dan tidak dapat dipulihkan, jadi simpan di tempat yang aman.</translation>
         </message>
         <message>
             <source>{host} refused these details. Check them and try again.</source>
@@ -10116,10 +8801,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Terhubung</translation>
         </message>
         <message>
-            <source>Earth Engine needs Google's earthengine-api package. It installs into QGIS in about a minute, then you sign in with Google.</source>
-            <translation>Earth Engine memerlukan paket earthengine-api dari Google. Paket ini terpasang di QGIS dalam sekitar satu menit, lalu Anda masuk dengan Google.</translation>
-        </message>
-        <message>
             <source>Earth Engine refused your project {project}.</source>
             <translation>Earth Engine menolak proyek Anda {project}.</translation>
         </message>
@@ -10148,32 +8829,12 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Memasang earthengine-api...</translation>
         </message>
         <message>
-            <source>No Earth Engine project on this account yet. Registering one is free for noncommercial use.</source>
-            <translation>Belum ada proyek Earth Engine di akun ini. Mendaftarkan satu proyek gratis untuk penggunaan nonkomersial.</translation>
-        </message>
-        <message>
-            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password when QGIS asks.</source>
-            <translation>Tidak tersimpan: brankas kredensial QGIS tetap terkunci. Hubungkan lagi dan atur kata sandi utama saat QGIS memintanya.</translation>
-        </message>
-        <message>
             <source>Open the sign-in page again</source>
             <translation>Buka lagi halaman masuk</translation>
         </message>
         <message>
-            <source>Pick the Cloud project Earth Engine runs on.</source>
-            <translation>Pilih proyek Cloud tempat Earth Engine berjalan.</translation>
-        </message>
-        <message>
             <source>Project refused</source>
             <translation>Proyek ditolak</translation>
-        </message>
-        <message>
-            <source>Reading your Cloud projects...</source>
-            <translation>Membaca proyek Cloud Anda...</translation>
-        </message>
-        <message>
-            <source>Refresh</source>
-            <translation>Muat ulang</translation>
         </message>
         <message>
             <source>Register a project</source>
@@ -10200,10 +8861,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Proses masuk tidak selesai dalam 5 menit.</translation>
         </message>
         <message>
-            <source>Sign-in didn't finish. You can close this window and return to QGIS.</source>
-            <translation>Proses masuk tidak selesai. Anda dapat menutup jendela ini dan kembali ke QGIS.</translation>
-        </message>
-        <message>
             <source>Sign-in expired</source>
             <translation>Sesi masuk kedaluwarsa</translation>
         </message>
@@ -10224,24 +8881,8 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Gunakan proyek ini</translation>
         </message>
         <message>
-            <source>You're signed in. You can close this window and return to QGIS.</source>
-            <translation>Anda sudah masuk. Anda dapat menutup jendela ini dan kembali ke QGIS.</translation>
-        </message>
-        <message>
-            <source>Your Cloud projects could not be read ({error}).</source>
-            <translation>Proyek Cloud Anda tidak dapat dibaca ({error}).</translation>
-        </message>
-        <message>
             <source>Your Earth Engine sign-in expired.</source>
             <translation>Sesi masuk Earth Engine Anda telah kedaluwarsa.</translation>
-        </message>
-        <message>
-            <source>Your Google sign-in stays in QGIS's encrypted vault on this computer. Never sent to TerraLab or the AI agent.</source>
-            <translation>Data masuk Google Anda tersimpan di brankas kredensial terenkripsi QGIS di komputer ini. Tidak pernah dikirim ke TerraLab atau agen AI.</translation>
-        </message>
-        <message>
-            <source>Your browser opens Google's sign-in. Earth Engine then runs on your own Google Cloud project, under that project's terms.</source>
-            <translation>Browser Anda membuka halaman masuk Google. Earth Engine lalu berjalan di proyek Google Cloud milik Anda sendiri, sesuai ketentuan proyek itu.</translation>
         </message>
         <message>
             <source>Your project {project} is not registered for Earth Engine.</source>
@@ -10252,24 +8893,8 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>earthengine-api gagal terpasang: {error}</translation>
         </message>
         <message>
-            <source>{count} other projects do not have Earth Engine.</source>
-            <translation>{count} proyek lain tidak memiliki Earth Engine.</translation>
-        </message>
-        <message>
-            <source>QGIS will ask you to choose a master password. It locks every sign-in saved in QGIS and cannot be recovered, so keep it somewhere safe.</source>
-            <translation>QGIS akan meminta Anda memilih kata sandi utama. Kata sandi ini mengunci semua login yang tersimpan di QGIS dan tidak dapat dipulihkan, jadi simpan di tempat yang aman.</translation>
-        </message>
-        <message>
             <source>Cloud project ID</source>
             <translation>ID proyek Cloud</translation>
-        </message>
-        <message>
-            <source>Shown next to the project name at the top of console.cloud.google.com.</source>
-            <translation>Tampil di samping nama proyek di bagian atas console.cloud.google.com.</translation>
-        </message>
-        <message>
-            <source>Type the ID of the Google Cloud project Earth Engine runs on.</source>
-            <translation>Ketik ID proyek Google Cloud tempat Earth Engine berjalan.</translation>
         </message>
         <message>
             <source>Open the Cloud console</source>
@@ -10298,14 +8923,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Checking {project} with Earth Engine...</source>
             <translation>Memeriksa {project} dengan Earth Engine...</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused the project {project} ({error}). Check the ID and your role on the project.</source>
-            <translation>Earth Engine menolak proyek {project} ({error}). Periksa ID dan peran Anda di proyek tersebut.</translation>
-        </message>
-        <message>
-            <source>Earth Engine could not be reached ({error}). Check your connection or the proxy in QGIS (Settings &gt; Options &gt; Network).</source>
-            <translation>Earth Engine tidak dapat dijangkau ({error}). Periksa koneksi Anda atau proxy di QGIS (Settings &gt; Options &gt; Network).</translation>
         </message>
         <message>
             <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
@@ -10442,10 +9059,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Endpoint, kosongkan untuk Amazon S3</translation>
         </message>
         <message>
-            <source>For {address}. A read-only key is enough: the AI agent only reads from it.</source>
-            <translation>Untuk {address}. Kunci hanya-baca sudah cukup: agen AI hanya membaca darinya.</translation>
-        </message>
-        <message>
             <source>HMAC access key</source>
             <translation>Kunci akses HMAC</translation>
         </message>
@@ -10478,20 +9091,12 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Kunci ditolak</translation>
         </message>
         <message>
-            <source>Not saved. Fill in the fields, and unlock QGIS's vault with its master password when QGIS asks.</source>
-            <translation>Tidak disimpan. Isi kolomnya, lalu buka brankas QGIS dengan kata sandi utamanya saat QGIS memintanya.</translation>
-        </message>
-        <message>
             <source>Open {host}</source>
             <translation>Buka {host}</translation>
         </message>
         <message>
             <source>Password</source>
             <translation>Kata sandi</translation>
-        </message>
-        <message>
-            <source>QGIS will ask you to choose a master password. It locks every sign-in saved in QGIS and cannot be recovered, so keep it somewhere safe.</source>
-            <translation>QGIS akan meminta Anda memilih kata sandi utama. Kata sandi ini mengunci semua login yang tersimpan di QGIS dan tidak dapat dipulihkan, jadi simpan di tempat yang aman.</translation>
         </message>
         <message>
             <source>Region (optional)</source>
@@ -10526,10 +9131,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Nama akun penyimpanan</translation>
         </message>
         <message>
-            <source>Stored encrypted in QGIS on this computer, behind your QGIS master password. Never sent to TerraLab or the AI agent.</source>
-            <translation>Disimpan terenkripsi di QGIS pada komputer ini, dilindungi kata sandi utama QGIS Anda. Tidak pernah dikirim ke TerraLab atau agen AI.</translation>
-        </message>
-        <message>
             <source>The keys could not be checked: {error}</source>
             <translation>Kunci tidak dapat diperiksa: {error}</translation>
         </message>
@@ -10540,14 +9141,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>This bucket opens only with your access keys.</source>
             <translation>Bucket ini hanya dapat dibuka dengan kunci akses Anda.</translation>
-        </message>
-        <message>
-            <source>This container opens only with your account key or a SAS token.</source>
-            <translation>Kontainer ini hanya dapat dibuka dengan kunci akun Anda atau token SAS.</translation>
-        </message>
-        <message>
-            <source>This file is not a service account key. In the Google Cloud console, open the service account, then Keys, Add key, JSON.</source>
-            <translation>File ini bukan kunci akun layanan. Di konsol Google Cloud, buka akun layanan, lalu Kunci, Tambahkan kunci, JSON.</translation>
         </message>
         <message>
             <source>Use a SAS token instead</source>
@@ -10649,14 +9242,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Dibaca dengan akun Anda, hanya untuk permintaan ini.</translation>
         </message>
         <message>
-            <source>Read-only: the AI agent can open your files, never change or delete them.</source>
-            <translation>Hanya baca: agen AI dapat membuka berkas Anda, tidak pernah mengubah atau menghapusnya.</translation>
-        </message>
-        <message>
-            <source>Reading SharePoint sites needs one more permission. Your organization's admin may have to approve it.</source>
-            <translation>Membaca situs SharePoint memerlukan satu izin lagi. Admin organisasi Anda mungkin perlu menyetujuinya.</translation>
-        </message>
-        <message>
             <source>Sign in again</source>
             <translation>Masuk lagi</translation>
         </message>
@@ -10665,24 +9250,12 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Masuk dengan {name}</translation>
         </message>
         <message>
-            <source>The AI agent sees only the files you pick. Pick this one to let it open it.</source>
-            <translation>Agen AI hanya melihat berkas yang Anda pilih. Pilih berkas ini agar agen dapat membukanya.</translation>
-        </message>
-        <message>
             <source>Try again</source>
             <translation>Coba lagi</translation>
         </message>
         <message>
             <source>Use your {label} access?</source>
             <translation>Gunakan akses {label} Anda?</translation>
-        </message>
-        <message>
-            <source>You pick the files the AI agent may open. It sees nothing else in your Drive.</source>
-            <translation>Anda memilih berkas yang boleh dibuka agen AI. Agen tidak melihat apa pun yang lain di Drive Anda.</translation>
-        </message>
-        <message>
-            <source>Your sign-in stays in QGIS's encrypted vault on this computer. Never sent to TerraLab or the AI agent.</source>
-            <translation>Data masuk Anda tersimpan di brankas terenkripsi QGIS di komputer ini. Tidak pernah dikirim ke TerraLab atau agen AI.</translation>
         </message>
         <message>
             <source>{name} no longer accepts your saved sign-in.</source>
@@ -10712,16 +9285,8 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
     <context>
         <name>RatingCard</name>
         <message>
-            <source>Add details (optional)</source>
-            <translation>Tambahkan detail (opsional)</translation>
-        </message>
-        <message>
             <source>Close</source>
             <translation>Tutup</translation>
-        </message>
-        <message>
-            <source>Could not send. Try again.</source>
-            <translation>Tidak dapat mengirim. Coba lagi.</translation>
         </message>
         <message>
             <source>Not what I asked</source>
@@ -10730,10 +9295,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Send</source>
             <translation>Kirim</translation>
-        </message>
-        <message>
-            <source>Tell us more (optional)</source>
-            <translation>Ceritakan lebih lanjut (opsional)</translation>
         </message>
         <message>
             <source>Thanks for the feedback</source>
@@ -10748,32 +9309,8 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Apa yang salah?</translation>
         </message>
         <message>
-            <source>What worked well?</source>
-            <translation>Apa yang berjalan baik?</translation>
-        </message>
-        <message>
             <source>Wrong result</source>
             <translation>Hasil salah</translation>
-        </message>
-        <message>
-            <source>Your words are sent with this chat and recent logs.</source>
-            <translation>Tulisan Anda dikirim bersama chat ini dan log terbaru.</translation>
-        </message>
-        <message>
-            <source>Add a comment</source>
-            <translation>Tambahkan komentar</translation>
-        </message>
-        <message>
-            <source>Ask the AI agent instead</source>
-            <translation>Tanyakan ke agen AI saja</translation>
-        </message>
-        <message>
-            <source>Message to the TerraLab team (optional)</source>
-            <translation>Pesan untuk tim TerraLab (opsional)</translation>
-        </message>
-        <message>
-            <source>Read by the TerraLab team, not by the AI agent. Sent with this chat and recent logs.</source>
-            <translation>Dibaca oleh tim TerraLab, bukan oleh agen AI. Dikirim bersama chat ini dan log terbaru.</translation>
         </message>
     </context>
     <context>
@@ -10781,10 +9318,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Delete this note</source>
             <translation>Hapus catatan ini</translation>
-        </message>
-        <message>
-            <source>Edit this note</source>
-            <translation>Ubah catatan ini</translation>
         </message>
     </context>
     <context>
@@ -10829,6 +9362,14 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <source>Open the properties of {layer} on the {tab} tab</source>
             <translation>Buka properti {layer} pada tab {tab}</translation>
         </message>
+        <message>
+            <source>Open the project's CRS settings</source>
+            <translation>Buka pengaturan CRS proyek</translation>
+        </message>
+        <message>
+            <source>Project Properties › CRS</source>
+            <translation>Properti Proyek › CRS</translation>
+        </message>
     </context>
     <context>
         <name>OvertureExtract</name>
@@ -10865,14 +9406,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>The AI Agent plugin in QGIS listens only while you dictate a message, to turn your voice into text.</source>
             <translation>Plugin AI Agent di QGIS hanya mendengarkan saat Anda mendikte pesan, untuk mengubah suara Anda menjadi teks.</translation>
-        </message>
-        <message>
-            <source>Animate the mascot</source>
-            <translation>Animasikan maskot</translation>
-        </message>
-        <message>
-            <source>The AI agent's mark moves and follows the work. Off keeps it still.</source>
-            <translation>Logo agen AI bergerak dan mengikuti pekerjaan. Jika dimatikan, logo tetap diam.</translation>
         </message>
     </context>
     <context>
@@ -10917,20 +9450,8 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Tidak ada koneksi ke TerraLab, jadi tidak ada yang ditranskripsikan.</translation>
         </message>
         <message>
-            <source>No microphone found. Plug one in or check your sound settings.</source>
-            <translation>Mikrofon tidak ditemukan. Colokkan satu atau periksa pengaturan suara Anda.</translation>
-        </message>
-        <message>
             <source>No sound came from the microphone. Check that it is not muted.</source>
             <translation>Tidak ada suara dari mikrofon. Pastikan mikrofon tidak dibisukan.</translation>
-        </message>
-        <message>
-            <source>No sound came from the microphone. In Windows settings, Privacy, Microphone, let desktop apps use it.</source>
-            <translation>Tidak ada suara dari mikrofon. Di pengaturan Windows, Privasi, Mikrofon, izinkan aplikasi desktop memakainya.</translation>
-        </message>
-        <message>
-            <source>Nothing was heard. Speak closer to the microphone and try again.</source>
-            <translation>Tidak ada suara yang terdengar. Bicaralah lebih dekat ke mikrofon dan coba lagi.</translation>
         </message>
         <message>
             <source>Open settings</source>
@@ -10941,28 +9462,12 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Dihentikan pada {n} menit, durasi terpanjang untuk satu rekaman.</translation>
         </message>
         <message>
-            <source>That recording is too long to transcribe. Record a shorter one.</source>
-            <translation>Rekaman itu terlalu panjang untuk ditranskripsikan. Buat rekaman yang lebih pendek.</translation>
-        </message>
-        <message>
-            <source>The microphone could not be opened. Check that no other app holds it, then try again.</source>
-            <translation>Mikrofon tidak bisa dibuka. Pastikan tidak ada aplikasi lain yang memakainya, lalu coba lagi.</translation>
-        </message>
-        <message>
             <source>The microphone is blocked for QGIS in your system's privacy settings.</source>
             <translation>Mikrofon diblokir untuk QGIS di pengaturan privasi sistem Anda.</translation>
         </message>
         <message>
-            <source>The microphone is off for "AI Agent for QGIS". Turn it on in System Settings, Privacy &amp; Security, Microphone.</source>
-            <translation>Mikrofon nonaktif untuk "AI Agent for QGIS". Aktifkan di Pengaturan Sistem, Privasi &amp; Keamanan, Mikrofon.</translation>
-        </message>
-        <message>
             <source>The recording could not be transcribed.</source>
             <translation>Rekaman tidak bisa ditranskripsikan.</translation>
-        </message>
-        <message>
-            <source>This QGIS installation cannot record sound, so dictation is not available here.</source>
-            <translation>Instalasi QGIS ini tidak bisa merekam suara, jadi dikte tidak tersedia di sini.</translation>
         </message>
         <message>
             <source>Too many recordings in a minute. Wait a little.</source>
@@ -10975,14 +9480,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Try again</source>
             <translation>Coba lagi</translation>
-        </message>
-        <message>
-            <source>You reached today's dictation limit. It opens again tomorrow.</source>
-            <translation>Anda mencapai batas dikte hari ini. Dibuka lagi besok.</translation>
-        </message>
-        <message>
-            <source>macOS asked to use the microphone and got no answer. Press the microphone to see the question again.</source>
-            <translation>macOS meminta izin memakai mikrofon dan tidak mendapat jawaban. Tekan mikrofon untuk melihat pertanyaannya lagi.</translation>
         </message>
         <message>
             <source>Microphone is off for "AI Agent for QGIS". Turn it on in System Settings &gt; Privacy &amp; Security &gt; Microphone.</source>
@@ -11020,6 +9517,14 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <source>macOS asked about the microphone and got no answer. Press the microphone to ask again.</source>
             <translation>macOS menanyakan soal mikrofon tetapi tidak mendapat jawaban. Tekan mikrofon untuk bertanya lagi.</translation>
         </message>
+        <message>
+            <source>Stop dictation</source>
+            <translation>Hentikan dikte</translation>
+        </message>
+        <message>
+            <source>Stop, keep the words</source>
+            <translation>Berhenti, simpan teks</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -11030,10 +9535,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
     </context>
     <context>
         <name>TransformationRow</name>
-        <message>
-            <source>A more accurate one ({accuracy}) needs a grid file this QGIS does not have.</source>
-            <translation>Yang lebih akurat ({accuracy}) memerlukan berkas grid yang tidak dimiliki QGIS ini.</translation>
-        </message>
         <message>
             <source>Change in Project Properties</source>
             <translation>Ubah di Properti Proyek</translation>
@@ -11078,16 +9579,48 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
             <translation>Yang lebih akurat ({accuracy}) butuh file grid yang tidak dimiliki QGIS.</translation>
         </message>
+        <message>
+            <source>CRS in Project Properties</source>
+            <translation>CRS di Properti Proyek</translation>
+        </message>
+        <message>
+            <source>Display CRS changed from {before} to {after}. Layer files were not modified.</source>
+            <translation>CRS tampilan diubah dari {before} ke {after}. Berkas layer tidak diubah.</translation>
+        </message>
+        <message>
+            <source>Move back to the original area before restoring {crs}</source>
+            <translation>Kembali ke area semula sebelum memulihkan {crs}</translation>
+        </message>
+        <message>
+            <source>Project CRS</source>
+            <translation>CRS proyek</translation>
+        </message>
+        <message>
+            <source>Project CRS already changed</source>
+            <translation>CRS proyek sudah berubah</translation>
+        </message>
+        <message>
+            <source>Project CRS: {what}</source>
+            <translation>CRS proyek: {what}</translation>
+        </message>
+        <message>
+            <source>Restore {crs}</source>
+            <translation>Pulihkan {crs}</translation>
+        </message>
+        <message>
+            <source>Restored {crs}</source>
+            <translation>{crs} dipulihkan</translation>
+        </message>
+        <message>
+            <source>Transformations</source>
+            <translation>Transformasi</translation>
+        </message>
     </context>
     <context>
         <name>SelectionLine</name>
         <message>
             <source>Leave the selection out of this message</source>
             <translation>Jangan sertakan seleksi dalam pesan ini</translation>
-        </message>
-        <message>
-            <source>The AI agent sees this selection with your message, along with the map view and the project's layers.</source>
-            <translation>AI agent melihat seleksi ini bersama pesan Anda, beserta tampilan peta dan layer proyek.</translation>
         </message>
         <message>
             <source>{layer} · 1 feature selected</source>
@@ -11112,6 +9645,14 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Open</source>
             <translation>Buka</translation>
+        </message>
+        <message>
+            <source>Delete chat</source>
+            <translation>Hapus chat</translation>
+        </message>
+        <message>
+            <source>Delete chat: {title}</source>
+            <translation>Hapus chat: {title}</translation>
         </message>
     </context>
     <context>
@@ -11352,10 +9893,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Hanya baca</translation>
         </message>
         <message>
-            <source>What AI Agent reads there is sent to the AI model. Kept for this project.</source>
-            <translation>Apa yang dibaca AI Agent di sana dikirim ke model AI. Disimpan untuk proyek ini.</translation>
-        </message>
-        <message>
             <source>What AI Agent reads there goes to the AI model. Kept for this project.</source>
             <translation>Apa yang dibaca AI Agent di sana dikirim ke model AI. Disimpan untuk proyek ini.</translation>
         </message>
@@ -11384,10 +9921,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Folders AI Agent can open in this project</source>
             <translation>Folder yang dapat dibuka AI Agent di proyek ini</translation>
-        </message>
-        <message>
-            <source>The project folder and its layers' folders are always open for reading.</source>
-            <translation>Folder proyek dan folder layer-nya selalu terbuka untuk dibaca.</translation>
         </message>
         <message>
             <source>The project folder and its layers' folders are always readable.</source>
@@ -11435,14 +9968,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
     <context>
         <name>AIAgentRecovery</name>
         <message>
-            <source>QGIS closed during a run. {n} layer(s) of unsaved work came back in the group "{group}". Save them to keep them.</source>
-            <translation>QGIS tertutup saat proses berjalan. {n} layer pekerjaan yang belum disimpan dipulihkan di grup "{group}". Simpan agar tidak hilang.</translation>
-        </message>
-        <message>
-            <source>Some unsaved work could not be put back. Its copy is kept in {folder}.</source>
-            <translation>Sebagian pekerjaan yang belum disimpan tidak dapat dikembalikan. Salinannya disimpan di {folder}.</translation>
-        </message>
-        <message>
             <source>{name} (unsaved edits kept)</source>
             <translation>{name} (suntingan yang belum disimpan dipertahankan)</translation>
         </message>
@@ -11453,6 +9978,527 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Some unsaved work could not be restored. A copy is in {folder}.</source>
             <translation>Sebagian pekerjaan yang belum disimpan tidak bisa dipulihkan. Salinannya ada di {folder}.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ImageAsk</name>
+        <message>
+            <source>1 comment</source>
+            <translation>1 komentar</translation>
+        </message>
+        <message>
+            <source>1 mark</source>
+            <translation>1 tanda</translation>
+        </message>
+        <message>
+            <source>Draw or comment on the zone before generating</source>
+            <translation>Gambar atau beri komentar pada zona sebelum membuat gambar</translation>
+        </message>
+        <message>
+            <source>Edited</source>
+            <translation>Diedit</translation>
+        </message>
+        <message>
+            <source>Generate an image</source>
+            <translation>Buat gambar</translation>
+        </message>
+        <message>
+            <source>Guide</source>
+            <translation>Panduan</translation>
+        </message>
+        <message>
+            <source>Mark up the zone</source>
+            <translation>Beri tanda pada zona</translation>
+        </message>
+        <message>
+            <source>Show the zone on the map</source>
+            <translation>Tampilkan zona di peta</translation>
+        </message>
+        <message>
+            <source>Show {name} in the Layers panel</source>
+            <translation>Tampilkan {name} di panel Layer</translation>
+        </message>
+        <message>
+            <source>{n} comments</source>
+            <translation>{n} komentar</translation>
+        </message>
+        <message>
+            <source>{n} marks</source>
+            <translation>{n} tanda</translation>
+        </message>
+    </context>
+    <context>
+        <name>ImageCard</name>
+        <message>
+            <source>Bad image</source>
+            <translation>Gambar buruk</translation>
+        </message>
+        <message>
+            <source>Compare before and after on the map</source>
+            <translation>Bandingkan sebelum dan sesudah di peta</translation>
+        </message>
+        <message>
+            <source>Good image</source>
+            <translation>Gambar bagus</translation>
+        </message>
+        <message>
+            <source>Image failed</source>
+            <translation>Gambar gagal</translation>
+        </message>
+        <message>
+            <source>Image not added</source>
+            <translation>Gambar tidak ditambahkan</translation>
+        </message>
+        <message>
+            <source>It was counted, but its layer could not be added.</source>
+            <translation>Gambar ini dihitung, tetapi layer-nya tidak dapat ditambahkan.</translation>
+        </message>
+        <message>
+            <source>Layer removed</source>
+            <translation>Layer dihapus</translation>
+        </message>
+        <message>
+            <source>No images left this month</source>
+            <translation>Tidak ada gambar tersisa bulan ini</translation>
+        </message>
+        <message>
+            <source>Nothing was counted.</source>
+            <translation>Tidak ada yang dihitung.</translation>
+        </message>
+        <message>
+            <source>Put the layer back</source>
+            <translation>Kembalikan layer</translation>
+        </message>
+        <message>
+            <source>Regenerate</source>
+            <translation>Buat ulang</translation>
+        </message>
+        <message>
+            <source>Show the image on the map</source>
+            <translation>Tampilkan gambar di peta</translation>
+        </message>
+        <message>
+            <source>{m} m/px</source>
+            <translation>{m} m/px</translation>
+        </message>
+        <message>
+            <source>{used} of {limit} used, back on {date}.</source>
+            <translation>{used} dari {limit} terpakai, kembali pada {date}.</translation>
+        </message>
+    </context>
+    <context>
+        <name>ImageMarkup</name>
+        <message>
+            <source>Add a comment…</source>
+            <translation>Tambahkan komentar…</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Batal</translation>
+        </message>
+        <message>
+            <source>Click the image to comment</source>
+            <translation>Klik gambar untuk berkomentar</translation>
+        </message>
+        <message>
+            <source>Colour</source>
+            <translation>Warna</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>Komentar</translation>
+        </message>
+        <message>
+            <source>Draw</source>
+            <translation>Gambar</translation>
+        </message>
+        <message>
+            <source>Edit before generating</source>
+            <translation>Edit sebelum membuat gambar</translation>
+        </message>
+        <message>
+            <source>Edited</source>
+            <translation>Diedit</translation>
+        </message>
+        <message>
+            <source>Fit</source>
+            <translation>Pas</translation>
+        </message>
+        <message>
+            <source>Fit to window</source>
+            <translation>Sesuaikan dengan jendela</translation>
+        </message>
+        <message>
+            <source>Image to mark</source>
+            <translation>Gambar untuk diberi tanda</translation>
+        </message>
+        <message>
+            <source>Move the image (or hold Space)</source>
+            <translation>Geser gambar (atau tahan Spasi)</translation>
+        </message>
+        <message>
+            <source>Reference</source>
+            <translation>Referensi</translation>
+        </message>
+        <message>
+            <source>Undo</source>
+            <translation>Urungkan</translation>
+        </message>
+        <message>
+            <source>Use</source>
+            <translation>Pakai</translation>
+        </message>
+        <message>
+            <source>Zoom in</source>
+            <translation>Zoom masuk</translation>
+        </message>
+        <message>
+            <source>Zoom out</source>
+            <translation>Zoom keluar</translation>
+        </message>
+    </context>
+    <context>
+        <name>ImageSources</name>
+        <message>
+            <location filename="src/geoai/refs.py" />
+            <source>Reference: the image draws on it</source>
+            <translation>Referensi: gambar mengacu padanya</translation>
+        </message>
+        <message>
+            <location filename="src/geoai/refs.py" />
+            <source>The base: the image starts from this layer</source>
+            <translation>Dasar: gambar bermula dari layer ini</translation>
+        </message>
+        <message>
+            <location filename="src/geoai/refs.py" />
+            <source>Visible layers</source>
+            <translation>Layer yang terlihat</translation>
+        </message>
+        <message>
+            <location filename="src/geoai/refs.py" />
+            <source>Zoom to {name}</source>
+            <translation>Zoom ke {name}</translation>
+        </message>
+        <message>
+            <location filename="src/geoai/refs.py" />
+            <source>· {n} references</source>
+            <translation>· {n} referensi</translation>
+        </message>
+    </context>
+    <context>
+        <name>ToolsPage</name>
+        <message>
+            <source>Back to Tools</source>
+            <translation>Kembali ke Tool</translation>
+        </message>
+        <message>
+            <source>Built in</source>
+            <translation>Bawaan</translation>
+        </message>
+        <message>
+            <source>Examples</source>
+            <translation>Contoh</translation>
+        </message>
+        <message>
+            <source>Includes</source>
+            <translation>Termasuk</translation>
+        </message>
+        <message>
+            <source>Loading what AI Agent can do...</source>
+            <translation>Memuat apa yang bisa dilakukan AI Agent...</translation>
+        </message>
+        <message>
+            <source>No tool matches this search.</source>
+            <translation>Tidak ada tool yang cocok dengan pencarian ini.</translation>
+        </message>
+        <message>
+            <source>Search tools</source>
+            <translation>Cari tool</translation>
+        </message>
+        <message>
+            <source>Tools</source>
+            <translation>Tool</translation>
+        </message>
+        <message>
+            <source>What AI Agent can use in QGIS.</source>
+            <translation>Yang bisa dipakai AI Agent di QGIS.</translation>
+        </message>
+        <message>
+            <source>Your QGIS plugins</source>
+            <translation>Plugin QGIS Anda</translation>
+        </message>
+        <message>
+            <source>More plugins AI Agent can use</source>
+            <translation>Plugin lain yang bisa dipakai AI Agent</translation>
+        </message>
+        <message>
+            <source>Terrain and hydrology</source>
+            <translation>Medan dan hidrologi</translation>
+        </message>
+        <message>
+            <source>Imagery and land cover</source>
+            <translation>Citra dan tutupan lahan</translation>
+        </message>
+        <message>
+            <source>Networks and movement</source>
+            <translation>Jaringan dan pergerakan</translation>
+        </message>
+        <message>
+            <source>Spatial analysis</source>
+            <translation>Analisis spasial</translation>
+        </message>
+        <message>
+            <source>Data and export</source>
+            <translation>Data dan ekspor</translation>
+        </message>
+        <message>
+            <source>Install</source>
+            <translation>Pasang</translation>
+        </message>
+        <message>
+            <source>Install {}</source>
+            <translation>Pasang {}</translation>
+        </message>
+        <message>
+            <source>Install {} from the QGIS Plugin Manager</source>
+            <translation>Pasang {} dari Pengelola Plugin QGIS</translation>
+        </message>
+        <message>
+            <source>Open {} in the QGIS Plugin Manager</source>
+            <translation>Buka {} di Pengelola Plugin QGIS</translation>
+        </message>
+        <message>
+            <source>%n examples in Library</source>
+            <translation>%n contoh di Library</translation>
+        </message>
+        <message>
+            <source>1 example in Library</source>
+            <translation>1 contoh di Library</translation>
+        </message>
+        <message>
+            <source>How it works</source>
+            <translation>Cara kerjanya</translation>
+        </message>
+        <message>
+            <source>How to trigger</source>
+            <translation>Cara memicunya</translation>
+        </message>
+        <message>
+            <source>Included, ready to use</source>
+            <translation>Sudah termasuk, siap dipakai</translation>
+        </message>
+        <message>
+            <source>Just ask in chat</source>
+            <translation>Cukup minta di chat</translation>
+        </message>
+        <message>
+            <source>Output</source>
+            <translation>Output</translation>
+        </message>
+        <message>
+            <source>Puts this prompt in the chat box, ready to run.</source>
+            <translation>Menaruh prompt ini di kotak chat, siap dijalankan.</translation>
+        </message>
+        <message>
+            <source>Ready</source>
+            <translation>Siap</translation>
+        </message>
+        <message>
+            <source>See examples with {name}</source>
+            <translation>Lihat contoh dengan {name}</translation>
+        </message>
+        <message>
+            <source>Setup</source>
+            <translation>Penyiapan</translation>
+        </message>
+        <message>
+            <source>Try asking</source>
+            <translation>Coba tanyakan</translation>
+        </message>
+        <message>
+            <source>Try in chat</source>
+            <translation>Coba di chat</translation>
+        </message>
+        <message>
+            <source>Just ask in chat, or type @{name}</source>
+            <translation>Cukup minta di chat, atau ketik @{name}</translation>
+        </message>
+    </context>
+    <context>
+        <name>EuFlag</name>
+        <message>
+            <source>European Union flag</source>
+            <translation>Bendera Uni Eropa</translation>
+        </message>
+    </context>
+    <context>
+        <name>TeamQuestions</name>
+        <message>
+            <source>1 to 10</source>
+            <translation>1 sampai 10</translation>
+        </message>
+        <message>
+            <source>11 to 50</source>
+            <translation>11 sampai 50</translation>
+        </message>
+        <message>
+            <source>250+</source>
+            <translation>250+</translation>
+        </message>
+        <message>
+            <source>51 to 250</source>
+            <translation>51 sampai 250</translation>
+        </message>
+        <message>
+            <source>AI Agent for your team</source>
+            <translation>AI Agent untuk tim Anda</translation>
+        </message>
+        <message>
+            <source>Back</source>
+            <translation>Kembali</translation>
+        </message>
+        <message>
+            <source>Book a time</source>
+            <translation>Pilih jadwal</translation>
+        </message>
+        <message>
+            <source>Engineering firm</source>
+            <translation>Firma teknik</translation>
+        </message>
+        <message>
+            <source>Enter your company's name.</source>
+            <translation>Masukkan nama perusahaan Anda.</translation>
+        </message>
+        <message>
+            <source>Free demo or team training, 20 minutes</source>
+            <translation>Demo gratis atau pelatihan tim, 20 menit</translation>
+        </message>
+        <message>
+            <source>How many people work at your company?</source>
+            <translation>Berapa orang yang bekerja di perusahaan Anda?</translation>
+        </message>
+        <message>
+            <source>NGO or research</source>
+            <translation>LSM atau riset</translation>
+        </message>
+        <message>
+            <source>Opens in your browser</source>
+            <translation>Dibuka di browser Anda</translation>
+        </message>
+        <message>
+            <source>Other company</source>
+            <translation>Perusahaan lain</translation>
+        </message>
+        <message>
+            <source>Public body</source>
+            <translation>Instansi publik</translation>
+        </message>
+        <message>
+            <source>Request sent</source>
+            <translation>Permintaan terkirim</translation>
+        </message>
+        <message>
+            <source>Send</source>
+            <translation>Kirim</translation>
+        </message>
+        <message>
+            <source>Sending your team request</source>
+            <translation>Mengirim permintaan tim Anda</translation>
+        </message>
+        <message>
+            <source>This email address is not valid.</source>
+            <translation>Alamat email ini tidak valid.</translation>
+        </message>
+        <message>
+            <source>We opened our contact form in your browser.</source>
+            <translation>Kami membuka formulir kontak kami di browser Anda.</translation>
+        </message>
+        <message>
+            <source>We reply within one working day.</source>
+            <translation>Kami membalas dalam satu hari kerja.</translation>
+        </message>
+        <message>
+            <source>What kind of organization?</source>
+            <translation>Jenis organisasi apa?</translation>
+        </message>
+        <message>
+            <source>With Grégoire Bruneau, for everyone interested at your company</source>
+            <translation>Bersama Grégoire Bruneau, untuk semua yang berminat di perusahaan Anda</translation>
+        </message>
+        <message>
+            <source>Work email (optional)</source>
+            <translation>Email kerja (opsional)</translation>
+        </message>
+        <message>
+            <source>Your company</source>
+            <translation>Perusahaan Anda</translation>
+        </message>
+        <message>
+            <source>Your request did not go through. Try again.</source>
+            <translation>Permintaan Anda gagal terkirim. Coba lagi.</translation>
+        </message>
+        <message>
+            <source>{n}/3</source>
+            <translation>{n}/3</translation>
+        </message>
+        <message>
+            <source>Last step: where can we reach you?</source>
+            <translation>Langkah terakhir: bagaimana kami menghubungi Anda?</translation>
+        </message>
+    </context>
+    <context>
+        <name>MemoryButton</name>
+        <message>
+            <source>Memory updated</source>
+            <translation>Memori diperbarui</translation>
+        </message>
+    </context>
+    <context>
+        <name>_MemorySheet</name>
+        <message>
+            <source>Manage memory</source>
+            <translation>Kelola memori</translation>
+        </message>
+        <message>
+            <source>Undo</source>
+            <translation>Urungkan</translation>
+        </message>
+    </context>
+    <context>
+        <name>_NotesSheet</name>
+        <message>
+            <source>Delete all</source>
+            <translation>Hapus semua</translation>
+        </message>
+        <message>
+            <source>Done</source>
+            <translation>Selesai</translation>
+        </message>
+        <message>
+            <source>No notes yet.</source>
+            <translation>Belum ada catatan.</translation>
+        </message>
+        <message>
+            <source>Saved notes</source>
+            <translation>Catatan tersimpan</translation>
+        </message>
+    </context>
+    <context>
+        <name>InfoButton</name>
+        <message>
+            <source>More information</source>
+            <translation>Informasi lebih lanjut</translation>
+        </message>
+        <message>
+            <source>More information: {topic}</source>
+            <translation>Informasi lebih lanjut: {topic}</translation>
+        </message>
+    </context>
+    <context>
+        <name>_ThemeFilterBar</name>
+        <message>
+            <source>All</source>
+            <translation>Semua</translation>
         </message>
     </context>
 </TS>

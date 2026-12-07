@@ -53,8 +53,9 @@ def is_shown(holder) -> bool:
 def bring_front(holder, activate: bool = True) -> None:
 
 
-    if holder in _waiting:
-        _waiting.remove(holder)
+    _waiting[:] = [w for w in _waiting if not qt_deleted(w) and w is not holder]
+    if holder is None or qt_deleted(holder):
+        return
     if not is_shown(holder):
 
 
@@ -70,14 +71,15 @@ def touched(canvas, created: bool) -> dict | None:
 
 
     holder = window_of(canvas)
-    if holder is None:
+    if holder is None or qt_deleted(holder):
         return None
     if not _runs:
         bring_front(holder)
         return {"shown": is_shown(holder), "raised": True}
     if created:
         holder.hide()
-    if holder not in _waiting:
+    _waiting[:] = [w for w in _waiting if not qt_deleted(w)]
+    if not any(w is holder for w in _waiting):
         _waiting.append(holder)
     return {"shown": is_shown(holder), "in_front_at_run_end": True}
 

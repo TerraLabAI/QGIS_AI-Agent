@@ -41,7 +41,15 @@ def _write(path: str, value: dict) -> None:
         json.dump(value, handle, ensure_ascii=True)
         handle.flush()
         os.fsync(handle.fileno())
-    os.replace(temporary, path)
+    for attempt in range(6):
+        try:
+            os.replace(temporary, path)
+            return
+        except PermissionError:
+            if attempt == 5:
+                raise
+            import time
+            time.sleep(0.03 * (2 ** attempt))
 
 
 def _layout_quality(plugin_root: str):
@@ -81,6 +89,20 @@ def _source_path(layer) -> str:
     return source
 
 
+_FILE_PROVIDERS = frozenset({"ogr", "gdal", "delimitedtext", "spatialite", "gpx"})
+
+
+def _is_local_file_source(provider: str, source: str) -> bool:
+    if provider.lower() not in _FILE_PROVIDERS or not source:
+        return False
+    low = source.lower()
+    if "://" in low or low.startswith(("/vsi", "http:", "https:", "memory:", "ogr:")):
+        return False
+    if "host=" in low or "service=" in low:
+        return False
+    return os.path.isabs(source)
+
+
 def _layer_rows(project, limit: int = _MAX_LAYERS) -> tuple:
 
     rows = []
@@ -94,7 +116,7 @@ def _layer_rows(project, limit: int = _MAX_LAYERS) -> tuple:
             row["provider"] = str(layer.providerType() or "")
             source = _source_path(layer)
             row["source"] = source[-200:]
-            if source and "://" not in source:
+            if _is_local_file_source(row["provider"], source):
                 row["source_found"] = os.path.exists(source)
             if not row["valid"]:
 

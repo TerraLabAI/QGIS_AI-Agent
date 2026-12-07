@@ -39,10 +39,19 @@
 
 
 
+
+
+
+
+
+
+
+
 from __future__ import annotations
 
 from qgis.core import QgsProject
 from qgis.PyQt.QtCore import QCoreApplication, QEvent
+from qgis.PyQt.QtWidgets import QApplication
 
 from .logger import log_warning
 from .qt_compat import disconnect_quietly, qgis_iface
@@ -88,6 +97,18 @@ def close_designers() -> int:
             closed += 1
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Layout designer not closed before the project was cleared: {exc}")
+
+
+    from .qt_compat import qt_deleted
+
+    for window in QApplication.topLevelWidgets():
+        if qt_deleted(window):
+            continue
+        try:
+            if window.metaObject().className() == "QgsLayoutDesignerDialog":
+                QCoreApplication.sendPostedEvents(window, QEvent.Type.DeferredDelete)
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"Closed layout designer not deleted before the project was cleared: {exc}")
     return closed
 
 
@@ -116,28 +137,89 @@ def close_map_views() -> int:
                 closed += 1
             except Exception as exc:  # noqa: BLE001
                 log_warning(f"Map view {name} not closed before the project read: {exc}")
+    closed_3d = 0
     close_3d = getattr(iface, "closeMapCanvas3D", None)
     if close_3d is not None:
+
+
+
+        from qgis.PyQt.QtCore import QObject
+
         from .attribute_tables import held_widgets
+        from .qt_compat import qt_deleted
 
-
-
-
-        views = [widget for widget in held_widgets()
-                 if widget.metaObject().className() == "Qgs3DMapCanvasWidget" and widget.parentWidget()]
-        for view in views:
-            name = view.parentWidget().windowTitle()
-            if not name:
+        views = []
+        for widget in held_widgets():
+            if qt_deleted(widget):
                 continue
             try:
+                meta = QObject.metaObject(widget)
+                if meta is not None and meta.className() == "Qgs3DMapCanvasWidget":
+                    views.append(widget)
+            except (RuntimeError, TypeError, AttributeError):
+                continue
+        for view in views:
+            if qt_deleted(view):
+                continue
+            try:
+                parent = view.parentWidget()
+                name = parent.windowTitle() if parent is not None and not qt_deleted(parent) else ""
+                if not name:
+                    continue
                 close_3d(name)
-
-
-                QCoreApplication.sendPostedEvents(view, QEvent.Type.DeferredDelete)
-                closed += 1
+                closed_3d += 1
             except Exception as exc:  # noqa: BLE001
-                log_warning(f"3D view {name} not closed before the project read: {exc}")
-    return closed
+                log_warning(f"3D view not closed before the project read: {exc}")
+    if closed_3d:
+
+
+        settle_deletes()
+    return closed + closed_3d
+
+
+def settle_deletes() -> None:
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    for _ in range(3):
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+def holds_layouts() -> bool:
+
+    try:
+        return bool(QgsProject.instance().layoutManager().layouts())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def holds_3d() -> bool:
+
+    try:
+        from qgis.core import QgsLayoutItemRegistry
+        from qgis.utils import iface
+
+        if iface is not None and getattr(iface, "mapCanvases3D", None) and iface.mapCanvases3D():
+            return True
+        three_d = getattr(QgsLayoutItemRegistry, "Layout3DMap", None)
+        if three_d is None:
+            return False
+        return any(getattr(item, "type", lambda: None)() == three_d
+                   for layout in QgsProject.instance().layoutManager().printLayouts() for item in layout.items())
+    except Exception as exc:  # noqa: BLE001
+        log_warning(f"3D teardown check failed: {exc}")
+        return False
 
 
 def before_own_read() -> None:
@@ -200,37 +282,42 @@ def quiet_atlas(designer) -> bool:
         return False
 
 
+_DESIGNER_CONNECTED = False
+
+
 def install() -> None:
 
 
-    global _CONNECTED
-    if _CONNECTED:
-        return
-    try:
-        QgsProject.instance().aboutToBeCleared.connect(close_designers)
-        _CONNECTED = True
-    except Exception as exc:  # noqa: BLE001
-        log_warning(f"Layout designer guard not installed: {exc}")
-    iface = qgis_iface()
-    try:
-        if iface is not None:
-            iface.layoutDesignerOpened.connect(quiet_atlas)
-        for designer in _designers():
-            quiet_atlas(designer)
-    except Exception as exc:  # noqa: BLE001
-        log_warning(f"Layout designer atlas guard not installed: {exc}")
+    global _CONNECTED, _DESIGNER_CONNECTED
+    if not _CONNECTED:
+        try:
+            QgsProject.instance().aboutToBeCleared.connect(close_designers)
+            _CONNECTED = True
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"Layout designer guard not installed: {exc}")
+    if not _DESIGNER_CONNECTED:
+        iface = qgis_iface()
+        try:
+            if iface is not None:
+                iface.layoutDesignerOpened.connect(quiet_atlas)
+                _DESIGNER_CONNECTED = True
+            for designer in _designers():
+                quiet_atlas(designer)
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"Layout designer atlas guard not installed: {exc}")
 
 
 def shutdown() -> None:
 
-    global _CONNECTED
-    if not _CONNECTED:
-        return
-    try:
-        QgsProject.instance().aboutToBeCleared.disconnect(close_designers)
-    except Exception as exc:  # noqa: BLE001
-        log_warning(f"Layout designer guard not disconnected: {exc}")
-    iface = qgis_iface()
-    if iface is not None:
-        disconnect_quietly(iface, "layoutDesignerOpened", quiet_atlas)
-    _CONNECTED = False
+    global _CONNECTED, _DESIGNER_CONNECTED
+    if _CONNECTED:
+        try:
+            QgsProject.instance().aboutToBeCleared.disconnect(close_designers)
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"Layout designer guard not disconnected: {exc}")
+        _CONNECTED = False
+    if _DESIGNER_CONNECTED:
+        iface = qgis_iface()
+        if iface is not None:
+            disconnect_quietly(iface, "layoutDesignerOpened", quiet_atlas)
+        _DESIGNER_CONNECTED = False

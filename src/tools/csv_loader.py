@@ -16,6 +16,7 @@ import io
 import itertools
 import os
 import re
+import unicodedata
 from urllib.parse import quote
 
 from qgis.core import QgsFeatureRequest, QgsProject, QgsVectorLayer
@@ -39,10 +40,167 @@ def _norm(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.strip().lower())
 
 
+
+_UNIT_WORDS = frozenset({"m", "deg", "dd", "dec", "wgs84", "epsg", "4326"})
+_WORD_EDGE = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[0-9])(?=[^0-9])|(?<=[^0-9])(?=[0-9])")
+
+
+def _words(header: str) -> list:
+
+
+
+    out = []
+    for chunk in re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", header)):
+        if chunk.lower() in _UNIT_WORDS:
+            continue
+        out += [w for w in _WORD_EDGE.sub(" ", chunk).lower().split() if w not in _UNIT_WORDS]
+    return out
+
+
+def _column(keys: dict, words: list, kind: str, exclude=None):
+
+
+    names = [_norm(n) for n in _column_names(kind)]
+    for k in names:
+        if k in keys and keys[k] != exclude:
+            return keys[k]
+    for k in names:
+        for h, ws in words:
+            if k in ws and h != exclude:
+                return h
+    return None
+
+
+_HEMISPHERE = re.compile(r"^(?:([-+]?[\d.,]+)\s*\u00b0?\s*([NSEWnsew])|([NSEWnsew])\s*([-+]?[\d.,]+)\s*\u00b0?)$")
+
+
+def _column_numbers(body: list, i: int):
+
+
+    values, fine, coarse = [], 0, 0
+    for r in body:
+        cell = r[i].strip() if i < len(r) else ""
+        if not cell:
+            continue
+        sign = 1.0
+        hemi = _HEMISPHERE.match(cell)
+        if hemi:
+            cell = hemi.group(1) or hemi.group(4)
+            sign = -1.0 if (hemi.group(2) or hemi.group(3)).upper() in "SW" else 1.0
+        cell = cell.replace(",", ".")
+        if _DECIMAL_POINT.match(cell) is None and not _INTEGER.match(cell):
+            return None
+        values.append(sign * float(cell))
+        places = len(cell.partition(".")[2])
+        fine += places >= 4
+        coarse += places >= 3
+    return (values, fine / len(values), coarse / len(values)) if len(values) >= 3 else None
+
+
+def _pair_from_values(header: list, body: list, headerless: bool = False):
+
+
+
+
+
+    cols = [_column_numbers(body, i) for i in range(len(header))]
+    grid_pairs = []
+
+    def read(i: int, j: int):
+        a, b = cols[i], cols[j]
+        if not a or not b:
+            return None
+        (va, vb) = a[0], b[0]
+        ra, rb = (min(va), max(va)), (min(vb), max(vb))
+        if min(ra[0], rb[0]) >= 1e4 and max(ra[1], rb[1]) <= 1e7 and min(ra[1] - ra[0], rb[1] - rb[0]) > 100:
+
+
+
+            a_east, b_east = ra[0] >= 1e5 and ra[1] <= 9e5, rb[0] >= 1e5 and rb[1] <= 9e5
+            if a_east != b_east:
+                return (header[j], header[i]) if a_east else (header[i], header[j])
+            if a_east and not headerless:
+                grid_pairs.append((header[j], header[i]))
+            return None
+        spread = min(ra[1] - ra[0], rb[1] - rb[0])
+        if spread <= 0.01:
+            return None
+
+        if min(a[1], b[1]) < 0.6 and not (spread > 0.1 and min(a[2], b[2]) >= 0.6):
+            return None
+        if ra[0] < 0 < ra[1] and rb[0] < 0 < rb[1]:
+            return None
+
+
+        if max(abs(x) for x in (*ra, *rb)) <= 1.5:
+            return None
+        a90, b90 = max(abs(x) for x in ra) <= 90, max(abs(x) for x in rb) <= 90
+        a180, b180 = max(abs(x) for x in ra) <= 180, max(abs(x) for x in rb) <= 180
+        if a90 and b90:
+
+
+            return None
+        if a90 and b180:
+            return header[i], header[j]
+        if b90 and a180:
+            return header[j], header[i]
+        return None
+
+    for i in range(len(header) - 1):
+        found = read(i, i + 1)
+        if found:
+            return found
+    if len(grid_pairs) == 1:
+        return grid_pairs[0]
+
+
+    apart = [found for found in (read(i, i + gap) for gap in (2, 3) for i in range(len(header) - gap)) if found]
+    if len(apart) == 1:
+        return apart[0]
+    return None, None
+
+
+_WKT_CELL = re.compile(r"\s*(?:SRID=\d+;\s*)?(?:MULTI)?(?:POINT|LINESTRING|POLYGON|GEOMETRYCOLLECTION)"
+                       r"(?:\s+(?:Z|M|ZM))?"
+                       r"\s*\(+\s*[-+]?[\d.]", re.IGNORECASE)
+
+
+def _wkt_from_values(header: list, body: list):
+
+
+    for i, h in enumerate(header):
+        cells = [r[i] for r in body if i < len(r) and r[i].strip()]
+        if len(cells) >= 3 and all(_WKT_CELL.match(c) for c in cells):
+            return h
+    return None
+
+
 def _column_names(kind: str) -> list:
 
 
     return ((tuning.service_doc("vocab_rules") or {}).get("csv_columns") or {}).get(kind) or []
+
+
+def _delimiter(sample: str) -> str:
+
+
+    best, best_key = "", (0, 0)
+    for cand in ",;\t|":
+        if cand not in sample:
+            continue
+        tally: dict = {}
+        try:
+            for r in itertools.islice(csv.reader(io.StringIO(sample), delimiter=cand), 50):
+                if len(r) > 1:
+                    tally[len(r) - 1] = tally.get(len(r) - 1, 0) + 1
+        except csv.Error:
+            pass
+        for count, n in tally.items():
+            if (n, count) > best_key:
+                best, best_key = cand, (n, count)
+    if best:
+        return best
+    return ";" if sample.count(";") > sample.count(",") else ","
 
 
 def sniff(path: str, encoding: str = "") -> dict:
@@ -61,11 +219,7 @@ def sniff(path: str, encoding: str = "") -> dict:
     except LookupError:
 
         sample = raw.decode("latin-1")
-    try:
-        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
-        delimiter = dialect.delimiter
-    except csv.Error:
-        delimiter = ";" if sample.count(";") > sample.count(",") else ","
+    delimiter = _delimiter(sample)
 
 
 
@@ -85,9 +239,15 @@ def sniff(path: str, encoding: str = "") -> dict:
     else:
         header, body = (rows[0] if rows else []), rows[1:]
     keys = {_norm(h): h for h in header}
-    lat = next((keys[k] for k in map(_norm, _column_names("lat")) if k in keys), None)
-    lon = next((keys[k] for k in map(_norm, _column_names("lon")) if k in keys), None)
-    wkt = next((keys[k] for k in map(_norm, _column_names("wkt")) if k in keys), None)
+    words = [(h, _words(h)) for h in header]
+    lat = _column(keys, words, "lat")
+    lon = _column(keys, words, "lon", exclude=lat)
+    wkt = _column(keys, words, "wkt")
+    if not (lat or lon or wkt):
+        wkt = _wkt_from_values(header, body)
+    from_values = not (lat or lon or wkt)
+    if from_values:
+        lat, lon = _pair_from_values(header, body, headerless)
     decimal = "."
     projected = False
     box = None
@@ -115,7 +275,8 @@ def sniff(path: str, encoding: str = "") -> dict:
     return {"delimiter": delimiter, "header": header, "headerless": headerless, "rows": len(body),
             "lat": lat, "lon": lon, "wkt": wkt, "wkt_types": kinds, "decimal": decimal, "projected": projected,
             "encoding": encoding, "encoding_from": read_how, "box": box,
-            "mixed_line_endings": _mixed_line_endings(sample)}
+            "mixed_line_endings": _mixed_line_endings(sample),
+            "coordinates_from": "values" if from_values and lat else "names"}
 
 
 def _mixed_line_endings(sample: str) -> bool:
@@ -284,8 +445,11 @@ def _geometry_check(layer, geometry: str, info: dict) -> str | None:
     request = QgsFeatureRequest().setLimit(_GEOMETRY_SAMPLE_LIMIT)
 
 
+
     if lat_idx >= 0 and lon_idx >= 0 and not info.get("projected"):
         request.setSubsetOfAttributes(sorted({lat_idx, lon_idx}))
+    else:
+        request.setNoAttributes()
     for feat in layer.getFeatures(request):
         total += 1
         geom = feat.geometry()
@@ -684,6 +848,11 @@ def load_csv(path: str, name: str, crs: str | None = None, prepared: dict | None
     }
     if geometry == "point":
         out["x_field"], out["y_field"] = info["lon"], info["lat"]
+        if info.get("coordinates_from") == "values":
+
+            out["_note"] = (f"No column is named as coordinates; x and y were read from the values of "
+                            f"{info['lon']!r} and {info['lat']!r}. If they are not coordinates, the attribute "
+                            "table holds every row as read; ignore the points.")
         if info["decimal"] == ",":
             out["decimal_separator"] = ","
     elif geometry == "wkt":

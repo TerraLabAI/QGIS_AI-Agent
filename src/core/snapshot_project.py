@@ -15,6 +15,20 @@ import os
 from .qt_compat import enum_member
 
 
+def put_file_name(project, name) -> None:
+
+
+
+
+
+
+
+    try:
+        project.setFileName(name or None)
+    except TypeError:
+        project.setFileName(name or "")
+
+
 @contextlib.contextmanager
 def _signals_blocked(project):
 
@@ -58,7 +72,7 @@ def name_kept(project, file_name: str | None = None, dirty: bool | None = None):
     finally:
         _kept_name.pop()
         try:
-            project.setFileName(file_name)
+            put_file_name(project, file_name)
             project.setDirty(dirty)
         except Exception:  # noqa: BLE001  # nosec B110
             pass
@@ -93,6 +107,103 @@ def _paths_absolute(project, on: bool = True):
         yield "absolute" if own == absolute else "relative"
     finally:
         project.setFilePathStorage(own)
+
+
+_GRAB_TYPE = "terralab-snapshot-grab"
+_grab_class = None
+
+
+def _grab(held: list):
+
+
+    global _grab_class
+    if _grab_class is None:
+        from qgis.core import Qgis, QgsAnnotationItem, QgsRectangle
+        from qgis.PyQt.QtXml import QDomDocument
+
+        class Grab(QgsAnnotationItem):
+            def __init__(self, sink):
+                super().__init__()
+                self._sink = sink
+
+            def type(self):
+                return _GRAB_TYPE
+
+            def boundingBox(self, *_args):
+                return QgsRectangle()
+
+            def flags(self):
+
+                return enum_member(Qgis, "AnnotationItemFlag", "ScaleDependentBoundingBox", 0)
+
+            def render(self, *_args):
+                return None
+
+            def writeXml(self, _element, document, _context):
+                self._sink.append(QDomDocument(document))
+                return True
+
+            def readXml(self, *_args):
+                return True
+
+            def clone(self):
+                return Grab([])
+
+        _grab_class = Grab
+    return _grab_class(held)
+
+
+def project_document(project, path: str):
+
+
+
+
+
+
+
+
+
+
+
+
+
+    from .host_platform import retry_file_op
+
+    annotations = getattr(project, "mainAnnotationLayer", lambda: None)()
+    if annotations is None or not path.lower().endswith(".qgs") or os.path.exists(path):
+        return None
+    backup = path + "~"
+    held: list = []
+    os.mkdir(path)
+    blocked = annotations.blockSignals(True)
+    item_id = ""
+    try:
+        item_id = annotations.addItem(_grab(held))
+        project.write(path)
+    finally:
+        if item_id:
+            annotations.removeItem(item_id)
+        annotations.blockSignals(blocked)
+        retry_file_op(os.rmdir, path)
+    finished = os.path.isfile(backup)
+    if finished:
+        retry_file_op(os.remove, backup)
+    if not finished or not held:
+        return None
+    doc = held[0]
+    items = doc.documentElement().firstChildElement("main-annotation-layer").firstChildElement("items")
+    for node in _children(items):
+        if node.toElement().attribute("id") == item_id:
+            items.removeChild(node)
+    if any(node.toElement().attribute("type") == _GRAB_TYPE for node in _children(items)):
+        return None
+    return doc
+
+
+def write_document(doc, path: str) -> None:
+
+    with open(path, "wb") as fh:
+        fh.write(bytes(doc.toByteArray(2)))
 
 
 def _paths_back(project, own: str) -> None:

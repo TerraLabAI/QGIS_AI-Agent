@@ -13,6 +13,7 @@ import os
 import sys
 import time
 
+from . import switches
 from .logger import log_warning
 
 
@@ -50,7 +51,7 @@ def play(key: str, force: bool = False) -> str:
 
     global _last_played
     now = time.monotonic()
-    if not force and now - _last_played < _MIN_GAP_S:
+    if not force and (now - _last_played < _MIN_GAP_S or not switches.on("sound")):
         return "none"
     _last_played = now
     path = sound_path(key)

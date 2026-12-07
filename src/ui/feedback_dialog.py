@@ -15,20 +15,21 @@
 
 
 
+
 from __future__ import annotations
 
-import sys
+import html
 
 from qgis.core import QgsApplication, QgsTask
 from qgis.PyQt.QtCore import QEvent, Qt
 from qgis.PyQt.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
 from ..api.terralab_client import TerraLabClient
-from ..core.host_platform import os_info, os_label, plugin_version, prefers_reduced_motion
+from ..core.host_platform import prefers_reduced_motion, report_versions
 from ..core.log_scrub import scrub_secrets, scrub_user_paths
 from ..core.logger import log_warning, recent_logs
 from ..core.privacy_notice import has_accepted_privacy_notice
-from ..core.served_state import PRODUCT_ID, SUPPORT_EMAIL, _served_text
+from ..core.served_state import PRODUCT_ID, get_contact_url
 from .dock.about import CONTACT_QSS
 from .font_scale import apply_font_scale_to_tree, scale_px_length, scale_qss_font_px
 from .mascot import GAZE, LIVE, Mascot
@@ -44,7 +45,7 @@ from .style import (
     FONT_BASE,
     FONT_HINT,
     INK,
-    LINE,
+    LINE_INPUT,
     RADIUS_CONTROL,
     RED,
     SPACE_CARD,
@@ -60,15 +61,13 @@ from .widgets import placeholder_ink
 
 _BOX_QSS = scale_qss_font_px(
     f"QPlainTextEdit#fbBox {{ font-size: {FONT_BASE}px; color: {INK}; background: {SURFACE};"
-    f" border: 1px solid {LINE}; border-radius: {RADIUS_CONTROL}px; padding: 8px 8px; }}"
+    f" border: 1px solid {LINE_INPUT}; border-radius: {RADIUS_CONTROL}px; padding: 8px 8px; }}"
     f"QPlainTextEdit#fbBox:focus {{ border-color: {ACCENT}; }}")
 
 
-def _report_email() -> str:
+def _form_link() -> str:
 
-
-
-    return _served_text("support_email", SUPPORT_EMAIL)
+    return f'<a href="form" style="color: {INK};">{html.escape(tr("contact form"))}</a>'
 
 
 
@@ -89,20 +88,17 @@ def diagnostic_text(error_message: str = "", run_id: str = "") -> str:
         lines.extend(["--- Error ---", _clean(error_message), ""])
     if run_id:
         lines.extend(["--- Run ---", f"Run ID: {run_id}", ""])
+    found = report_versions()
     lines.extend([
         "--- Plugin ---",
-        f"Version: {plugin_version() or 'unknown'}",
+        f"Version: {found.get('plugin_version', 'unknown')}",
         "",
         "--- System ---",
-        f"OS: {os_label()}",
-        f"Architecture: {os_info()[2]}",
-        f"Python: {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+        f"OS: {found.get('os', '')} {found.get('os_version', '')}".rstrip(),
+        f"Architecture: {found.get('arch', 'unknown')}",
+        f"Python: {found['python_version']}",
+        f"QGIS: {found.get('qgis_version', 'unknown')}",
     ])
-    try:
-        from qgis.core import Qgis
-        lines.append(f"QGIS: {Qgis.QGIS_VERSION}")
-    except Exception:  # noqa: BLE001
-        lines.append("QGIS: unknown")
     lines.extend(["", "--- Server policy ---", _policy_line()])
     lines.extend(["", "--- Recent logs ---", recent_logs(), "", "=== End of report ==="])
     return _clean("\n".join(lines))
@@ -136,23 +132,12 @@ def feedback_payload(message: str, conversation: str, run_id: str, entry: str, r
     accepted = has_accepted_privacy_notice()
     lines = [_clean(line) for line in recent_logs().splitlines()][-_LOG_LINES_MAX:] if accepted else []
     conversation = conversation if accepted else ""
-    system, release, machine = os_info()
-    try:
-        from qgis.core import Qgis
-        qgis_version = Qgis.QGIS_VERSION
-    except Exception:  # noqa: BLE001
-        qgis_version = ""
     try:
         from ..core import telemetry
         session = telemetry.session_id()
     except Exception:  # noqa: BLE001
         session = ""
-    context = {
-        "plugin_version": plugin_version() or "", "qgis_version": qgis_version, "os": system,
-        "os_version": release, "arch": machine,
-        "python_version": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
-        "session_id": session, "run_id": run_id, "entry": entry,
-    }
+    context = {**report_versions(), "session_id": session, "run_id": run_id, "entry": entry}
     body = {
         "product_id": PRODUCT_ID, "kind": "feedback",
         "message": redact_signed_urls((message or "").strip())[:1500],
@@ -169,13 +154,9 @@ class _SendTask(QgsTask):
 
 
     def __init__(self, report: dict, auth: dict, done):
-        holder = getattr(QgsTask, "Flag", QgsTask)
-        flags = holder.CanCancel
-        for name in ("Hidden", "Silent"):
-            extra = getattr(holder, name, None)
-            if extra is not None:
-                flags = flags | extra
-        super().__init__("AI Agent feedback", flags)
+        from ..core.qt_compat import task_flags
+
+        super().__init__("AI Agent feedback", task_flags(QgsTask, hidden=True))
         self._report, self._auth, self._done = report, dict(auth), done
         self.answer: dict = {}
 
@@ -201,7 +182,7 @@ class FeedbackDialog(QDialog):
                  auth_provider=None, entry: str = "panel"):
         super().__init__(parent)
         with_platform_font(self)
-        self.setWindowTitle(tr("Send feedback"))
+        self.setWindowTitle(tr("Report a problem"))
         self.setModal(True)
         self.setMinimumWidth(scale_px_length(440))
         self._run_id = str(run_id or "")
@@ -225,12 +206,13 @@ class FeedbackDialog(QDialog):
         self._seat = QWidget(self)
         self._seat.setFixedSize(scale_px_length(46), scale_px_length(54))
         self._mascot = Mascot(self._seat)
+        self._mascot.set_watch(self)
         self._mascot.set_mode(GAZE if prefers_reduced_motion() else LIVE)
         self._mascot.set_mood("listen")
         head.addWidget(self._seat, 0, Qt.AlignmentFlag.AlignVCenter)
         words = QVBoxLayout()
         words.setSpacing(SPACE_TIGHT)
-        title = QLabel(tr("Send feedback"), self)
+        title = QLabel(tr("Report a problem"), self)
         title.setObjectName("ctTitle")
         words.addWidget(title)
         subtitle = QLabel(tr("We read every message and use it to improve AI Agent."), self)
@@ -247,6 +229,7 @@ class FeedbackDialog(QDialog):
         inner.setSpacing(SPACE_OUTER)
         self._text = QPlainTextEdit(card)
         self._text.setObjectName("fbBox")
+        self._text.setAccessibleName(tr("Describe what happened"))
         self._text.setPlaceholderText(tr("What happened, and what did you expect? E.g. the buffer came out in degrees, "
                                          "not metres."))
         placeholder_ink(self._text)
@@ -258,16 +241,18 @@ class FeedbackDialog(QDialog):
         self._note = QLabel(self._note_text(), card)
         self._note.setObjectName("ctNote")
         self._note.setWordWrap(True)
-        self._note.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         inner.addWidget(self._note)
         self._failure = QLabel(card)
         self._failure.setWordWrap(True)
+        for label in (self._note, self._failure):
+            label.setTextFormat(Qt.TextFormat.RichText)
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+            label.linkActivated.connect(self._open_form)
         self._failure.setStyleSheet(
             scale_qss_font_px(f"color: {RED}; font-size: {FONT_HINT}px; background: transparent;"))
         self._failure.hide()
         inner.addWidget(self._failure)
         layout.addWidget(card)
-
 
         row = QHBoxLayout()
         row.setSpacing(SPACE_CARD)
@@ -296,7 +281,14 @@ class FeedbackDialog(QDialog):
         inner.addLayout(row)
         apply_font_scale_to_tree(self)
         self.adjustSize()
-        self.resize(max(self.width(), scale_px_length(520)), self.height())
+        from .shared import available_screen_rect
+        available = available_screen_rect(self)
+        target_w = max(self.width(), scale_px_length(520))
+        target_h = self.height()
+        if available is not None:
+            target_w = min(target_w, max(320, available.width() - 48))
+            target_h = min(target_h, max(280, available.height() - 48))
+        self.resize(target_w, target_h)
         self._mascot.put(self._seat.width() / 2.0, self._seat.height() - 2.0, scale_px_length(44))
         self._sync_send()
         self._text.setFocus()
@@ -310,11 +302,16 @@ class FeedbackDialog(QDialog):
 
     def _note_text(self) -> str:
         if not self._auth():
-            return tr("Sign in to send feedback here, or write to {email}.").format(
-                email=_report_email())
+            return tr("Sign in to send this report here, or use the {link}.").format(link=_form_link())
         if not has_accepted_privacy_notice():
             return tr("Sent with plugin, QGIS and system versions, without the log or this chat.")
         return tr("Sent with this conversation and the plugin's recent log.")
+
+    def _open_form(self, _href: str = "") -> None:
+        from .external_links import open_external_url
+        from .team_questions import contact_form_url
+
+        open_external_url(contact_form_url(get_contact_url(), "plugin", "bug"), parent=self)
 
     def eventFilter(self, obj, event):  # noqa: N802
 
@@ -358,12 +355,22 @@ class FeedbackDialog(QDialog):
         self._failure.hide()
         self._send.setText(tr("Sending..."))
         self._text.setReadOnly(True)
-        self._task = _SendTask(self.payload(), auth, self._on_answer)
+        task = _SendTask(self.payload(), auth, self._on_answer)
+        self._task = task
+
+        _IN_FLIGHT.add(task)
+        task.taskCompleted.connect(lambda t=task: _IN_FLIGHT.discard(t))
+        task.taskTerminated.connect(lambda t=task: _IN_FLIGHT.discard(t))
         self._sync_send()
-        if not QgsApplication.taskManager().addTask(self._task):
+        if not QgsApplication.taskManager().addTask(task):
+            _IN_FLIGHT.discard(task)
             self._on_answer(False, {"code": "CLIENT_ERROR"})
 
     def _on_answer(self, ok: bool, answer: dict) -> None:
+        from ..core.qt_compat import qt_deleted
+
+        if qt_deleted(self):
+            return
         self._task = None
         try:
             self._send.setText(tr("Send"))
@@ -377,8 +384,8 @@ class FeedbackDialog(QDialog):
         if answer.get("code") == "RATE_LIMITED":
             self._failure.setText(tr("Several reports in a short time. Try again in a few minutes."))
         else:
-            self._failure.setText(tr("Could not send. Check your connection, or write to {email}.")
-                                  .format(email=_report_email()))
+            self._failure.setText(tr("Could not send. Check your connection, or use the {link}.")
+                                  .format(link=_form_link()))
         self._failure.show()
         self._sync_send()
 
@@ -417,21 +424,32 @@ def show_feedback(parent=None, error_message: str = "", run_id: str = "", entry:
 
 
 
+    try:
+        from ..core import telemetry
+        from ..core import telemetry_events as ev
+
+        telemetry.track(ev.ERROR_REPORT_OPENED, {"has_error": bool(error_message)})
+    except Exception:  # nosec B110
+        pass
 
 
     dialog = FeedbackDialog(error_message, run_id, _owner_window(parent), _near(parent, "diagnostics_provider"),
                             _near(parent, "auth_header_provider"), entry)
+    from ..core.qt_compat import qt_deleted
+
     _IN_FLIGHT.add(dialog)
     try:
         exec_dialog(dialog)
     finally:
         _IN_FLIGHT.discard(dialog)
-        dialog.deleteLater()
-    if dialog.sent:
+        if not qt_deleted(dialog):
+            dialog.deleteLater()
+    sent = False if qt_deleted(dialog) else bool(dialog.sent)
+    if sent and (parent is None or not qt_deleted(parent)):
         host = _near(parent, "feedback_sent")
         if host is not None:
             host()
-    return dialog.sent
+    return sent
 
 
 def send_answer_words(widget, run_id: str, rating: str, text: str, done) -> bool:

@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 import zipfile
 
@@ -52,6 +53,25 @@ _ERRORS = (
     ("Unable to read file %1", "storage"),
     ("Unable to save to file %1", "file_unwritable"),
 )
+
+
+
+_OS_ERRORS = (
+    ("ENOSPC", ("no space left on device", "not enough space on the disk", "disk is full")),
+    ("EDQUOT", ("quota exceeded", "quota was exceeded")),
+    ("EROFS", ("read-only file system", "media is write protected")),
+    ("EACCES", ("permission denied", "access is denied")),
+    ("EPERM", ("operation not permitted",)),
+    ("EBUSY", ("device or resource busy", "resource busy", "being used by another process",
+               "has locked a portion of the file")),
+    ("ENAMETOOLONG", ("file name too long", "filename or extension is too long")),
+    ("ENOENT", ("no such file or directory", "cannot find the file specified",
+                "cannot find the path specified")),
+    ("EEXIST", ("file exists", "file already exists")),
+    ("EIO", ("input/output error", "i/o device error")),
+    ("ETIMEDOUT", ("timed out", "semaphore timeout period has expired")),
+)
+_OS_ERROR_NAMES = re.compile(r"\b(" + "|".join(name for name, _ in _OS_ERRORS) + r")\b")
 _SAVE_ACTIONS = ("mActionSaveProject", "mActionSaveProjectAs", "mActionExit")
 
 
@@ -90,6 +110,16 @@ def error_code(text: str, path: str = "") -> str:
         if os.path.exists(path) and not os.access(path, os.W_OK):
             return "not_writable"
     return code
+
+
+def error_class(text: str) -> str:
+
+
+    named = _OS_ERROR_NAMES.search(text)
+    if named:
+        return named.group(1)
+    lowered = text.lower()
+    return next((name for name, words in _OS_ERRORS if any(w in lowered for w in words)), "other")
 
 
 def _temp_path() -> str:
@@ -206,6 +236,8 @@ def _open_descriptor(ident):
 
 
 def _write_whole(name: str, read) -> None:
+    from ..core.host_platform import retry_file_op
+
     os.makedirs(os.path.dirname(name), exist_ok=True)
     part = name + ".part"
     with open(part, "wb") as out:
@@ -214,7 +246,7 @@ def _write_whole(name: str, read) -> None:
             if not chunk:
                 break
             out.write(chunk)
-    os.replace(part, name)
+    retry_file_op(os.replace, part, name)
 
 
 def _bring_back(name: str, project) -> str:
@@ -396,14 +428,27 @@ class SaveGuard(QObject):
 
 
     def eventFilter(self, obj, event):  # noqa: N802
-        kind = event.type()
-        if kind == QEvent.Type.Close and obj is self._iface.mainWindow():
-            self._quitting = True
-            self._restored = temp_folder_ready("quit") or self._restored
+        try:
+            from ..core.qt_compat import enum_member
 
-            QTimer.singleShot(0, self._end_quit_turn)
-        elif kind in (QEvent.Type.Shortcut, QEvent.Type.MouseButtonPress, QEvent.Type.Show):
-            self._restored = temp_folder_ready("save") or self._restored
+            kind = event.type()
+            close_ev = enum_member(QEvent, "Type", "Close")
+            if kind == close_ev and obj is self._iface.mainWindow():
+                self._quitting = True
+                self._restored = temp_folder_ready("quit") or self._restored
+
+                QTimer.singleShot(0, self._end_quit_turn)
+            elif kind in (
+                enum_member(QEvent, "Type", "Shortcut"),
+                enum_member(QEvent, "Type", "MouseButtonPress"),
+                enum_member(QEvent, "Type", "Show"),
+            ):
+                now = time.monotonic()
+                if now - getattr(self, "_last_temp_check", 0.0) >= 5.0:
+                    self._last_temp_check = now
+                    self._restored = temp_folder_ready("save") or self._restored
+        except Exception:  # nosec B110
+            pass
         return False
 
     def _before_menu(self) -> None:
@@ -424,14 +469,15 @@ class SaveGuard(QObject):
         if _is_own_copy(name) or _gathered_sections(doc):
             return
         self._restored = temp_folder_ready("write") or self._restored
-        if not name:
-
-            return
         if self._pending is None:
+
+
+
+
             extension = os.path.splitext(name)[1].lower().lstrip(".")
             self._pending = {"at": time.monotonic(), "during_run": bool(self._busy()),
                              "while_quitting": self._quitting,
-                             "format": extension if extension in ("qgz", "qgs") else "other"}
+                             "format": (extension if extension in ("qgz", "qgs") else "other") if name else "none"}
             QTimer.singleShot(0, self._settle)
 
     def _settle(self) -> None:
@@ -449,6 +495,8 @@ class SaveGuard(QObject):
             "qgis_temp_layers": _in_qgis_temp(project),
             "duration_ms": int((time.monotonic() - pending["at"]) * 1000),
         }
+        if error:
+            props["error_class"] = error_class(error)
         self._restored = False
         telemetry.track(ev.PROJECT_SAVE_FINISHED, props, flush_now=bool(error))
         global unsaved_aux_edits
@@ -506,7 +554,7 @@ class SaveGuard(QObject):
         if self._keep_layers is None or self._busy():
             return
 
-        result = self._keep_layers() or {}
+        result = self._keep_layers(self._temporary_layers()) or {}
         telemetry.track(ev.NOTICE_SHOWN, {"surface": "save_temp_bar", "kind": "info",
                                           "action": "keep_failed" if result.get("_error") else "kept"})
         if result.get("_error"):

@@ -17,22 +17,25 @@ from qgis.PyQt.QtWidgets import QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLa
 
 from ..core.host_platform import prefers_reduced_motion
 from ..core.qt_compat import disconnect_quietly, one_shot
-from .font_scale import scale_qss_font_px
+from . import tokens
+from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
 from .style import (
     CARD_PADDING,
     EASE_ENTER,
     FONT_BODY,
+    HIT_PX,
     MOTION_EXIT_MS,
     MOTION_FADE_MS,
-    ORANGE,
     RADIUS_CARD,
+    RADIUS_CHIP,
     SPACE_CARD,
     TOOLTIP_BG,
     TOOLTIP_BORDER,
     TOOLTIP_FG,
     TOOLTIP_MUTED,
     WEIGHT_MEDIUM,
+    keyboard_ring,
 )
 from .widgets import ElidedLabel
 
@@ -50,9 +53,11 @@ _QSS = scale_qss_font_px(
     f" border-radius: {RADIUS_CARD}px; }}"
     f"QLabel#toastText {{ color: {TOOLTIP_FG}; font-size: {FONT_BODY}px; background: transparent; }}"
     f"QLabel#toastDot {{ color: {TOOLTIP_MUTED}; font-size: {FONT_BODY}px; background: transparent; }}"
-    "QPushButton#toastLink { background: transparent; border: none; padding: 0;"
+    "QPushButton#toastLink { background: transparent; border: none; padding: 0 4px;"
+    f" border-radius: {RADIUS_CHIP}px; min-height: {HIT_PX}px;"
     f" color: {TOOLTIP_FG}; font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; }}"
     "QPushButton#toastLink:hover { text-decoration: underline; }"
+    f'QPushButton#toastLink[ring="true"]:focus {{ border: 2px solid {TOOLTIP_FG}; padding: 0 2px; outline: none; }}'
     f"QPushButton#toastLink:disabled {{ color: {TOOLTIP_MUTED}; text-decoration: none; }}"
 )
 
@@ -83,6 +88,9 @@ class Toast(QFrame):
         self._link.setObjectName("toastLink")
         self._link.setCursor(Qt.CursorShape.PointingHandCursor)
         self._link.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._link.setMinimumHeight(scale_px_length(HIT_PX))
+        keyboard_ring(self._link)
+        self._link.installEventFilter(self)
         self._link.clicked.connect(self._on_link)
         row.addWidget(self._link, 0, Qt.AlignmentFlag.AlignVCenter)
         self._on_link_cb = None
@@ -114,7 +122,8 @@ class Toast(QFrame):
         self._on_link_cb = on_link if link else None
         self._glyph.setVisible(bool(warn))
         if warn:
-            self._glyph.setPixmap(pixmap_for(self, "warning", 14, QColor(ORANGE)))
+
+            self._glyph.setPixmap(pixmap_for(self, "warning", 14, QColor(tokens.DARK["alert"])))
         self.setToolTip(str(tooltip or ""))
         self._ms = int(ms) or (WARN_MS if warn else TOAST_MS)
         self.adjustSize()
@@ -189,6 +198,16 @@ class Toast(QFrame):
         if out:
             self.hide()
 
+    def cleanup(self) -> None:
+        try:
+            self._timer.stop()
+        except RuntimeError:
+            pass
+        try:
+            self._stop_fade()
+        except RuntimeError:
+            pass
+
     def _on_link(self) -> None:
         callback = self._on_link_cb
         self._timer.stop()
@@ -221,4 +240,12 @@ class Toast(QFrame):
     def eventFilter(self, obj, event):  # noqa: N802
         if obj is self.parentWidget() and event.type() == QEvent.Type.Resize and self.isVisible():
             self._place()
+        elif obj is self._link:
+            if event.type() == QEvent.Type.FocusIn:
+                self._timer.stop()
+                if self._fading_out:
+                    self._start_fade(self._opacity(), 1.0)
+                    self._fading_out = False
+            elif event.type() == QEvent.Type.FocusOut and self.isVisible() and not self.underMouse():
+                self._timer.start(self._ms // 2)
         return False

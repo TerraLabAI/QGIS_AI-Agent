@@ -53,7 +53,7 @@ _MAX_TEXT_CHARS = 280
 
 
 
-_MAX_NOTICE_LINES = 4
+_MAX_NOTICE_LINES = 5
 
 _INK_ON_ORANGE = ORANGE
 _BAR_QSS = {
@@ -135,7 +135,9 @@ class NoticeBar(QWidget):
         self._text.setTextFormat(Qt.TextFormat.RichText)
         self._text.setOpenExternalLinks(False)
         self._text.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.LinksAccessibleByMouse)
+            Qt.TextInteractionFlag.TextSelectableByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByMouse
+            | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
         self._text.setStyleSheet(scale_qss_font_px(_TEXT_QSS))
 
 
@@ -184,8 +186,11 @@ class NoticeBar(QWidget):
         self._bar.setStyleSheet(_BAR_QSS[level])
         body = html.escape(break_anywhere(self._notice["text"]))
         if self._notice["url"]:
+            link_style = (f"color: {INK}; text-decoration: underline; font-weight: {WEIGHT_MEDIUM};"
+                          if level == "warning"
+                          else f"color: {ACCENT_INK}; text-decoration: none; font-weight: {WEIGHT_MEDIUM};")
             body += (f' <a href="{html.escape(self._notice["url"], quote=True)}"'
-                     f' style="color: {ACCENT_INK}; text-decoration: none; font-weight: {WEIGHT_MEDIUM};">'
+                     f' style="{link_style}">'
                      f"{html.escape(self._notice['link_text'] or self.tr('Read more'))}</a>")
         self._text.setText(body)
         self._close.setAccessibleName(self.tr("Dismiss"))

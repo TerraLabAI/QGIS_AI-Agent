@@ -38,6 +38,8 @@ _depth = 0
 
 
 _choosing = 0
+
+_suppressed = 0
 _turned_off = False
 _connected = False
 _chosen: list[dict] = []
@@ -66,7 +68,7 @@ def restore_after_crash() -> None:
 
 
 def _on_crs_changed() -> None:
-    if _choosing <= 0:
+    if _choosing <= 0 or _suppressed > 0:
         return
     project = QgsProject.instance()
     target = project.crs()
@@ -159,6 +161,20 @@ def held(choose: bool = True):
         yield
     finally:
         _choosing -= 1 if choose else 0
+        _leave()
+
+
+@contextlib.contextmanager
+def suppressed():
+
+
+    global _suppressed
+    _enter()
+    _suppressed += 1
+    try:
+        yield
+    finally:
+        _suppressed -= 1
         _leave()
 
 

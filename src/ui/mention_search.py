@@ -32,9 +32,9 @@ import unicodedata
 from functools import lru_cache
 from itertools import islice
 
-__all__ = ["FILES", "LAYER", "PLUGIN", "SOURCE", "layer_rows",
+__all__ = ["FILES", "LAYER", "PLUGIN", "SOURCE", "TOOL", "layer_rows",
            "live_mentions", "plugin_rows", "rank_mentions", "score_mention",
-           "sheet_rows", "short_detail", "source_rows"]
+           "sheet_rows", "short_detail", "source_rows", "tool_rows"]
 
 
 
@@ -145,6 +145,7 @@ FILES = "files"
 SOURCE = "source"
 PLUGIN = "plugin"
 LAYER = "layer"
+TOOL = "tool"
 
 
 
@@ -158,7 +159,7 @@ _SENTENCE_END = re.compile(r"(?<=[a-z0-9\)])[.;] ")
 _DANGLING = frozenset((
     "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from", "in", "into",
     "is", "its", "of", "on", "or", "over", "such", "that", "the", "their", "then",
-    "this", "to", "which", "with",
+    "this", "to", "which", "with", "your",
 ))
 
 
@@ -197,15 +198,33 @@ def short_detail(text: str, words: int = _DETAIL_WORDS, chars: int = _DETAIL_CHA
 _MARK_FIELDS = ("id", "name", "category", "glyph", "logo_url", "logo_kind", "flags", "stand_in")
 
 
-def source_rows(connectors) -> list[dict]:
+def _source_detail(row: dict) -> str:
 
 
+    tagline = short_detail(row.get("tagline") or "")
+    if tagline:
+        return tagline
+    try:
+        count = int(row.get("datasets") or 0)
+    except (TypeError, ValueError):
+        count = 0
+    if count > 0:
+        return "1 dataset" if count == 1 else f"{count:,} datasets"
+    return short_detail(row.get("coverage") or "")
 
 
+def _is_local_national(row: dict, local_country: str) -> bool:
+    code = str(local_country or "").strip().upper()
+    if not code or str(row.get("category") or "") != "national":
+        return False
+    if str(row.get("country") or "").upper() == code:
+        return True
+    covers = {str(c).upper() for c in (row.get("countries") or [])
+              if str(c) and str(c).lower() != "global"}
+    return code in covers
 
 
-
-
+def source_rows(connectors, local_country: str = "") -> list[dict]:
 
 
 
@@ -230,9 +249,61 @@ def source_rows(connectors) -> list[dict]:
         rows.append({"kind": SOURCE, "glyph": str(row.get("glyph") or "globe"),
                      "label": str(row.get("name") or key)[:160], "value": key[:160],
                      "group": about[:600],
-                     "detail": short_detail(row.get("tagline") or row.get("licence") or ""),
+                     "detail": _source_detail(row),
                      "mark": {k: row[k] for k in _MARK_FIELDS if k in row},
-                     "popular": bool(row.get("popular"))})
+                     "popular": bool(row.get("popular")),
+                     "local": _is_local_national(row, local_country)})
+    return rows
+
+
+_TOOL_SHORTCUTS = {
+    "images": ("ai", "img", "gen", "edit"),
+    "objects": ("ai", "seg", "detect"),
+}
+_TOOL_ALIASES = {
+    "images": "image generation retouch aerial satellite picture",
+    "objects": "segmentation object detection buildings trees cars polygons sam",
+}
+
+
+def tool_rows(capabilities) -> list[dict]:
+
+
+
+
+
+
+    rows = []
+    for row in capabilities or []:
+        if not isinstance(row, dict):
+            continue
+        key = str(row.get("id") or "").strip()
+        name = str(row.get("name") or "").strip()
+        if not key or not name or key == "qgis":
+            continue
+        tools = [str(t) for t in (row.get("tools") or []) if t]
+        if not tools:
+            continue
+        includes = " ".join(str(p.get("name") or "") for p in (row.get("includes") or [])
+                            if isinstance(p, dict))
+        about = " ".join(part for part in (
+            " ".join(_TOOL_SHORTCUTS.get(key, ())),
+            _TOOL_ALIASES.get(key, ""),
+            str(row.get("line") or ""),
+            str(row.get("about") or ""),
+            " ".join(t.replace("_", " ") for t in tools),
+            includes,
+            key,
+        ) if part)
+        rows.append({
+            "kind": TOOL,
+            "glyph": str(row.get("glyph") or "lu.sparkles"),
+            "tone": str(row.get("tone") or "neutral"),
+            "label": name[:160],
+            "value": key[:160],
+            "group": about[:600],
+            "detail": short_detail(row.get("line") or ""),
+        })
     return rows
 
 
@@ -283,13 +354,8 @@ def layer_rows(word: str, layers, visible_ids=()) -> list[dict]:
     return rows
 
 
-def sheet_rows(word: str, items, connectors=None, plugins=None, labels=None, visible_ids=()) -> list[dict]:
-
-
-
-
-
-
+def sheet_rows(word: str, items, connectors=None, plugins=None, labels=None, visible_ids=(),
+               tools=None, local_country: str = "") -> list[dict]:
 
 
 
@@ -307,40 +373,66 @@ def sheet_rows(word: str, items, connectors=None, plugins=None, labels=None, vis
         provided = []
     labels = labels or {}
     layers = layer_rows(word, provided, visible_ids)
-    sources = (source_rows(connectors) if connectors
+    sources = (source_rows(connectors, local_country=local_country) if connectors
                else [i for i in provided if i.get("kind") == SOURCE])
+    built_tools = (tool_rows(tools) if tools is not None
+                   else [i for i in provided if i.get("kind") == TOOL])
+
+    def _emit_sections(pairs, per_group_map=None) -> list[dict]:
+        out: list[dict] = []
+        for key, rows in pairs:
+            if not rows:
+                continue
+            cap = per_group_map.get(key, _PER_GROUP) if per_group_map else _PER_GROUP
+            heading = str(labels.get(key) or "")
+            if heading:
+                out.append({"kind": "header", "label": heading})
+            out.extend(rows[:cap])
+        return out
+
     if not word:
         seen = {str(i) for i in visible_ids or [] if str(i)}
         on_map = [r for r in layers if str(r.get("value") or "") in seen] or layers
-        popular = [r for r in sources if r.get("popular")] or sources
+        local = [r for r in sources if r.get("local")]
+        popular = [r for r in sources if r.get("popular") and not r.get("local")]
+        top_sources = (local[:1] + popular)[:_EMPTY_SOURCES] or sources[:_EMPTY_SOURCES]
         hint = str(labels.get("hint") or "")
-        return (on_map[:_EMPTY_LAYERS] + popular[:_EMPTY_SOURCES]
-                + ([{"kind": "footer", "label": hint}] if hint else []))
+        out = _emit_sections(
+            [("layers", on_map), ("tools", built_tools), ("sources", top_sources)],
+            {"layers": _EMPTY_LAYERS, "tools": _EMPTY_TOOLS, "sources": _EMPTY_SOURCES},
+        )
+        if hint:
+            out.append({"kind": "footer", "label": hint})
+        return out
+
     installed = (plugin_rows(plugins) if plugins
                  else [i for i in provided if i.get("kind") == PLUGIN])
-    sections = [("layers", layers), ("sources", rank_mentions(word, sources)),
-                ("plugins", rank_mentions(word, installed))]
+    sections = [
+        ("layers", layers),
+        ("tools", rank_mentions(word, built_tools)),
+        ("sources", rank_mentions(word, sources)),
+        ("plugins", rank_mentions(word, installed)),
+    ]
 
-    def leads(rows):
-        top = rows[0] if rows else {}
-        return bool(rows) and score_mention(word, str(top.get("label") or top.get("value") or ""))[0] == 0
+    shortcut = fold(word.strip())
 
-    sections.sort(key=lambda section: not leads(section[1]))
-    out: list[dict] = []
-    for key, rows in sections:
+    def leads(key, rows):
         if not rows:
-            continue
-        heading = str(labels.get(key) or "")
-        if heading:
-            out.append({"kind": "header", "label": heading})
-        out.extend(rows[:_PER_GROUP])
-    return out
+            return False
+        top = rows[0]
+        if score_mention(word, str(top.get("label") or top.get("value") or ""))[0] == 0:
+            return True
+        return key == "tools" and any(shortcut in _TOOL_SHORTCUTS.get(row.get("value"), ()) for row in rows)
+
+    sections.sort(key=lambda section: not leads(section[0], section[1]))
+    return _emit_sections(sections)
 
 
 
-_PER_GROUP = 6
+_PER_GROUP = 5
 _EMPTY_LAYERS = 3
-_EMPTY_SOURCES = 6
+_EMPTY_TOOLS = 4
+_EMPTY_SOURCES = 4
 
 
 def live_mentions(chips, name_of) -> list[dict]:

@@ -9,78 +9,63 @@
 
 from __future__ import annotations
 
-import os
-
-from qgis.PyQt.QtCore import QDateTime, QLocale, Qt, QUrl, pyqtSignal
-from qgis.PyQt.QtGui import QDesktopServices
+from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import (
     QComboBox,
+    QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
-    QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from ..core import notify_sound, telemetry
 from ..core.i18n import UI_LANGUAGES
-from ..core.memory_store import memory_dir
 from ..core.profile import (
-    MEMORY_NOTE_MAX_CHARS,
     PROFILE_LINE_MAX_CHARS,
     PROFILE_MAX_CHARS,
-    add_memory_note,
     clear_memory_notes,
     load_memory_notes,
     normalize_reply_style,
-    project_key,
     remove_memory_note,
-    save_memory_notes,
 )
-from ..core.qt_compat import qt_deleted
-from .cards_click import press_combo_rows
-from .font_scale import apply_font_scale_to_tree, scale_px_length
-from .memory_mascot import ADD_HOVER, ADDED, CLEARED, DELETED, EDITED, EMPTY, OFF, ON, REST, Companion, HoverWatch
+from .confirm_dialog import ask_confirm
+from .font_scale import apply_font_scale_to_tree, scale_px_length, scale_qss_font_px
+from .select_menu import SelectBox
 from .settings_pages import (
+    DANGER_GHOST_BTN_QSS,
     GHOST_BTN_QSS,
-    INPUT_QSS,
-    MUTED,
-    PRIMARY_BTN_QSS,
     ROW_NOTE_QSS,
+    SCROLL_QSS,
     NoteRow,
     Page,
-    SectionCard,
     Segmented,
     SettingGroup,
     SettingRow,
     Switch,
     combo_qss,
 )
-from .style import CARD_PADDING, FONT_BODY, FONT_HINT, PANEL_TEXT, SPACE_CARD, SPACE_TIGHT, WEIGHT_MEDIUM
-from .widgets import IconButton, placeholder_ink
+from .shared import exec_dialog
+from .style import (
+    BTN_SMALL_PX,
+    DIALOG_PADDING,
+    FONT_HEADING,
+    PANEL_TEXT,
+    SPACE_CARD,
+    SPACE_TIGHT,
+    SURFACE,
+    WEIGHT_TITLE,
+    keyboard_ring,
+    with_platform_font,
+)
+from .widgets import IconButton
 
 
 _COUNT_SHOWN_FROM = PROFILE_MAX_CHARS - 200
-
-
-_MEMORY_MARK_PX = 26
-_MEMORY_EMPTY_PX, _MEMORY_EMPTY_FLOOR = 56, 92
-
-
-class _NoteField(QLineEdit):
-
-
-    escaped = pyqtSignal()
-
-    def keyPressEvent(self, event):  # noqa: N802
-        if event.key() == Qt.Key.Key_Escape:
-            self.escaped.emit()
-            event.accept()
-            return
-        super().keyPressEvent(event)
 
 
 class PersonalisationPageMixin:
@@ -94,14 +79,13 @@ class PersonalisationPageMixin:
         group = SettingGroup(page)
         rows = []
 
-        self._language_combo = QComboBox(group)
+        self._language_combo = SelectBox(group)
         self._language_combo.setStyleSheet(combo_qss(self))
         self._language_combo.setCursor(Qt.CursorShape.PointingHandCursor)
         self._language_combo.addItem(self.tr("Same as QGIS"), "")
         for code, native in UI_LANGUAGES:
             self._language_combo.addItem(native, code)
         self._language_combo.setMinimumWidth(scale_px_length(180))
-        self._language_rows = press_combo_rows(self._language_combo)
         self._language_combo.currentIndexChanged.connect(self._on_language_changed)
 
         language = SettingRow(self.tr("Language"), self.tr("Applies after restarting QGIS."),
@@ -152,17 +136,17 @@ class PersonalisationPageMixin:
         line = QHBoxLayout(picker)
         line.setContentsMargins(0, 0, 0, 0)
         line.setSpacing(SPACE_TIGHT)
-        combo = QComboBox(picker)
+        combo = SelectBox(picker)
         combo.setStyleSheet(combo_qss(self))
         combo.setCursor(Qt.CursorShape.PointingHandCursor)
         for sound in notify_sound.SOUNDS:
             combo.addItem(names.get(sound, sound), sound)
         combo.setCurrentIndex(max(0, combo.findData(getattr(self._store, key))))
         combo.setMinimumWidth(scale_px_length(130))
-        picker.combo_rows = press_combo_rows(combo)
         combo.currentIndexChanged.connect(lambda _i, k=key, c=combo: self._on_sound_picked(k, c))
         line.addWidget(combo)
         play = IconButton(picker, "lu.play", 14, self.tr("Play"))
+        play.setFixedSize(scale_px_length(BTN_SMALL_PX), scale_px_length(BTN_SMALL_PX))
         play.clicked.connect(lambda _=False, c=combo: self._preview_sound(str(c.currentData())))
         line.addWidget(play)
         self._sound_rows.append(picker)
@@ -250,294 +234,159 @@ class PersonalisationPageMixin:
         self._show_saved()
         self._emit_profile()
 
-    def _build_memory_page(self) -> Page:
+    def _add_memory(self, page: Page) -> None:
 
-
-
-
-
-        page = Page(self.tr("Memory"),
-                    self.tr("What the AI agent remembers between chats, on this computer."), self)
-        card = SectionCard(page)
-
-
-        card.layout().setContentsMargins(0, 0, 0, SPACE_CARD)
-        page.add(card)
-
-        group = SettingGroup(card, flat=True)
+        group = SettingGroup(page)
         self._memory_switch = Switch(group, self._store.memory_enabled)
         self._memory_switch.toggled.connect(self._on_memory_toggled)
-        group.add_row(SettingRow(self.tr("Saves notes on its own"),
-                                 self.tr("The rules you give it and the corrections that hold for later."),
-                                 self._memory_switch, group))
-        card.add(group)
+        group.add_row(SettingRow(self.tr("Memory"), "", self._memory_switch, group))
+        manage = QPushButton(self.tr("Manage"), group)
+        manage.setObjectName("memoryManage")
+        manage.setStyleSheet(GHOST_BTN_QSS)
+        manage.setCursor(Qt.CursorShape.PointingHandCursor)
+        manage.setAutoDefault(False)
+        manage.clicked.connect(self.open_memory_notes)
+        self._notes_row = SettingRow(self.tr("Saved notes"), "", manage, group)
+        self._notes_row.setProperty("keepNote", True)
+        group.add_row(self._notes_row)
+        page.add(group)
+        self._sync_notes_count()
 
+    def _sync_notes_count(self) -> None:
+        count = len(load_memory_notes(self._store))
+        self._notes_row.set_note(self.tr("{n} notes").format(n=count) if count != 1 else self.tr("1 note"))
 
+    def open_memory_notes(self) -> None:
 
-        self._memory_mark = Companion(page, self._store, _MEMORY_MARK_PX, beside=page.title_label)
-        self._memory_empty = None
+        from ..core.qt_compat import qt_deleted
 
-
-        self._notes_host = QWidget(card)
-        notes_col = QVBoxLayout(self._notes_host)
-        notes_col.setContentsMargins(0, 0, 0, 0)
-        notes_col.setSpacing(0)
-        card.add(self._notes_host)
-
-        add_host = QWidget(card)
-        add_col = QVBoxLayout(add_host)
-        add_col.setContentsMargins(CARD_PADDING, 0, CARD_PADDING, 0)
-        add_col.setSpacing(SPACE_CARD)
-        self._add_note_btn = QPushButton(self.tr("+ Add a note"), add_host)
-        self._add_note_btn.setObjectName("memoryAddNote")
-        self._add_note_btn.setStyleSheet(
-            f"QPushButton {{ background: transparent; border: none; color: {MUTED};"
-            f" font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; padding: 4px 4px; text-align: left; }}"
-            " QPushButton:hover { color: " + PANEL_TEXT + "; }")
-        self._add_note_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._add_note_btn.setAutoDefault(False)
-        self._add_note_btn.clicked.connect(self._open_add_note)
-        HoverWatch(self._add_note_btn, lambda: self._memory_moment(ADD_HOVER, self._add_note_btn),
-                   lambda: [c.mascot.hover(None) for c in self._memory_companions()])
-        note_actions = QHBoxLayout()
-        note_actions.setContentsMargins(0, 0, 0, 0)
-        note_actions.addWidget(self._add_note_btn, 0, Qt.AlignmentFlag.AlignLeft)
-        note_actions.addStretch(1)
-        self._clear_notes_btn = QPushButton(self.tr("Delete all notes"), add_host)
-        self._clear_notes_btn.setObjectName("memoryClearNotes")
-        self._clear_notes_btn.setStyleSheet(
-            f"QPushButton {{ background: transparent; border: none; color: {MUTED};"
-            f" font-size: {FONT_BODY}px; padding: 4px 4px; }} QPushButton:hover {{ color: " + PANEL_TEXT + "; }")
-        self._clear_notes_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._clear_notes_btn.setAutoDefault(False)
-        self._clear_notes_btn.clicked.connect(self._on_clear_notes)
-        note_actions.addWidget(self._clear_notes_btn, 0, Qt.AlignmentFlag.AlignRight)
-        add_col.addLayout(note_actions)
-        self._add_row = QWidget(add_host)
-        add_lay = QHBoxLayout(self._add_row)
-        add_lay.setContentsMargins(0, 0, 0, 0)
-        add_lay.setSpacing(SPACE_CARD)
-        self._note_edit = _NoteField(self._add_row)
-        self._note_edit.setStyleSheet(INPUT_QSS)
-        self._note_edit.setPlaceholderText(self.tr("e.g. I work in EPSG:2154"))
-        placeholder_ink(self._note_edit)
-        self._note_edit.setMaxLength(MEMORY_NOTE_MAX_CHARS)
-        self._note_edit.returnPressed.connect(self._on_add_note)
-        self._note_edit.escaped.connect(self._close_add_note)
-        add_lay.addWidget(self._note_edit, 1)
-        cancel_btn = QPushButton(self.tr("Cancel"), self._add_row)
-        cancel_btn.setStyleSheet(GHOST_BTN_QSS)
-        cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        cancel_btn.setAutoDefault(False)
-        cancel_btn.clicked.connect(self._close_add_note)
-        add_lay.addWidget(cancel_btn, 0)
-        add_btn = QPushButton(self.tr("Add"), self._add_row)
-        add_btn.setStyleSheet(PRIMARY_BTN_QSS)
-        add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        add_btn.setAutoDefault(False)
-        add_btn.clicked.connect(self._on_add_note)
-        add_lay.addWidget(add_btn, 0)
-        self._add_row.hide()
-        add_col.addWidget(self._add_row)
-        card.add(add_host)
-
-
-
-        folder = QWidget(card)
-        folder_lay = QHBoxLayout(folder)
-        folder_lay.setContentsMargins(CARD_PADDING, SPACE_TIGHT, CARD_PADDING, 0)
-        folder_lay.setSpacing(SPACE_TIGHT)
-        folder_text = QLabel(self.tr("Markdown files on this computer"), folder)
-        folder_text.setStyleSheet(ROW_NOTE_QSS)
-        folder_lay.addWidget(folder_text)
-        dot = QLabel("·", folder)
-        dot.setStyleSheet(ROW_NOTE_QSS)
-        folder_lay.addWidget(dot)
-        folder_btn = QPushButton(self.tr("Open"), folder)
-        folder_btn.setObjectName("memoryFolderOpen")
-        folder_btn.setStyleSheet(
-            f"QPushButton {{ background: transparent; border: none; color: {MUTED}; font-size: {FONT_HINT}px;"
-            " text-decoration: underline; padding: 0; } QPushButton:hover { color: " + PANEL_TEXT + "; }")
-        folder_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        folder_btn.setAutoDefault(False)
-        folder_btn.clicked.connect(self._on_open_memory_folder)
-        folder_btn.setEnabled(bool(memory_dir()))
-        folder_lay.addWidget(folder_btn)
-        folder_lay.addStretch(1)
-        card.add(folder)
-        self._fill_notes()
-        return page
-
-    def _memory_companions(self) -> list:
-
-        found = [getattr(self, "_memory_mark", None), getattr(self, "_memory_empty", None)]
-        return [c for c in found if not qt_deleted(c) and not qt_deleted(c.mascot)]
-
-    def _memory_moment(self, event: str = "", look=None) -> None:
-
-
-        empty = not load_memory_notes(self._store)
-        mood = OFF if not self._store.memory_enabled else EMPTY if empty else REST
-        for companion in self._memory_companions():
-            companion.play(mood)
-            if event:
-                companion.play(event, look)
-
-    def _open_add_note(self) -> None:
-        self._add_note_btn.hide()
-        self._add_row.show()
-        self._note_edit.setFocus()
-
-    def _close_add_note(self) -> None:
-        self._note_edit.clear()
-        self._add_row.hide()
-        self._add_note_btn.show()
-
-    def _fill_notes(self) -> None:
-
-
-        column = self._notes_host.layout()
-        while column.count():
-            widget = column.takeAt(0).widget()
-            if widget is not None:
-                widget.deleteLater()
-        notes = load_memory_notes(self._store)
-        self._clear_notes_btn.setVisible(bool(notes))
-        self._memory_empty = None
-        self._memory_mark.mascot.setVisible(bool(notes))
-        here = self._open_project_key()
-        pinned = [n for n in notes if n["scope"] == "project"]
-        places = (
-            (self.tr("This project · {n}"), [n for n in pinned if here and n["project"] == here]),
-            (self.tr("Everywhere · {n}"), [n for n in notes if n["scope"] != "project"]),
-            (self.tr("Other projects · {n}"), [n for n in pinned if not (here and n["project"] == here)]),
-        )
-        if not notes:
-            floor = QWidget(self._notes_host)
-            floor.setFixedHeight(scale_px_length(_MEMORY_EMPTY_FLOOR))
-            column.addWidget(floor)
-            self._memory_empty = Companion(floor, self._store, _MEMORY_EMPTY_PX)
-            empty = QLabel(self.tr("No notes yet."), self._notes_host)
-            empty.setStyleSheet(ROW_NOTE_QSS)
-            empty.setWordWrap(True)
-            empty.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-            empty.setContentsMargins(CARD_PADDING, SPACE_TIGHT, CARD_PADDING, CARD_PADDING)
-            column.addWidget(empty)
-            self._memory_moment()
-            return
-        for heading, found in places:
-            if not found:
-                continue
-            label = QLabel(heading.format(n=len(found)), self._notes_host)
-            label.setStyleSheet(
-                f"font-size: {FONT_HINT}px; font-weight: {WEIGHT_MEDIUM}; color: {MUTED}; background: transparent;")
-            label.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, 0)
-            column.addWidget(label)
-            group = SettingGroup(self._notes_host, flat=True)
-            for note in reversed(found):
-                row = NoteRow(note["text"], self._note_caption(note), group, note["id"])
-                row.removed.connect(self._on_remove_note)
-                row.edited.connect(self._on_edit_note)
-                group.add_row(row)
-            column.addWidget(group)
-        apply_font_scale_to_tree(self._notes_host)
-        self._memory_moment()
-
-    def _open_project_key(self) -> str:
-
+        sheet = _NotesSheet(self)
         try:
-            from qgis.core import QgsProject
-            return project_key(QgsProject.instance().fileName())
-        except Exception:  # noqa: BLE001
-            return ""
+            exec_dialog(sheet)
+        finally:
+            if not qt_deleted(sheet):
+                sheet.deleteLater()
+        if not qt_deleted(self):
+            self._sync_notes_count()
 
-    def _note_caption(self, note: dict) -> str:
-
-
-        parts = [self.tr("Added by the AI agent") if note.get("source") == "ai" else self.tr("Added by you")]
-        stamp = str(note.get("updated_at") or note.get("created_at") or "")
-        when = QDateTime.fromString(stamp, Qt.DateFormat.ISODate)
-        if when.isValid():
-            parts.append(QLocale().toString(when.toLocalTime().date(), QLocale.FormatType.ShortFormat))
-        return " · ".join(parts)
-
-    def _on_add_note(self) -> None:
-        text = self._note_edit.text().strip()
-        if not text:
-            return
-        if add_memory_note(self._store, text, "user") is None:
-            self._note_edit.selectAll()
-            return
-        telemetry.track_setting("memory_note", "added")
-        self._close_add_note()
-        self._fill_notes()
-        self._memory_moment(ADDED)
+    def _on_remove_note(self, text: str) -> bool:
+        if not remove_memory_note(self._store, text):
+            return False
+        telemetry.track_setting("memory_note", "deleted")
         self._show_saved()
         self._emit_profile()
+        return True
 
-    def _on_remove_note(self, text: str) -> None:
-        if remove_memory_note(self._store, text):
-            telemetry.track_setting("memory_note", "deleted")
-            self._fill_notes()
-            self._memory_moment(DELETED)
-            self._show_saved()
-            self._emit_profile()
-
-    def _on_clear_notes(self) -> None:
+    def _on_clear_notes(self, parent: QWidget) -> bool:
 
         count = len(load_memory_notes(self._store))
         if not count:
-            return
-        answer = QMessageBox.question(
-            self, self.tr("Delete all notes"),
-            self.tr("Delete this note? It will not be added back.") if count == 1
-            else self.tr("Delete all {n} notes? They will not be added back.").format(n=count),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Cancel)
-        if answer != QMessageBox.StandardButton.Yes:
-            return
+            return False
+        note = (self.tr("Delete this note? It will not be added back.") if count == 1
+                else self.tr("Delete all {n} notes? They will not be added back.").format(n=count))
+        if not ask_confirm(
+                parent, title=self.tr("Delete all notes?"), note=note,
+                confirm_text=self.tr("Delete all"), glyph="trash",
+                object_name="clearNotesConfirm", danger=True):
+            return False
         clear_memory_notes(self._store)
         telemetry.track_setting("memory_note", "cleared")
-        self._fill_notes()
-        self._memory_moment(CLEARED)
         self._show_saved()
         self._emit_profile()
-
-    def _on_edit_note(self, note_id: str, text: str) -> None:
-
-
-
-
-
-
-
-        note = next((n for n in load_memory_notes(self._store) if n["id"] == note_id), None)
-        if note is None:
-            return
-        if add_memory_note(self._store, text, "user", note["kind"], note["scope"],
-                           note["project"], note_id) is None:
-            return
-        telemetry.track_setting("memory_note", "edited")
-        self._fill_notes()
-        self._memory_moment(EDITED)
-        self._show_saved()
-        self._emit_profile()
-
-    def _on_open_memory_folder(self) -> None:
-
-
-
-
-
-
-        save_memory_notes(self._store, load_memory_notes(self._store))
-        path = memory_dir()
-        if path and os.path.isdir(path):
-            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+        return True
 
     def _on_memory_toggled(self, on: bool) -> None:
         self._store.memory_enabled = bool(on)
         telemetry.track_setting("memory_enabled", bool(on))
-        self._memory_moment(ON if on else "")
         self._show_saved()
         self._emit_profile()
+
+
+class _NotesSheet(QDialog):
+
+
+    def __init__(self, owner):
+        super().__init__(owner)
+        with_platform_font(self)
+        self._owner = owner
+        self.setWindowTitle(self.tr("Saved notes"))
+        self.setObjectName("memoryNotes")
+        self.setStyleSheet(f"QDialog#memoryNotes {{ background: {SURFACE}; }}")
+        col = QVBoxLayout(self)
+        col.setContentsMargins(DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING)
+        col.setSpacing(SPACE_CARD)
+        title = QLabel(self.tr("Saved notes"), self)
+        title.setStyleSheet(scale_qss_font_px(
+            f"font-size: {FONT_HEADING}px; font-weight: {WEIGHT_TITLE}; color: {PANEL_TEXT};"
+            " background: transparent;"))
+        col.addWidget(title)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setStyleSheet(SCROLL_QSS)
+        self._list = QWidget(scroll)
+        QVBoxLayout(self._list).setContentsMargins(0, 0, 0, 0)
+        scroll.setWidget(self._list)
+        col.addWidget(scroll, 1)
+        foot = QHBoxLayout()
+        self._clear = QPushButton(self.tr("Delete all"), self)
+        self._clear.setObjectName("memoryClearNotes")
+        self._clear.setStyleSheet(DANGER_GHOST_BTN_QSS)
+        keyboard_ring(self._clear)
+        self._clear.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._clear.setAutoDefault(False)
+        self._clear.clicked.connect(self._clear_all)
+        foot.addWidget(self._clear)
+        foot.addStretch(1)
+        done = QPushButton(self.tr("Done"), self)
+        done.setStyleSheet(GHOST_BTN_QSS)
+        keyboard_ring(done)
+        done.setCursor(Qt.CursorShape.PointingHandCursor)
+        done.clicked.connect(self.accept)
+        foot.addWidget(done)
+        col.addLayout(foot)
+        self._fill()
+        screen = owner.screen().availableGeometry() if owner.screen() else None
+        width, height = scale_px_length(520), scale_px_length(440)
+        if screen is not None:
+            width, height = min(width, screen.width() - 40), min(height, screen.height() - 80)
+        self.resize(width, height)
+        apply_font_scale_to_tree(self)
+
+    def _fill(self) -> None:
+        column = self._list.layout()
+        while column.count():
+            item = column.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        notes = load_memory_notes(self._owner._store)
+        self._clear.setVisible(bool(notes))
+        if not notes:
+            empty = QLabel(self.tr("No notes yet."), self._list)
+            empty.setStyleSheet(ROW_NOTE_QSS)
+            column.addWidget(empty)
+        else:
+            group = SettingGroup(self._list)
+            for note in reversed(notes):
+                row = NoteRow(note["text"], group, note["id"])
+                row.removed.connect(self._remove)
+                group.add_row(row)
+            column.addWidget(group)
+            apply_font_scale_to_tree(group)
+        column.addStretch(1)
+
+    def _remove(self, note_id: str) -> None:
+        if self._owner._on_remove_note(note_id):
+            self._fill()
+
+    def _clear_all(self) -> None:
+        if self._owner._on_clear_notes(self):
+            self._fill()
+
+    def keyPressEvent(self, event):  # noqa: N802
+
+        if event.key() == Qt.Key.Key_Escape:
+            self.reject()
+            event.accept()
+            return
+        super().keyPressEvent(event)

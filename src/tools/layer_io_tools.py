@@ -400,20 +400,23 @@ def describe_sublayers(path: str, names: list, schema: bool = False) -> list:
         if table is None:
             out.append({"name": name, "valid": False})
             continue
-        row = {
-            "name": name,
-            "geometry": _geometry_word(_table_wkb_type(table)),
-            "feature_count": table.GetFeatureCount() if not schema or _reads_cheaply(table, path) else None,
-            "crs": _table_crs(table),
-        }
-        if schema:
-            row.update(_table_schema(table, path))
-            counts = _geometry_counts(table, path)
-            if counts:
-                row["geometry_counts"] = counts
-            if row["feature_count"] is None:
-                row["feature_count_note"] = "not counted: the format keeps no count and the file is large"
-        out.append(row)
+        try:
+            row = {
+                "name": name,
+                "geometry": _geometry_word(_table_wkb_type(table)),
+                "feature_count": table.GetFeatureCount() if not schema or _reads_cheaply(table, path) else None,
+                "crs": _table_crs(table),
+            }
+            if schema:
+                row.update(_table_schema(table, path))
+                counts = _geometry_counts(table, path)
+                if counts:
+                    row["geometry_counts"] = counts
+                if row["feature_count"] is None:
+                    row["feature_count_note"] = "not counted: the format keeps no count and the file is large"
+            out.append(row)
+        except RuntimeError as exc:
+            out.append({"name": name, "valid": False, "error": str(exc)[:180]})
     return out
 
 
@@ -1865,19 +1868,30 @@ def _export_raster(layer, path: str, args: dict) -> dict:
         if layer.providerType() == "gdal" and os.path.isfile(source):
             from osgeo import gdal
 
-            copied = gdal.Translate(staging, source, format=driver)
+            translate_kwargs = {"format": driver}
+            if driver == "GTiff":
+                translate_kwargs["creationOptions"] = ["TILED=YES", "BIGTIFF=IF_SAFER", "NUM_THREADS=ALL_CPUS"]
+            copied = gdal.Translate(staging, source, **translate_kwargs)
             if copied is None:
                 raise RuntimeError(gdal.GetLastErrorMsg() or "GDAL could not write the copy")
             del copied
         else:
             from qgis.core import QgsRasterFileWriter, QgsRasterPipe
 
+            width, height = int(layer.width() or 0), int(layer.height() or 0)
+            if width <= 0 or height <= 0 or width * height > 250_000_000:
+                return tool_error(
+                    f"Raster '{layer.name()}' ({width:,}x{height:,} px) cannot be exported whole on "
+                    "this provider. Clip to a smaller extent or lower resolution with run_processing.",
+                    "INVALID_ARGS", hint="export_raster_too_large")
             provider = layer.dataProvider()
             pipe = QgsRasterPipe()
             if not pipe.set(provider.clone()):
                 raise RuntimeError("the raster pipe refused the layer's provider")
             writer = QgsRasterFileWriter(staging)
             writer.setOutputFormat(driver)
+            if driver == "GTiff" and hasattr(writer, "setCreateOptions"):
+                writer.setCreateOptions(["TILED=YES", "BIGTIFF=IF_SAFER"])
             code = writer.writeRaster(pipe, layer.width(), layer.height(), layer.extent(), layer.crs(),
                                       QgsProject.instance().transformContext())
             if int(code) != 0:
@@ -1900,7 +1914,12 @@ def _export_raster(layer, path: str, args: dict) -> dict:
         for produced in _raster_staged_files(staging):
             remove_quietly(produced)
         return tool_error(f"Could not write {path}: {exc}", "EXECUTION_FAILED", hint="export_raster_write_failed")
-    written = QgsRasterLayer(path, "check")
+    try:
+        opts = QgsRasterLayer.LayerOptions()
+        opts.loadDefaultStyle = False
+        written = QgsRasterLayer(path, "check", "gdal", opts)
+    except Exception:  # noqa: BLE001
+        written = QgsRasterLayer(path, "check")
     out = {"exported": path, "format": driver, "kind": "raster",
            "width": written.width(), "height": written.height(), "band_count": written.bandCount(),
            "crs": crs_ref(written.crs())}
@@ -2411,11 +2430,17 @@ def _add_field(args: dict) -> dict:
                 request.setSubsetOfAttributes(columns + [field_name], layer.fields())
             if not (expr.needsGeometry() or planar_transform is not None):
                 request.setFlags(request.flags() | enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
+            from qgis.core import QgsCsException, QgsFeature, QgsGeometry
+
+            set_feature = context.setFeature
+            evaluate = expr.evaluate
+            has_eval_error = expr.hasEvalError
+            change_attr = layer.changeAttributeValue
+            qgis_null = vector_write._QGIS_NULL
+            read_old = vector_write.old_value
             for feat in layer.getFeatures(request):
                 evaluated_feature = feat
                 if planar_transform is not None and feat.hasGeometry():
-                    from qgis.core import QgsCsException, QgsFeature, QgsGeometry
-
                     geometry = QgsGeometry(feat.geometry())
                     try:
                         geometry.transform(planar_transform)
@@ -2423,11 +2448,12 @@ def _add_field(args: dict) -> dict:
                         return tool_error(f"Planar geometry transformation failed: {exc}", "INVALID_ARGS")
                     evaluated_feature = QgsFeature(feat)
                     evaluated_feature.setGeometry(geometry)
-                context.setFeature(evaluated_feature)
-                value = expr.evaluate(context)
-                if expr.hasEvalError():
+                set_feature(evaluated_feature)
+                value = evaluate(context)
+                if has_eval_error():
                     return tool_error(f"Expression evaluation error: {expr.evalErrorString()}", "INVALID_ARGS")
-                if not layer.changeAttributeValue(feat.id(), idx, value, vector_write.old_value(feat, idx)):
+                old = read_old(feat, idx) if reused else qgis_null
+                if not change_attr(feat.id(), idx, value, old):
                     return tool_error(
                         f"QGIS refused the calculated value for feature {feat.id()} in {field_name!r}.",
                         code="EXECUTION_FAILED",
@@ -2468,7 +2494,6 @@ def _add_field(args: dict) -> dict:
     if type_plan.get("type_name"):
         result["provider_type"] = type_plan["type_name"]
     if was_editing:
-        result["note"] = "added to the open edit session, not committed"
         result.update(coded_fact(hint="field_in_open_edit_session"))
 
     if expr is not None and ground.MEASURE_FUNCTIONS.intersection(expr.referencedFunctions()):
@@ -2478,6 +2503,8 @@ def _add_field(args: dict) -> dict:
 
         result["measure_units"] = {"area": QgsUnitTypes.toString(expr.areaUnits()),
                                    "length": QgsUnitTypes.toString(expr.distanceUnits())}
+    if expr is not None:
+        result.update(ground.planar_measurement(expr, layer))
     if planar_crs is not None:
         result["measurement_mode"] = "planar_project"
         result["measurement_crs"] = planar_crs.authid() or planar_crs.description()

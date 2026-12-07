@@ -178,6 +178,14 @@ class PluginSelfUpdate(QObject):
             pass
         return bool(loaded)
 
+    def cancel(self) -> None:
+        if self._done:
+            return
+        self._done = True
+        self._disconnect_fetch()
+        with contextlib.suppress(RuntimeError):
+            self.deleteLater()
+
     def _give_up(self) -> None:
         if self._done:
             return
@@ -262,6 +270,15 @@ def one_click_result_tracker(version: str):
 
 
 _ACTIVE_UPDATE: list = []
+
+
+def cancel_pending_updates() -> None:
+
+    runners = list(_ACTIVE_UPDATE)
+    _ACTIVE_UPDATE.clear()
+    for runner in runners:
+        with contextlib.suppress(Exception):
+            runner.cancel()
 
 
 def start_plugin_self_update(installer_key: str, target_version: str, fallback,

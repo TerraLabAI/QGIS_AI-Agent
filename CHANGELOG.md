@@ -9,6 +9,69 @@ is what the QGIS Plugin Manager renders.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-07
+
+### Added
+
+- AI images of an area, placed on the map: mark up the zone first, watch it fill in on the map, then
+  keep the credit and licence of the imagery it was drawn from.
+- Object detection over an area: the AI agent finds one kind of object and saves the results as a
+  GeoPackage layer, with live progress and a refine step.
+- On new Free and Pro accounts, dictation writes your words in the message box as you speak. Team
+  accounts and accounts kept in Europe still get the text when you stop.
+- Export this chat as a Markdown file and a Python script that replays its steps.
+- A Contact us page in Settings for a bug, a question, a student request or a team demo.
+- A Tools page in Settings that shows what the AI agent can do, with examples.
+- One Personalization tab: memory is a switch, and Manage lists your saved notes. "Memory updated"
+  shows under the answer that saved one.
+- A question from the AI agent can show a picture of your project next to an option.
+- A title, credits line or logo the AI agent puts on the map is a 'Map notes' layer: hide it or
+  delete it from the Layers panel like any layer.
+- When the AI agent changes the project CRS, the answer says so and offers a one-click Restore.
+
+### Changed
+
+- Every AI image and object detection asks first, at every level, and its card says that a picture of
+  the area is sent.
+- A Processing algorithm from another plugin asks before it runs, at every level.
+- The AI agent only runs QGIS's own tools and a short list of plugins that were tested with it.
+- Object detection has a monthly allowance in km², set by your plan. A zone that does not fit is
+  refused before anything is sent.
+- AI images are made by AI Agent itself, without driving the AI Edit plugin.
+- Settings > Privacy says where your data is stored and how long chats are kept on your plan.
+- Less leaves your computer: your home folder is shown as ~, your account name is never sent, and
+  typing suggestions wait for a short pause.
+- The right Processing algorithm is found more often.
+- A file a code step overwrites can be undone instead of being refused.
+- Faster data loading and search: remote data additions are 58% faster at p95 (44% faster on average),
+  OpenStreetMap downloads are 39% faster at p95, open data searches are 56% faster at p95, dataset
+  catalog searches are 43% faster at p95, and algorithm help answers in milliseconds instead of ~1 s.
+- Faster undo and fewer project rewrites: quiescent GeoPackage undo copies and Windows rollbacks use
+  fast sequential/atomic paths, unchanged files are kept without re-copying at the end of a run, and
+  undo snapshots stay reusable across map pans on vector-tile, mesh, point-cloud, and web-service layers.
+- Smoother styling, layout, and export workflows: single-band raster styling, print layout preparation,
+  and streamed raster inputs prepare off the main thread; multi-layer visibility changes freeze the
+  canvas once; raster exports and permanent layer saves use all CPU threads; and long streamed replies
+  paint smoothly.
+
+### Fixed
+
+- After a run, the plugin no longer rewrites your project, and a failed undo never saves an empty
+  project over your file.
+- Your message shows as soon as you send it, and the next one comes back when you empty the box.
+- OpenStreetMap data loads across the 180° line, and PMTiles extracts are sized correctly.
+- Fewer freezes and crashes around layouts, 3D views, layers whose file is gone.
+- Eliminated main-thread freezes when counting remote vector layers (previously up to ~2 min),
+  inspecting remote extents or legend classes, and sampling VRT or remote rasters after Processing
+  runs (previously 9 to 309 s).
+- More reliable Processing and remote data calls: raster calculator extent conflicts are repaired
+  automatically, stalled 0% tasks are detected instead of waiting out the full timeout, non-range
+  servers and oversized PMTiles extracts fail fast with actionable advice, and large WMS services no
+  longer truncate the layer list.
+- Windows fixes in Settings: dropdowns close on a click, long names trim, windows fit the screen.
+- Faster terrain, hydrology, spatial statistics, OpenStreetMap, GTFS and file merge tools, often
+  several times faster on large inputs.
+
 ## [2.1.0] - 2026-12-01
 
 ### Added

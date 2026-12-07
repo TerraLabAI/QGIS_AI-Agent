@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import os
 import re
+from functools import lru_cache
 from typing import Any
 
 from . import link_vault
-from .provider_uri import _URI_SECRET_KEYS, REDACTED, scrub_uri_secrets
+from .provider_uri import _URI_SECRET_KEYS, REDACTED, gate_text, scrub_uri_secrets
+from .provider_uri import literal_sub as _literal_sub
 
 
 
@@ -58,6 +60,7 @@ _SECRET_KEY_RE = re.compile(
 
 
 _BASE64_PAYLOAD_RE = re.compile(r"[A-Za-z0-9+/]{2000,}={0,2}")
+_BASE64_PROBE_RE = re.compile(r"[A-Za-z0-9+/]{80}")
 _BASE64_PAYLOAD_MARK = "\x00\x00b64\x00\x00"
 _BASE64_CUT_MIN = 2000
 _BASE64_LABEL_CHARS = 64
@@ -69,24 +72,48 @@ _SECRET_LABEL_RE = re.compile(r"(?i)bearer|token|authorization|secret|passw|api[
 
 
 
-_SECRET_HINT_WORDS = frozenset({
-    "-----begin", "password", "passwd", "pwd", "key", "secret", "tl_", "bearer", "basic", "token",
-    "sk-", "ghp_", "github_pat_", "xox", "hf_", "glpat-", "akia", "aiza", "ya29.", "eyj",
-    "sig", "session", "auth", "credential", "signature", "jwt",
-}) | {key.lower() for key in _URI_SECRET_KEYS}
+_SECRET_HINT_WORDS = tuple(sorted(
+    {
+        "-----begin", "password", "passwd", "pwd", "key", "secret", "tl_", "bearer", "basic", "token",
+        "sk-", "ghp_", "github_pat_", "xox", "hf_", "glpat-", "akia", "aiza", "ya29.", "eyj",
+        "sig", "session", "auth", "credential", "signature", "jwt",
+    } | {key.lower() for key in _URI_SECRET_KEYS}
+))
+
+_SECRET_HINT_WORDS = tuple(
+    word for word in _SECRET_HINT_WORDS
+    if not any(other != word and other in word for other in _SECRET_HINT_WORDS)
+)
 
 
-def _maybe_has_secret(text: str) -> bool:
+def _maybe_has_secret(text: str) -> str | None:
 
 
 
 
 
 
-    if "://" in text and "@" in text:
-        return True
-    lowered = text.lower()
-    return any(word in lowered for word in _SECRET_HINT_WORDS)
+    lowered = gate_text(text)
+    if "://" in lowered and "@" in lowered:
+        return lowered
+    for word in _SECRET_HINT_WORDS:
+        if word in lowered:
+            return lowered
+    return None
+
+
+def _has_any(lowered: str, words: tuple) -> bool:
+    return any(word in lowered for word in words)
+
+
+
+_PRIVATE_KEY_WORDS = ("-----begin",)
+_COLON_SECRET_WORDS = ("passw", "key", "secret")
+_KNOWN_TOKEN_WORDS = ("sk-", "ghp_", "github_pat_", "xox", "hf_", "glpat-", "akia", "aiza", "ya29.", "eyj",
+                      "accountkey", "sharedaccesskey")
+_BEARER_WORDS = ("bearer", "token")
+_KNOWN_TOKEN_LITERALS = ("sk-", "ghp_", "github_pat_", "xox", "hf_", "glpat-", "accountkey=", "sharedaccesskey=",
+                         "akia", "aiza", "ya29.", "eyj")
 
 
 
@@ -219,21 +246,31 @@ def scrub_secrets(text: str) -> str:
 
     text = link_vault.hide_text(text)
     runs: list[str] = []
-    if len(text) >= _BASE64_CUT_MIN:
+
+    if len(text) >= _BASE64_CUT_MIN and _BASE64_PROBE_RE.search(text[::25]):
         def _cut(match: re.Match) -> str:
             if _SECRET_LABEL_RE.search(text, max(0, match.start() - _BASE64_LABEL_CHARS), match.start()):
                 return match.group(0)
             runs.append(match.group(0))
             return _BASE64_PAYLOAD_MARK
         text = _BASE64_PAYLOAD_RE.sub(_cut, text)
-    if _maybe_has_secret(text):
-        text = _PRIVATE_KEY_RE.sub(REDACTED, text)
-        text = _COLON_SECRET_RE.sub(lambda m: m.group(1) + REDACTED, text)
-        text = _ACTIVATION_KEY_RE.sub(REDACTED, text)
-        text = _KNOWN_TOKEN_RE.sub(REDACTED, text)
-        text = _BEARER_RE.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
-        text = _BASIC_RE.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
-        text = scrub_uri_secrets(text)
+    lowered = _maybe_has_secret(text)
+    if lowered is not None:
+
+        if _has_any(lowered, _PRIVATE_KEY_WORDS):
+            text = _PRIVATE_KEY_RE.sub(REDACTED, text)
+        if _has_any(lowered, _COLON_SECRET_WORDS):
+            text = _literal_sub(_COLON_SECRET_RE, lambda m: m.group(1) + REDACTED, text,
+                                ("passw", "api", "activation", "client"))
+        if "tl_" in lowered:
+            text = _literal_sub(_ACTIVATION_KEY_RE, REDACTED, text, ("tl_",))
+        if _has_any(lowered, _KNOWN_TOKEN_WORDS):
+            text = _literal_sub(_KNOWN_TOKEN_RE, REDACTED, text, _KNOWN_TOKEN_LITERALS)
+        if _has_any(lowered, _BEARER_WORDS):
+            text = _literal_sub(_BEARER_RE, lambda m: f"{m.group(1)} {REDACTED}", text, _BEARER_WORDS)
+        if "basic" in lowered:
+            text = _literal_sub(_BASIC_RE, lambda m: f"{m.group(1)} {REDACTED}", text, ("basic",))
+        text = scrub_uri_secrets(text, lowered)
     for run in runs:
         text = text.replace(_BASE64_PAYLOAD_MARK, run, 1)
 
@@ -243,12 +280,28 @@ def scrub_secrets(text: str) -> str:
     return text
 
 
-def is_secret_key(key: Any) -> bool:
-    name = str(key)
+def _is_secret_name(name: str) -> bool:
+    if len(name) > 100:
+        return _secret_name(name)
+    return _cached_secret_name(name)
+
+
+def _secret_name(name: str) -> bool:
     return name.lower() not in _SAFE_KEYS and bool(_SECRET_KEY_RE.match(name))
 
 
-def scrub_result(value: Any, _depth: int = 0) -> Any:
+_cached_secret_name = lru_cache(maxsize=2048)(_secret_name)
+
+
+def is_secret_key(key: Any) -> bool:
+    return _is_secret_name(str(key))
+
+
+_PLAIN_LEAVES = frozenset((int, float, bool, type(None)))
+_STR_ONLY = frozenset((str,))
+
+
+def scrub_result(value: Any, _depth: int = 0, _names: dict | None = None) -> Any:
 
 
 
@@ -260,16 +313,64 @@ def scrub_result(value: Any, _depth: int = 0) -> Any:
     if _depth > MAX_DEPTH:
         return REDACTED
     if isinstance(value, dict):
+        if _names is None:
+            _names = {}
         out = {}
+        leaf_ok = _depth < MAX_DEPTH
+        keys = tuple(value)
+        names = _names.get(keys, 0)
+        if names == 0:
+            names = None
+            if set(map(type, keys)) <= _STR_ONLY and not any(map(is_secret_key, keys)):
+                names = tuple([_names[k] if k in _names else _names.setdefault(k, scrub_secrets(k)) for k in keys])
+            _names[keys] = names
+        if names is not None:
+            vals = value.values()
+            if leaf_ok and set(map(type, vals)) <= _PLAIN_LEAVES:
+                return dict(zip(names, vals))
+            strs = [v for v in vals if type(v) is str]
+            clean = False
+            if len(strs) > 1 and sum(map(len, strs)) + len(strs) <= _BASE64_CUT_MIN:
+                joined = "\x00".join(strs)
+                clean = (
+                    len(joined) < _BASE64_CUT_MIN
+                    and _maybe_has_secret(joined) is None
+                    and link_vault.hide_text(joined) == joined
+                    and not any(k in joined for k in _KNOWN)
+                )
+            for name, item in zip(names, vals):
+                if type(item) is str:
+                    out[name] = item if clean else scrub_secrets(item)
+                elif leaf_ok and type(item) in _PLAIN_LEAVES:
+                    out[name] = item
+                else:
+                    out[name] = scrub_result(item, _depth + 1, _names)
+            return out
         for key, item in value.items():
-            name = scrub_secrets(_as_text(key))
-            if is_secret_key(key) and item not in (None, "", [], {}, False):
+            text = _as_text(key)
+            name = _names.get(text)
+            if name is None:
+                name = _names[text] = scrub_secrets(text)
+            if _is_secret_name(text) and item not in (None, "", [], {}, False):
                 out[name] = REDACTED
+            elif type(item) is str:
+                out[name] = scrub_secrets(item)
+            elif leaf_ok and type(item) in _PLAIN_LEAVES:
+                out[name] = item
             else:
-                out[name] = scrub_result(item, _depth + 1)
+                out[name] = scrub_result(item, _depth + 1, _names)
         return out
     if isinstance(value, (list, tuple)):
-        return [scrub_result(item, _depth + 1) for item in value]
+        leaf_ok = _depth < MAX_DEPTH
+        res = []
+        for item in value:
+            if type(item) is str:
+                res.append(scrub_secrets(item))
+            elif leaf_ok and type(item) in _PLAIN_LEAVES:
+                res.append(item)
+            else:
+                res.append(scrub_result(item, _depth + 1, _names))
+        return res
     if value is None or isinstance(value, (bool, int, float)):
         return value
 

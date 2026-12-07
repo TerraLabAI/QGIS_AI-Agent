@@ -25,6 +25,7 @@
 
 
 
+
 from __future__ import annotations
 
 import hashlib
@@ -34,11 +35,12 @@ import zipfile
 
 from qgis.core import QgsProject, QgsVectorLayer
 
+from . import designer_guard
 from .host_platform import release_pooled_handles
 from .layer_order import read_back, write_refusal
 from .logger import log, log_warning
 from .snapshot_features import held_features, refill_from_copy, stored_features
-from .snapshot_files import restore_group
+from .snapshot_files import _same_content, restore_group
 from .snapshot_paths import _canvas_held, _refresh_canvas, layer_file_path
 from .snapshot_project import (
     LAYER_SECTIONS_FILE,
@@ -49,6 +51,8 @@ from .snapshot_project import (
     _paths_absolute,
     _put_layer_sections,
     _signals_blocked,
+    project_document,
+    put_file_name,
 )
 
 
@@ -62,6 +66,8 @@ _NO_ACTION = "{00000000-0000-0000-0000-000000000000}"
 _LAYER_SECTIONS = ("projectlayers", "layer-tree-group", "layerorder", "snapping-settings",
                    "visibility-presets", "legend")
 _NOW_FILE = "in_place_now.qgs"
+
+_LAYOUTS = "Layouts"
 
 
 def _document(path: str):
@@ -84,17 +90,24 @@ def _write_now(project, folder: str, absolute: bool):
         raise OSError(refusal)
     path = os.path.join(folder, _NOW_FILE)
     file_name, dirty = project.fileName(), project.isDirty()
+    doc = None
     with _signals_blocked(project):
         try:
             with _paths_absolute(project, absolute):
-                ok = bool(project.write(path))
+                try:
+                    doc = project_document(project, path)
+                except Exception as exc:  # noqa: BLE001
+                    log_warning(f"In-place roll back: document not taken, saved by QGIS instead: {exc}")
+                ok = doc is not None or bool(project.write(path))
         finally:
-            project.setFileName(file_name)
+            put_file_name(project, file_name)
             project.setDirty(dirty)
     try:
         if not ok:
             raise OSError(project.error() or "QGIS gave no reason")
-        return _normalised(_document(path))
+
+
+        return _normalised(_dom(bytes(doc.toByteArray(-1))) if doc is not None else _document(path))
     finally:
         for leftover in (path, os.path.splitext(path)[0] + ".qgd"):
             try:
@@ -293,7 +306,7 @@ def _read_layers(project, snapshot, back: list, source) -> list:
                     failed.append(lid)
     finally:
         with _signals_blocked(project):
-            project.setFileName(file_name)
+            put_file_name(project, file_name)
     return failed
 
 
@@ -377,6 +390,47 @@ def _refill(snapshot, project, back: list) -> list:
     return short
 
 
+def _tree_back(project, doc) -> bool:
+
+
+
+
+
+
+
+    from qgis.core import QgsLayerTree, QgsReadWriteContext
+
+    root_el = doc.documentElement()
+    tree_el = root_el.firstChildElement("layer-tree-group")
+    if tree_el.isNull():
+        return False
+    for el in _elements(doc, "layer-tree-group") + _elements(doc, "layer-tree-layer"):
+        if el.attribute("embedded") == "1":
+            return False
+    context = QgsReadWriteContext()
+    context.setPathResolver(project.pathResolver())
+    parsed = QgsLayerTree.readXml(tree_el, context)
+    if parsed is None:
+        return False
+    parsed.resolveReferences(project)
+    parsed_ids = {node.layerId() for node in parsed.findLayers()}
+    if not set(project.mapLayers().keys()).issubset(parsed_ids):
+        return False
+    root = project.layerTreeRoot()
+    old_children = list(root.children())
+    new_children = [child.clone() for child in parsed.children()]
+    for child in new_children:
+        root.addChildNode(child)
+    for child in old_children:
+        root.removeChildNode(child)
+    for key in list(root.customProperties()):
+        if key not in parsed.customProperties():
+            root.removeCustomProperty(key)
+    for key in parsed.customProperties():
+        root.setCustomProperty(key, parsed.customProperty(key))
+    return True
+
+
 def _project_settings_back(project, source, back: list) -> None:
 
     if not back:
@@ -401,9 +455,14 @@ def _project_settings_back(project, source, back: list) -> None:
         project.setSnappingConfig(config)
     if not root.firstChildElement("visibility-presets").isNull():
         project.mapThemeCollection().readXml(source)
+    else:
+        themes = project.mapThemeCollection()
+        for name in list(themes.mapThemes()):
+            themes.removeMapTheme(name)
     tree = root.firstChildElement("layer-tree-group")
     order = tree.firstChildElement("custom-order")
     if not order.isNull():
+        project.layerTreeRoot().setHasCustomLayerOrder(order.attribute("enabled") == "1")
         layers = []
         item = order.firstChildElement("item")
         while not item.isNull():
@@ -436,15 +495,24 @@ def put_back_in_place(snapshot) -> dict | None:
 
 
 def _put_back(snapshot, project, started: float) -> dict | None:
-    if any(isinstance(layer, QgsVectorLayer) and layer.isEditable() for layer in project.mapLayers().values()):
+
+
+
+    if any(isinstance(layer, QgsVectorLayer) and layer.isEditable() and layer.isModified()
+           for layer in project.mapLayers().values()):
         return _refuse("an edit session is open", "edit_session")
     captured_sections = _captured_sections(snapshot)
     if _core_sections(project) != captured_sections:
         return _refuse("the relations changed", "relations_changed")
     then = _normalised(_document(snapshot.project_path))
     now = _write_now(project, snapshot.dir, bool(snapshot.own_paths))
-    if _rest(then, _LAYER_SECTIONS) != _rest(now, _LAYER_SECTIONS):
-        return _refuse("a project setting changed", "setting:" + _differing_section(then, now, _LAYER_SECTIONS))
+    layouts_back = _section(then, _LAYOUTS) != _section(now, _LAYOUTS)
+    kept_apart = _LAYER_SECTIONS + (_LAYOUTS,)
+    if _rest(then, kept_apart) != _rest(now, kept_apart):
+        return _refuse("a project setting changed", "setting:" + _differing_section(then, now, kept_apart))
+    if layouts_back and designer_guard.holds_3d():
+
+        return _refuse("a layout to put back holds a 3D map", "layouts_3d")
     then_layers, now_layers = _layer_elements(then), _layer_elements(now)
     added = [lid for lid in now_layers if lid not in then_layers]
     changed = {lid for lid in then_layers
@@ -462,10 +530,28 @@ def _put_back(snapshot, project, started: float) -> dict | None:
                 and layer.providerType() == "memory" and not _memory_same(snapshot, layer)):
             changed.add(lid)
     back = [lid for lid in then_layers if lid not in now_layers or lid in changed]
-    if not added and not back and not groups:
+    if not added and not back and not groups and not layouts_back:
         if _rest(then) != _rest(now):
-            return _refuse("the layer tree or a layer setting of the project changed",
-                           "tree:" + _differing_section(then, now))
+            diff_tag = _differing_section(then, now)
+            if diff_tag not in ("layer-tree-group", "layerorder", "visibility-presets", "snapping-settings"):
+                return _refuse("the layer tree or a layer setting of the project changed",
+                               "tree:" + diff_tag)
+            tree_changed = (_section(then, "layer-tree-group") != _section(now, "layer-tree-group")
+                            or _section(then, "layerorder") != _section(now, "layerorder"))
+            with _canvas_held():
+                if tree_changed and not _tree_back(project, then):
+                    return _refuse("the layer tree could not be put back in place", "tree:layer-tree-group")
+                _project_settings_back(project, then, ["*"])
+            _refresh_canvas()
+            proof = _as_copied(_write_now(project, snapshot.dir, bool(snapshot.own_paths)), then, back)
+            copied, written = _rest(then), _rest(proof)
+            if written != copied:
+                return _refuse("the project still differs after the layer tree came back: "
+                               + _first_difference(copied, written), "proof:" + _differing_section(then, proof))
+            project.setDirty(not snapshot._same_as_saved(project.fileName()))
+            log(f"Roll back of run {snapshot.run_id[:8]} in place: layer tree restored "
+                f"({time.monotonic() - started:.2f} s, no layer read)")
+            return _outcome(0, 0, [], [], "Project restored.")
         log(f"Roll back of run {snapshot.run_id[:8]}: nothing differs from the restore point "
             f"({time.monotonic() - started:.2f} s, no layer read)")
         project.setDirty(not snapshot._same_as_saved(project.fileName()))
@@ -474,24 +560,80 @@ def _put_back(snapshot, project, started: float) -> dict | None:
         return _refuse("a layer is embedded or has auxiliary storage", "embedded_or_auxiliary")
     if captured_sections and any(lid.encode("utf-8") in captured_sections for lid in back):
         return _refuse("a layer to read back is in a relation", "layer_in_relation")
-    pending = set(getattr(snapshot._pass, "memory_planned", None) or {})
-    if any(lid in pending and lid not in snapshot.memory_features for lid in back):
+    feature_pass = getattr(snapshot, "_pass", None)
+
+    def _still_writing() -> bool:
+        planned_now = set(getattr(feature_pass, "memory_planned", None) or {})
+        pass_files = getattr(feature_pass, "memory_files", None) or {}
+        pass_feats = getattr(feature_pass, "memory_features", None) or {}
+        return any(
+            lid in planned_now
+            and lid not in snapshot.memory_features and lid not in pass_feats
+            and lid not in snapshot.memory_files and lid not in pass_files
+            for lid in back
+        )
+
+    if feature_pass is not None:
+        if _still_writing():
+
+
+
+            deadline = time.monotonic() + 10.0
+            while _still_writing() and time.monotonic() < deadline:
+                if feature_pass.wait_copies(min(0.05, max(0.0, deadline - time.monotonic()))):
+                    break
+
+
+
+
+        snapshot.wait_for_features(0.0)
+        pass_feats = getattr(feature_pass, "memory_features", None)
+        if isinstance(pass_feats, dict) and snapshot.memory_features is not pass_feats:
+            snapshot.memory_features.update(dict(pass_feats))
+        pass_files = getattr(feature_pass, "memory_files", None)
+        if isinstance(pass_files, dict) and snapshot.memory_files is not pass_files:
+            snapshot.memory_files.update(dict(pass_files))
+    if _still_writing():
         return _refuse("a memory layer's copy is still being written", "memory_copy_writing")
 
 
+    for lid in back:
+        record = snapshot.layers.get(lid) or {}
+        if (record.get("provider") == "memory" and int(record.get("feature_count") or 0) > 0
+                and lid not in snapshot.memory_features and lid not in snapshot.memory_files):
+            return _refuse("a memory layer's copy is unavailable", "memory_copy_missing")
 
-    if groups and snapshot.files_blocked_now(strict=True) is not None:
+    leaving = [lid for lid in added + sorted(changed) if project.mapLayer(lid) is not None]
+
+
+    if groups and snapshot.files_blocked_now(
+            strict=True, freed_layers=[project.mapLayer(lid) for lid in leaving]) is not None:
         return _refuse("a file to put back cannot be written now", "files_blocked")
 
+    group_keys = {snapshot._path_key(src) for group in groups for src, _dst in group}
     files_put_back: list = []
     with _canvas_held():
-        leaving = [lid for lid in added + sorted(changed) if project.mapLayer(lid) is not None]
+        if groups:
+            try:
+                from qgis.utils import iface
+                for canvas in (iface.mapCanvases() if iface is not None else []):
+                    canvas.stopRendering()
+            except Exception:  # noqa: BLE001  # nosec B110
+                pass
         for lid in leaving:
-            release_pooled_handles(project.mapLayer(lid))
+            layer = project.mapLayer(lid)
+            if isinstance(layer, QgsVectorLayer) and layer.isEditable() and not layer.isModified():
+                layer.rollBack()
+            lpath = layer_file_path(layer) if group_keys and layer is not None else None
+            release_pooled_handles(
+                layer,
+                rasters=bool(lpath and snapshot._path_key(lpath) in group_keys),
+            )
         if leaving:
             project.removeMapLayers(leaving)
         for group in groups:
-            pairs = [pair for pair in group if not pair[0].lower().endswith((".qgs", ".qgz"))]
+            pairs = [(src, dst) for src, dst in group
+                     if not src.lower().endswith((".qgs", ".qgz")) and not _same_content(dst, src)]
             if pairs:
                 restore_group(pairs)
                 files_put_back.extend(src for src, _dst in pairs)
@@ -500,18 +642,31 @@ def _put_back(snapshot, project, started: float) -> dict | None:
         if failed:
             return _refuse(f"{len(failed)} layer(s) could not be read back", "layer_read_failed")
         if not _put_nodes(project, back, _tree_places(source)):
-            return _refuse("a layer tree group is gone", "group_gone")
+            if not _tree_back(project, source):
+                return _refuse("a layer tree group is gone", "group_gone")
         short = _refill(snapshot, project, back)
         if short:
             return _refuse("memory features did not all come back: " + ", ".join(short[:3]), "memory_short")
         _project_settings_back(project, source, back)
+        if layouts_back:
+            _layouts_back(project, source)
     _refresh_canvas()
-    if files_put_back:
+    if groups or files_put_back:
         snapshot._restamp()
 
 
     proof = _as_copied(_write_now(project, snapshot.dir, bool(snapshot.own_paths)), then, back)
     copied, written = _rest(then), _rest(proof)
+    if written != copied and _differing_section(then, proof) in (
+            "layer-tree-group", "layerorder", "visibility-presets", "snapping-settings"):
+
+
+        with _canvas_held():
+            if _tree_back(project, source):
+                _project_settings_back(project, source, back or ["*"])
+        _refresh_canvas()
+        proof = _as_copied(_write_now(project, snapshot.dir, bool(snapshot.own_paths)), then, back)
+        copied, written = _rest(then), _rest(proof)
     if written != copied:
         return _refuse("the project still differs after the layers came back: "
                        + _first_difference(copied, written), "proof:" + _differing_section(then, proof))
@@ -523,9 +678,34 @@ def _put_back(snapshot, project, started: float) -> dict | None:
                 and not layer.subsetString() and not _memory_same(snapshot, layer)):
             return _refuse(f"memory layer {layer.name()} differs after its refill", "memory_differs")
     project.setDirty(not snapshot._same_as_saved(project.fileName()))
+    if snapshot.quiet:
+        from . import snapshot_watch
+        snapshot_watch.watch(project)
+        snapshot_watch.remember(snapshot.dir, snapshot.quiet, snapshot.own_paths, snapshot.layer_ids,
+                                snapshot.project_state, project=project)
     log(f"Roll back of run {snapshot.run_id[:8]} in place: {len(added)} layer(s) removed, {len(back)} read back, "
         f"{len(files_put_back)} file(s) put back, {time.monotonic() - started:.2f} s")
     return _outcome(len(added), len(back), files_put_back, back, "Project restored.")
+
+
+def _section(doc, tag: str) -> str:
+    element = doc.documentElement().firstChildElement(tag)
+    return "" if element.isNull() else _text(element)
+
+
+def _layouts_back(project, source) -> None:
+
+
+
+
+
+
+
+
+    names = designer_guard.open_layouts()
+    designer_guard.close_designers()
+    project.layoutManager().readXml(source.documentElement(), source)
+    designer_guard.reopen(names)
 
 
 def _as_copied(proof, then, back: list):

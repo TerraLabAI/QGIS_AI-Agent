@@ -16,14 +16,14 @@ import time
 from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 
 from ..api.account import Account
-from ..core import crash_note, telemetry, trace
+from ..core import crash_note, switches, telemetry, trace
 from ..core import telemetry_events as ev
 from ..core.context import mention_candidates
 from ..core.dictation import Dictation
 from ..core.host_platform import os_label, plugin_version, qgis_version
 from ..core.logger import log, log_warning
 from ..core.machine import desk_classes
-from ..core.plan import autopilot_open, effort_allowed, efforts_stated
+from ..core.plan import approval_allowed, effort_allowed, efforts_stated
 from ..core.privacy_notice import has_accepted_privacy_notice
 from ..core.project_identity import open_project_file
 from ..core.protocol import CANCEL_QGIS_CLOSED, Approval, Effort, RunStatus
@@ -168,7 +168,7 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
         self._wire_account()
         self._dictation = Dictation(self._session, self) if hasattr(self._session, "transcript") else None
         self._suggester = (Suggester(self._session, getattr(iface, "activeLayer", None), self,
-                                     enabled=lambda: self._settings.suggestions_enabled)
+                                     enabled=lambda: self._settings.suggestions_enabled and switches.on("suggestions"))
                            if hasattr(self._session, "suggestions") else None)
 
 
@@ -579,9 +579,7 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
     def _approval(self, approval: str = "") -> str:
 
         approval = approval if approval in Approval.ALL else self._settings.approval
-        if approval == Approval.AUTO and not autopilot_open(self._settings.last_paid):
-            return Approval.ASK
-        return approval
+        return approval_allowed(approval, self._settings.last_paid)
 
     def _effort(self) -> str:
 

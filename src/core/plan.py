@@ -19,6 +19,8 @@
 
 from __future__ import annotations
 
+from .protocol import Approval
+
 
 
 
@@ -115,6 +117,11 @@ def autopilot_open(paid: bool) -> bool:
     return autopilot_allowed() if stated("yolo") else bool(paid)
 
 
+def approval_allowed(approval: str, paid) -> str:
+
+    return Approval.ASK if approval == Approval.AUTO and not autopilot_open(bool(paid)) else approval
+
+
 def memory_allowed() -> bool:
     return bool(_features.get("memory", True))
 
@@ -174,13 +181,27 @@ def efforts_stated() -> bool:
 
 
 _org_code_cards = False
+_org_eu_only = False
+_org_zero_retention = False
 
 
 def set_org_policy(raw) -> None:
-    global _org_code_cards
+    global _org_code_cards, _org_eu_only, _org_zero_retention
     _org_code_cards = isinstance(raw, dict) and raw.get("code_confirm_every_snippet") is True
+    _org_eu_only = isinstance(raw, dict) and raw.get("eu_only") is True
+    _org_zero_retention = isinstance(raw, dict) and raw.get("zero_retention") is True
 
 
 def org_confirms_every_snippet() -> bool:
 
     return _org_code_cards
+
+
+def org_eu_only() -> bool:
+
+    return _org_eu_only
+
+
+def org_zero_retention() -> bool:
+
+    return _org_zero_retention

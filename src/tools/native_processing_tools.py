@@ -61,9 +61,6 @@ _PROVIDER_NAMESPACES = {
     "3d": "3d",
     "grass": "grass",
     "grass7": "grass",
-    "saga": "saga",
-    "sagang": "saga",
-    "otb": "otb",
 }
 
 

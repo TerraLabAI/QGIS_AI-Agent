@@ -29,6 +29,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import time
@@ -649,6 +650,7 @@ class CheckpointHistory:
         self._remember(open_project_file())
         self._restore_running = False
         self._restore_noted = False
+        self._trims_after_restore: dict[str, str] = {}
         self._held_in_memory: list[RunSnapshot] = []
 
 
@@ -965,6 +967,11 @@ class CheckpointHistory:
 
         entries = self._entries.get(thread_id)
         if not entries or not any(e.id == keep_id for e in entries):
+            return
+        if self._restore_running:
+
+
+            self._trims_after_restore[thread_id] = keep_id
             return
         count = len(entries)
         try:
@@ -1326,6 +1333,23 @@ class CheckpointHistory:
         except OSError as exc:
             log_warning(f"Restore not noted on disk: {exc}")
 
+    @contextlib.contextmanager
+    def restoring_whole(self):
+
+
+        before, self._restore_running = self._restore_running, True
+        try:
+            yield
+        finally:
+            self._restore_running = before
+            if not before:
+                self._trim_after_restore()
+
+    def _trim_after_restore(self) -> None:
+        pending, self._trims_after_restore = self._trims_after_restore, {}
+        for thread_id, keep_id in pending.items():
+            self._trim_soon(thread_id, keep_id)
+
     @property
     def restore_running(self) -> bool:
 
@@ -1333,6 +1357,7 @@ class CheckpointHistory:
 
     def restore_ended(self) -> None:
         self._restore_running = False
+        self._trim_after_restore()
         if self._restore_noted:
             self._restore_noted = False
             remove_quietly(self._pending_path())
