@@ -17,6 +17,7 @@
 
 
 
+
 import ctypes
 import ctypes.util
 import os
@@ -61,6 +62,24 @@ def microphone_status() -> int:
     return int(send(objc.objc_getClass(b"AVCaptureDevice"),
                     objc.sel_registerName(b"authorizationStatusForMediaType:"),
                     cf.CFStringCreateWithCString(None, b"soun", 0x08000100)))
+
+
+def has_input_device() -> bool:
+
+
+
+
+    try:
+        lib = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
+        lib.AudioObjectGetPropertyData.argtypes = [ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p,
+                                                   ctypes.POINTER(ctypes.c_uint32), ctypes.c_void_p]
+
+        address = (ctypes.c_uint32 * 3)(0x64496E20, 0x676C6F62, 0)
+        device, size = ctypes.c_uint32(0), ctypes.c_uint32(4)
+        refused = lib.AudioObjectGetPropertyData(1, address, 0, None, ctypes.byref(size), ctypes.byref(device))
+        return bool(refused) or device.value != 0
+    except (OSError, AttributeError):
+        return True
 
 
 def _fresh_status() -> int:
@@ -153,6 +172,9 @@ def main(folder: str, max_seconds: float, parent: int) -> int:
     status = microphone_status()
     if status in (_DENIED, _RESTRICTED):
         say("denied")
+        return 0
+    if not has_input_device():
+        say("no_device")
         return 0
     if status == _NOT_DETERMINED:
         say("asking")

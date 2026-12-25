@@ -55,8 +55,9 @@ from ..core.numbers import as_float
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
 from ._compat import CONTRAST_NONE, CONTRAST_STRETCH_MINMAX, composition_mode
-from ._layers import layer_not_found, resolve_layer
+from ._layers import invalid_layer_error, layer_not_found, resolve_layer
 from .colour_text import qcolor_from_text
+from .finite_values import finite_symbol
 
 BLEND_MODES = ("normal", "multiply", "screen", "overlay", "darken", "lighten", "dodge", "burn",
                "soft_light", "hard_light", "difference", "subtract", "addition")
@@ -500,6 +501,34 @@ def _range_of(layer, expressions: list) -> tuple:
     return min(lows), max(highs)
 
 
+
+_FILE_NAMED_TYPES = frozenset({"svgmarker", "rastermarker", "animatedmarker"})
+_QUOTED_LITERAL_RE = re.compile(r"'((?:[^']|'')*)'")
+
+
+def _picture_expression_refusal(text: str, fields: set) -> str | None:
+
+
+
+
+    from ..core.security import refused_share, validate_read
+
+    bare = text.strip()
+    if bare in fields or (len(bare) > 1 and bare[0] == bare[-1] == '"' and bare[1:-1] in fields):
+        return None
+    parts = [part.replace("''", "'") for part in _QUOTED_LITERAL_RE.findall(bare)]
+    joined = "".join(parts)
+    if any("://" in piece or piece.startswith(("//", "\\\\")) or refused_share(piece)
+           for piece in [*parts, joined]):
+        return "names a web address or a network share"
+    for piece in parts:
+
+        rooted = piece.startswith(("/", "\\", "~")) or re.match(r"[A-Za-z]:", piece)
+        if rooted and validate_read(piece.rstrip("/\\") or piece):
+            return f"names {piece!r}, outside the folders the AI agent reads"
+    return None
+
+
 def _symbol_layer(layer, spec, allowed: list, where: str, depth: int = 0) -> tuple:
 
     registry = QgsApplication.symbolLayerRegistry()
@@ -527,6 +556,16 @@ def _symbol_layer(layer, spec, allowed: list, where: str, depth: int = 0) -> tup
     dd, error = _data_defined(layer, f"{where} ({type_name})", spec.get("data_defined"))
     if error:
         return None, None, False, error
+    fields = {f.name() for f in layer.fields()}
+    for _key, name, _prop, text in dd:
+
+
+        names_file = name.lower() == "file" or (name.lower() == "name" and _norm(type_name) in _FILE_NAMED_TYPES)
+        refused = _picture_expression_refusal(text, fields) if names_file else None
+        if refused:
+            return None, None, False, tool_error(
+                f"{where} ({type_name}): data_defined {name!r} {refused}, which QGIS would open at each "
+                "draw. Use a field of the layer or local picture paths. Nothing was changed.", "INVALID_ARGS")
     given = {str(k).lower() for k in (raw_properties or {})}
     notes = []
     for dd_names, switch, low_key, high_key in _VALUE_RANGES.get(type_name, ()):
@@ -553,6 +592,7 @@ def _symbol_layer(layer, spec, allowed: list, where: str, depth: int = 0) -> tup
     not_applied = [k for k in requested_keys
                    if _stable_key(k, defaults.get(k)) and not _same_value(final.get(k), props.get(k))]
     for key, _name, prop, _text in dd:
+        finite_symbol(created, key, prop)
         created.setDataDefinedProperty(key, prop)
     if spec.get("enabled") is not None:
         created.setEnabled(bool(spec["enabled"]))
@@ -915,8 +955,9 @@ def _vector_renderer(layer, args: dict, result: dict) -> tuple:
 
     symbol_type, _symbol = _symbol_type(layer)
     if symbol_type is None:
-        return None, tool_error(f"Layer {layer.name()!r} has no geometry, so it draws no symbols.", "INVALID_ARGS",
-                                hint="style_table_no_geometry", layer=layer.name())
+        return None, invalid_layer_error(layer) or tool_error(
+            f"Layer {layer.name()!r} has no geometry, so it draws no symbols.", "INVALID_ARGS",
+            hint="style_table_no_geometry", layer=layer.name())
     allowed = _allowed_types(symbol_type)
     registry = QgsApplication.rendererRegistry()
     try:
@@ -1069,6 +1110,27 @@ def _resample(layer, zoomed_in, zoomed_out) -> dict:
             f"This layer's provider cannot resample, and QGIS's own {zoomed_in} zoomed-in resampler runs out "
             "of memory when the map is zoomed in close (qgis/QGIS#67705), so zoomed-in pixels stay nearest.")
     return done
+
+
+def resampled_early(filters: set) -> None:
+
+
+
+    from qgis.core import Qgis, QgsPalettedRasterRenderer, QgsProject
+    from qgis.PyQt import sip
+
+    early = enum_member(Qgis, "RasterResamplingStage", "Provider", None)
+    for layer in QgsProject.instance().mapLayers().values():
+        late = layer.resampleFilter() if isinstance(layer, QgsRasterLayer) else None
+        if late is None or sip.unwrapinstance(late) not in filters:
+            continue
+        if late.zoomedInResampler() is None or layer.resamplingStage() == early:
+            continue
+        if isinstance(layer.renderer(), QgsPalettedRasterRenderer):
+            late.setZoomedInResampler(None)
+            continue
+        out = late.zoomedOutResampler()
+        _resample(layer, None, out.type() if out is not None and out.type() in RESAMPLING else "nearest")
 
 
 _MIN_MAX_KEYS = ("min_max", "cumulative_cut", "std_dev_factor", "min_max_extent", "min_max_accuracy", "stretch")

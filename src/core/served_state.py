@@ -36,7 +36,6 @@ def build_utm_url(path: str, utm_content: str, anchor: str = "") -> str:
 
 
 DASHBOARD_URL = build_utm_url(f"/dashboard/{PRODUCT_ID}", "dashboard")
-UPGRADE_URL = build_utm_url(f"/dashboard/{PRODUCT_ID}", "upgrade")
 
 
 
@@ -199,19 +198,17 @@ def get_connectors() -> list:
     return [dict(r) for r in _connectors]
 
 
+_library_watchers: list = []
 
 
-_connector_watchers: list = []
+def watch_library(callback):
 
 
-def watch_connectors(callback):
-
-
-    _connector_watchers.append(callback)
+    _library_watchers.append(callback)
 
     def unwatch() -> None:
-        if callback in _connector_watchers:
-            _connector_watchers.remove(callback)
+        if callback in _library_watchers:
+            _library_watchers.remove(callback)
 
     return unwatch
 
@@ -220,11 +217,15 @@ def _bump_connectors() -> None:
     global _connectors_version
     _connectors_version += 1
     _CALL_MATCH_CACHE.clear()
-    for callback in list(_connector_watchers):
+    notify_library_changed()
+
+
+def notify_library_changed() -> None:
+    for callback in list(_library_watchers):
         try:
             callback()
         except Exception as exc:  # noqa: BLE001
-            _connector_warning(f"Connector watcher failed: {exc}")
+            _connector_warning(f"Library watcher failed: {exc}")
 
 
 
@@ -521,10 +522,6 @@ def get_dashboard_url() -> str:
     return _served_url("dashboard_url", DASHBOARD_URL)
 
 
-def get_upgrade_url() -> str:
-    return _served_url("upgrade_url", _served_url("subscribe_url", UPGRADE_URL))
-
-
 def get_trial_checkout_url() -> str:
 
 
@@ -535,11 +532,17 @@ def get_pricing_url() -> str:
 
 
 
+    from urllib.parse import parse_qs, urlsplit
 
-
-
-
-    return _served_url("plans_url", _served_url("pricing_url", PRICING_URL))
+    url = _served_url("plans_url", _served_url("pricing_url", PRICING_URL))
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return PRICING_URL
+    if (not parts.hostname or parts.username or parts.password
+            or "checkout" in parse_qs(parts.query).get("action", ())):
+        return PRICING_URL
+    return url
 
 
 def get_served_learn_items() -> list:
@@ -642,6 +645,8 @@ def get_pro_price() -> str:
 
 
 
+    if (get_student_offer() or {}).get("applied"):
+        return ""
     pricing = _served_config.get("pricing")
     plan = pricing.get("ai_agent") if isinstance(pricing, dict) else None
     if not isinstance(plan, dict):
@@ -706,6 +711,19 @@ def get_student_offer() -> dict | None:
 
 
 
+_TEAM_CARD_HIDDEN: list = [False]
+
+
+def set_team_card(raw) -> None:
+    _TEAM_CARD_HIDDEN[0] = raw == "hidden"
+
+
+def team_card_hidden() -> bool:
+    return _TEAM_CARD_HIDDEN[0]
+
+
+
+
 
 _YEARLY_OFFER: list = [None]
 
@@ -726,6 +744,27 @@ def set_yearly_offer(raw) -> None:
 
 def get_yearly_offer() -> dict | None:
     return _YEARLY_OFFER[0]
+
+
+
+
+
+
+_MORE_TASKS_OFFER: list = [None]
+
+
+def set_more_tasks_offer(raw) -> None:
+    offer = None
+    if isinstance(raw, dict):
+        label, cta, url = raw.get("label"), raw.get("cta"), raw.get("url")
+        if all(isinstance(v, str) and v.strip() for v in (label, cta, url)) \
+                and url.strip().startswith("https://"):
+            offer = {"label": label.strip()[:160], "cta": cta.strip()[:40], "url": url.strip()}
+    _MORE_TASKS_OFFER[0] = offer
+
+
+def get_more_tasks_offer() -> dict | None:
+    return _MORE_TASKS_OFFER[0]
 
 
 

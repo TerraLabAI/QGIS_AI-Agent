@@ -22,6 +22,7 @@ import hashlib
 import json
 import math
 import os
+import sys
 import traceback
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -93,6 +94,8 @@ def _expand_home(arguments: dict) -> dict:
 
     def walk(value):
         if isinstance(value, str):
+            if value.lstrip()[:8].lower().startswith(("http://", "https://")):
+                return value
             return expand_leading_env(restore_home(value))
         if isinstance(value, dict):
             return {key: walk(item) for key, item in value.items()}
@@ -122,6 +125,12 @@ def tool_error(message: str, code: str = "EXECUTION_FAILED", suggestion: str = "
     error = {"_error": message, "code": code, "suggestion": suggestion}
     if hint:
         error.update(facts, hint=hint)
+    else:
+
+
+
+        caller = sys._getframe(1).f_code
+        error["raised_in"] = f"{os.path.splitext(os.path.basename(caller.co_filename))[0]}.{caller.co_name}"
     return error
 
 
@@ -426,6 +435,13 @@ class Tool:
 
 
 
+
+
+
+
+
+
+
     name: str
     input_schema: dict
     handler: Callable[[dict], Any]
@@ -486,6 +502,8 @@ class Tool:
     replaces_on_main: bool = False
     processing: Callable[[dict], tuple[str, list]] | None = None
     gpkg_table: Callable[[dict, str], str | None] | None = None
+    default_target: Callable[[dict], str | None] | None = None
+    moves_layer_at: str = ""
     table_at: str = ""
     saves_open_project: bool = False
     removes_layer_at: str = ""
@@ -707,6 +725,10 @@ class ToolRegistry:
         if isinstance(e, ServedValueMissing):
             log_warning(f"Tool '{name}': {e}")
             return tool_error(str(e), "SERVICE_NOT_RECEIVED", hint="served_value_missing", key=e.key)
+        from .net_failure import FetchCancelled
+
+        if isinstance(e, (InterruptedError, FetchCancelled)):
+            return tool_error("The run was stopped.", "CANCELLED")
         network = _network_failure(e)
         if network:
 

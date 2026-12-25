@@ -21,6 +21,7 @@
 
 
 
+
 from __future__ import annotations
 
 import html
@@ -564,6 +565,7 @@ class ComposerDictation(QObject):
         self._live_len = 0
         self._ring = _Ring(self.button)
         self._eager = False
+        self._asked = False
         self._ring_wait = QTimer(self)
         self._ring_wait.setSingleShot(True)
         self._ring_wait.setInterval(_RING_AFTER_MS)
@@ -708,6 +710,9 @@ class ComposerDictation(QObject):
     def _on_state(self, state: str) -> None:
         from ..core.qt_compat import qt_deleted
 
+        if self._asked and state != core.ASKING:
+            self._asked = False
+            self._composer.dictation_clear_hint()
         if state == core.IDLE:
             self._clock.stop()
 
@@ -730,7 +735,11 @@ class ComposerDictation(QObject):
             else:
                 self._ring_wait.start()
         elif state == core.ASKING:
-            self._composer.dictation_clear_hint()
+
+            self._composer.show_hint(
+                self.tr('macOS is asking to use the microphone for "AI Agent for QGIS". Allow it to start.'),
+                sticky=True)
+            self._asked = True
             if self._eager:
 
                 self._eager = False
@@ -842,7 +851,7 @@ class ComposerDictation(QObject):
 
     def _on_cut(self) -> None:
         minutes = max(1, (self._dictation.max_seconds if self._dictation else 180) // 60)
-        self._composer.show_hint(self.tr("Stopped at {n} minutes, the longest one recording can be.").format(n=minutes))
+        self._composer.show_hint(self.tr("Stopped at {n} minutes, the longest a recording can be.").format(n=minutes))
 
     def _on_failed(self, code: str) -> None:
         self._send_after = False
@@ -870,6 +879,9 @@ class ComposerDictation(QObject):
                 return self.tr("No sound. In Windows Settings > Privacy > Microphone, let desktop apps use "
                                "it."), settings
             return self.tr("No sound came from the microphone. Check that it is not muted."), settings
+        if code == "mic_timeout":
+            return self.tr("The microphone did not start. Check that one is plugged in and allowed in your "
+                           "system's privacy settings, then press again."), settings
         if code == "mic_error":
             return self.tr("The microphone could not be opened. Close apps using it, then retry."), None
         if code == "unsupported":

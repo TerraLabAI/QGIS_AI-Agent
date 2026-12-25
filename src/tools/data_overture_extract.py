@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import struct
 import time
 
 from qgis.core import QgsProject, QgsTask, QgsVectorLayer
@@ -24,7 +25,7 @@ from ..core.tool_registry import coded_fact, tool_error
 from . import volume_guard
 from .data_common import _bbox_km2, _footprint_box, _vector_source_from_features, close_dataset
 from .data_inspect import _VSICURL_TIMEOUT_S, _human_bytes, _tune_gdal_for_range_reads
-from .data_osm_geometry import _LIFTED_CHECK_EVERY, _LIFTED_FAMILIES, _beyond_bbox
+from .data_osm_geometry import _LIFTED_CHECK_EVERY, _LIFTED_FAMILIES, _beyond_bbox, family_layer_name
 from .data_outline import (
     _OUTLINE_PRECISION_DEG,
     _outline_contains,
@@ -895,12 +896,10 @@ def _windows(box, bounds, parts, prepared) -> list:
                   max(r[3] for r in rects)]]
     grid = _window_grid()
     windows = []
-    ring = ogr.Geometry(ogr.wkbLinearRing)
-    for _ in range(5):
-        ring.AddPoint_2D(0.0, 0.0)
-    cell = ogr.Geometry(ogr.wkbPolygon)
-    cell.AddGeometryDirectly(ring)
-    ring_ref = cell.GetGeometryRef(0)
+
+
+    from_wkb = ogr.CreateGeometryFromWkb
+    pack = struct.Struct("<BIII10d").pack
     contains = prepared.Contains
     intersects = prepared.Intersects
     for left, low, right, high in rects:
@@ -916,11 +915,7 @@ def _windows(box, bounds, parts, prepared) -> list:
                      cells=cells, xs=xs, x_ends=x_ends, ys=ys, y_ends=y_ends) -> None:
                 x0, x1 = xs[c0], x_ends[c1 - 1]
                 y0, y1 = ys[r0], y_ends[r1 - 1]
-                ring_ref.SetPoint_2D(0, x0, y0)
-                ring_ref.SetPoint_2D(1, x1, y0)
-                ring_ref.SetPoint_2D(2, x1, y1)
-                ring_ref.SetPoint_2D(3, x0, y1)
-                ring_ref.SetPoint_2D(4, x0, y0)
+                cell = from_wkb(pack(1, 3, 1, 5, x0, y0, x1, y0, x1, y1, x0, y1, x0, y0))
                 if contains(cell):
                     span = [True] * (c1 - c0)
                     for row in range(r0, r1):
@@ -1215,7 +1210,7 @@ class _ExtractRead:
             gdal.ErrorReset()
             written_at = time.monotonic()
             features = _window_features(layer_in, windows, failed)
-            if self._reads_in_c(windows, bounds, skip, source):
+            if self._reads_in_c(windows, bounds, skip, source, target=target):
                 features = ()
                 stopped, read_outside = self._read_in_c(source, layer_in, windows[0], bounds, applied, in_file,
                                                         deadline, cancelled, failed, file_ids, target, outputs)
@@ -1333,13 +1328,15 @@ class _ExtractRead:
             return ""
         return _overture_twin_url(self.theme, x, y)
 
-    def _reads_in_c(self, windows: list, bounds, skip: int, source=None) -> bool:
+    def _reads_in_c(self, windows: list, bounds, skip: int, source=None, target=None) -> bool:
 
 
         from osgeo import gdal
 
         window = windows[0] if len(windows) == 1 else None
         if source is not None and not isinstance(source, gdal.Dataset):
+            return False
+        if target is not None and not isinstance(target, gdal.Dataset):
             return False
         return (self.dedupe and bounds is not None and window is not None and self.in_python is None
                 and not skip and (self.inside is None or window[4] is not None))
@@ -1599,7 +1596,7 @@ class _ExtractRead:
         for family in _LIFTED_FAMILIES:
             if family not in self.tables or family in self.layer_ids:
                 continue
-            shown = f"{self.name} {family}" if several else self.name
+            shown = family_layer_name(self.name, family) if several else self.name
             layer = QgsVectorLayer(f"{self.path}|layername={self.tables[family]}", shown, "ogr")
             if not layer.isValid():
                 continue
@@ -1626,7 +1623,7 @@ def _overture_extract(theme: str, box, wanted, outline, args: dict, forced_clip:
 
     import time
 
-    from osgeo import gdal, ogr
+    from osgeo import gdal
 
     started = time.monotonic()
     if deadline is None:
@@ -1671,8 +1668,11 @@ def _overture_extract(theme: str, box, wanted, outline, args: dict, forced_clip:
     reader = _ExtractRead(theme=theme, name=name, path=path, directory=directory, box=box, sources=sources,
                           where=where, code_where=code_where, in_python=in_python, wanted=wanted,
                           inside=inside, dedupe=theme not in _osm_themes())
-    driver = ogr.GetDriverByName("GPKG")
-    target = driver.CreateDataSource(path) if driver is not None else None
+
+
+    from osgeo import gdal as _gdal
+    driver = _gdal.GetDriverByName("GPKG")
+    target = driver.Create(path, 0, 0, 0, _gdal.GDT_Unknown) if driver is not None else None
     if target is None:
         remove_tree(directory)
         return tool_error(f"Could not create GeoPackage at {path}.", "EXECUTION_FAILED")
@@ -1782,7 +1782,7 @@ def _overture_extract(theme: str, box, wanted, outline, args: dict, forced_clip:
 
 
 
-_CONTINUE_KEEP_FREE_BYTES = 1024 * 1024 * 1024
+
 _CONTINUE_POLL_S = 5.0
 _CONTINUE_POLL_TIMEOUT_S = 1800.0
 
@@ -1832,20 +1832,20 @@ class ExtractContinuation(QgsTask):
         entry.update(pace)
 
     def _room(self, path: str):
-        import shutil
+        folder = os.path.dirname(path) or "."
+
+        keep = net.keep_free_bytes(folder)
 
         def enough() -> bool:
-            try:
-                return shutil.disk_usage(os.path.dirname(path) or ".").free > _CONTINUE_KEEP_FREE_BYTES
-            except OSError:
-                return True
+            now = net.free_disk_bytes(folder)
+            return keep is None or now is None or now > keep
         return enough
 
     def run(self) -> bool:
         import math
         import time
 
-        from osgeo import gdal, ogr
+        from osgeo import gdal
 
         self.started = time.monotonic()
         self.written_before = sum(sum(reader.counts.values()) for reader in self.readers)
@@ -1853,7 +1853,8 @@ class ExtractContinuation(QgsTask):
         try:
             gdal.UseExceptions()
             for reader in self.readers:
-                target = ogr.Open(reader.path, 1)
+
+                target = gdal.OpenEx(reader.path, gdal.OF_VECTOR | gdal.OF_UPDATE)
                 if target is None:
                     self.error = f"The GeoPackage of {reader.name} could not be reopened."
                     return False
@@ -1927,8 +1928,8 @@ class ExtractContinuation(QgsTask):
             coded = coded_fact(hint="overture_background_unread", features=total,
                                unread_files=report["unread_files"][:8])
         if self.stopped == "disk":
-            note = (f"{total:,} features are on the map; the read stopped with less than "
-                    f"{_CONTINUE_KEEP_FREE_BYTES / 1024 ** 3:.0f} GB left on the drive, so the rest is missing.")
+            note = (f"{total:,} features are on the map; the read stopped to leave the drive the free "
+                    "space the system needs, so the rest is missing.")
             coded = {}
         entry.update({"status": "complete", "progress": 100, "feature_count": total,
                       "outputs": report, "files_written": sorted({reader.path for reader in self.readers}),
@@ -2152,25 +2153,17 @@ def _fetch_overture(args: dict, deadline: float | None = None, check_only: bool 
         if later is None and readers and not made.get("_error"):
             return continue_in_background(readers, made)
         return made
-    if outline is None:
-
+    if outline is None and over_one_call and not _clip_grid(box, max_km2, max_span)[0]:
 
 
 
         if max(east - west, north - south) > max_span:
-
-
-
             return tool_error(f"Each side of the box must stay under {max_span:.0f} degree.", "INVALID_ARGS",
                               **volume_guard.coded(hint="overture_too_big", variant="span"))
-
-
-
-        if area_km2 > max_km2 * volume_guard.near_miss():
-            return tool_error(f"This box is {area_km2:.0f} km2 and the Overture service takes at most "
-                              f"{max_km2:.0f} km2.", "INVALID_ARGS",
-                              **volume_guard.coded(hint="overture_too_big", variant="area"),
-                              box_km2=round(area_km2, 1))
+        return tool_error(f"This box is {area_km2:.0f} km2 and the Overture service takes at most "
+                          f"{max_km2:.0f} km2.", "INVALID_ARGS",
+                          **volume_guard.coded(hint="overture_too_big", variant="area"),
+                          box_km2=round(area_km2, 1))
 
 
 

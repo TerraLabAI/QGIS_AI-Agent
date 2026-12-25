@@ -188,6 +188,8 @@ def build_ssl_context(ca_pem: bytes | None = None, insecure: bool = False) -> ss
 
     ctx = ssl.create_default_context()
 
+    ctx.verify_flags &= ~getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0)
+
 
 
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2

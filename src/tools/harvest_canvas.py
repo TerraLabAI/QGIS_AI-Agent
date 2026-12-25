@@ -46,14 +46,6 @@ def register_harvest_canvas_tools(registry: ToolRegistry):
     ))
 
     registry.register(Tool(
-        name="get_canvas_scale",
-        danger="read",
-        label=QT_TRANSLATE_NOOP("AIAgent", "Read the map scale"),
-        input_schema={"type": "object", "properties": {}, "required": []},
-        handler=_get_canvas_scale,
-    ))
-
-    registry.register(Tool(
         name="set_canvas_scale",
         sets_view=True,
         danger="write",
@@ -311,11 +303,6 @@ def _overlapping_by_layer(labels: list, layer_ids: set) -> dict:
     return counts
 
 
-def _overlapping(labels: list, layer_id: str) -> int:
-
-    return _overlapping_by_layer(labels, {layer_id}).get(layer_id, 0)
-
-
 
 
 
@@ -378,13 +365,6 @@ def _labels_in_view(layer, settings, drawn: set, view=None) -> dict:
 def _view_state(canvas) -> dict:
 
     return {"scale": canvas.scale(), "rotation": canvas.rotation(), "magnification": canvas.magnificationFactor()}
-
-
-def _get_canvas_scale(args: dict) -> dict:
-    canvas = iface.mapCanvas()
-    state = _view_state(canvas)
-    state["crs"] = canvas.mapSettings().destinationCrs().authid()
-    return state
 
 
 def _set_canvas_scale(args: dict) -> dict:

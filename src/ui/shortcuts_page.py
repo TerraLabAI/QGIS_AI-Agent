@@ -18,7 +18,14 @@ from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QWidget
 from . import tokens
 from .font_scale import scale_px_length, scale_qss_font_px
 from .settings_pages import Page, SettingGroup, SettingRow
-from .shared import CHECKPOINTS_KEYS, STEP_BACK_KEYS, STEP_FORWARD_KEYS, toggle_panel_key_text, tr
+from .shared import (
+    CHECKPOINTS_KEYS,
+    SEARCH_HISTORY_KEYS,
+    STEP_BACK_KEYS,
+    STEP_FORWARD_KEYS,
+    toggle_panel_key_text,
+    tr,
+)
 from .style import DARK, FONT_HINT, SPACE_TIGHT, WEIGHT_MEDIUM
 
 _T = tokens.DARK if DARK else tokens.LIGHT
@@ -87,23 +94,25 @@ def key_caps(parent: QWidget, combos: tuple) -> QWidget:
     return box
 
 
-def shortcut_sections() -> tuple:
+def shortcut_sections(modifier: bool = False) -> tuple:
 
 
 
 
     panel_key = QKeySequence.fromString(toggle_panel_key_text(), QKeySequence.SequenceFormat.NativeText)
-    enter_key = "Return"
+    enter_key = "Ctrl+Return" if modifier else "Return"
     esc_key = "Esc"
     composer = (
         (tr("Send the message"), "", (enter_key,)),
-        (tr("New line"), "", ("Shift+Return",)),
+        (tr("New line"), "", ("Return" if modifier else "Shift+Return",)),
+        (tr("Open skills and commands"), tr("First in an empty message"), ("/",)),
         (tr("Add a layer from the project"), tr("Or drag it from the Layers panel"), ("@",)),
         (tr("Recall your last message"), "", ("Up",)),
         (tr("Close the open list"), "", (esc_key,)),
     )
     panel = (
         (tr("Open or close AI Agent"), "", (panel_key.toString(QKeySequence.SequenceFormat.PortableText),)),
+        (tr("Search chats"), "", (SEARCH_HISTORY_KEYS,)),
     )
 
 
@@ -124,10 +133,10 @@ def shortcut_sections() -> tuple:
             (tr("Map history"), history), (tr("During a run"), during))
 
 
-def build_shortcuts_page(parent=None) -> Page:
+def build_shortcuts_page(parent=None, modifier: bool = False) -> Page:
 
     page = Page(tr("Keyboard shortcuts"), tr("Everything the panel does without leaving the keyboard."), parent)
-    for heading, rows in shortcut_sections():
+    for heading, rows in shortcut_sections(modifier):
         page.add_group_title(heading)
         group = SettingGroup(page)
         for action, note, combos in rows:

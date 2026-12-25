@@ -199,13 +199,19 @@ def stage_words(stage: str, done=None, total=None) -> str:
     def tr(text):
         return QCoreApplication.translate("ActivityRow", text)
 
-    if str(stage or "").startswith("found:"):
+    kind = str(stage or "").partition(":")[0]
+    if str(stage or "").startswith(("found:", "read:")):
 
-        found, _sep, rest = stage[6:].partition(":")
+
+
+        found, _sep, rest = stage[len(kind) + 1:].partition(":")
         left, _sep, subject = rest.partition(":")
-        line = tr("{n} {subject} found").format(subject=subject, n=found) if subject \
-            else tr("{n} objects found").format(n=found)
-        if isinstance(done, int) and total == 100:
+        if kind == "read":
+            line = tr("{n} features read").format(n=local_decimal(int(found), 0) if found.isdigit() else found)
+        else:
+            line = tr("{n} {subject} found").format(subject=subject, n=found) if subject \
+                else tr("{n} objects found").format(n=found)
+        if kind == "found" and isinstance(done, int) and total == 100:
             line = tr("{words} · {percent} %").format(words=line, percent=done)
         seconds = int(left) if left.isdigit() else 0
         if seconds >= 60:
@@ -525,6 +531,9 @@ class _ResultRow(PressSurface):
 
         if self._family.get("id"):
             self._mark.setPixmap(family_pixmap(self._family, _RESULT_MARK_PX, ratio))
+            return
+        if self._family.get("glyph"):
+            self._mark.setPixmap(pixmap_for(self, self._family["glyph"], _RESULT_MARK_PX, qcolor(INK_2)))
             return
         if self._logo_url:
 

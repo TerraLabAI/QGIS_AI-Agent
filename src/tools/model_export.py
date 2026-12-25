@@ -389,27 +389,6 @@ def _fan(apex, ring):
         yield apex, ring[k], ring[k + 1]
 
 
-def _solid_triangles(values, nx, ny, dx, dy, z_factor, z_base):
-
-
-
-
-
-    flat = values.ravel() if isinstance(values, np.ndarray) else values
-
-    def vertex(i, j):
-        return (i * dx, j * dy, float(flat[j * nx + i]) * z_factor)
-
-    for j in range(ny - 1):
-        for i in range(nx - 1):
-            a, b = vertex(i, j), vertex(i + 1, j)
-            c, d = vertex(i + 1, j + 1), vertex(i, j + 1)
-            yield a, b, c
-            yield a, c, d
-
-    yield from _base_and_wall_triangles(flat, nx, ny, dx, dy, z_factor, z_base)
-
-
 def _base_and_wall_triangles(flat, nx, ny, dx, dy, z_factor, z_base):
     def vertex(i, j):
         return (i * dx, j * dy, float(flat[j * nx + i]) * z_factor)

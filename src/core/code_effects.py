@@ -51,12 +51,14 @@
 
 
 
+
 from __future__ import annotations
 
 import ast
 import re
 from dataclasses import dataclass, field
 from typing import Callable
+from urllib.parse import unquote, unquote_plus
 
 R = "R"
 P = "P"
@@ -335,6 +337,9 @@ class Verdict:
     drops_user: bool = False
 
 
+    removes: bool = False
+
+
 
     layers: frozenset | None = None
 
@@ -394,7 +399,7 @@ def _library_names(tree: ast.AST, libraries: frozenset, seeds: frozenset | set =
 
 
     bound: set = set(seeds)
-    rebound = None if kept_names is None else (_stored_names(tree) | set(kept_names))
+    rebound = None if kept_names is None else (stored_names(tree) | set(kept_names))
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             if isinstance(node, ast.ImportFrom):
@@ -668,6 +673,175 @@ def _receiver_root(node: ast.AST) -> str:
     return node.id if isinstance(node, ast.Name) else ""
 
 
+
+
+
+DANGEROUS_EXPRESSION_FUNCTIONS = frozenset({
+    "env",
+    "file_exists",
+    "file_size",
+    "file_name",
+    "file_path",
+    "file_suffix",
+    "is_file",
+    "is_directory",
+    "exif",
+    "exif_geotag",
+    "sensor_data",
+    "sqlite_fetch_and_increment",
+    "eval",
+    "eval_template",
+    "from_base64",
+    "base64_decode",
+    "load_layer",
+})
+
+_DANGEROUS_EXPR_FN_RE = re.compile(
+    r"(?is)(?<![\w.])[\"`\[]?("
+    + "|".join(sorted(DANGEROUS_EXPRESSION_FUNCTIONS))
+    + r")[\"`\]]?(?:\s|/\*(?:[^*]|\*(?!/)){0,2000}\*/|--[^\n]{0,2000}\n)*\("
+)
+
+_EXPRESSION_CALLS = frozenset({
+    "QgsExpression",
+    "checkExpression",
+    "setExpression",
+    "replaceExpressionText",
+    "setFilterExpression",
+    "addOrderBy",
+    "setOrderBy",
+    "OrderByClause",
+    "OrderBy",
+    "selectByExpression",
+    "addExpressionField",
+    "setDisplayExpression",
+    "setMapTipTemplate",
+    "setText",
+    "QgsDefaultValue",
+    "fromExpression",
+    "setExpressionString",
+    "getValues",
+    "getFeatures",
+    "aggregate",
+    "calculate",
+    "setFilter",
+    "QgsVectorLayer",
+    "setQuery",
+    "run",
+    "runAndLoadResults",
+})
+
+
+def dangerous_expression_functions(text: object) -> tuple[str, ...]:
+
+    if not isinstance(text, str):
+        return ()
+    candidates = [text]
+    if "%" in text or "+" in text:
+        decoded = unquote_plus(text) if "+" in text else unquote(text)
+        if decoded != text:
+            candidates.append(decoded)
+    found: set[str] = set()
+    for candidate in candidates:
+        if "(" not in candidate:
+            continue
+        found.update(match.group(1).lower() for match in _DANGEROUS_EXPR_FN_RE.finditer(candidate))
+    return tuple(sorted(found))
+
+
+def _expression_aliases(tree: ast.AST) -> set[str]:
+
+    aliases = {"QgsExpression"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and not node.level and str(node.module or "").startswith("qgis"):
+            for alias in node.names:
+                if alias.name == "QgsExpression" and alias.asname:
+                    aliases.add(alias.asname)
+    for _ in range(3):
+        for target, value in _bindings(tree):
+            if (isinstance(value, ast.Name) and value.id in aliases) or (
+                isinstance(value, ast.Attribute) and value.attr in aliases
+            ):
+                aliases.update(t.id for t in _flatten([target]) if isinstance(t, ast.Name))
+    return aliases
+
+
+def _expr_texts(node: ast.AST | None, bindings: dict[str, list], seen: set[str] | None = None,
+                depth: int = 0) -> list[str]:
+
+    if node is None or depth > 6:
+        return []
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _expr_texts(node.left, bindings, seen, depth + 1)
+        right = _expr_texts(node.right, bindings, seen, depth + 1)
+        if left and right:
+            return [a + b for a in left[:4] for b in right[:4]]
+        return left + right
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for item in node.values:
+            if isinstance(item, ast.Constant) and isinstance(item.value, str):
+                parts.append(item.value)
+            elif isinstance(item, ast.FormattedValue):
+                inner = _expr_texts(item.value, bindings, seen, depth + 1)
+                parts.append(inner[0] if len(inner) == 1 else " ")
+            else:
+                parts.append(" ")
+        joined = "".join(parts)
+        return [joined] if joined else []
+    if isinstance(node, ast.Name):
+        visited = seen or set()
+        if node.id in visited:
+            return []
+        next_seen = visited | {node.id}
+        out: list[str] = []
+        for val in bindings.get(node.id, ()):
+            out.extend(_expr_texts(val, bindings, next_seen, depth + 1))
+        return out
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        out = []
+        for elt in node.elts:
+            out.extend(_expr_texts(elt, bindings, seen, depth + 1))
+        return out
+    if isinstance(node, ast.Dict):
+        out = []
+        for k, v in zip(node.keys, node.values):
+            if k is not None:
+                out.extend(_expr_texts(k, bindings, seen, depth + 1))
+            out.extend(_expr_texts(v, bindings, seen, depth + 1))
+        return out
+    if isinstance(node, ast.Call):
+        out = []
+        for arg in node.args:
+            out.extend(_expr_texts(arg, bindings, seen, depth + 1))
+        for kw in node.keywords:
+            out.extend(_expr_texts(kw.value, bindings, seen, depth + 1))
+        return out
+    return []
+
+
+def _dangerous_expression_call(node: ast.Call, callee: str, expr_aliases: set[str],
+                               bindings: dict[str, list]) -> tuple[str, ...]:
+
+    if callee == "functionIndex":
+        found: set[str] = set()
+        for arg in list(node.args) + [kw.value for kw in node.keywords]:
+            for text in _expr_texts(arg, bindings):
+                low = text.strip().lower()
+                if low in DANGEROUS_EXPRESSION_FUNCTIONS:
+                    found.add(low)
+        return tuple(sorted(found))
+    if callee not in _EXPRESSION_CALLS and callee not in expr_aliases:
+        return ()
+    found = set()
+    for arg in list(node.args) + [kw.value for kw in node.keywords]:
+        for text in _expr_texts(arg, bindings):
+            found.update(dangerous_expression_functions(text))
+    return tuple(sorted(found))
+
+
 def _string_constants(tree: ast.AST) -> list[str]:
     return [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
 
@@ -838,13 +1012,24 @@ _VIEW_ATTRS = frozenset({"triggerRepaint", "setItemVisibilityChecked", "setItemV
 _USER_DROPS = frozenset({"removeMapLayer", "removeMapLayers", "removeChildNode", "removeChildren",
                          "removeAllChildren", "takeChild"})
 
+
+
+_MANAGER_RESETS = frozenset({"clear"})
+_TAKES_AWAY = ("remove", "delete", "take", "clear", "truncate", "drop", "discard", "destroy")
+
+
+_TAKES_NOTHING = frozenset({
+    "clearWidgets", "deleteAllCategories", "deleteAllClasses", "deleteCategory", "deleteClass", "deleteSymbolLayer",
+    "destroyEditCommand", "dropZValue", "removeCustomProperty", "removeMapLayer", "removeMapLayers",
+    "removeSelection", "takeLabelingResults", "takeSymbolLayer"})
 _TREE_INSERTS = frozenset({"insertChildNode", "insertChildNodes", "addChildNode"})
 _TREE_READS = frozenset({"findGroup", "findLayer", "addGroup", "insertGroup", "parent"})
 _TREE_LISTS = frozenset({"children", "findGroups", "findLayers"})
 _TREE_REMOVALS = frozenset({"removeChildNode", "removeChildren", "removeAllChildren",
                             "removeChildrenGroupWithoutLayers", "takeChild", "clear"})
 _TREE_HOLDERS = (ast.List, ast.Tuple, ast.Dict, ast.DictComp)
-_PROJECT_ROOTS = frozenset({"project", "QgsProject", "iface", "canvas"})
+_PROJECT_ROOTS = frozenset({"project", "QgsProject", "iface", "canvas", "QgsStyle"})
+_STYLE_ROOTS = frozenset({"QgsStyle"})
 _SNIPPET_NAMES = frozenset({"iface", "project", "canvas", "processing", "tools", "edit", "exports", "qgis",
                             "layer", "layers", "read_text", "validate_path", "print", "math", "json",
                             "statistics", "np", "NULL", "result", "show_files"})
@@ -982,7 +1167,7 @@ class _Owner:
                  p_modules: frozenset, own_names: frozenset = frozenset()) -> None:
         self.user_layer = user_layer or (lambda _text: False)
         self.p_modules = p_modules
-        stored = _stored_names(tree)
+        stored = stored_names(tree)
         loaded = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
 
 
@@ -995,6 +1180,7 @@ class _Owner:
         self.named: set[str] = set()
         self.unresolved = False
         self.containers = set(_PROJECT_ROOTS)
+        self.styles = set(_STYLE_ROOTS)
 
         self.values: dict[str, list] = {}
         for target, value in _bindings(tree):
@@ -1009,8 +1195,39 @@ class _Owner:
                 names = [t.id for t in _flatten([target]) if isinstance(t, ast.Name)]
                 if self.is_user(value):
                     self.tainted.update(names)
-                elif _receiver_root(value) in self.containers and not self.fresh(value):
+                elif self.reaches_container(value) and not self.fresh(value):
                     self.containers.update(names)
+                if self.reaches_style(value) and not self.fresh(value):
+                    self.styles.update(names)
+
+    def _reaches_roots(self, node: ast.AST | None, roots: set) -> bool:
+
+        if node is None or self.fresh(node):
+            return False
+        if isinstance(node, ast.Name):
+            return node.id in roots
+        if isinstance(node, (ast.Attribute, ast.Subscript, ast.Starred)):
+            return self._reaches_roots(node.value, roots)
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            return any(self._reaches_roots(e, roots) for e in node.elts)
+        if isinstance(node, ast.Dict):
+            return any(self._reaches_roots(v, roots) for v in node.values)
+        if isinstance(node, ast.IfExp):
+            return self._reaches_roots(node.body, roots) or self._reaches_roots(node.orelse, roots)
+        if isinstance(node, ast.BoolOp):
+            return any(self._reaches_roots(v, roots) for v in node.values)
+        if isinstance(node, ast.Call):
+            if self._reaches_roots(node.func, roots):
+                return True
+            return (any(self._reaches_roots(a, roots) for a in node.args)
+                    or any(self._reaches_roots(k.value, roots) for k in node.keywords))
+        return False
+
+    def reaches_container(self, node: ast.AST | None) -> bool:
+        return self._reaches_roots(node, self.containers)
+
+    def reaches_style(self, node: ast.AST | None) -> bool:
+        return self._reaches_roots(node, self.styles)
 
     def fresh(self, node: ast.AST) -> bool:
 
@@ -1107,7 +1324,7 @@ class _Owner:
         if isinstance(node.func, ast.Attribute):
             if self.is_user(node.func.value):
                 return True
-            if _receiver_root(node.func.value) not in self.containers:
+            if not self.reaches_container(node.func.value):
                 return False
         return any(self.is_user(a) for a in node.args) or any(self.is_user(k.value) for k in node.keywords)
 
@@ -1343,7 +1560,7 @@ def _bound_names(tree: ast.AST) -> list:
     return names
 
 
-def _stored_names(tree: ast.AST) -> set:
+def stored_names(tree: ast.AST) -> set:
     return set(_bound_names(tree))
 
 
@@ -1362,32 +1579,13 @@ def _bindings(tree: ast.AST) -> list:
     return out
 
 
-def undefined_name(code: object, available: set | frozenset) -> tuple[str, int] | None:
-
-
-
-
-
-
-    try:
-        tree = ast.parse(str(code or ""))
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return None
-    stored = _stored_names(tree)
-    for node in sorted((n for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)),
-                       key=lambda n: (getattr(n, "lineno", 0), getattr(n, "col_offset", 0))):
-        if node.id not in stored and node.id not in available:
-            return node.id, getattr(node, "lineno", 0)
-    return None
-
-
-def classify(code: object, tool_class: Callable[[str], str | None] | None = None,
-             commit_class: Callable[[list, bool], str | tuple] | None = None,
-             libraries: frozenset | set | tuple = (),
-             user_layer: Callable[[str], bool] | None = None,
-             own_names: frozenset | set = frozenset(),
-             kept_libraries: frozenset | set = frozenset(),
-             kept_names: object = ()) -> Verdict:
+def verdict(tree: ast.AST, tool_class: Callable[[str], str | None] | None = None,
+            commit_class: Callable[[list, bool], str | tuple] | None = None,
+            libraries: frozenset | set | tuple = (),
+            user_layer: Callable[[str], bool] | None = None,
+            own_names: frozenset | set = frozenset(),
+            kept_libraries: frozenset | set = frozenset(),
+            kept_names: object = ()) -> Verdict:
 
 
 
@@ -1408,13 +1606,6 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
 
 
 
-    text = str(code or "").strip()
-    if not text:
-        return Verdict(ASK, ["the code is empty"])
-    try:
-        tree = ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return Verdict(ASK, ["the code has a syntax error"])
     level = R
     found: list[tuple[str, str]] = []
     unknown: list[str] = []
@@ -1428,10 +1619,15 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
     local_methods = _local_classes_methods(tree)
     local_classes = {n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef)} & locals_
     instances = _local_instances(tree, local_classes)
-    own_bound = _stored_names(tree)
+    own_bound = stored_names(tree)
     path_names = _path_names(tree)
     modules = frozenset(t.get("library_modules") or ()) | frozenset(libraries)
     libraries = _library_names(tree, modules, {name for name in kept_libraries if name not in own_bound}, kept_names)
+
+
+    re_names = _library_names(
+        tree, frozenset({"re"}), {name for name in kept_libraries if name == "re" and name not in own_bound}, kept_names
+    )
 
 
     imported = _imported_names(tree, modules) & libraries
@@ -1439,14 +1635,16 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
     import builtins as _builtins
 
     safe = (set(dir(_builtins)) | _SNIPPET_NAMES | set(t["r_names"]) | set(t["p_names"]) | set(t["fp_names"])
-            | _stored_names(tree))
+            | stored_names(tree))
     owner = _Owner(tree, user_layer, safe, frozenset(t["p_modules"]), frozenset(own_names or ()))
     user = False
     drops = False
+    removes = False
     tree_moves = _tree_moves(tree)
     name_restores = _name_restores(tree, kept_names)
     sync_starts, sync_waits = _sync_render_jobs(tree, kept_names)
     memory_saves = _memory_buffer_saves(tree, kept_names)
+    expr_aliases = _expression_aliases(tree)
     commits = False
 
 
@@ -1465,11 +1663,26 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
 
 
 
-        nonlocal commits, deletes, doors, user, drops
+        nonlocal commits, deletes, doors, user, drops, removes
         if on_user and not handed_on and name not in t["r_attrs"] and name not in _VIEW_ATTRS:
             user = True
             drops = drops or (name in _USER_DROPS and id(recv) not in tree_moves)
-        if root == "QgsApplication" and name in _APP_PATH_READS and not handed_on:  # noqa: SIM114
+        elif handed_on and name in _USER_DROPS:
+
+
+            user = drops = True
+            owner.unresolved = True
+        if name in _MANAGER_RESETS and (root in owner.containers or owner.reaches_container(recv)):
+
+
+
+            reach(P, "empties one of the project's lists (its layouts, layers, map themes or bookmarks)")
+            user = drops = removes = True
+        elif name == "load" and owner.reaches_style(recv):
+
+            reach(P, "replaces the QGIS style library")
+            user = True
+        elif root == "QgsApplication" and name in _APP_PATH_READS and not handed_on:  # noqa: SIM114
             pass
         elif name == "start" and not handed_on and id(recv) in sync_starts:  # noqa: SIM114
             pass
@@ -1481,7 +1694,8 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
                 unknown.append(f"tools.{name}")
             else:
                 reach(cls, "runs another agent tool")
-        elif root in t["unprovable"] or (name in t["deferred_attrs"] and root not in libraries):
+        elif root in t["unprovable"] or (name in t["deferred_attrs"] and not (
+                name == "start" and root in re_names and not isinstance(recv, ast.Subscript))):
             if not handed_on:
                 unknown.append(f"{root + '.' if root else ''}{name}")
                 doors = True
@@ -1491,8 +1705,10 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
 
 
             reach(FP if name == "remove" else FW, "deletes a file" if name == "remove" else "moves a file")
+            removes = True
         elif name == "replace" and (moves or (recv is not None and _may_be_path(recv, path_names))):
             reach(FW, "moves a file")
+            removes = True
         elif (root in libraries and name not in t["d_attrs"] and name not in t["fw_attrs"]
               and (name in _LIBRARY_OWN or not (
                   (name[:1].islower() and name != name.lower()) or name in t["p_attrs"] or name in t["row_deletes"]
@@ -1516,6 +1732,8 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
         elif name in t["p_attrs"]:
             reach(P, _words(name))
             deletes = deletes or name in t["row_deletes"]
+            removes = removes or (name.startswith(_TAKES_AWAY) and name not in _TAKES_NOTHING
+                                  and id(recv) not in tree_moves)
         elif handed_on:
 
 
@@ -1560,6 +1778,9 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
                 unknown.append(f"import {module}")
         elif isinstance(node, ast.Call):
             kind, callee = _callee(node)
+            for expr_fn in _dangerous_expression_call(node, callee, expr_aliases, owner.values):
+                unknown.append(f"QgsExpression.{expr_fn}")
+                doors = True
             if any(k.arg == "allow_pickle" and not (isinstance(k.value, ast.Constant) and k.value.value is False)
                    for k in node.keywords) or callee == "read_pickle":
 
@@ -1672,10 +1893,11 @@ def classify(code: object, tool_class: Callable[[str], str | None] | None = None
 
 
         return Verdict(ASK, [UNSEEN], seen, level, doors, user,
-                       layers=None if owner.unresolved else frozenset(owner.named), drops_user=drops)
+                       layers=None if owner.unresolved else frozenset(owner.named), drops_user=drops, removes=removes)
 
     return Verdict(level, [reason for cls, reason in found if cls == level], user=user and level != R,
-                   layers=None if owner.unresolved else frozenset(owner.named), drops_user=drops and level != R)
+                   layers=None if owner.unresolved else frozenset(owner.named), drops_user=drops and level != R,
+                   removes=removes)
 
 
 def _flatten(targets) -> list:

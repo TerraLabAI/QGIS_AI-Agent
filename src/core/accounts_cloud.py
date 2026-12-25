@@ -189,8 +189,6 @@ def _region(found) -> str:
     return "auto" if "r2.cloudflarestorage" in found.string else region
 
 
-
-
 def _stores() -> list[dict]:
     return [dict(entry, key=key) for key, entry in accounts.entries().items()
             if key.startswith(_PREFIX) and entry.get("kind") == accounts.CLOUD]
@@ -246,8 +244,6 @@ def save(key: str, store: str, values: dict, meta: dict, facts: dict | None = No
                           key=key, facts=facts, meta=dict(kept, store=store, host=host))
 
 
-
-
 def need(ref: Ref, kind: str, failure: dict, key: str = "", what: str = "") -> dict:
 
     key = key or find(ref)[0]
@@ -280,8 +276,6 @@ def details(ref: Ref, key: str) -> dict:
     entry = accounts.entries().get(key) or {}
     where = str(entry.get("endpoint") or "") or _service_host(ref.store, str(entry.get("account") or ref.account))
     return {"file": ref.address, "sent_to": where, "access": str(entry.get("label") or ref.shown), "read_only": True}
-
-
 
 
 def _options(ref: Ref, entry: dict) -> tuple[dict, dict, dict]:

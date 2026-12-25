@@ -76,12 +76,13 @@ def metres_per_unit(crs, x: float, y: float) -> float | None:
     return ground / _PROBE
 
 
-def layer_metres_per_unit(layer) -> float | None:
+def layer_metres_per_unit(layer, extent=None) -> float | None:
 
     from .layer_order import extent_known
 
     try:
-        extent = extent_known(layer)
+        if extent is None:
+            extent = extent_known(layer)
         if extent is None:
             return None
 
@@ -301,7 +302,7 @@ def shape_on_screen(crs, box) -> dict:
 AREA_TOLERANCE = 0.02
 
 
-def area_expression_error(layer) -> float | None:
+def area_expression_error(layer, feature=None) -> float | None:
 
 
 
@@ -336,7 +337,8 @@ def area_expression_error(layer) -> float | None:
         project = QgsProject.instance()
 
 
-        feature = first_feature(layer, feature_request(attributes=[], limit=1))
+        if feature is None:
+            feature = first_feature(layer, feature_request(attributes=[], limit=1))
         if feature is None or not feature.hasGeometry():
             return None
 

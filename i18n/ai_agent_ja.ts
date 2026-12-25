@@ -400,10 +400,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>ArcGISレイヤを追加[：{name}]</translation>
         </message>
         <message>
-            <source>Add the Earth Engine dataset[ {name}]</source>
-            <translation>Earth Engineデータセットを追加[：{name}]</translation>
-        </message>
-        <message>
             <source>Add the WFS layer[ {name}]</source>
             <translation>WFSレイヤを追加[：{name}]</translation>
         </message>
@@ -494,10 +490,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Compute a route</source>
             <translation>ルートを計算</translation>
-        </message>
-        <message>
-            <source>Compute an index with Earth Engine</source>
-            <translation>Earth Engineで指数を計算</translation>
         </message>
         <message>
             <source>Compute relief images[ of {dem}]</source>
@@ -604,10 +596,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>地図で{query}を検索</translation>
         </message>
         <message>
-            <source>Flow lines from {origin_field} to {destination_field} of {table_layer}</source>
-            <translation>{table_layer}の{origin_field}から{destination_field}へのフローライン</translation>
-        </message>
-        <message>
             <source>Georeference {raster}</source>
             <translation>{raster}をジオリファレンス</translation>
         </message>
@@ -626,6 +614,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Import {layer_name} into PostGIS[ table {table}]</source>
             <translation>{layer_name}をPostGISにインポート[（テーブル：{table}）]</translation>
+        </message>
+        <message>
+            <source>Replace PostGIS table[ {table}][ in schema {schema}] with {layer_name}</source>
+            <translation>PostGISテーブル[ {table}][（スキーマ：{schema}）]を{layer_name}で置き換え</translation>
         </message>
         <message>
             <source>Inspect {layer_name}</source>
@@ -760,10 +752,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>レイヤツリーを読み取り</translation>
         </message>
         <message>
-            <source>Read the map scale</source>
-            <translation>地図の縮尺を読み取り</translation>
-        </message>
-        <message>
             <source>Read the map view</source>
             <translation>マップビューを読み取り</translation>
         </message>
@@ -816,10 +804,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>ポイントで{layer_name}をサンプリング</translation>
         </message>
         <message>
-            <source>Save the custom CRS {name}</source>
-            <translation>カスタムCRS {name}を保存</translation>
-        </message>
-        <message>
             <source>Save the layout as a template</source>
             <translation>レイアウトをテンプレートとして保存</translation>
         </message>
@@ -866,10 +850,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Set NoData on {layer_name}</source>
             <translation>{layer_name}にNoData値を設定</translation>
-        </message>
-        <message>
-            <source>Set legend image for {layer_name}</source>
-            <translation>{layer_name}の凡例画像を設定</translation>
         </message>
         <message>
             <source>Set the CRS of {layer_name} to {crs}</source>
@@ -1606,10 +1586,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>期限切れ</translation>
         </message>
         <message>
-            <source>Flow lines: {}</source>
-            <translation>フローライン: {}</translation>
-        </message>
-        <message>
             <source>Voice dictation</source>
             <translation>音声入力</translation>
         </message>
@@ -1811,8 +1787,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>Webページのリンクではないため、開きませんでした。</translation>
         </message>
         <message>
-            <source>Real tasks done from one sentence.</source>
-            <translation>一文から実際の作業を実行します。</translation>
+            <source>Pick one: its sentence goes into your chat.</source>
+            <translation>1つ選ぶと、その文がチャットに入ります。</translation>
         </message>
         <message>
             <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
@@ -2086,6 +2062,67 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Map notes</source>
             <translation>マップノート</translation>
         </message>
+        <message>
+            <source>{n} features read</source>
+            <translation>地物を {n} 件読み込み済み</translation>
+        </message>
+        <message>
+            <source>QGIS stopped responding during a step and was closed. Your saved work is safe.</source>
+            <translation>ステップの途中で QGIS が応答しなくなり、終了しました。保存済みの作業は無事です。</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may freeze QGIS again: try a smaller area or fewer layers.</source>
+            <translation>そのステップは完了しませんでした。書き込んだファイルはディスクに残りますが、未保存のレイヤと一時レイヤは失われます。QGISがまた応答しなくなる可能性があります。範囲を狭くするか、レイヤを減らしてください。</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>スキル</translation>
+        </message>
+        <message>
+            <location filename="src/ui/library/parts.py" />
+            <source>Back</source>
+            <translation>戻る</translation>
+        </message>
+        <message>
+            <source>Save as skill</source>
+            <translation>スキルとして保存</translation>
+        </message>
+        <message>
+            <source>On your layers</source>
+            <translation>自分のレイヤで</translation>
+        </message>
+        <message>
+            <source>Run on</source>
+            <translation>実行対象</translation>
+        </message>
+        <message>
+            <source>The example's data</source>
+            <translation>例のデータ</translation>
+        </message>
+        <message>
+            <source>Your project</source>
+            <translation>自分のプロジェクト</translation>
+        </message>
+        <message>
+            <source>First in an empty message</source>
+            <translation>空のメッセージの先頭で入力</translation>
+        </message>
+        <message>
+            <source>Move to chat</source>
+            <translation>チャットに移動</translation>
+        </message>
+        <message>
+            <source>Open skills and commands</source>
+            <translation>スキルとコマンドを開く</translation>
+        </message>
+        <message>
+            <source>Search chats</source>
+            <translation>チャットを検索</translation>
+        </message>
+        <message>
+            <source>This looks like a map task for AI Agent, not a bug report.</source>
+            <translation>これはバグ報告ではなく、AI Agent 向けのマップ作業のようです。</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentDock</name>
@@ -2241,6 +2278,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>{name} is hidden in the Layers panel.</source>
             <translation>{name}はレイヤパネルで非表示です。</translation>
         </message>
+        <message>
+            <source>QGIS could not load SQLite. Restart QGIS. If the problem persists, repair your QGIS installation.</source>
+            <translation>QGISでSQLiteを読み込めませんでした。QGISを再起動してください。問題が解決しない場合は、QGISのインストールを修復してください。</translation>
+        </message>
     </context>
     <context>
         <name>Account</name>
@@ -2334,7 +2375,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>アカウントの使用状況を読み込めませんでした。</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>サーバーから予期しない応答がありました。もう一度お試しください。</translation>
         </message>
         <message>
@@ -2728,6 +2769,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Yes</source>
             <translation>はい</translation>
         </message>
+        <message>
+            <source>Copied</source>
+            <translation>コピーしました</translation>
+        </message>
+        <message>
+            <source>Copy answer</source>
+            <translation>回答をコピー</translation>
+        </message>
     </context>
     <context>
         <name>AgentController</name>
@@ -2833,7 +2882,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <location filename="src/core/controller.py" />
-            <source>You have used every task of this period.</source>
+            <source>You have used all your tasks for this period.</source>
             <translation>この期間のタスクをすべて使い切りました。</translation>
         </message>
         <message>
@@ -3000,7 +3049,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>一時レイヤ</translation>
         </message>
         <message>
-            <source>{n} more files are in the same case.</source>
+            <source>{n} more files have the same problem.</source>
             <translation>同じ状況のファイルがほかに{n}件あります。</translation>
         </message>
         <message>
@@ -3036,8 +3085,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>メッセージを送信できませんでした。TerraLabへの接続が切れています。</translation>
         </message>
         <message>
-            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
-            <translation>TerraLabに接続されておらず、何も送信されていません。再接続中です。再試行すると、保持されたメッセージが接続後に送信されます。</translation>
+            <source>Not connected to TerraLab, so nothing was sent. Reconnecting; once back, Retry sends your message.</source>
+            <translation>TerraLabに接続されていないため、何も送信されていません。再接続中です。接続が戻ったら、再試行でメッセージが送信されます。</translation>
         </message>
         <message>
             <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
@@ -3102,6 +3151,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Markdown (*.md)</source>
             <translation>Markdown (*.md)</translation>
+        </message>
+        <message>
+            <source>Mode changed. It applies from your next message.</source>
+            <translation>モードを変更しました。次のメッセージから適用されます。</translation>
         </message>
     </context>
     <context>
@@ -3515,6 +3568,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Working</source>
             <translation>処理中</translation>
         </message>
+        <message>
+            <source>Prompt loaded from project file. Review and press Enter to run.</source>
+            <translation>プロジェクトファイルからプロンプトを読み込みました。確認して Enter を押すと実行します。</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3532,11 +3589,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <location filename="src/ui/sidebar.py" />
             <source>Expand the sidebar</source>
             <translation>サイドバーを展開</translation>
-        </message>
-        <message>
-            <location filename="src/ui/sidebar.py" />
-            <source>Home</source>
-            <translation>ホーム</translation>
         </message>
         <message>
             <location filename="src/ui/sidebar.py" />
@@ -3843,10 +3895,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>{n} レイヤ</translation>
         </message>
         <message>
-            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
-            <translation>ファイルやレイヤを追加します。レイヤパネルからレイヤをドラッグします。Ctrl+Vで画像を貼り付けます。</translation>
-        </message>
-        <message>
             <source>Attachments too large for one message. Remove {name} or another.</source>
             <translation>添付ファイルが大きすぎて1通に収まりません。{name}か他のファイルを外してください。</translation>
         </message>
@@ -3886,6 +3934,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Stop dictation and send</source>
             <translation>音声入力を停止して送信</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; {keys} pastes a picture.</source>
+            <translation>ファイルやレイヤを追加します。レイヤパネルからレイヤをドラッグします。{keys}で画像を貼り付けます。</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -3912,8 +3964,16 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>ツール</translation>
         </message>
         <message>
-            <source>Type to search layers, tools, data sources and plugins</source>
-            <translation>入力してレイヤ、ツール、データソース、プラグインを検索</translation>
+            <source>Type to find more</source>
+            <translation>入力してさらに検索</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>スキル</translation>
+        </message>
+        <message>
+            <source>Commands</source>
+            <translation>コマンド</translation>
         </message>
     </context>
     <context>
@@ -4035,10 +4095,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>アクセス</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>データセットをクリックするとチャットに読み込みます</translation>
-        </message>
-        <message>
             <source>Datasets ({shown} of {total})</source>
             <translation>データセット（{shown} / {total}）</translation>
         </message>
@@ -4093,6 +4149,106 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>{n} datasets</source>
             <translation>データセット{n}件</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Agriculture</source>
+            <translation>農業</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Basemaps</source>
+            <translation>背景地図</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Boundaries</source>
+            <translation>境界</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Buildings</source>
+            <translation>建物</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Cadastre &amp; planning</source>
+            <translation>地籍・都市計画</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Climate &amp; weather</source>
+            <translation>気候・気象</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Economy</source>
+            <translation>経済</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Elevation</source>
+            <translation>標高</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Energy &amp; utilities</source>
+            <translation>エネルギー・ライフライン</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Geology &amp; soil</source>
+            <translation>地質・土壌</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Hazards</source>
+            <translation>災害</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Health</source>
+            <translation>医療・保健</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Imagery</source>
+            <translation>画像</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Land cover</source>
+            <translation>土地被覆</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Nature</source>
+            <translation>自然</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Other</source>
+            <translation>その他</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Places &amp; addresses</source>
+            <translation>場所・住所</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Population</source>
+            <translation>人口</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Transport</source>
+            <translation>交通</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Water</source>
+            <translation>水域</translation>
         </message>
     </context>
     <context>
@@ -4195,10 +4351,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>国別</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>データセットをクリックするとチャットに読み込みます</translation>
-        </message>
-        <message>
             <source>Elevation &amp; terrain</source>
             <translation>標高と地形</translation>
         </message>
@@ -4219,10 +4371,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>一致するソースはありません。AI Agentがデータを見つけられる場合もあります。</translation>
         </message>
         <message>
-            <source>Nothing to connect or configure. Just ask for what you need in chat.</source>
-            <translation>接続も設定も不要です。必要なものをチャットで頼むだけです。</translation>
-        </message>
-        <message>
             <source>Open catalogs</source>
             <translation>オープンカタログ</translation>
         </message>
@@ -4235,20 +4383,24 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>衛星と画像</translation>
         </message>
         <message>
-            <source>Search {n} datasets, sources or a country</source>
-            <translation>{n}件のデータセット、ソース、国を検索</translation>
-        </message>
-        <message>
-            <source>See all (%n)</source>
-            <translation>すべて表示 (%n)</translation>
-        </message>
-        <message>
             <source>Worldwide</source>
             <translation>世界</translation>
         </message>
         <message>
             <source>{n} datasets</source>
             <translation>データセット{n}件</translation>
+        </message>
+        <message>
+            <source>Publishers</source>
+            <translation>公開元</translation>
+        </message>
+        <message>
+            <source>Show more</source>
+            <translation>さらに表示</translation>
+        </message>
+        <message>
+            <source>{publishers} publishers, {datasets} datasets</source>
+            <translation>公開元{publishers}件、データセット{datasets}件</translation>
         </message>
     </context>
     <context>
@@ -4729,6 +4881,10 @@ Click to open its page.</source>
             <translation>AI Agentツール</translation>
         </message>
         <message>
+            <source>Skill</source>
+            <translation>スキル</translation>
+        </message>
+        <message>
             <source>QGIS plugin</source>
             <translation>QGISプラグイン</translation>
         </message>
@@ -4840,7 +4996,7 @@ Click to open its page.</source>
         </message>
         <message>
             <location filename="src/api/pairing_poll_task.py" />
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>サーバーから予期しない応答がありました。もう一度お試しください。</translation>
         </message>
         <message>
@@ -5187,6 +5343,26 @@ Click to open its page.</source>
             <source>{n} s</source>
             <translation>{n} 秒</translation>
         </message>
+        <message>
+            <source>Allow: later steps of this kind in this answer will not ask.</source>
+            <translation>許可: この回答内の、同じ種類の以降の操作は確認しません。</translation>
+        </message>
+        <message>
+            <source>For this chat</source>
+            <translation>このチャットでは許可</translation>
+        </message>
+        <message>
+            <source>For this chat: later scripts that save files or layer edits will not ask. Deleting still asks.</source>
+            <translation>このチャットでは許可: ファイルやレイヤの編集を保存する以降のスクリプトは確認しません。削除は引き続き確認します。</translation>
+        </message>
+        <message>
+            <source>For this chat: later steps of this kind will not ask. Deleting still asks.</source>
+            <translation>このチャットでは許可: 同じ種類の以降の操作は確認しません。削除は引き続き確認します。</translation>
+        </message>
+        <message>
+            <source>Undo cannot bring back the file this replaces</source>
+            <translation>置き換えられるファイルは「元に戻す」で復元できません</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5240,10 +5416,6 @@ Click to open its page.</source>
             <translation>オートパイロットをオンにしますか？</translation>
         </message>
         <message>
-            <source>Asks before deleting, overwriting, installing or reaching an unknown site.</source>
-            <translation>削除、上書き、インストール、不明なサイトへのアクセスの前に確認します。</translation>
-        </message>
-        <message>
             <source>Get Pro</source>
             <translation>Proを始める</translation>
         </message>
@@ -5254,10 +5426,6 @@ Click to open its page.</source>
         <message>
             <source>Pro · {price}</source>
             <translation>Pro · {price}</translation>
-        </message>
-        <message>
-            <source>Works on its own. Asks only about credits, installs, other plugins and unknown sites.</source>
-            <translation>自律的に作業します。クレジット、インストール、他のプラグイン、不明なサイトについてのみ確認します。</translation>
         </message>
         <message>
             <source>{mode}: what AI Agent may do without asking</source>
@@ -5276,14 +5444,6 @@ Click to open its page.</source>
             <translation>リスクのある変更の前だけ確認します。</translation>
         </message>
         <message>
-            <source>It brings your project back. Files on disk are not covered.</source>
-            <translation>プロジェクトを元に戻せます。ディスク上のファイルは対象外です。</translation>
-        </message>
-        <message>
-            <source>Spending credits or reaching an unknown site.</source>
-            <translation>クレジットの消費や、不明なサイトへのアクセス。</translation>
-        </message>
-        <message>
             <source>Still asks for what matters</source>
             <translation>重要なことは確認します</translation>
         </message>
@@ -5296,12 +5456,40 @@ Click to open its page.</source>
             <translation>自分で進めます</translation>
         </message>
         <message>
-            <source>Works on its own and rarely asks.</source>
-            <translation>自分で進め、ほとんど確認しません。</translation>
+            <source>Asks before deleting, unbacked overwrites, outside folders, remote edits, installs or unknown sites.</source>
+            <translation>削除、バックアップのない上書き、フォルダー外の操作、リモート編集、インストール、不明なサイトの前に確認します。</translation>
         </message>
         <message>
-            <source>Every step runs without asking, even deleting a layer or running code.</source>
-            <translation>すべてのステップが確認なしで実行されます。レイヤの削除やコードの実行も含みます。</translation>
+            <source>Credits, installs, other plugins, unknown sites, folders outside your project, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>クレジット、インストール、他のプラグイン、不明なサイト、プロジェクト外のフォルダー、リモートデータベースの編集、バックアップのないプロジェクト保存、組織が必須とするコードチェック。</translation>
+        </message>
+        <message>
+            <source>Inspects layers and answers questions without changing your project or files.</source>
+            <translation>プロジェクトやファイルを変更せずに、レイヤを調べて質問に答えます。</translation>
+        </message>
+        <message>
+            <source>It brings your project and backed-up local files back. Large files, network shares and remote databases are not covered.</source>
+            <translation>プロジェクトと、バックアップしたローカルファイルを元に戻します。大きなファイル、ネットワーク共有、リモートデータベースは対象外です。</translation>
+        </message>
+        <message>
+            <source>Project edits, deletes and allowed local writes run without asking.</source>
+            <translation>プロジェクトの編集、削除、許可されたローカルへの書き込みは、確認なしで実行します。</translation>
+        </message>
+        <message>
+            <source>Read-only</source>
+            <translation>読み取り専用</translation>
+        </message>
+        <message>
+            <source>Reads and answers only; changes nothing.</source>
+            <translation>読み取りと回答のみで、何も変更しません。</translation>
+        </message>
+        <message>
+            <source>Works on its own and asks only on hard limits.</source>
+            <translation>自律的に作業し、厳格な制限に関わる場合のみ確認します。</translation>
+        </message>
+        <message>
+            <source>Works on its own. Still asks about credits, installs, other plugins, unknown sites, outside folders, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>自律的に作業します。クレジット、インストール、他のプラグイン、不明なサイト、外部フォルダー、リモートデータベースの編集、バックアップのないプロジェクト保存、組織が必須とするコードチェックは引き続き確認します。</translation>
         </message>
     </context>
     <context>
@@ -5574,26 +5762,6 @@ Click to open its page.</source>
             <translation>チーム向け AI Agent</translation>
         </message>
         <message>
-            <source>How many people work at your company?</source>
-            <translation>会社で働く人数は何人ですか?</translation>
-        </message>
-        <message>
-            <source>1 to 10</source>
-            <translation>1〜10人</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11〜50人</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51〜250人</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250人以上</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>どのような組織ですか?</translation>
         </message>
@@ -5618,44 +5786,8 @@ Click to open its page.</source>
             <translation>戻る</translation>
         </message>
         <message>
-            <source>Your company</source>
-            <translation>会社情報</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>仕事用メール(任意)</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>送信</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>会社名を入力してください。</translation>
-        </message>
-        <message>
-            <source>This email address is not valid.</source>
-            <translation>このメールアドレスは正しくありません。</translation>
-        </message>
-        <message>
-            <source>Request sent</source>
-            <translation>リクエストを送信しました</translation>
-        </message>
-        <message>
-            <source>We reply within one working day.</source>
-            <translation>1営業日以内に返信します。</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>無料デモまたはチーム研修(20分)</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>担当は Grégoire Bruneau。会社で関心のある方はどなたでも参加できます</translation>
-        </message>
-        <message>
-            <source>Book a time</source>
-            <translation>日時を予約</translation>
         </message>
         <message>
             <source>Opens in your browser</source>
@@ -6190,10 +6322,6 @@ Click to open its page.</source>
             <translation>使用状況を読み込めませんでした</translation>
         </message>
         <message>
-            <source>Every task, day by day, on terra-lab.ai</source>
-            <translation>すべてのタスクを日ごとに terra-lab.ai で確認</translation>
-        </message>
-        <message>
             <source>Everything else here works without an account.</source>
             <translation>ここにあるその他の機能は、アカウントなしで使えます。</translation>
         </message>
@@ -6324,10 +6452,6 @@ Click to open its page.</source>
         <message>
             <source>Try another card</source>
             <translation>別のカードを試す</translation>
-        </message>
-        <message>
-            <source>Update card</source>
-            <translation>カードを更新</translation>
         </message>
         <message>
             <source>You're out of tasks this month</source>
@@ -6592,6 +6716,14 @@ Click to open its page.</source>
         <message>
             <source>Reset settings?</source>
             <translation>設定をリセットしますか？</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>スキル</translation>
+        </message>
+        <message>
+            <source>Write a skill for </source>
+            <translation>次の作業のスキルを書く: </translation>
         </message>
     </context>
     <context>
@@ -6920,10 +7052,6 @@ Click to open its page.</source>
             <translation>この会話で作成された {files} に編集を保存します</translation>
         </message>
         <message>
-            <source>ran with unsaved edits open on {layers}, so nothing was put back</source>
-            <translation>{layers}に未保存の編集が開いたまま実行されたため、何も復元されませんでした</translation>
-        </message>
-        <message>
             <source>Run Python code ({what}).</source>
             <translation>Pythonコードを実行します（{what}）。</translation>
         </message>
@@ -6968,10 +7096,6 @@ Click to open its page.</source>
             <translation>サインイン済み</translation>
         </message>
         <message>
-            <source>could not be put back, so what it changed is still in the project</source>
-            <translation>元に戻せなかったため、変更内容は引き続きプロジェクトに残っています</translation>
-        </message>
-        <message>
             <source>Stopped after this step had finished: its changes are in the project.</source>
             <translation>このステップが完了した後で停止しました。変更内容はプロジェクトに反映されています。</translation>
         </message>
@@ -7002,6 +7126,10 @@ Click to open its page.</source>
         <message>
             <source>saves the edit to '{layer}' on its server ({provider})</source>
             <translation>'{layer}'への編集をそのサーバー（{provider}）に保存します</translation>
+        </message>
+        <message>
+            <source>{name}: the download that was still running did not finish; nothing was added.</source>
+            <translation>{name}：実行中だったダウンロードは完了しませんでした。何も追加されていません。</translation>
         </message>
     </context>
     <context>
@@ -7947,7 +8075,7 @@ This file is no longer where the run wrote it.</source>
             <translation>{day} UTC、オンラインのソースが応答しなくなりました({error})。レイヤは現在、{source}から取得した{box}(EPSG:4326)のローカルコピーを読み込んでいます</translation>
         </message>
         <message>
-            <source>{name} could not be read online, and a local copy of the area on view failed too: {reason}</source>
+            <source>{name} could not be read online, and a local copy of the area in view failed too: {reason}</source>
             <translation>{name}をオンラインで読み込めず、表示中の範囲のローカルコピーも失敗しました: {reason}</translation>
         </message>
         <message>
@@ -7955,15 +8083,8 @@ This file is no longer where the run wrote it.</source>
             <translation>{name}をオンラインで読み込めず、ローカルコピーも開けませんでした。</translation>
         </message>
         <message>
-            <source>{name} could not be read online: it now shows a local copy of the area on view.</source>
+            <source>{name} could not be read online: it now shows a local copy of the area in view.</source>
             <translation>{name}をオンラインで読み込めませんでした。表示中の範囲のローカルコピーを表示しています。</translation>
-        </message>
-    </context>
-    <context>
-        <name>LibraryRail</name>
-        <message>
-            <source>Home</source>
-            <translation>ホーム</translation>
         </message>
     </context>
     <context>
@@ -7998,10 +8119,6 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>このリクエストをチャット欄に入力します。編集してから送信できます。</translation>
-        </message>
-        <message>
-            <source>Click to load this dataset with AI Agent.</source>
-            <translation>クリックすると、AI Agentでこのデータセットを読み込みます。</translation>
         </message>
     </context>
     <context>
@@ -8039,6 +8156,18 @@ This file is no longer where the run wrote it.</source>
             <translation>ラベルの位置が保存されませんでした</translation>
         </message>
         <message>
+            <source>Project not saved</source>
+            <translation>プロジェクトは保存されていません</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the whole file: the disk may be full. The file you saved before is back. Free some space, then save again.</source>
+            <translation>QGIS はファイル全体を書き込めませんでした。ディスクがいっぱいの可能性があります。前に保存したファイルは元に戻してあります。空き容量を増やしてから、もう一度保存してください。</translation>
+        </message>
+        <message>
+            <source>The project's file is damaged or gone. What is left of the last save is in {folder}</source>
+            <translation>プロジェクトのファイルが壊れているか、なくなっています。前回の保存で残ったものは {folder} にあります</translation>
+        </message>
+        <message>
             <source>AI Agent is still saving layers</source>
             <translation>AI Agentはまだレイヤを保存中です</translation>
         </message>
@@ -8057,6 +8186,10 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
             <translation>{n}個の一時レイヤ（{names}）はディスク上にありません。プロジェクトを閉じると失われます。</translation>
+        </message>
+        <message>
+            <source>Finish editing the layers you want to keep, then try again.</source>
+            <translation>残したいレイヤの編集を終えてから、もう一度お試しください。</translation>
         </message>
     </context>
     <context>
@@ -8769,136 +8902,32 @@ This file is no longer where the run wrote it.</source>
     <context>
         <name>EarthEngineConnect</name>
         <message>
-            <source>A non-commercial Earth Engine project is not for commercial work.</source>
-            <translation>非商用の Earth Engine プロジェクトは、商用の作業には使えません。</translation>
-        </message>
-        <message>
             <source>Cancel</source>
             <translation>キャンセル</translation>
-        </message>
-        <message>
-            <source>Change project</source>
-            <translation>プロジェクトを変更</translation>
-        </message>
-        <message>
-            <source>Choose project</source>
-            <translation>プロジェクトを選択</translation>
-        </message>
-        <message>
-            <source>Choose your Earth Engine project</source>
-            <translation>Earth Engine のプロジェクトを選択</translation>
         </message>
         <message>
             <source>Connect</source>
             <translation>接続</translation>
         </message>
         <message>
-            <source>Connect Earth Engine</source>
-            <translation>Earth Engine に接続</translation>
-        </message>
-        <message>
             <source>Connected</source>
             <translation>接続済み</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused your project {project}.</source>
-            <translation>Earth Engine はプロジェクト {project} を拒否しました。</translation>
-        </message>
-        <message>
-            <source>Earth Engine runs on one of your Google Cloud projects.</source>
-            <translation>Earth Engine は、お持ちの Google Cloud プロジェクトのいずれかで動作します。</translation>
-        </message>
-        <message>
-            <source>Finish signing in to Google in your browser.</source>
-            <translation>ブラウザで Google へのログインを完了してください。</translation>
-        </message>
-        <message>
-            <source>Google refused the sign-in ({error}).</source>
-            <translation>Google がログインを拒否しました（{error}）。</translation>
-        </message>
-        <message>
-            <source>Google refused your saved sign-in.</source>
-            <translation>Google が保存済みのログインを拒否しました。</translation>
         </message>
         <message>
             <source>Install</source>
             <translation>インストール</translation>
         </message>
         <message>
-            <source>Installing earthengine-api...</source>
-            <translation>earthengine-api をインストール中...</translation>
-        </message>
-        <message>
-            <source>Open the sign-in page again</source>
-            <translation>ログインページをもう一度開く</translation>
-        </message>
-        <message>
-            <source>Project refused</source>
-            <translation>プロジェクトが拒否されました</translation>
-        </message>
-        <message>
-            <source>Register a project</source>
-            <translation>プロジェクトを登録</translation>
-        </message>
-        <message>
             <source>Sign in again</source>
             <translation>もう一度ログイン</translation>
-        </message>
-        <message>
-            <source>Sign in with Google</source>
-            <translation>Google でログイン</translation>
-        </message>
-        <message>
-            <source>Sign in with Google and pick your own Cloud project.</source>
-            <translation>Google でログインし、ご自身の Google Cloud プロジェクトを選びます。</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish ({error}).</source>
-            <translation>ログインが完了しませんでした（{error}）。</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish within 5 minutes.</source>
-            <translation>ログインが5分以内に完了しませんでした。</translation>
         </message>
         <message>
             <source>Sign-in expired</source>
             <translation>ログインの有効期限が切れました</translation>
         </message>
         <message>
-            <source>The Earth Engine API is off in your project {project}.</source>
-            <translation>プロジェクト {project} で Earth Engine API がオフになっています。</translation>
-        </message>
-        <message>
             <source>Try again</source>
             <translation>再試行</translation>
-        </message>
-        <message>
-            <source>Turn on the Earth Engine API</source>
-            <translation>Earth Engine API をオンにする</translation>
-        </message>
-        <message>
-            <source>Use this project</source>
-            <translation>このプロジェクトを使う</translation>
-        </message>
-        <message>
-            <source>Your Earth Engine sign-in expired.</source>
-            <translation>Earth Engine のログインの有効期限が切れました。</translation>
-        </message>
-        <message>
-            <source>Your project {project} is not registered for Earth Engine.</source>
-            <translation>プロジェクト {project} は Earth Engine に登録されていません。</translation>
-        </message>
-        <message>
-            <source>earthengine-api did not install: {error}</source>
-            <translation>earthengine-api をインストールできませんでした: {error}</translation>
-        </message>
-        <message>
-            <source>Cloud project ID</source>
-            <translation>Cloud プロジェクト ID</translation>
-        </message>
-        <message>
-            <source>Open the Cloud console</source>
-            <translation>Cloud console を開く</translation>
         </message>
         <message>
             <source>You're signed in</source>
@@ -8909,10 +8938,6 @@ This file is no longer where the run wrote it.</source>
             <translation>このタブを閉じて QGIS に戻ってください。</translation>
         </message>
         <message>
-            <source>In QGIS, pick the Cloud project Earth Engine runs on.</source>
-            <translation>QGIS で、Earth Engine が動作している Cloud プロジェクトを選んでください。</translation>
-        </message>
-        <message>
             <source>Sign-in didn't finish</source>
             <translation>サインインが完了しませんでした</translation>
         </message>
@@ -8921,44 +8946,8 @@ This file is no longer where the run wrote it.</source>
             <translation>このタブを閉じて、QGIS からもう一度お試しください。</translation>
         </message>
         <message>
-            <source>Checking {project} with Earth Engine...</source>
-            <translation>Earth Engine で {project} を確認しています...</translation>
-        </message>
-        <message>
-            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
-            <translation>Earth EngineにはGoogleのearthengine-apiが必要です。1分ほどでインストールされ、その後Googleでサインインします。</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
-            <translation>Earth Engineが{project}を拒否しました（{error}）。IDとあなたのロールを確認してください。</translation>
-        </message>
-        <message>
-            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
-            <translation>Earth Engineに接続できません（{error}）。接続またはQGISのプロキシを確認してください（設定 &gt; オプション &gt; ネットワーク）。</translation>
-        </message>
-        <message>
-            <source>Next to the project name at the top of console.cloud.google.com.</source>
-            <translation>console.cloud.google.comの上部、プロジェクト名の隣です。</translation>
-        </message>
-        <message>
-            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
-            <translation>保存されていません。QGISの保管庫がロックされたままでした。もう一度接続して、マスターパスワードを設定してください。</translation>
-        </message>
-        <message>
             <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
             <translation>QGISがマスターパスワードを求めています。保存済みのサインイン情報すべてをロックし、復元はできません。大切に保管してください。</translation>
-        </message>
-        <message>
-            <source>The Google Cloud project ID Earth Engine runs on.</source>
-            <translation>Earth Engineが動作するGoogle CloudプロジェクトのID。</translation>
-        </message>
-        <message>
-            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
-            <translation>Googleのサインイン情報はQGIS内で暗号化されたままです。TerraLabやAIエージェントには送信されません。</translation>
-        </message>
-        <message>
-            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
-            <translation>ブラウザでGoogleのサインインが開きます。その後Earth Engineは、あなた自身のGoogle Cloudプロジェクト上で、その規約に従って動作します。</translation>
         </message>
     </context>
     <context>
@@ -9416,6 +9405,20 @@ This file is no longer where the run wrote it.</source>
         </message>
     </context>
     <context>
+        <name>CodeLibraryCalls</name>
+        <message>
+            <source>the image save</source>
+            <translation>画像の保存</translation>
+        </message>
+    </context>
+    <context>
+        <name>CodeVectorWrite</name>
+        <message>
+            <source>the layer export</source>
+            <translation>レイヤの書き出し</translation>
+        </message>
+    </context>
+    <context>
         <name>ComposerDictation</name>
         <message>
             <source>Cancel (Esc)</source>
@@ -9458,7 +9461,7 @@ This file is no longer where the run wrote it.</source>
             <translation>設定を開く</translation>
         </message>
         <message>
-            <source>Stopped at {n} minutes, the longest one recording can be.</source>
+            <source>Stopped at {n} minutes, the longest a recording can be.</source>
             <translation>1回の録音の上限である{n}分で停止しました。</translation>
         </message>
         <message>
@@ -9525,6 +9528,14 @@ This file is no longer where the run wrote it.</source>
             <source>Stop, keep the words</source>
             <translation>停止して入力内容を残す</translation>
         </message>
+        <message>
+            <source>The microphone did not start. Check that one is plugged in and allowed in your system's privacy settings, then press again.</source>
+            <translation>マイクを開始できませんでした。マイクが接続され、システムのプライバシー設定で許可されていることを確認してから、もう一度押してください。</translation>
+        </message>
+        <message>
+            <source>macOS is asking to use the microphone for "AI Agent for QGIS". Allow it to start.</source>
+            <translation>macOSが「AI Agent for QGIS」のマイク使用の許可を求めています。許可すると開始できます。</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -9572,10 +9583,6 @@ This file is no longer where the run wrote it.</source>
             <translation>{layer}は{operation}で{source}から{target}へ変換され、精度は約{accuracy}です。</translation>
         </message>
         <message>
-            <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
-            <translation>{layer}は{operation}で{source}から{target}へ変換されます。精度は不明です。</translation>
-        </message>
-        <message>
             <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
             <translation>より高精度なもの（{accuracy}）には、QGISにないグリッドファイルが必要です。</translation>
         </message>
@@ -9614,6 +9621,34 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>Transformations</source>
             <translation>変換</translation>
+        </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks ({grids}).</source>
+            <translation>より高精度なもの（{accuracy}）には、QGISにないグリッドファイル（{grids}）が必要です。</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks ({grids}).</source>
+            <translation>高精度な変換には、QGISにないグリッドファイル（{grids}）が必要です。</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks.</source>
+            <translation>高精度な変換には、QGISにないグリッドファイルが必要です。</translation>
+        </message>
+        <message>
+            <source>Approximate shift</source>
+            <translation>近似変換</translation>
+        </message>
+        <message>
+            <source>Missing grid</source>
+            <translation>グリッドがありません</translation>
+        </message>
+        <message>
+            <source>approximate</source>
+            <translation>近似</translation>
+        </message>
+        <message>
+            <source>{layer} goes from {source} to {target} through {operation}, using an approximate shift of unknown accuracy (positions may be off by 1 to 2 m or more).</source>
+            <translation>{layer}は{operation}で{source}から{target}へ変換されます。精度不明の近似変換のため、位置が1～2 m以上ずれる可能性があります。</translation>
         </message>
     </context>
     <context>
@@ -10288,8 +10323,8 @@ This file is no longer where the run wrote it.</source>
             <translation>含まれています。すぐに使えます</translation>
         </message>
         <message>
-            <source>Just ask in chat</source>
-            <translation>チャットで頼むだけ</translation>
+            <source>Ask in chat</source>
+            <translation>チャットで頼む</translation>
         </message>
         <message>
             <source>Output</source>
@@ -10320,7 +10355,7 @@ This file is no longer where the run wrote it.</source>
             <translation>チャットで試す</translation>
         </message>
         <message>
-            <source>Just ask in chat, or type @{name}</source>
+            <source>Ask in chat, or type @{name}</source>
             <translation>チャットで質問するか、@{name}と入力してください</translation>
         </message>
     </context>
@@ -10334,22 +10369,6 @@ This file is no longer where the run wrote it.</source>
     <context>
         <name>TeamQuestions</name>
         <message>
-            <source>1 to 10</source>
-            <translation>1〜10人</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11〜50人</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250人以上</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51〜250人</translation>
-        </message>
-        <message>
             <source>AI Agent for your team</source>
             <translation>チーム向け AI Agent</translation>
         </message>
@@ -10358,24 +10377,8 @@ This file is no longer where the run wrote it.</source>
             <translation>戻る</translation>
         </message>
         <message>
-            <source>Book a time</source>
-            <translation>日時を予約</translation>
-        </message>
-        <message>
             <source>Engineering firm</source>
             <translation>エンジニアリング会社</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>会社名を入力してください。</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>無料デモまたはチーム研修(20分)</translation>
-        </message>
-        <message>
-            <source>How many people work at your company?</source>
-            <translation>会社で働く人数は何人ですか?</translation>
         </message>
         <message>
             <source>NGO or research</source>
@@ -10394,10 +10397,6 @@ This file is no longer where the run wrote it.</source>
             <translation>公的機関</translation>
         </message>
         <message>
-            <source>Request sent</source>
-            <translation>リクエストを送信しました</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>送信</translation>
         </message>
@@ -10406,32 +10405,12 @@ This file is no longer where the run wrote it.</source>
             <translation>チームのリクエストを送信中</translation>
         </message>
         <message>
-            <source>This email address is not valid.</source>
-            <translation>このメールアドレスは正しくありません。</translation>
-        </message>
-        <message>
             <source>We opened our contact form in your browser.</source>
             <translation>お問い合わせフォームをブラウザで開きました。</translation>
         </message>
         <message>
-            <source>We reply within one working day.</source>
-            <translation>1営業日以内に返信します。</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>どのような組織ですか?</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>担当は Grégoire Bruneau。会社で関心のある方はどなたでも参加できます</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>仕事用メール(任意)</translation>
-        </message>
-        <message>
-            <source>Your company</source>
-            <translation>会社情報</translation>
         </message>
         <message>
             <source>Your request did not go through. Try again.</source>
@@ -10442,8 +10421,100 @@ This file is no longer where the run wrote it.</source>
             <translation>{n}/3</translation>
         </message>
         <message>
-            <source>Last step: where can we reach you?</source>
-            <translation>最後のステップ：ご連絡先を教えてください</translation>
+            <source>2 to 5</source>
+            <translation>2～5人</translation>
+        </message>
+        <message>
+            <source>6 to 20</source>
+            <translation>6～20人</translation>
+        </message>
+        <message>
+            <source>Choose a time</source>
+            <translation>時間を選ぶ</translation>
+        </message>
+        <message>
+            <source>Choose your slot</source>
+            <translation>時間枠を選んでください</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>続ける</translation>
+        </message>
+        <message>
+            <source>Enter your work email or your organization's website.</source>
+            <translation>仕事用メールか、組織のウェブサイトを入力してください。</translation>
+        </message>
+        <message>
+            <source>How many people use or could use QGIS at your organization?</source>
+            <translation>組織で QGIS を使っている、または使う可能性のある人は何人ですか?</translation>
+        </message>
+        <message>
+            <source>Just me</source>
+            <translation>自分だけ</translation>
+        </message>
+        <message>
+            <source>Let's find a time to train your team on AI Agent.</source>
+            <translation>AI Agent のチーム研修の日程を決めましょう。</translation>
+        </message>
+        <message>
+            <source>Let's go through security and what happens to your data.</source>
+            <translation>セキュリティと、データの扱いについてご説明します。</translation>
+        </message>
+        <message>
+            <source>Let's set up AI Agent for your team.</source>
+            <translation>チーム向けに AI Agent を設定しましょう。</translation>
+        </message>
+        <message>
+            <source>Let's sort out your quote or invoice together.</source>
+            <translation>見積もりや請求書について一緒に整理しましょう。</translation>
+        </message>
+        <message>
+            <source>Let's work out how many tasks your team needs.</source>
+            <translation>チームに必要なタスク数を一緒に見積もりましょう。</translation>
+        </message>
+        <message>
+            <source>More tasks for the team</source>
+            <translation>チーム用のタスクを追加</translation>
+        </message>
+        <message>
+            <source>More than 20</source>
+            <translation>21人以上</translation>
+        </message>
+        <message>
+            <source>Pay by invoice or quote</source>
+            <translation>請求書払い・見積もり</translation>
+        </message>
+        <message>
+            <source>Pick a time to talk it through on video with someone from our team.</source>
+            <translation>当社の担当者とビデオで相談する時間を選んでください。</translation>
+        </message>
+        <message>
+            <source>Security and data use</source>
+            <translation>セキュリティとデータ利用</translation>
+        </message>
+        <message>
+            <source>Train the team</source>
+            <translation>チーム研修</translation>
+        </message>
+        <message>
+            <source>Using AI Agent at work? We set it up with you and your team. What do you need?</source>
+            <translation>AI Agent を仕事で使っていますか? あなたとチーム向けに設定をお手伝いします。何が必要ですか?</translation>
+        </message>
+        <message>
+            <source>We could not find this work email or website. Check it, or use the address you use at work.</source>
+            <translation>この仕事用メールまたはウェブサイトが見つかりません。確認するか、仕事で使っているアドレスを入力してください。</translation>
+        </message>
+        <message>
+            <source>Work email or website</source>
+            <translation>仕事用メールまたはウェブサイト</translation>
+        </message>
+        <message>
+            <source>Your work email or your organization's website, so we know who we are talking to.</source>
+            <translation>お相手を把握するため、仕事用メールか組織のウェブサイトを入力してください。</translation>
+        </message>
+        <message>
+            <source>name@company.com or company.com</source>
+            <translation>name@company.com または company.com</translation>
         </message>
     </context>
     <context>
@@ -10499,6 +10570,305 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>All</source>
             <translation>すべて</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataOsmGeometry</name>
+        <message>
+            <source>lines</source>
+            <translation>ライン</translation>
+        </message>
+        <message>
+            <source>points</source>
+            <translation>ポイント</translation>
+        </message>
+        <message>
+            <source>polygons</source>
+            <translation>ポリゴン</translation>
+        </message>
+    </context>
+    <context>
+        <name>_MineRow</name>
+        <message>
+            <source>More</source>
+            <translation>もっと見る</translation>
+        </message>
+    </context>
+    <context>
+        <name>SkillsSettingsPage</name>
+        <message>
+            <source>Add</source>
+            <translation>追加</translation>
+        </message>
+        <message>
+            <source>Commune report, our template</source>
+            <translation>市区町村レポート、社内テンプレート</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>削除</translation>
+        </message>
+        <message>
+            <source>Delete this skill?</source>
+            <translation>このスキルを削除しますか？</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>チャットで使う</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>編集</translation>
+        </message>
+        <message>
+            <source>Export the skill</source>
+            <translation>スキルをエクスポート</translation>
+        </message>
+        <message>
+            <source>Import a skill</source>
+            <translation>スキルをインポート</translation>
+        </message>
+        <message>
+            <source>Instructions</source>
+            <translation>指示</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>名前</translation>
+        </message>
+        <message>
+            <source>Search skills</source>
+            <translation>スキルを検索</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md)</source>
+            <translation>スキルファイル (*.md)</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>スキル</translation>
+        </message>
+        <message>
+            <source>When I ask for a commune report</source>
+            <translation>市区町村レポートを依頼したとき</translation>
+        </message>
+        <message>
+            <source>Write a skill</source>
+            <translation>スキルを書く</translation>
+        </message>
+        <message>
+            <source>Your skills</source>
+            <translation>自分のスキル</translation>
+        </message>
+        <message>
+            <source>Back to Skills</source>
+            <translation>スキルに戻る</translation>
+        </message>
+        <message>
+            <source>Create with the AI agent</source>
+            <translation>AIエージェントで作成</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>エクスポート…</translation>
+        </message>
+        <message>
+            <source>Import a file…</source>
+            <translation>ファイルをインポート…</translation>
+        </message>
+        <message>
+            <source>Leave</source>
+            <translation>閉じる</translation>
+        </message>
+        <message>
+            <source>Leave without saving?</source>
+            <translation>保存せずに閉じますか？</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>もっと見る</translation>
+        </message>
+        <message>
+            <source>More about {name}</source>
+            <translation>{name}の詳細</translation>
+        </message>
+        <message>
+            <source>No skill matches this search.</source>
+            <translation>この検索に一致するスキルはありません。</translation>
+        </message>
+        <message>
+            <source>No skill yet. Write how you do a task once: the AI agent follows it.</source>
+            <translation>スキルはまだありません。作業のやり方を一度書いておくと、AIエージェントがそれに従います。</translation>
+        </message>
+        <message>
+            <source>QGIS could not read this file.</source>
+            <translation>QGISはこのファイルを読み込めませんでした。</translation>
+        </message>
+        <message>
+            <source>QGIS could not save the skill in its profile folder.</source>
+            <translation>QGISはスキルをプロファイルフォルダに保存できませんでした。</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the file. Choose another folder.</source>
+            <translation>QGISはファイルを書き込めませんでした。別のフォルダを選んでください。</translation>
+        </message>
+        <message>
+            <source>QGIS could not delete the skill. Close the programs that have its file open.</source>
+            <translation>QGISはスキルを削除できませんでした。ファイルを開いているプログラムを閉じてください。</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>保存</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md *.txt)</source>
+            <translation>スキルファイル (*.md *.txt)</translation>
+        </message>
+        <message>
+            <source>The AI agent reads {count} skills at a time: the first {count} that are on.</source>
+            <translation>AIエージェントが一度に読むスキルは{count}件です。オンになっている先頭の{count}件が対象です。</translation>
+        </message>
+        <message>
+            <source>This file holds no instructions.</source>
+            <translation>このファイルには指示がありません。</translation>
+        </message>
+        <message>
+            <source>This file is too large to be a skill.</source>
+            <translation>このファイルはスキルにするには大きすぎます。</translation>
+        </message>
+        <message>
+            <source>Use this skill</source>
+            <translation>このスキルを使う</translation>
+        </message>
+        <message>
+            <source>When to use</source>
+            <translation>使う場面</translation>
+        </message>
+        <message>
+            <source>Write the instructions…</source>
+            <translation>指示を書く…</translation>
+        </message>
+        <message>
+            <source>You lose your changes to this skill.</source>
+            <translation>このスキルへの変更は失われます。</translation>
+        </message>
+        <message>
+            <source>Your ways of working, which the AI agent follows.</source>
+            <translation>AIエージェントが従う、あなたの作業のやり方です。</translation>
+        </message>
+        <message>
+            <source>Type / in an empty message to use one.</source>
+            <translation>空のメッセージで / を入力すると、スキルを使えます。</translation>
+        </message>
+    </context>
+    <context>
+        <name>DatasetCard</name>
+        <message>
+            <source>Content</source>
+            <translation>内容</translation>
+        </message>
+        <message>
+            <source>Covers</source>
+            <translation>対象地域</translation>
+        </message>
+        <message>
+            <source>Date</source>
+            <translation>日付</translation>
+        </message>
+        <message>
+            <source>Licence</source>
+            <translation>ライセンス</translation>
+        </message>
+        <message>
+            <source>Lines</source>
+            <translation>ライン</translation>
+        </message>
+        <message>
+            <source>Map image</source>
+            <translation>地図画像</translation>
+        </message>
+        <message>
+            <source>Points</source>
+            <translation>ポイント</translation>
+        </message>
+        <message>
+            <source>Polygons</source>
+            <translation>ポリゴン</translation>
+        </message>
+        <message>
+            <source>Publisher's page</source>
+            <translation>公開元のページ</translation>
+        </message>
+        <message>
+            <source>Raster</source>
+            <translation>ラスタ</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>チャットで使う</translation>
+        </message>
+        <message>
+            <source>{n} lines</source>
+            <translation>ライン{n}件</translation>
+        </message>
+        <message>
+            <source>{n} points</source>
+            <translation>ポイント{n}件</translation>
+        </message>
+        <message>
+            <source>{n} polygons</source>
+            <translation>ポリゴン{n}件</translation>
+        </message>
+    </context>
+    <context>
+        <name>SourceFilters</name>
+        <message>
+            <source>Country</source>
+            <translation>国</translation>
+        </message>
+        <message>
+            <source>Europe</source>
+            <translation>ヨーロッパ</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>読み込み中...</translation>
+        </message>
+        <message>
+            <source>Nothing found.</source>
+            <translation>見つかりませんでした。</translation>
+        </message>
+        <message>
+            <source>Publisher</source>
+            <translation>公開元</translation>
+        </message>
+        <message>
+            <source>Remove this filter</source>
+            <translation>このフィルターを外す</translation>
+        </message>
+        <message>
+            <source>Search a country</source>
+            <translation>国を検索</translation>
+        </message>
+        <message>
+            <source>Search a publisher</source>
+            <translation>公開元を検索</translation>
+        </message>
+        <message>
+            <source>Search a theme</source>
+            <translation>テーマを検索</translation>
+        </message>
+        <message>
+            <source>The list could not be loaded. Close it and try again.</source>
+            <translation>一覧を読み込めませんでした。閉じてからもう一度お試しください。</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>テーマ</translation>
+        </message>
+        <message>
+            <source>Worldwide</source>
+            <translation>世界</translation>
         </message>
     </context>
 </TS>

@@ -34,10 +34,11 @@ from typing import Any, Callable
 
 from qgis.PyQt.QtCore import QCoreApplication, QObject, pyqtSignal, pyqtSlot
 
-from . import crash_note
+from . import crash_note, watchdog
 from .logger import log_warning
 from .net_state import current_cancel_check, is_cancelled, set_cancel_check
 from .qt_compat import task_flags
+from .task_start import add_task
 
 
 
@@ -193,6 +194,14 @@ except Exception:  # noqa: BLE001
 
 
 
+
+
+
+
+
+_POOL_STACK = 64 * 1024 * 1024
+
+
 def keep_worker_threads() -> None:
     try:
         from qgis.core import QgsApplication
@@ -203,8 +212,12 @@ def keep_worker_threads() -> None:
         if manager is not None and hasattr(manager, "threadPool"):
             pools.append(manager.threadPool())
         for pool in pools:
-            if pool is not None and pool.expiryTimeout() >= 0:
+            if pool is None:
+                continue
+            if pool.expiryTimeout() >= 0:
                 pool.setExpiryTimeout(-1)
+            if sys.platform != "win32" and pool.stackSize() < _POOL_STACK:
+                pool.setStackSize(_POOL_STACK)
     except Exception:  # noqa: BLE001
         return
 
@@ -243,9 +256,12 @@ def _kept_loop(state) -> None:
     while True:
         job = state.jobs.get()
         try:
-            job()
-        except BaseException:  # noqa: BLE001
-            pass
+            with contextlib.suppress(Exception):
+                job()
+        except (SystemExit, KeyboardInterrupt):
+            with state.lock:
+                state.started -= 1
+            raise
         job = None
         with state.lock:
             state.idle += 1
@@ -291,7 +307,7 @@ def start_kept_thread(target: Callable[..., Any], *args, name: str = "ai-agent-w
     if spawn:
         try:
             threading.Thread(target=_kept_loop, args=(state,), name="ai-agent-kept", daemon=True).start()
-        except RuntimeError:
+        except (OSError, RuntimeError):
             with state.lock:
                 state.started -= 1
             raise
@@ -307,7 +323,7 @@ class KeptThreadPool(concurrent.futures.Executor):
         self._name = name
         self._lock = threading.Lock()
         self._waiting: collections.deque = collections.deque()
-        self._futures: list = []
+        self._futures: set = set()
         self._running = 0
         self._closed = False
 
@@ -317,48 +333,47 @@ class KeptThreadPool(concurrent.futures.Executor):
         with self._lock:
             if self._closed:
                 raise RuntimeError("cannot schedule new futures after shutdown")
-            self._futures.append(future)
-            start = self._running < self._max
-            if start:
+            if self._running < self._max:
+
+
+                start_kept_thread(self._drain, name=self._name)
                 self._running += 1
-            else:
-                self._waiting.append(item)
-        if start:
-            try:
-                start_kept_thread(self._drain, item, name=self._name)
-            except BaseException:
-                with self._lock:
-                    self._running -= 1
-                raise
+            self._futures.add(future)
+            self._waiting.append(item)
         return future
 
-    def _drain(self, item) -> None:
-        while item is not None:
-            future, fn, args, kwargs = item
-            item = None
+    def _drain(self) -> None:
+        while True:
+            with self._lock:
+                if not self._waiting:
+                    self._running -= 1
+                    return
+                future, fn, args, kwargs = self._waiting.popleft()
             if future.set_running_or_notify_cancel():
                 try:
-                    future.set_result(fn(*args, **kwargs))
+                    value = fn(*args, **kwargs)
                 except BaseException as exc:  # noqa: BLE001
                     future.set_exception(exc)
-            future = fn = args = kwargs = None
-            with self._lock:
-                if self._waiting:
-                    item = self._waiting.popleft()
                 else:
-                    self._running -= 1
+                    future.set_result(value)
+                    value = None
+            with self._lock:
+                self._futures.discard(future)
+            future = fn = args = kwargs = None
 
     def shutdown(self, wait: bool = True, *, cancel_futures: bool = False) -> None:
         with self._lock:
             self._closed = True
+            canceled = ()
             if cancel_futures:
-                while self._waiting:
-                    future = self._waiting.popleft()[0]
+                canceled, self._waiting = self._waiting, collections.deque()
+            futures = list(self._futures) if wait else ()
 
-
-                    future.cancel()
-                    future.set_running_or_notify_cancel()
-            futures = list(self._futures)
+        for future, *_ in canceled:
+            future.cancel()
+            future.set_running_or_notify_cancel()
+            with self._lock:
+                self._futures.discard(future)
         if wait:
             concurrent.futures.wait(futures)
 
@@ -680,11 +695,42 @@ def run_on_main_thread(fn, *args, timeout=10):
 
 
 
+    return _dispatch_main(fn, args, timeout, cleanup=False)
+
+
+def run_cleanup_on_main_thread(fn, *args, timeout=10):
+
+
+    return _dispatch_main(fn, args, timeout, cleanup=True)
+
+
+def run_in_steps(steps, timeout=120):
+
+
+    over = []
+
+    def step():
+        try:
+            next(steps)
+        except StopIteration as end:
+            over.append(end.value)
+
+    run_on_main_thread(step, timeout=timeout)
+    try:
+        while not over:
+            run_cleanup_on_main_thread(step, timeout=timeout)
+    except BaseException:
+        run_cleanup_on_main_thread(steps.close, timeout=timeout)
+        raise
+    return over[0]
+
+
+def _dispatch_main(fn, args, timeout, *, cleanup):
     if on_main_thread():
         return fn(*args)
 
     result_queue: queue.Queue = queue.Queue()
-    cancel_check = current_cancel_check()
+    cancel_check = None if cleanup else current_cancel_check()
     caller = current_call()
     wait = _Wait(cancel_check, caller)
 
@@ -712,6 +758,7 @@ def run_on_main_thread(fn, *args, timeout=10):
                 QTimer.singleShot(0, _after_handed)
             spent = time.perf_counter() - started
             if spent > SLOW_MAIN_THREAD_S:
+                watchdog.note_step(spent, _describe(fn) if hasattr(fn, "__qualname__") else type(fn).__name__)
                 log_warning(f"Main thread held {spent * 1000:.0f} ms by {_describe(fn)}: "
                             f"QGIS was blocked for that long. Move what does not need "
                             f"PyQGIS back to the worker.")
@@ -726,6 +773,9 @@ def run_on_main_thread(fn, *args, timeout=10):
         tag, payload = result_queue.get(timeout=timeout)
         heartbeat()
     except queue.Empty as exc:
+        if cleanup:
+
+            raise MainThreadBusy(f"Main-thread cleanup is still pending after {timeout}s.") from exc
         if not wait.give_up():
 
 
@@ -1099,7 +1149,7 @@ def run_off_thread(description: str, work: Callable[[], Any],
         main_thread_invoker()
         task = _task_class()(description, work, on_done, flags)
         _ALIVE.add(task)
-        task_id = manager.addTask(task)
+        task_id = add_task(task)
         if task_id == 0:
             _ALIVE.discard(task)
             return None

@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from qgis.PyQt.QtCore import QPoint, QRectF, QSize, Qt, QTimer, QVariantAnimation, pyqtSignal
 from qgis.PyQt.QtGui import (
+    QCursor,
     QFont,
     QFontMetrics,
     QPainter,
@@ -46,12 +47,13 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.host_platform import prefers_reduced_motion
+from ..core.i18n import layout_direction
 from ..core.numbers import as_float
 from .cards_click import RowButtons
 from .font_scale import scale_px_length, scale_qss_font_px, widget_pixel_ratio
 from .icons import has_glyph, icon_for, pixmap_for
 from .layer_icons import layer_icon
-from .mention_search import FILES, SOURCE, TOOL
+from .mention_search import FILES, SKILL, SOURCE, TOOL
 from .shared import event_pos, keep_on_screen, screen_area_at
 from .style import (
     _COMPLETER_POPUP_QSS,
@@ -171,13 +173,12 @@ class _SheetDelegate(QStyledItemDelegate):
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         states = QStyle.StateFlag
-        on = bool(opt.state & states.State_Selected) or bool(opt.state & states.State_MouseOver)
-        if on:
+        if opt.state & states.State_Selected:
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(hover_pill())
             painter.drawRoundedRect(QRectF(opt.rect), _ROW_RADIUS, _ROW_RADIUS)
         left = rect.left() + _ROW_PAD
-        mark = self._marks(data) if data.get("kind") in (SOURCE, TOOL) else None
+        mark = self._marks(data) if data.get("kind") in (SKILL, SOURCE, TOOL) else None
         if mark is not None:
             painter.drawPixmap(int(left), int(round(rect.center().y() - _MARK / 2.0)), mark)
         elif not opt.icon.isNull():
@@ -246,6 +247,8 @@ class _SheetView(QListView):
 
 
 
+
+
     picked = pyqtSignal(object)
 
     def __init__(self, parent=None):
@@ -260,6 +263,21 @@ class _SheetView(QListView):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setSelectionMode(QListView.SelectionMode.SingleSelection)
+        self._rest = QPoint()
+
+    def showEvent(self, event):  # noqa: N802
+        super().showEvent(event)
+        self._rest = QCursor.pos()
+
+    def mouseMoveEvent(self, event):  # noqa: N802
+
+        at = self.viewport().mapToGlobal(event_pos(event))
+        if at == self._rest:
+            return
+        self._rest = at
+        index = self.indexAt(event_pos(event))
+        if index.isValid() and index != self.currentIndex() and index.flags() & Qt.ItemFlag.ItemIsSelectable:
+            self.setCurrentIndex(index)
 
     def mouseReleaseEvent(self, event):  # noqa: N802
         index = self.indexAt(event_pos(event))
@@ -285,6 +303,7 @@ class MentionSheet(QWidget):
     def __init__(self, owner: QWidget):
         super().__init__(owner, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
                          | Qt.WindowType.NoDropShadowWindowHint)
+        self.setLayoutDirection(layout_direction())
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setObjectName("mentionSheetHost")
         self.setFocusProxy(owner)
@@ -336,7 +355,7 @@ class MentionSheet(QWidget):
     def _mark(self, data: dict):
 
         ratio = widget_pixel_ratio(self)
-        if data.get("kind") == TOOL:
+        if data.get("kind") in (SKILL, TOOL):
             glyph = str(data.get("glyph") or "lu.sparkles")
             tone = str(data.get("tone") or "neutral")
             tkey = ("tool", glyph, tone, round(ratio, 3))
@@ -445,7 +464,7 @@ class MentionSheet(QWidget):
                 row.setIcon(icon if not icon.isNull() else fallback)
             elif kind == FILES:
                 row.setIcon(icon_for(self._view, "paperclip", _GLYPH, qcolor(INK_3)))
-            elif glyph and kind not in (SOURCE, TOOL):
+            elif glyph and kind not in (SKILL, SOURCE, TOOL):
                 row.setIcon(icon_for(self._view, glyph, _GLYPH, qcolor(INK_3)))
 
             detail = str(item.get("detail") or "")[:240]
@@ -525,8 +544,21 @@ class MentionSheet(QWidget):
                 return
 
     def page(self, step: int) -> None:
-        for _ in range(_MAX_VISIBLE_ROWS - 1):
-            self.step(step)
+
+        current = self._view.currentIndex().row()
+        stop = self._model.rowCount() if step > 0 else -1
+        left = _MAX_VISIBLE_ROWS - 1
+        target = None
+        for row in range(current + step, stop, step):
+            index = self._model.index(row, 0)
+            if self._model.flags(index) & Qt.ItemFlag.ItemIsSelectable:
+                target = index
+                left -= 1
+                if not left:
+                    break
+        if target is not None:
+            self._view.setCurrentIndex(target)
+            self._view.scrollTo(target)
 
     def take_current(self) -> None:
 

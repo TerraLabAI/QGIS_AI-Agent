@@ -283,7 +283,7 @@ def shelf_order() -> list:
     return list(_shelves.get("order") or [])
 
 
-def _row_extras(row: dict) -> dict:
+def row_extras(row: dict) -> dict:
 
 
 
@@ -329,7 +329,7 @@ def set_source_licences(rows) -> None:
         layer = str(row.get("layer") or "").strip()
         licence = str(row.get("licence") or "").strip()[:300]
         attribution = str(row.get("attribution") or "").strip()[:500]
-        extras = _row_extras(row)
+        extras = row_extras(row)
         if not licence and not attribution and not any(extras.values()):
             continue
         cleaned.append({"prefix": prefix, "layer": layer, "licence": licence, "attribution": attribution,

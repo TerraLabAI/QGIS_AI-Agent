@@ -246,14 +246,6 @@ def parse(html) -> tuple[list[tuple[str, str]], bool]:
     return _parse_fallback(text)
 
 
-def null_value(value: str) -> bool:
-    if not value:
-        return True
-    if value[0] not in _NULL_FIRST_CHARS:
-        return False
-    return value.strip().lower() in _NULL_TOKENS
-
-
 class Columns:
 
 

@@ -29,8 +29,6 @@
 
 
 
-
-
 from __future__ import annotations
 
 import os
@@ -69,7 +67,7 @@ from ...core.logger import log_warning
 from ...core.qt_compat import qt_deleted
 from ..font_scale import widget_pixel_ratio
 from ..icons import contrast_ratio, render_pixmap
-from ..image_guard import read_bounded_image
+from ..image_guard import cover_image, read_bounded_image
 from ..shared import CHAT_PANEL_OBJECT, tr
 from ..style import MOTION_FADE_MS
 from ..thumbnail_cache import (
@@ -77,8 +75,8 @@ from ..thumbnail_cache import (
     NETWORK_NO_ERROR,
     NO_LESS_SAFE,
     REDIRECT_POLICY,
+    cache_picture,
     is_picture_url_usable,
-    store_thumbnail,
     thumbnail_cache_path,
 )
 from ..tokens import TAGS_DARK, TAGS_LIGHT
@@ -122,7 +120,12 @@ def _decode(data: bytes, width: int):
             return QSize(width, max(1, round(size.height() * width / size.width())))
         return None
 
-    return read_bounded_image(data, 16 * 1024 * 1024, fit_width)
+    image = read_bounded_image(data, 16 * 1024 * 1024, fit_width)
+
+
+    if width and image is not None and image.height() > 2 * width:
+        return image.copy(0, (image.height() - 2 * width) // 2, image.width(), 2 * width)
+    return image
 
 
 def _read_file(url: str):
@@ -143,7 +146,7 @@ def cached_on_disk(url: str) -> bool:
         return False
 
 
-def example_files(case) -> list:
+def example_files(samples) -> list:
 
 
 
@@ -153,10 +156,11 @@ def example_files(case) -> list:
     from ...core.output_paths import safe_file_name
 
     out = []
-    for sample in tuple(getattr(case, "attach", ()) or ()):
+    for sample in samples:
         if not cached_on_disk(sample.url):
             continue
-        folder = os.path.join(tempfile.gettempdir(), "terralab-ai-agent-examples")
+        folder = os.path.join(tempfile.gettempdir(), "terralab-ai-agent-examples",
+                              os.path.basename(thumbnail_cache_path(sample.url)))
         try:
             os.makedirs(folder, exist_ok=True)
             ext = os.path.splitext(sample.url.split("?")[0])[1].lower()
@@ -183,6 +187,8 @@ class PictureStore(QObject):
 
     def __init__(self):
         super().__init__()
+        self._closed = False
+        self._writing: set = set()
         self._thumbs: OrderedDict = OrderedDict()
         self._full: OrderedDict = OrderedDict()
         self._decoding: set = set()
@@ -223,13 +229,14 @@ class PictureStore(QObject):
     def want(self, url: str, full: bool = False, priority: int = 0) -> None:
 
 
-        if not usable(url) or url in self._failed:
+        if self._closed or not usable(url) or url in self._failed:
             return
         self._prefetch.discard(url)
+        self._files_only.discard(url)
         cache = self._full if full else self._thumbs
         if url in cache or (url, full) in self._decoding:
             return
-        if cached_on_disk(url):
+        if url not in self._writing and cached_on_disk(url):
             self._decoding.add((url, full))
             self._queue.append((int(priority), url, full))
             self._batch_timer.start()
@@ -238,33 +245,48 @@ class PictureStore(QObject):
             self._full_wanted.add(url)
         self._fetch(url, priority)
 
+    def retry(self, url: str) -> None:
+
+        if not self._closed and usable(url) and (url in self._failed or not cached_on_disk(url)):
+
+
+            self._failed.discard(url)
+            self._prefetch.discard(url)
+            self._files_only.discard(url)
+            self._fetch(url)
+
     def prefetch(self, urls) -> None:
 
+        if self._closed:
+            return
         for url in urls:
             if (usable(url) and url not in self._failed and url not in self._fetching
-                    and url not in self._waiting and not cached_on_disk(url)):
+                    and url not in self._waiting and url not in self._writing and not cached_on_disk(url)):
                 self._prefetch.add(url)
                 self._fetch(url, _PREFETCH)
 
     def want_file(self, url: str) -> str:
 
-        if not usable(url) or url in self._failed:
+        if self._closed or not usable(url) or url in self._failed:
             return ""
         if cached_on_disk(url):
             return thumbnail_cache_path(url)
-        self._files_only.add(url)
+        if url in self._prefetch or (url not in self._waiting and url not in self._fetching
+                                    and url not in self._writing):
+            self._files_only.add(url)
         self._fetch(url, 0)
         return ""
 
     def _fetch(self, url: str, priority: int = 0) -> None:
-        if url in self._fetching:
+        if self._closed or url in self._fetching or url in self._writing:
             return
         self._waiting[url] = int(priority)
         self._pump_timer.start()
 
     def _pump(self) -> None:
 
-        while self._waiting and len(self._fetching) < _PARALLEL:
+
+        while not self._closed and self._waiting and len(self._fetching) + len(self._writing) < _PARALLEL:
             url = min(self._waiting, key=self._waiting.get)
             del self._waiting[url]
             self._start_fetch(url)
@@ -288,20 +310,29 @@ class PictureStore(QObject):
             pass
         self._fetching[url] = reply
         reply.downloadProgress.connect(
-            lambda received, total, u=url: self._on_progress(u, received, total))
-        reply.finished.connect(lambda u=url: self._on_finished(u))
+            lambda received, total, u=url: self._on_progress(u, received, total, reply))
+        reply.finished.connect(lambda u=url: self._on_finished(u, reply))
         if reply.isFinished():
-            QTimer.singleShot(0, lambda u=url: self._on_finished(u))
+            QTimer.singleShot(0, lambda u=url: self._on_finished(u, reply))
 
     def shutdown(self) -> None:
 
+        if self._closed:
+            return
+        self._closed = True
         for timer in (self._batch_timer, self._pump_timer):
             if not qt_deleted(timer):
                 timer.stop()
         self._waiting.clear()
         self._queue.clear()
         self._inline.clear()
-        for reply in list(self._fetching.values()):
+        self._decoding.clear()
+        self._writing.clear()
+        self._thumbs.clear()
+        self._full.clear()
+
+        replies, self._fetching = self._fetching, {}
+        for reply in replies.values():
             if not qt_deleted(reply):
                 try:
                     reply.abort()
@@ -311,9 +342,10 @@ class PictureStore(QObject):
                     reply.deleteLater()
                 except RuntimeError:
                     pass
-        self._fetching.clear()
 
-    def _on_progress(self, url: str, received: int, total: int) -> None:
+    def _on_progress(self, url: str, received: int, total: int, expected) -> None:
+        if self._closed or self._fetching.get(url) is not expected:
+            return
         cap = _MAX_BYTES
         if received > cap or total > cap:
             reply = self._fetching.get(url)
@@ -323,14 +355,15 @@ class PictureStore(QObject):
                 except RuntimeError:
                     pass
 
-    def _on_finished(self, url: str) -> None:
-        if qt_deleted(self):
+    def _on_finished(self, url: str, expected=None) -> None:
+        if self._closed or qt_deleted(self):
             return
-        reply = self._fetching.pop(url, None)
-        if reply is None:
+        reply = self._fetching.get(url)
+        if reply is None or (expected is not None and reply is not expected):
             return
+        del self._fetching[url]
         data = b""
-        if reply is not None:
+        if not qt_deleted(reply):
             try:
                 status = reply.attribute(HTTP_STATUS)
                 served = int(status) if status is not None else 200
@@ -343,22 +376,33 @@ class PictureStore(QObject):
             except RuntimeError:
                 pass
         if data and len(data) <= _MAX_BYTES:
-            store_thumbnail(url, data)
-        if not cached_on_disk(url):
+            self._writing.add(url)
+            cache_picture(thumbnail_cache_path(url), data, lambda saved: self._on_stored(url, saved))
+        else:
+            self._on_stored(url, False)
+
+    def _on_stored(self, url: str, saved: bool) -> None:
+        if self._closed or qt_deleted(self):
+            return
+        self._writing.discard(url)
+        full_wanted = url in self._full_wanted
+        self._full_wanted.discard(url)
+        self._pump_timer.start()
+        if not saved and not cached_on_disk(url):
             self._failed.add(url)
             self.ready.emit(url)
         elif url in self._files_only or url in self._prefetch:
             self._prefetch.discard(url)
+            self._files_only.discard(url)
             self.ready.emit(url)
         else:
 
 
-            for full in (False, True) if url in self._full_wanted else (False,):
+            for full in (False, True) if full_wanted else (False,):
                 if (url, full) not in self._decoding:
                     self._decoding.add((url, full))
                     self._queue.append((0, url, full))
             self._batch_timer.start()
-        self._pump_timer.start()
 
     def _start_batch(self) -> None:
         queued, self._queue = sorted(self._queue, key=lambda item: item[0]), []
@@ -366,7 +410,7 @@ class PictureStore(QObject):
             self._start_chunk([(url, full) for _p, url, full in queued[start:start + _DECODE_CHUNK]])
 
     def _start_chunk(self, batch: list) -> None:
-        if not batch:
+        if self._closed or not batch:
             return
 
         def work():
@@ -391,7 +435,7 @@ class PictureStore(QObject):
 
     def _decode_inline_next(self) -> None:
 
-        if not self._inline:
+        if self._closed or not self._inline:
             return
         url, full = self._inline.pop(0)
         data = _read_file(url)
@@ -403,10 +447,10 @@ class PictureStore(QObject):
         if error or not isinstance(results, list):
             if error:
                 log_warning(f"Example pictures not decoded: {error.splitlines()[-1] if error else ''}")
-            for item in batch:
-                self._decoding.discard(item)
-            return
+            results = [(url, full, None) for url, full in batch]
         for url, full, image in results:
+            if self._closed or qt_deleted(self):
+                return
             self._decoding.discard((url, full))
             if image is None:
                 self._failed.add(url)
@@ -453,8 +497,7 @@ def prefetch_popular(cases, groups) -> None:
         for case in cases:
             if case.group != first or not case.listed:
                 continue
-            before, after = case.pair(small=True)
-            urls.extend([before, after] if before else [case.image_small or case.image])
+            urls.append(case.preview())
         store().prefetch([u for u in urls if u])
     except Exception as exc:  # noqa: BLE001
         log_warning(f"Example pictures not prefetched: {exc}")
@@ -548,7 +591,6 @@ def rounded_path(rect: QRectF, radius: float) -> QPainterPath:
 
 _ZOOM = 0.03
 _FADE_MS = _ZOOM_MS = MOTION_FADE_MS
-_REST_MS = 250
 _DIVIDER = QColor(255, 255, 255)
 _DIVIDER_SHADOW = QColor(0, 0, 0, 70)
 _CHIP_BG = QColor(0, 0, 0, 140)
@@ -607,7 +649,6 @@ class PictureView(QWidget):
         self._after_text = tr("After")
         self._fade_tween = Tween(self, _FADE_MS, self._set_fade, moves=False)
         self._zoom_tween = Tween(self, _ZOOM_MS, self._set_zoom)
-        self._rest_tween = Tween(self, _REST_MS, self._set_pos, QEasingCurve.Type.InOutCubic)
         policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
@@ -643,10 +684,10 @@ class PictureView(QWidget):
             before, after = self._image(0), self._image(1)
             if before is not None and after is not None:
                 return ("pair", before, after)
+            if after is not None:
+                return ("one", after)
             if before is not None and self._failed(1):
                 return ("one", before)
-            if after is not None and self._failed(0):
-                return ("one", after)
             return None
         image = self._image(0)
         return ("one", image) if image is not None else None
@@ -697,18 +738,7 @@ class PictureView(QWidget):
 
         if not self._pair:
             return
-        self._rest_tween.stop()
         self._set_pos(x / max(1, self.width()))
-
-    def rest(self) -> None:
-
-        if not self._pair:
-            return
-        if not self.isVisible() or abs(self.pos - self.split) < 0.002:
-            self._rest_tween.stop()
-            self._set_pos(self.split)
-            return
-        self._rest_tween.run(self.pos, self.split)
 
     def _set_pos(self, value) -> None:
         self.pos = max(0.0, min(1.0, float(value)))
@@ -748,7 +778,7 @@ class PictureView(QWidget):
 
     def hideEvent(self, event):  # noqa: N802
 
-        for tween in (self._fade_tween, self._zoom_tween, self._rest_tween):
+        for tween in (self._fade_tween, self._zoom_tween):
             tween.stop()
         self._fade, self._zoom, self.pos = 1.0, 0.0, self.split
         super().hideEvent(event)
@@ -902,9 +932,8 @@ class PictureView(QWidget):
         key = (self.width(), self.height(), round(ratio, 2), image.cacheKey())
         cached = self._scaled.get(slot)
         if cached is None or cached[0] != key:
-            target = QSize(max(1, int(self.width() * ratio)), max(1, int(self.height() * ratio)))
-            scaled = image.scaled(target, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                                  Qt.TransformationMode.SmoothTransformation)
+            scaled = cover_image(image, max(1, round(self.width() * ratio)),
+                                 max(1, round(self.height() * ratio)))
             pixmap = QPixmap.fromImage(scaled)
             pixmap.setDevicePixelRatio(ratio)
             cached = (key, pixmap)
@@ -913,6 +942,12 @@ class PictureView(QWidget):
         width = pixmap.width() / pixmap.devicePixelRatio()
         height = pixmap.height() / pixmap.devicePixelRatio()
         painter.drawPixmap(QPointF((self.width() - width) / 2, (self.height() - height) / 2), pixmap)
+
+
+def mark_logo(row: dict, field: str = "logo_url") -> str:
+
+    url = str((row or {}).get(field) or "")
+    return "" if "/_logos/themes/" in url else url
 
 
 def is_flag(row: dict) -> bool:
@@ -927,7 +962,7 @@ def flag_urls(row: dict) -> list:
 
     row = row or {}
     out = [str(u) for u in (row.get("flags") or ()) if usable(str(u or ""))][:3]
-    url = str(row.get("logo_url") or "")
+    url = mark_logo(row)
     if not out and url and is_flag(row):
         out = [url]
     return out
@@ -936,17 +971,16 @@ def flag_urls(row: dict) -> list:
 def mark_urls(row: dict) -> list:
 
 
-    url = str((row or {}).get("logo_url") or "")
+    url = mark_logo(row)
     urls = [url] if url else flag_urls(row)[:2]
-    stand_in = str((row or {}).get("stand_in") or "")
+    stand_in = mark_logo(row, "stand_in")
     return urls + [stand_in] if stand_in else urls
 
 
 def _stand_in_pixmap(row: dict, accent: str, side: int, ratio: float, radius: float,
                      inset: float) -> QPixmap:
 
-
-    url = str((row or {}).get("stand_in") or "")
+    url = mark_logo(row, "stand_in")
     if url and not (row or {}).get("_stand_in"):
         return square_mark_pixmap({**row, "logo_url": url, "flags": [], "_stand_in": True},
                                   accent, side, ratio, radius, inset)
@@ -980,6 +1014,7 @@ def neutral_tile_pixmap(row: dict, side: int, ratio: float = 1.0, radius: float 
 
 
 
+
     tone = _CATEGORY_TONES.get(str((row or {}).get("category") or ""))
     tags = TAGS_DARK if C.T is C.DARK_PALETTE else TAGS_LIGHT
     ground = QColor(C.T.tile)
@@ -1003,7 +1038,7 @@ def neutral_tile_pixmap(row: dict, side: int, ratio: float = 1.0, radius: float 
     shape = QPainterPath()
     shape.addRoundedRect(QRectF(0.5, 0.5, side - 1, side - 1), radius, radius)
     glyph_px = max(18, int(side * 0.36)) if side > 40 else min(18, max(10, int(side * 0.6)))
-    glyph = render_pixmap(C.line_glyph(C.category_glyph((row or {}).get("category"))),
+    glyph = render_pixmap(C.line_glyph((row or {}).get("tile_glyph") or C.category_glyph((row or {}).get("category"))),
                           ink, glyph_px, ratio)
     painter = QPainter(pixmap)
     try:
@@ -1021,7 +1056,9 @@ def neutral_tile_pixmap(row: dict, side: int, ratio: float = 1.0, radius: float 
 def source_pixmap(row: dict, accent: str, side: int, ratio: float = 1.0):
 
 
-    url = str((row or {}).get("logo_url") or "")
+    url = mark_logo(row)
+    if not url and flag_urls(row):
+        return square_mark_pixmap(row, accent, side, ratio)
     if url:
         path = store().want_file(url)
         if path:
@@ -1100,7 +1137,7 @@ def square_mark_pixmap(row: dict, accent: str, side: int, ratio: float = 1.0,
 
 
     ratio = max(1.0, float(ratio or 1.0))
-    url = str((row or {}).get("logo_url") or "")
+    url = mark_logo(row)
     flags = [] if url else flag_urls(row)
     if len(flags) >= 2:
         return _flag_pair_pixmap(row, flags[:2], side, ratio, radius)
@@ -1155,14 +1192,10 @@ def square_mark_pixmap(row: dict, accent: str, side: int, ratio: float = 1.0,
 def _draw_cover(painter: QPainter, image: QImage, rect: QRectF, clip: QPainterPath,
                 ratio: float) -> None:
 
-    scale = max(rect.width() / max(1, image.width()), rect.height() / max(1, image.height()))
-    w, h = image.width() * scale, image.height() * scale
-    art = image.scaled(max(1, int(round(w * ratio))), max(1, int(round(h * ratio))),
-                       Qt.AspectRatioMode.IgnoreAspectRatio,
-                       Qt.TransformationMode.SmoothTransformation)
+    art = cover_image(image, max(1, round(rect.width() * ratio)), max(1, round(rect.height() * ratio)))
     painter.save()
     painter.setClipPath(clip)
-    painter.drawImage(QRectF(rect.center().x() - w / 2.0, rect.center().y() - h / 2.0, w, h), art)
+    painter.drawImage(rect, art)
     painter.restore()
 
 

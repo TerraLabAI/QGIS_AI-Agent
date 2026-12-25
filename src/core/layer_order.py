@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterable
 from contextlib import contextmanager
 
 from . import tuning
@@ -126,14 +127,16 @@ def file_gone(layer) -> bool:
 
 
 
+
     from qgis.core import QgsVectorLayer
 
-    if not isinstance(layer, QgsVectorLayer) or layer.providerType() != "ogr":
+    if not isinstance(layer, QgsVectorLayer) or layer.providerType() not in ("ogr", "delimitedtext"):
         return False
     from .snapshot_paths import source_path
 
     path = source_path(layer)
-    return bool(path) and os.path.isabs(path) and not os.path.exists(path)
+
+    return bool(path) and "?" not in path and os.path.isabs(path) and not os.path.exists(path)
 
 
 def extent_known(layer):
@@ -342,7 +345,8 @@ def follow_tree(layer, root=None) -> None:
     _follow_tree_many([layer], root=root)
 
 
-def positions(root) -> dict:
+def positions(root, *, nodes_by_id: dict | None = None) -> dict:
+
 
 
 
@@ -361,6 +365,8 @@ def positions(root) -> dict:
             continue
         if not layer_id:
             continue
+        if nodes_by_id is not None:
+            nodes_by_id[layer_id] = node
         out[layer_id] = {
             "index": index,
             "group": _group_path(node),
@@ -369,7 +375,49 @@ def positions(root) -> dict:
     return out
 
 
+def _has_heavy_legend(node) -> bool:
+
+    from .snapshot_style import is_heavy_style
+
+    layer = _node_layer(node)
+    layers = [layer] if layer is not None else [_node_layer(each) for each in getattr(node, "findLayers", list)()]
+    return any(each is not None and is_heavy_style(each) for each in layers)
+
+
+def _step_over(parent, children: list, here: int, target: int) -> bool:
+
+
+
+
+
+    between = children[here + 1:target + 1] if target > here else children[target:here]
+    if any(_has_heavy_legend(other) for other in between):
+        return False
+    iface = active = None
+    try:
+        import qgis.utils
+
+        iface = getattr(qgis.utils, "iface", None)
+        active = iface.activeLayer() if iface is not None else None
+    except Exception:  # noqa: BLE001
+        iface = None
+
+    if target > here:
+        for offset, other in enumerate(between):
+            parent.insertChildNode(here + offset, other.clone())
+            parent.removeChildNode(other)
+    else:
+        for other in between:
+            parent.insertChildNode(here + 1, other.clone())
+            parent.removeChildNode(other)
+    if active is not None and iface.activeLayer() is not active:
+        iface.setActiveLayer(active)
+    return True
+
+
 def move_to_index(node, parent, target: int) -> bool:
+
+
 
 
 
@@ -403,10 +451,12 @@ def move_to_index(node, parent, target: int) -> bool:
         insert_at = target
     try:
         with canvas_frozen():
-            clone = node.clone()
-            parent.insertChildNode(insert_at, clone)
-            old.removeChildNode(node)
-            moved = [clone] if _node_layer(clone) is not None else list(clone.findLayers())
+            if not (old is parent and _has_heavy_legend(node) and _step_over(parent, children, here, target)):
+                clone = node.clone()
+                parent.insertChildNode(insert_at, clone)
+                old.removeChildNode(node)
+                node = clone
+            moved = [node] if _node_layer(node) is not None else list(node.findLayers())
             _follow_tree_many([_node_layer(each) for each in moved])
     except Exception:  # noqa: BLE001
         return False
@@ -718,7 +768,7 @@ def stack_kind(layer) -> str | None:
     return None
 
 
-def stack_slot(rank: int, area: float | None, others: list[tuple]) -> int:
+def stack_slot(rank: int, area: float | None, others: Iterable[tuple]) -> int:
 
 
 
@@ -914,6 +964,7 @@ def drawn_extent(layer, crs=None):
 
 
 
+
     import math
 
     if layer is None or is_backdrop(layer):
@@ -921,11 +972,12 @@ def drawn_extent(layer, crs=None):
     try:
         from qgis.core import QgsCoordinateTransform, QgsProject, QgsRasterLayer, QgsRectangle
 
+        from .context_layers import extent_at_hand
         from .vsi import streamed_in_place
 
         if not isinstance(layer, QgsRasterLayer) and streamed_in_place(layer):
             return None
-        rect = extent_known(layer)
+        rect = extent_at_hand(layer)
         if rect is None or rect.isNull() or rect.isEmpty():
             return None
         rect = QgsRectangle(rect)
@@ -1138,11 +1190,6 @@ def place_new(layer, root=None) -> dict:
     parent = node.parent() or root
     others = [child for child in parent.children() if child is not node]
     target = _slot(layer, rank, others)
-    moved = move_to_index(node, parent, target)
-    if not moved:
-        follow_tree(layer, root)
-    if parent is not root and _lift_over_backdrops(parent, root):
-        moved = True
     under = []
     for child in others[:target]:
         other = _node_layer(child)
@@ -1153,27 +1200,92 @@ def place_new(layer, root=None) -> dict:
                 under.append(other.name())
         except Exception:  # nosec B112
             continue
+    moved = move_to_index(node, parent, target)
+    if not moved:
+        follow_tree(layer, root)
+    if parent is not root and _lift_over_backdrops(parent, root):
+        moved = True
     return {"moved": moved, "under": under[:MAX_COVERING]}
+
+
+def skip_vector_probe(layer) -> bool:
+
+    from qgis.core import QgsVectorLayer
+
+    if not isinstance(layer, QgsVectorLayer) or layer.providerType() == "memory":
+        return False
+    if layer.providerType() == "virtual" or is_remote_vector(layer):
+        return True
+    from .host_platform import is_remote_path
+    from .snapshot_paths import source_path
+
+    path = source_path(layer)
+    return bool(path and is_remote_path(path))
+
+
+
+
+
+
+_READS_BY_ROW = frozenset({"GPKG", "ESRI Shapefile", "FlatGeobuf", "SQLite", "Parquet", "Arrow", "MapInfo File",
+                           "OpenFileGDB"})
+_PARSED_BYTES = 20_000_000
+_FILTERED_BYTES = 200_000_000
+
+
+def slow_first_rows(layer) -> bool:
+
+
+
+    from qgis.core import QgsVectorLayer
+
+    if skip_vector_probe(layer):
+        return True
+    if not isinstance(layer, QgsVectorLayer) or layer.providerType() != "ogr":
+        return False
+    from .snapshot_paths import source_path
+
+    try:
+        by_row = layer.dataProvider().storageType() in _READS_BY_ROW
+        size = os.path.getsize(source_path(layer) or "")
+    except (AttributeError, OSError, RuntimeError, ValueError):
+        return False
+    return size > _PARSED_BYTES if not by_row else bool(layer.subsetString()) and size > _FILTERED_BYTES
+
+
+def _slot_area(layer):
+    return None if skip_vector_probe(layer) else drawn_area(layer)
 
 
 def _slot(layer, rank: int, others: list) -> int:
 
-    ranked = []
-    keyed = []
-    for child in others:
-        other = _node_layer(child)
-        if other is None:
-            ranked.append((None, None))
-            keyed.append((None, None))
-            continue
-        other_rank = stack_rank(other)
-        if other_rank is not None and stack_kind(other) == "polygon":
-            ranked.append((other_rank, drawn_area(other), _paints_fill(other)))
-        else:
-            ranked.append((other_rank, drawn_area(other)))
-        keyed.append((other_rank, series_key(other.name())))
-    target = stack_slot(rank, drawn_area(layer), ranked)
-    return series_slot(rank, series_key(layer.name()), keyed, target)
+    key = series_key(layer.name())
+    if key is not None:
+        keyed = []
+        for child in others:
+            other = _node_layer(child)
+            other_key = series_key(other.name()) if other is not None else None
+            keyed.append((stack_rank(other) if other_key and other_key[0] == key[0] else None, other_key))
+        slot = series_slot(rank, key, keyed, -1)
+        if slot >= 0:
+            return slot
+
+    rules = _stack_rules()
+    area = _slot_area(layer) if rules.get("larger_ratio") else None
+    check_fill = rank == _rank_of("raster") and rules.get("raster_over_filled") is True
+
+    def siblings():
+
+
+        for child in others:
+            other = _node_layer(child)
+            kind = stack_kind(other)
+            other_rank = _rank_of(kind) if kind else None
+            size = _slot_area(other) if area and other_rank == rank else None
+            fills = _paints_fill(other) if check_fill and kind == "polygon" else True
+            yield other_rank, size, fills
+
+    return stack_slot(rank, area, siblings())
 
 
 def insert_at_slot(layer) -> bool:

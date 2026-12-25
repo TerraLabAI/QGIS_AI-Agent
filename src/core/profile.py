@@ -38,7 +38,7 @@ import os
 import re
 from datetime import datetime, timezone
 
-from . import memory_store
+from . import memory_store, skills
 
 PROFILE_MAX_CHARS = 1500
 
@@ -493,7 +493,7 @@ def driven_session() -> bool:
     return os.path.basename(os.path.normpath(folder)) == wanted
 
 
-def profile_context(settings, project_path: str = "") -> dict:
+def profile_context(settings, project_path: str = "", chips=()) -> dict:
 
 
 
@@ -527,6 +527,13 @@ def profile_context(settings, project_path: str = "") -> dict:
     naming = normalize_layer_naming(getattr(settings, "layer_naming", DEFAULT_LAYER_NAMING))
     if naming != DEFAULT_LAYER_NAMING:
         context["layer_naming"] = naming
+
+
+
+    own_skills = skills.for_request({str(c.get("value") or "") for c in chips or ()
+                                     if isinstance(c, dict) and c.get("kind") == "skill"})
+    if own_skills:
+        context["skills"] = own_skills
     if bool(getattr(settings, "memory_enabled", True)):
         notes = notes_for_project(settings, project_path)
         if notes:

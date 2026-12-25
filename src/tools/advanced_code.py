@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import ast
 import contextlib
 import difflib
 import importlib
@@ -24,16 +23,16 @@ from ..core.serialization import carried_code, cut_string
 from ..core.snapshot_paths import fill_bare_pages
 from ..core.tool_registry import coded_fact, tool_error
 from . import (
+    code_analysis,
     code_clock,
-    code_guard,
     code_guard_io,
     code_guard_runtime,
     code_hints,
     code_namespace,
     code_owners,
     code_runtime,
-    code_split,
     code_tripwire,
+    gis_code_guardrails,
     isolated_code,
 )
 
@@ -154,8 +153,11 @@ def _run_code_in_qgis(args: dict) -> dict:
         for namespace in made:
             code_runtime.release(chat, namespace)
     created = code_tripwire.take_created()
-    if created and isinstance(out, dict):
-        out[code_tripwire.CREATED_KEY] = created
+    if isinstance(out, dict):
+
+        out.pop(code_tripwire.CREATED_KEY, None)
+        if created:
+            out[code_tripwire.CREATED_KEY] = created
     return out
 
 
@@ -175,7 +177,8 @@ def _run_in_qgis(args: dict, made: list) -> dict:
 
 
 
-    refused = code_guard.refusal_for(code)
+    analysis = code_analysis.analyze(code)
+    refused = analysis.refusal
     if refused:
         return tool_error(refused.pop("error"), refused.pop("code"), **refused)
 
@@ -196,7 +199,7 @@ def _run_in_qgis(args: dict, made: list) -> dict:
 
     context = code_runtime.current()
     project = QgsProject.instance()
-    stdout_capture = code_guard.CappedOutput()
+    stdout_capture = code_guard_io.CappedOutput()
 
     def _print(*args, **kwargs):
         kwargs.setdefault("file", stdout_capture)
@@ -207,7 +210,9 @@ def _run_in_qgis(args: dict, made: list) -> dict:
 
 
 
-    namespace = code_runtime.kept(context.chat)
+    resolved = {}
+    namespace = code_runtime.kept(context.chat, resolved)
+    previous_names = set(namespace)
     made.append(namespace)
     namespace.update(code_namespace.console_names(code_guard_runtime.DENIED_NAMES))
     _processing = code_guard_runtime.safe_processing_module()
@@ -223,10 +228,10 @@ def _run_in_qgis(args: dict, made: list) -> dict:
         "validate_path": validate_path,
         code_owners.HELPER: code_owners.owned_call,
     })
-    for alias, module in code_namespace.prelude(code_split.names_mentioned(code), safe_builtins["__import__"]).items():
+    for alias, module in code_namespace.prelude(analysis.names_mentioned, safe_builtins["__import__"]).items():
         namespace.setdefault(alias, module)
     code_guard_runtime.bind_namespace_views(namespace)
-    bound = set(namespace) - set(code_runtime.kept(context.chat))
+    bound = set(namespace) - previous_names
 
     if not _SIP_LAYER_CONTAINERS_WARM[0]:
         _SIP_LAYER_CONTAINERS_WARM[0] = True
@@ -247,17 +252,37 @@ def _run_in_qgis(args: dict, made: list) -> dict:
 
     code_guard_runtime.harden_gdal_config()
     wire = code_tripwire.armed(context.granted, context.own_files, context.server_ok, context.keep_project_file,
-                                context.keep_file)
+                                context.keep_file, context.keep_layer)
     arm = None
     error = None
+
+
+
+    read: dict = {}
+
+    def run_and_read() -> None:
+        try:
+            exec(compiled, namespace)  # nosec B102
+            if "result" in namespace:
+                value, kind = code_namespace.result_json(namespace["result"])
+                read["result"] = (json.loads(json.dumps(value, default=repr, ensure_ascii=False)), str.__str__(kind))
+            read["shown"] = code_namespace.shown_files(namespace)
+        except Exception as exc:
+            read["tb"] = BaseException.__traceback__.__get__(exc)
+            try:
+                read["failure"] = _failure(exc)
+            except Exception:  # noqa: BLE001
+                read["failure"] = {"type": str.__str__(type.__dict__["__name__"].__get__(type(exc))), "text": "",
+                                   "name": "", "hint": "", "facts": {}, "api": ""}
+            raise
+
     edits = code_namespace.EditWatch(project)
     try:
 
-        with code_guard_runtime.workspace_cwd(), wire if wire is not None else contextlib.nullcontext() as arm:
-            code_clock.run_with_timeout(
-                lambda: exec(compiled, namespace),  # nosec B102
-                context.timeout_s,
-            )
+        globals_for_call = code_runtime.live_globals(context.chat, namespace, project, resolved)
+        guard = wire if wire is not None else contextlib.nullcontext()
+        with globals_for_call, code_guard_runtime.workspace_cwd(), guard as arm:
+            code_clock.run_with_timeout(run_and_read, context.timeout_s)
     except (code_tripwire.NeedsPermission, code_tripwire.Refused):
         pass
     except code_clock.CodeTimeout as exc:
@@ -267,7 +292,7 @@ def _run_in_qgis(args: dict, made: list) -> dict:
         error = "stopped" if isinstance(exc, Stopped) else "timeout"
     except Exception as exc:  # noqa: BLE001
         error = exc
-        tb = exc.__traceback__
+        tb = read.get("tb") or exc.__traceback__
     finally:
         edits.close()
         code_runtime.keep(context.chat, namespace, bound)
@@ -277,20 +302,23 @@ def _run_in_qgis(args: dict, made: list) -> dict:
         code_guard_runtime.restore_gdal_config()
     trip = getattr(arm, "trip", None)
     if isinstance(trip, code_tripwire.NeedsPermission):
-        return tool_error(
+        out = tool_error(
             f"The snippet {trip.reason}, which needs the user's permission. Nothing after that call ran.",
             "NEEDS_PERMISSION", hint="code_needs_permission", executed=False,
             needs_permission={"class": trip.cls, "reason": trip.reason, "server": trip.server,
-                              "target": getattr(trip, "target", "")},
+                              "target": getattr(trip, "target", ""), "layer_edit": trip.layer_edit},
             stdout=_cap(stdout_capture.getvalue()),
         )
+
+
+        _partial_state(out, _changed(before, project, edits))
+        return out
     if isinstance(trip, code_tripwire.Refused):
         out = tool_error(
             f"execute_code stopped: the snippet {trip.reason}. Nothing after that call ran.",
             "PERMISSION_DENIED", hint=trip.hint or "code_permission_refused", executed=False,
             stdout=_cap(stdout_capture.getvalue()), reason=trip.reason,
         )
-
 
         _partial_state(out, _changed(before, project, edits))
         return out
@@ -313,11 +341,12 @@ def _run_in_qgis(args: dict, made: list) -> dict:
         _partial_state(out, _changed(before, project, edits))
         return out
     if error is not None:
+        failure = read.get("failure") or _failure(error)
 
 
 
         out = {
-            **tool_error(f"execute_code raised {type(error).__name__}: {error}", "EXEC_RUNTIME_ERROR"),
+            **tool_error(f"execute_code raised {failure['type']}: {failure['text']}", "EXEC_RUNTIME_ERROR"),
             "executed": False,
             "stdout": _cap(stdout_capture.getvalue()),
         }
@@ -327,13 +356,12 @@ def _run_in_qgis(args: dict, made: list) -> dict:
             out.update(code_guard_runtime.INVALID_GEOMETRY)
 
 
-        coded = carried_code(error)
-        if coded is not None:
-            out.setdefault("hint", coded.hint)
-            for fact, value in coded.facts.items():
+        if failure["hint"]:
+            out.setdefault("hint", failure["hint"])
+            for fact, value in failure["facts"].items():
                 out.setdefault(fact, value)
         if "hint" not in out:
-            out.update(isolated_code.raised_hint(type(error).__name__))
+            out.update(isolated_code.raised_hint(failure["type"]))
 
 
         frames = code_runtime.snippet_traceback(tb, code)
@@ -345,9 +373,9 @@ def _run_in_qgis(args: dict, made: list) -> dict:
             out["traceback"] = "\n".join(frames)
             out["failed_at"] = frames[-1]
         help_text = ""
-        if isinstance(error, NameError):
-            help_text = code_runtime.dropped_help(context.chat, getattr(error, "name", None) or "")
-        help_text = help_text or _api_help(error)
+        if failure["name"]:
+            help_text = code_runtime.dropped_help(context.chat, failure["name"])
+        help_text = help_text or failure["api"]
         if help_text:
             out["api"] = help_text
         _partial_state(out, _changed(before, project, edits))
@@ -356,8 +384,8 @@ def _run_in_qgis(args: dict, made: list) -> dict:
 
     out = {"executed": True}
     _put_capped(out, "stdout", stdout_capture.getvalue())
-    if "result" in namespace:
-        value, kind = code_namespace.result_json(namespace["result"])
+    if "result" in read:
+        value, kind = read["result"]
         value, images = code_namespace.lift_images(value)
         out.update(images)
         text = json.dumps(value, default=repr, ensure_ascii=False)
@@ -372,6 +400,16 @@ def _run_in_qgis(args: dict, made: list) -> dict:
     noted = _changed(before, project, edits)
     if noted:
         out["changed"] = noted
+        try:
+            crs_warnings, gis_warnings = gis_code_guardrails.check_code_layer_guardrails(
+                noted, project, code=code
+            )
+            if crs_warnings:
+                out["crs_warnings"] = crs_warnings
+            if gis_warnings:
+                out["gis_warnings"] = gis_warnings
+        except Exception as exc:  # noqa: BLE001
+            log_debug(f"execute_code: GIS guardrail check skipped: {exc}")
 
 
 
@@ -381,7 +419,7 @@ def _run_in_qgis(args: dict, made: list) -> dict:
     made = code_guard_runtime.take_written()
     if made:
         out["files_written"] = made
-    shown = code_namespace.shown_files(namespace)
+    shown = list(read.get("shown") or [])
     shown += [path for path in code_namespace.take_pages(made) if path not in shown]
     if shown:
         out["files"] = [{"path": path} for path in shown]
@@ -399,141 +437,31 @@ def _run_in_qgis(args: dict, made: list) -> dict:
 _SPATIAL_INDEX_HINT = coded_fact(hint="api_spatial_index_list")
 
 
-def _called_name(node) -> str:
-    func = getattr(node, "func", None)
-    if isinstance(func, ast.Name):
-        return func.id
-    return getattr(func, "attr", "") or ""
-
-
-def _list_names(tree) -> set:
-
-    names = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Assign):
-            continue
-        value = node.value
-        is_list = isinstance(value, (ast.List, ast.ListComp))
-        if isinstance(value, ast.Call) and _called_name(value) in ("list", "sorted"):
-            is_list = True
-        if not is_list:
-            continue
-        for target in node.targets:
-            if isinstance(target, ast.Name):
-                names.add(target.id)
-    return names
-
-
-def _subscripted_layer_names(tree) -> list:
-
-
-
-
-
-
-    wanted = []
-    projects = {"project"}
-
-    def singleton(value):
-        return (
-            isinstance(value, ast.Call) and not value.args and not value.keywords
-            and isinstance(value.func, ast.Attribute) and value.func.attr == "instance"
-            and isinstance(value.func.value, ast.Name) and value.func.value.id == "QgsProject"
-        )
-
-    for statement in tree.body:
-        if isinstance(statement, (ast.Import, ast.ImportFrom)):
-
-            if isinstance(statement, ast.ImportFrom) and statement.module == "qgis.core" and all(
-                item.name == "QgsProject" and item.asname is None for item in statement.names
-            ):
-                continue
-            break
-        if not isinstance(statement, ast.Assign) or not all(
-            isinstance(target, ast.Name) for target in statement.targets
-        ):
-            break
-        value = statement.value
-        targets = {target.id for target in statement.targets}
-        if "QgsProject" in targets:
-            break
-        if singleton(value) or isinstance(value, ast.Name) and value.id in projects:
-            projects.update(targets)
-            continue
-        if not isinstance(value, ast.Subscript) or not isinstance(value.slice, ast.Constant):
-            break
-        if type(value.slice.value) is not int or value.slice.value != 0:
-            break
-        call = value.value
-        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
-            break
-        receiver = call.func.value
-        if call.func.attr != "mapLayersByName" or not (
-            singleton(receiver) or isinstance(receiver, ast.Name) and receiver.id in projects
-        ):
-            break
-        if len(call.args) != 1 or call.keywords:
-            break
-        first = call.args[0]
-        if not isinstance(first, ast.Constant) or not isinstance(first.value, str):
-            break
-        wanted.append((first.value, getattr(value, "lineno", 0)))
-        projects.difference_update(targets)
-    return wanted
-
-
-
-_PANDAS_EXCEL = frozenset({"read_excel", "to_excel", "ExcelWriter", "ExcelFile"})
-
-
-def _loads_openpyxl(node) -> bool:
-    if isinstance(node, ast.ImportFrom):
-        return any(alias.name in _PANDAS_EXCEL for alias in node.names)
-    if not isinstance(node, ast.Call):
-        return False
-    func = node.func
-    name = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else ""
-    if name not in _PANDAS_EXCEL:
-        return False
-    engine = next((k.value for k in node.keywords if k.arg == "engine"), None)
-    return not (isinstance(engine, ast.Constant) and isinstance(engine.value, str) and engine.value != "openpyxl")
-
-
 def _preflight(code: str) -> dict | None:
 
-    try:
-        tree = ast.parse(code)
-    except SyntaxError:
-        return None
-    except Exception:  # noqa: BLE001
+    analysis = code_analysis.analyze(code)
+    if analysis.error is not None:
         return None
     try:
-        for node in ast.walk(tree):
-            names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
-                     else [node.module] if isinstance(node, ast.ImportFrom) and node.module and not node.level
-                     else [])
-            if any(name.split(".")[0] == "openpyxl" for name in names) or _loads_openpyxl(node):
+        line = analysis.openpyxl_line
+        if line is not None:
 
 
-                return tool_error(
-                    f"openpyxl on line {node.lineno} would run inside QGIS, where it "
-                    "crashes QGIS. Nothing was run.",
-                    "INVALID_ARGS", hint="openpyxl_in_qgis", executed=False, line=node.lineno)
-        lists = _list_names(tree)
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call) or _called_name(node) != "QgsSpatialIndex" or not node.args:
-                continue
-            first = node.args[0]
-            if isinstance(first, (ast.List, ast.ListComp)) or (isinstance(first, ast.Name) and first.id in lists):
-                return {
-                    **tool_error(f"QgsSpatialIndex is given a list on line {getattr(node, 'lineno', 0)}, which "
-                                 f"raises TypeError: none of its overloads takes one. Nothing was run.",
-                                 "INVALID_ARGS"),
-                    "executed": False,
-                    "api": dict(_SPATIAL_INDEX_HINT),
-                }
+            return tool_error(
+                f"openpyxl on line {line} would run inside QGIS, where it "
+                "crashes QGIS. Nothing was run.",
+                "INVALID_ARGS", hint="openpyxl_in_qgis", executed=False, line=line)
+        line = analysis.spatial_index_line
+        if line is not None:
+            return {
+                **tool_error(f"QgsSpatialIndex is given a list on line {line}, which "
+                             f"raises TypeError: none of its overloads takes one. Nothing was run.",
+                             "INVALID_ARGS"),
+                "executed": False,
+                "api": dict(_SPATIAL_INDEX_HINT),
+            }
         missing = []
-        for name, lineno in _subscripted_layer_names(tree):
+        for name, lineno in analysis.layer_lookups:
             if not QgsProject.instance().mapLayersByName(name):
                 missing.append((name, lineno))
         if missing:
@@ -683,6 +611,28 @@ def _inside_a_word(wanted: str, name: str) -> bool:
         if at == 0 or name[at - 1] == "_" or name[at].isupper():
             return False
         found, start = True, at + 1
+
+
+def _failure(exc: BaseException) -> dict:
+
+
+
+    coded = carried_code(exc)
+    hint = coded.hint if coded is not None else ""
+    facts = isolated_code.plain_facts(coded.facts) if isinstance(hint, str) and hint else {}
+    name = getattr(exc, "name", None) if isinstance(exc, NameError) else None
+    try:
+        api = _api_help(exc)
+        api = str.__str__(api) if isinstance(api, str) else json.loads(json.dumps(api, default=str))
+    except Exception:  # noqa: BLE001
+        api = ""
+    try:
+        text = str(exc)
+    except Exception:  # noqa: BLE001
+        text = ""
+    return {"type": str.__str__(type(exc).__name__), "text": str.__str__(text),
+            "name": str.__str__(name) if isinstance(name, str) else "",
+            "hint": str.__str__(hint) if isinstance(hint, str) else "", "facts": facts, "api": api}
 
 
 def _api_help(exc: Exception) -> dict | str:

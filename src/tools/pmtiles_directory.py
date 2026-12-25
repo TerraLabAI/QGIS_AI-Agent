@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import bisect
 import concurrent.futures
-import gzip
 import math
 import struct
+import threading
 import urllib.error
 import urllib.request
 import zlib
@@ -31,6 +31,10 @@ HEADER_BYTES = 127
 MAX_TILES = 1 << 16
 
 MAX_LEAF_BYTES = 8 * 1024 * 1024
+
+
+MAX_INFLATED_BYTES = 64 * 1024 * 1024
+_MAX_LEVELS = 4
 _TIMEOUT = 20
 
 _GZIP = 2
@@ -167,8 +171,21 @@ def bytes_under(url: str, head: bytes, bbox: list, zoom: int) -> int | None:
     if compression not in (_GZIP, _NONE):
         return None
 
+    inflated = [0]
+    lock = threading.Lock()
+
     def directory(raw: bytes) -> list[tuple[int, int, int, int]]:
-        return _entries(gzip.decompress(raw) if compression == _GZIP else raw)
+
+        if compression == _GZIP:
+            inflater = zlib.decompressobj(wbits=31)
+            raw = inflater.decompress(raw, MAX_INFLATED_BYTES + 1)
+            if not inflater.eof:
+                raise ValueError("a directory inflates past what this read holds, or is cut")
+        with lock:
+            inflated[0] += len(raw)
+            if inflated[0] > MAX_INFLATED_BYTES:
+                raise ValueError("the directories inflate past what this read holds")
+        return _entries(raw)
 
     x0, x1, y0, y1 = _tile_range(bbox, zoom)
     if x0 > x1 or y0 > y1:
@@ -186,7 +203,11 @@ def bytes_under(url: str, head: bytes, bbox: list, zoom: int) -> int | None:
         if root_offset + root_length > len(head):
             return None
         level = [(directory(head[root_offset:root_offset + root_length]), _zoom_base(zoom + 1))]
+        depth = 0
         while level:
+            depth += 1
+            if depth > _MAX_LEVELS:
+                return None
             leaves: list[tuple[int, int, int]] = []
             for entries, end_all in level:
                 n_entries = len(entries)
@@ -196,6 +217,8 @@ def bytes_under(url: str, head: bytes, bbox: list, zoom: int) -> int | None:
                         j = bisect_left(wanted, first)
                         if j == len(wanted) or wanted[j] >= end:
                             continue
+                        if length <= 0:
+                            return None
                         fetched += length
                         if fetched > MAX_LEAF_BYTES:
                             return None

@@ -30,6 +30,7 @@ from ..core import (
 from ..core import code_effects as ce
 from ..core.checkpoints import KIND_BEFORE
 from ..core.context import stamp_thread
+from ..core.host_platform import is_remote_path
 from ..core.log_scrub import scrub_result
 from ..core.logger import log_warning
 from ..core.protocol import ClientErrorCode as Err
@@ -49,7 +50,6 @@ from ..tools import code_tripwire, guards
 from .executor_code import CODE_TOOL, tr
 from .run_report import (
     MAX_CALL_WARNINGS,
-    MAX_OUTPUT_FILES,
     MAX_TRANSFORMATIONS,
     call_warnings,
     result_files,
@@ -253,7 +253,11 @@ class _ExecutorDeliver:
             del kept[MAX_TRANSFORMATIONS:]
             if isinstance(result, dict):
                 result["datum_transformations"] = [
-                    {key: entry[key] for key in ("layer", "from", "to", "operation", "accuracy_m", "candidates")}
+                    {
+                        **{key: entry[key] for key in ("layer", "from", "to", "operation", "accuracy_m", "candidates")},
+                        **({key: entry[key] for key in ("is_ballpark", "missing_grid", "missing_grids")
+                            if entry.get(key)}),
+                    }
                     for entry in chosen[:MAX_TRANSFORMATIONS]]
 
 
@@ -267,7 +271,7 @@ class _ExecutorDeliver:
 
             created = result.pop(code_tripwire.CREATED_KEY, None)
             if isinstance(created, list) and run_id not in self._cancelled:
-                created = [str(path) for path in created if isinstance(path, str)]
+                created = [path for path in created if isinstance(path, str) and not is_remote_path(path)]
                 folded = self._keep_one_page(run_id, created)
                 if folded:
                     result = same_page.rewrite_paths(result, folded)
@@ -276,9 +280,6 @@ class _ExecutorDeliver:
             if result.get("needs_permission") and run_id not in self._cancelled:
                 self._code_tripped(call, result)
                 return
-
-
-            self._code_release(call)
         elif (isinstance(result, dict) and result.get("needs_permission") and not call.get("card_allowed")
               and getattr(self._registry.get_tool(name), "reads_first", False) and run_id not in self._cancelled):
             self._tool_tripped(call, result)
@@ -420,9 +421,13 @@ class _ExecutorDeliver:
                 kept = self._call_warnings.setdefault(run_id, [])
                 most = tuning.ceiling("run_report_max_call_warnings", MAX_CALL_WARNINGS, 5)
                 kept.extend(found[:max(0, most - len(kept))])
+
+
+        created = [path for path in call.get("creates") or () if not is_remote_path(path) and os.path.isfile(path)]
         if name != CODE_TOOL and isinstance(result, dict):
-            folded = self._keep_one_page(run_id, [path for path in call.get("creates") or () if os.path.isfile(path)])
+            folded = self._keep_one_page(run_id, created)
             if folded:
+                created = [path for path in created if path not in folded]
                 result = same_page.rewrite_paths(result, folded)
                 result["page_kept"] = same_page.kept_fact(folded)
                 args = same_page.rewrite_paths(args, folded)
@@ -454,20 +459,19 @@ class _ExecutorDeliver:
         if written:
             self._written.setdefault(run_id, []).extend(written)
 
-        created = [path for path in call.get("creates") or () if os.path.isfile(path)]
-        if created:
-            self._note_own_files(run_id, created)
+
+        if not call.get("moves_users_layer"):
+            self._note_own_files(run_id, created + list(call.get("creates_tables") or ()))
 
 
         security.note_own_paths(list(written or ()) + created)
 
 
-        declared = result_files(shown)
+        declared = result_files(shown, self._output_files.get(run_id, ()))
         if declared:
-            kept = self._output_files.setdefault(run_id, [])
-            known = {entry["path"] for entry in kept}
-            kept.extend(entry for entry in declared[:MAX_OUTPUT_FILES] if entry["path"] not in known)
-            del kept[MAX_OUTPUT_FILES:]
+            if name == "export_layer" and isinstance(args, dict) and args.get("layer_name"):
+                declared = [{**entry, "copy_of": str(args["layer_name"])} for entry in declared]
+            self._output_files.setdefault(run_id, []).extend(declared)
         found = result_objects.result_objects(name, args, shown)
         if found:
             result_objects.merge(self._objects.setdefault(run_id, []), found)
@@ -489,12 +493,13 @@ class _ExecutorDeliver:
             self._snapshots[run_id] = snapshot
 
         scope = None if name == CODE_TOOL else [layer.id() for layer in resolve_layers(args)]
+
+
+        whole = name == CODE_TOOL or danger == Danger.DESTRUCTIVE
         with stalls.probe("snapshot.capture"):
             if snapshot.captured and scope:
                 snapshot.record_layers(scope)
-            started = time.monotonic()
-            if not snapshot.captured and snapshot.capture(layer_ids=scope, reuse=True):
-                self._note_capture(run_id, time.monotonic() - started)
+            if not snapshot.captured and snapshot.capture(layer_ids=scope, reuse=True, whole=whole):
                 thread_id = self._threads.get(run_id, "")
                 index = self.history.next_run_index(thread_id)
                 self._run_index[run_id] = index
@@ -502,6 +507,8 @@ class _ExecutorDeliver:
 
                 self.history.add(thread_id, KIND_BEFORE, run_id, index, snapshot,
                                  prompt=self._prompts.get(run_id, ""), fork=False)
+            if whole and snapshot.captured:
+                snapshot.copy_on_disk()
         with stalls.probe("snapshot.backups"):
             mutates = guards.mutates_data(name)
 
@@ -571,8 +578,15 @@ class _ExecutorDeliver:
     @staticmethod
     def _summary(name: str, result) -> str:
         if isinstance(result, dict):
-            if result.get("task_id") and str(result.get("status", "")).lower() == "running":
+            status = str(result.get("status", "")).lower()
+            if result.get("task_id") and status == "running":
                 return tr("running in the background (task {id})").format(id=result["task_id"])
+
+
+            error = result.get("error") if status in ("error", "failed") else None
+            if isinstance(error, str) and error.strip():
+                code = result.get("code")
+                return f"{code}: {error}" if isinstance(code, str) and code else error
             if result.get("_truncated"):
                 return tr("done, result cut to {n} characters").format(
                     n=int(result.get("total_chars", 0)) - int(result.get("cut_chars", 0)))
@@ -658,9 +672,9 @@ class _ExecutorDeliver:
 
 
                 files = ce.RANK[(plan or {}).get("granted", ce.D)] >= ce.RANK[ce.FW]
-                layer_ids += journal.watched_layer_ids(QgsProject.instance(), files)
             paths = written_paths(name, args, None)
-            return journal.before_call(QgsProject.instance(), layer_ids, paths, self._snapshots.get(run_id), files)
+            return journal.before_call(QgsProject.instance(), layer_ids, paths, self._snapshots.get(run_id), files,
+                                       watch_all=name == CODE_TOOL)
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Run log not started for {name}: {exc}")
             return None

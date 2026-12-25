@@ -21,7 +21,6 @@ from __future__ import annotations
 import math
 
 from qgis.core import (
-    Qgis,
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
     QgsFeature,
@@ -38,7 +37,7 @@ from ..core import tuning
 from ..core.feature_requests import feature_request, first_feature
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
-from ._layers import layer_not_found, resolve_layer, unique_layer_name
+from ._layers import invalid_layer_error, layer_not_found, resolve_layer, unique_layer_name
 
 
 
@@ -102,7 +101,8 @@ def _reference_azimuth(args: dict, calc_crs):
     if reference is None:
         return None, layer_not_found(str(args["reference_layer"]))
     if not isinstance(reference, QgsVectorLayer) or \
-            QgsWkbTypes.geometryType(reference.wkbType()) != enum_member(Qgis, "GeometryType", "Line"):
+            QgsWkbTypes.geometryType(reference.wkbType()) != enum_member(
+                QgsWkbTypes, "GeometryType", "LineGeometry"):
         return None, tool_error(f"'{reference.name()}' is not a line layer.", "INVALID_ARGS",
                                 hint="parcel_cut_direction")
     ids = reference.selectedFeatureIds()
@@ -187,7 +187,8 @@ def _calc_crs(layer_crs):
 
     if layer_crs.isGeographic():
         return None, 1.0
-    factor = QgsUnitTypes.fromUnitToUnitFactor(layer_crs.mapUnits(), enum_member(Qgis, "DistanceUnit", "Meters"))
+    factor = QgsUnitTypes.fromUnitToUnitFactor(layer_crs.mapUnits(), enum_member(
+        QgsUnitTypes, "DistanceUnit", "DistanceMeters"))
     return layer_crs, factor * factor
 
 
@@ -195,8 +196,11 @@ def _split_parcel(args: dict) -> dict:
     layer = resolve_layer(str(args.get("layer") or ""))
     if layer is None:
         return layer_not_found(str(args.get("layer") or ""))
+    invalid = invalid_layer_error(layer)
+    if invalid is not None:
+        return invalid
     if not isinstance(layer, QgsVectorLayer) or QgsWkbTypes.geometryType(layer.wkbType()) != enum_member(
-        Qgis, "GeometryType", "Polygon"
+        QgsWkbTypes, "GeometryType", "PolygonGeometry"
     ):
         return tool_error(f"'{layer.name()}' is not a polygon layer.", "INVALID_ARGS")
     parts, lot_area = args.get("parts"), args.get("lot_area")

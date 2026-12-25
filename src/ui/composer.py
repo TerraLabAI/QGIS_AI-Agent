@@ -47,7 +47,7 @@ from qgis.core import (
     QgsProject,
 )
 from qgis.PyQt.QtCore import QEvent, QLocale, QMimeData, QSize, Qt, QTimer, QUrl, pyqtSignal
-from qgis.PyQt.QtGui import QColor, QImage, QTextCharFormat, QTextCursor
+from qgis.PyQt.QtGui import QColor, QImage, QKeySequence, QTextCharFormat, QTextCursor
 from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 from qgis.PyQt.QtWidgets import (
     QFileDialog,
@@ -65,7 +65,7 @@ from ..core import telemetry_events as ev
 from ..core.layer_mime import ChipRow, layer_chip, layer_ids_from_mime, live_layer_chips, mime_has_layers
 from ..core.privacy_notice import has_accepted_privacy_notice
 from ..core.prompt_quality import NOT_A_TASK, TOO_SHORT, check_prompt
-from ..core.qt_compat import one_shot, qt_deleted
+from ..core.qt_compat import file_dialog_options, one_shot, qt_deleted
 from ..core.settings import account_tag
 from .attach_card import TILE_GLYPH, AttachCard
 from .attach_menu import AttachPopover
@@ -91,12 +91,13 @@ from .geo_paste import capabilities_url, count_layers, paste_card, place, read_p
 from .icons import icon_for, paper_of, pixmap_for
 from .layer_card import LayerCard
 from .layer_icons import layer_name, resolve_layer
-from .library.dialog import HOME_KEY, SOURCES_KEY, ExamplesDialog
+from .library.dialog import HOME_KEY, SKILLS_KEY, SOURCES_KEY, ExamplesDialog
 from .mention_search import live_mentions
 from .permission_chip import PermissionChip
 from .prompt_notice import PromptNotice
+from .row_fit import names_given_up
 from .selection_line import SelectionLine
-from .shared import exec_dialog, settle_hover
+from .shared import exec_dialog, settle_hover, tr
 from .style import (
     _BTN_GHOST,
     _BTN_SEND,
@@ -152,13 +153,7 @@ _ROW_PAD_X = SPACE_OUTER
 _CHIP_GAP = SPACE_TIGHT
 
 
-_ROW_MIN_GAP = 12
-
-
 EMPTY_CHAT_GAP = 8
-
-
-_ROW_HYSTERESIS = 16
 _ATTACH_PX = 28
 _ATTACH_GLYPH = 18
 
@@ -259,6 +254,8 @@ class Composer(QFrame):
     upsell_shown = pyqtSignal(str)
     upgrade_requested = pyqtSignal(str)
     example_chosen = pyqtSignal(str)
+
+    settings_page_requested = pyqtSignal(str)
     reconnect_requested = pyqtSignal()
 
     def __init__(self, parent=None):
@@ -285,7 +282,7 @@ class Composer(QFrame):
 
         self._effort_locked = False
 
-        self._compact_controls = 0
+        self._names_shut = 0
         self._last_sent = ""
 
 
@@ -365,12 +362,14 @@ class Composer(QFrame):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(SPACE_OUTER)
 
-        self._attach_btn = _AttachButton(
-            self,
-            self.tr("Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture."))
+        library = " · ".join((tr("Examples"), tr("Data sources"), tr("Skills")))
+        paste = QKeySequence("Ctrl+V").toString(QKeySequence.SequenceFormat.NativeText)
+        attach = self.tr("Add files or layers. Drag a layer from the Layers panel; {keys} pastes a picture.")
+        self._attach_btn = _AttachButton(self, library + "\n" + attach.format(keys=paste))
 
 
 
+        self._attach_btn.setAccessibleDescription(self._attach_btn.toolTip())
         self._attach_btn.clicked.connect(self.open_attach)
         row.addWidget(self._attach_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
@@ -438,6 +437,8 @@ class Composer(QFrame):
         self._dictation_ui = ComposerDictation(self, row, col, self._input, self._send_btn)
         QWidget.setTabOrder(self._effort_chip, self._dictation_ui.button)
         self._suggest_ui = ComposerSuggest(self, self._input)
+        self.chips_changed.connect(self._suggest_ui.sync)
+        self.attachments_changed.connect(self._suggest_ui.sync)
 
         self._hint = QLabel(self)
         self._hint.setStyleSheet(_HINT_QSS)
@@ -469,6 +470,12 @@ class Composer(QFrame):
         super().resizeEvent(event)
         self._sync_controls()
 
+    def event(self, event):  # noqa: N802
+
+        if event.type() == QEvent.Type.LayoutRequest:
+            self._sync_controls()
+        return super().event(event)
+
     def _chip_width(self, chip, compact: bool) -> int:
 
 
@@ -497,26 +504,28 @@ class Composer(QFrame):
 
 
 
+
         margins = self.layout().contentsMargins() if self.layout() is not None else self.contentsMargins()
         room = self.width() - margins.left() - margins.right()
         if room <= 0:
             return
-        perm, effort = self._permission_chip, self._effort_chip
 
 
 
-        need = (_ATTACH_PX + self._chip_width(perm, False) + _ROW_MIN_GAP
-                + self._chip_width(effort, False) + 2 * _SEND_SIZE + 5 * SPACE_OUTER)
+
+        fixed = _ATTACH_PX + _CHIP_GAP + 2 * SPACE_OUTER + _SEND_SIZE
+        if not self._dictation_ui.button.isHidden():
+            fixed += _SEND_SIZE + SPACE_OUTER
+
+        chips = [self._effort_chip, self._permission_chip]
         if not self._folder_chip.isHidden():
-            need += self._folder_chip.width_for(False) + SPACE_OUTER
-        margin = _ROW_HYSTERESIS if self._compact_controls else 0
-        compact = not self._empty_chat or need + margin > room
-        if compact == bool(self._compact_controls):
-            return
-        self._compact_controls = int(compact)
-        perm.set_compact(compact)
-        effort.set_compact(compact)
-        self._folder_chip.set_compact(compact)
+            chips.insert(0, self._folder_chip)
+            fixed += SPACE_OUTER
+        widths = [(self._chip_width(chip, False), self._chip_width(chip, True)) for chip in chips]
+        shut = names_given_up(room - fixed, widths, self._names_shut)
+        self._names_shut = shut
+        for index, chip in enumerate(chips):
+            chip.set_compact(index < shut)
 
     def text(self) -> str:
 
@@ -680,10 +689,13 @@ class Composer(QFrame):
         if thread_id is None:
             self._save_draft()
             self._draft_between = True
+            self._suggest_ui.refresh()
             return
         key = str(thread_id) or drafts.NEW_CHAT
         between, self._draft_between = self._draft_between, False
         if key == self._draft_key and tag == self._draft_tag:
+            if between:
+                self._suggest_ui.refresh()
             return
         if between:
             self._draft_tag, self._draft_key = tag, key
@@ -736,6 +748,23 @@ class Composer(QFrame):
         self._sync_controls()
 
 
+    def set_command_provider(self, provider, run) -> None:
+
+
+
+
+        self._input.set_command_provider(provider)
+        self._input.command_picked.connect(lambda key: QTimer.singleShot(0, lambda: run(key)))
+
+    def add_files(self) -> None:
+        self._on_add_files()
+
+    def attach_layer(self) -> None:
+        self._input.begin_layer_mention()
+
+    def has_layers(self) -> bool:
+        return self._input.has_layers()
+
     def set_mention_provider(self, provider) -> None:
 
         self._input.set_mention_provider(provider)
@@ -783,6 +812,7 @@ class Composer(QFrame):
         if not flipped:
             return
         self._input.setReadOnly(self._blocked or locked)
+        self._suggest_ui.sync()
         self._attach_btn.setEnabled(not (self._blocked or locked))
         self._paint_send()
         self._sync_send_enabled()
@@ -941,42 +971,29 @@ class Composer(QFrame):
         dialog.example_chosen.connect(self.example_chosen.emit)
         return dialog
 
-    def open_examples(self, connector: str = "") -> None:
-
-
-
-
-
-
-
-
-
-        if self._blocked:
-            return
-        dialog = self.examples_dialog()
-        if connector:
-            dialog.open_connector(str(connector))
-        try:
-            exec_dialog(dialog)
-        finally:
-
-
-
-
-            if not qt_deleted(dialog):
-                dialog.deleteLater()
+    def open_examples(self, connector: str = "", opened_from: str = "composer") -> None:
+        self._open_library(SOURCES_KEY if connector else HOME_KEY, opened_from, connector)
 
     def open_data_sources(self, opened_from: str = "composer") -> None:
+        self._open_library(SOURCES_KEY, opened_from)
 
+    def open_skills(self) -> None:
+
+        self._open_library(SKILLS_KEY)
+
+    def _open_library(self, place: str, opened_from: str = "composer", connector: str = "") -> None:
         if self._blocked:
             return
-
-        dialog = self.examples_dialog(SOURCES_KEY, opened_from)
+        dialog = self.examples_dialog(place, opened_from)
         try:
+            if connector:
+                dialog.open_connector(str(connector))
             exec_dialog(dialog)
         finally:
             if not qt_deleted(dialog):
                 dialog.deleteLater()
+            if not qt_deleted(self) and self.isVisible():
+                self.focus_input()
 
     def add_prompt(self, text: str, chip=None, marks=()) -> None:
 
@@ -994,30 +1011,52 @@ class Composer(QFrame):
 
 
 
+
         mention = dict(chip) if isinstance(chip, dict) and chip.get("value") else None
-        draft = self.text().strip()
-        if mention is None:
-            base = 0
-            if not draft:
-                self.set_text(text)
-            elif text:
-                base = len(self._input.text()) + 2
-                self._input.append_text("\n\n" + text, at_end=True)
-            if text and marks:
-                self._input.restore_chips([dict(m, at=m["at"] + base) for m in marks
-                                           if isinstance(m, dict) and isinstance(m.get("at"), int)])
-        else:
-            if not draft:
-                self.set_text("")
-            else:
-                self._input.append_text("\n\n", at_end=True)
-            self.pin_mention(mention)
-            self.append_text(text)
+        if mention and self._input.has_chip(str(mention.get("kind") or ""), str(mention["value"])):
+            mention = None
         files = chip.get("attach") if isinstance(chip, dict) else None
+        marks = marks or (chip.get("marks") if isinstance(chip, dict) else None) or ()
+        pending = []
+
         for path in files if isinstance(files, list) else ():
+            if any(_same_attachment(item.get("path"), path) for item in self._items + pending):
+                continue
+            if len(pending) >= self.room_left():
+                self.show_warning(self.tr("You can attach up to {n} items.").format(n=MAX_ATTACHMENTS))
+                return
             item = attachment_from_path(str(path))
-            if item:
-                self.add_attachment(item)
+            if not item:
+                self.show_warning(self._rejection_line([], [os.path.basename(str(path))], 0))
+                return
+            pending.append(item)
+        if self._pending_send and (text or mention or pending):
+
+            self._pending_send = False
+            self._passing_line_over()
+        if text or mention:
+            cursor = self._input.textCursor()
+            cursor.beginEditBlock()
+            try:
+                if not self.text().strip():
+                    cursor.select(cursor.SelectionType.Document)
+                    cursor.removeSelectedText()
+                cursor.movePosition(cursor.MoveOperation.End)
+                self._input.setTextCursor(cursor)
+                if cursor.position():
+                    self.append_text("\n\n")
+                if mention:
+                    self.pin_mention(mention)
+
+                base = self._input.textCursor().position()
+                self.append_text(text)
+                if marks:
+                    self._input.restore_chips([dict(m, at=m["at"] + base) for m in marks
+                                               if isinstance(m, dict) and isinstance(m.get("at"), int)])
+            finally:
+                cursor.endEditBlock()
+        for item in pending:
+            self.add_attachment(item)
         self.focus_input()
 
     def attach_popover(self) -> AttachPopover:
@@ -1026,7 +1065,9 @@ class Composer(QFrame):
             self._attach = AttachPopover(self)
             self._attach.add_files_requested.connect(self._on_add_files)
             self._attach.add_layer_requested.connect(self._input.begin_layer_mention)
+            self._attach.examples_requested.connect(self.open_examples)
             self._attach.sources_requested.connect(self.open_data_sources)
+            self._attach.skills_requested.connect(self.open_skills)
             self._attach.installEventFilter(self)
         return self._attach
 
@@ -1063,11 +1104,15 @@ class Composer(QFrame):
 
         return max(0, MAX_ATTACHMENTS - len(self._items))
 
+    def _can_attach(self) -> bool:
+        if self.room_left():
+            return True
+        self.show_hint(self.tr("You can attach up to {n} items.").format(n=MAX_ATTACHMENTS))
+        return False
+
     def add_attachment(self, item: dict) -> bool:
-        if (not isinstance(item, dict) or item.get("kind") not in ("image", "file", "document")
-                or len(self._items) >= MAX_ATTACHMENTS):
-            if len(self._items) >= MAX_ATTACHMENTS:
-                self.show_hint(self.tr("You can attach up to {n} items.").format(n=MAX_ATTACHMENTS))
+        if (not self._can_attach() or not isinstance(item, dict)
+                or item.get("kind") not in ("image", "file", "document")):
             return False
         path = item.get("path")
 
@@ -1095,6 +1140,8 @@ class Composer(QFrame):
     def add_image(self, image: QImage, name: str = "image.png") -> bool:
         if image is None or image.isNull():
             self.show_hint(self.tr("No image in the clipboard."))
+            return False
+        if not self._can_attach():
             return False
         item = pasted_image_attachment(image, name)
         return self.add_attachment(item) if item else False
@@ -1384,6 +1431,7 @@ class Composer(QFrame):
             self._remove_paste_card(paste)
 
     def _paste_changed(self) -> None:
+        self._suggest_ui.sync()
         self._sync_send_enabled()
         self._on_draft_edit()
 
@@ -1502,11 +1550,8 @@ class Composer(QFrame):
         QTimer.singleShot(0, self._pick_files)
 
     def _pick_files(self) -> None:
-
-
-        extra = {"options": QFileDialog.Option.DontUseNativeDialog} if sys.platform == "win32" else {}
         paths, _filter = QFileDialog.getOpenFileNames(
-            self, self.tr("Add files from your computer"), "", any_filter(), **extra
+            self, self.tr("Add files from your computer"), "", any_filter(), **file_dialog_options()
         )
         if qt_deleted(self):
             return
@@ -1527,7 +1572,8 @@ class Composer(QFrame):
         self._sync_effort_run_lock()
         if self._running:
             self._suggest_ui.forget_prediction()
-            self._suggest_ui.forget_rows()
+        else:
+            self._suggest_ui.sync()
         self._apply_placeholder()
 
     def is_running(self) -> bool:
@@ -1548,6 +1594,7 @@ class Composer(QFrame):
 
         self._queued = max(0, int(count))
         self._queue_full = self._queued >= int(cap)
+        self._suggest_ui.sync()
         self._paint_send()
         self._sync_send_enabled()
 
@@ -1560,6 +1607,7 @@ class Composer(QFrame):
         self._blocked = bool(blocked)
         self._blocked_placeholder = placeholder or ""
         self._input.setReadOnly(self._blocked or self._effort_locked)
+        self._suggest_ui.sync()
         self._apply_placeholder()
         self._attach_btn.setEnabled(not (self._blocked or self._effort_locked))
         self._permission_chip.setEnabled(not self._blocked)
@@ -1601,6 +1649,8 @@ class Composer(QFrame):
         elif not self._offline:
             self._offline_grace.stop()
         self._conn_state = str(state or ("offline" if offline else "online"))
+        if was_offline != self._offline:
+            self._suggest_ui.sync()
         if self._send_btn.property("offline") != self._offline:
             self._send_btn.setProperty("offline", self._offline)
             repolish(self._send_btn)
@@ -1639,6 +1689,7 @@ class Composer(QFrame):
 
         if not self._offline:
             return
+        self._sync_send_enabled()
         self._paint_send()
         if self._pending_send and not self._in_offline_grace():
             self.show_warning(self._offline_line(), sticky=True, focus=False)
@@ -1688,7 +1739,9 @@ class Composer(QFrame):
 
     def suggest_quiet(self) -> bool:
 
-        return self._running or self._blocked or self._offline or bool(self._pastes) or self._dictation_ui.active
+        return (self._blocked or self._offline or self._pending_send or self._draft_busy or self._draft_between
+                or self._effort_locked or self._dictation_ui.active or bool(self._pastes or self._items or self._chips)
+                or bool(self._queued) or (self._running and not self.text().strip()))
 
     def dictation_blocked(self) -> bool:
         return self._blocked
@@ -1713,6 +1766,7 @@ class Composer(QFrame):
 
     def dictation_state_changed(self) -> None:
         on_clip = self._dictation_ui.active
+        self._suggest_ui.sync()
 
         for control in (self._attach_btn, self._permission_chip, self._effort_chip):
             control.setVisible(not on_clip)
@@ -1739,21 +1793,21 @@ class Composer(QFrame):
             self._send_btn.setToolTip(self.tr("Stop and send what I said (Enter)"))
             self._send_btn.setAccessibleName(self.tr("Stop dictation and send"))
             return
-
-
-
-
-        paper = paper_of(self._send_btn)
-        disabled = paper
+        disabled = qcolor(INK_2)
         queue = self.queues()
         if self._send_btn.property("queue") != queue:
             self._send_btn.setProperty("queue", queue)
             repolish(self._send_btn)
         if queue:
             self._send_btn.setIcon(icon_for(self._send_btn, "lu.corner-down-left", _DISC_GLYPH, qcolor(INK)))
-            self._send_btn.setToolTip(
-                self.tr("The queue holds 5 messages. Send or remove one first.") if self._queue_full else
-                self.tr("Queue it for the next step (Enter)"))
+            if self._queue_full:
+                hint = self.tr("The queue holds 5 messages. Send or remove one first.")
+            elif self._input.sends_on_modifier():
+                keys = QKeySequence("Ctrl+Return").toString(QKeySequence.SequenceFormat.NativeText)
+                hint = f"{self.tr('Queue')} ({keys})"
+            else:
+                hint = self.tr("Queue it for the next step (Enter)")
+            self._send_btn.setToolTip(hint)
             self._send_btn.setAccessibleName(self.tr("Queue"))
         elif self._running:
 
@@ -1803,7 +1857,7 @@ class Composer(QFrame):
         if self._effort_locked:
             self._send_btn.setEnabled(True)
             return
-        if self._offline:
+        if self._offline and not self._in_offline_grace():
 
 
 
@@ -1820,7 +1874,9 @@ class Composer(QFrame):
 
     def _submit(self, *, check_quality: bool) -> None:
         if self._running:
-            if self.queues() and not self._queue_full:
+            if self.queues() and self._queue_full:
+                self.show_warning(self._send_btn.toolTip())
+            elif self.queues():
                 too_large = self._too_large()
                 if too_large:
                     self.show_warning(too_large)
@@ -1987,6 +2043,7 @@ class Composer(QFrame):
 
     def eventFilter(self, watched, event):  # noqa: N802
         if watched is self._input.sheet() and event.type() in (QEvent.Type.Show, QEvent.Type.Hide):
+            self._suggest_ui.sync()
             self.show_focus()
         elif watched is self._input:
             if event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):

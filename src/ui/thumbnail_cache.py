@@ -16,7 +16,8 @@ import tempfile
 from qgis.PyQt.QtGui import QImage
 from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 
-from ..core.host_platform import retry_file_op
+from ..core.background import run_off_thread
+from ..core.host_platform import remove_quietly, retry_file_op
 from ..core.policy import PLUGIN_CACHE_DIR
 from ..core.qt_compat import disconnect_quietly
 from .image_guard import read_bounded_image
@@ -78,23 +79,30 @@ def cached_thumbnail(url: str) -> QImage | None:
     return read_bounded_image(data, 16 * 1024 * 1024)
 
 
-def store_thumbnail(url: str, data: bytes) -> None:
-    path = thumbnail_cache_path(url)
+def _store_picture(path: str, data: bytes) -> bool:
+
+
+    directory = os.path.dirname(path)
     part = ""
     try:
-        os.makedirs(THUMBNAIL_CACHE_DIR, exist_ok=True)
-
-
-
-
-        handle_fd, part = tempfile.mkstemp(prefix=".thumb-", dir=THUMBNAIL_CACHE_DIR)
+        os.makedirs(directory, exist_ok=True)
+        handle_fd, part = tempfile.mkstemp(prefix=".thumb-", suffix=".part", dir=directory)
         with os.fdopen(handle_fd, "wb") as handle:
             handle.write(data)
-
-
-
         retry_file_op(os.replace, part, path)
+        return True
     except OSError:
         if part:
-            from ..core.host_platform import remove_quietly
             remove_quietly(part)
+        return False
+
+
+def cache_picture(path: str, data: bytes, done=None) -> None:
+
+    def finished(saved, error):
+        if done is not None:
+            done(bool(saved) and not error)
+
+    if run_off_thread("Save picture", lambda: _store_picture(path, data), finished) is None:
+
+        finished(False, "")

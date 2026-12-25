@@ -13,7 +13,6 @@
 
 
 
-
 from __future__ import annotations
 
 import contextlib
@@ -34,15 +33,6 @@ from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
 
 
 OPTIONAL_DEPENDENCIES = {
-    "earthengine": {
-        "package": "earthengine-api",
-        "import_name": "ee",
-        "unlocks": "Google Earth Engine tools",
-
-        "session_state": "earthengine_tools",
-
-        "words": "earthengine_card",
-    },
 
 
 
@@ -172,7 +162,6 @@ def _resolve_feature(args: dict):
 
 
 def _pip_failure_message(rc: int, log_tail: str) -> tuple[str, dict]:
-
 
 
 
@@ -501,19 +490,6 @@ def _qgis_capabilities() -> dict:
     return out
 
 
-def _session_state(spec: dict) -> dict:
-
-    name = spec.get("session_state")
-    if not name:
-        return {}
-    try:
-        import importlib
-
-        return dict(importlib.import_module(f"{__package__}.{name}").session_state())
-    except Exception as exc:  # noqa: BLE001
-        return {"state_unreadable": str(exc)[:160]}
-
-
 def _check(args: dict) -> dict:
     deps = []
     installed_count = 0
@@ -528,8 +504,7 @@ def _check(args: dict) -> dict:
             "unlocks": spec["unlocks"],
 
             "unlocks_hint": "dependency_unlocks",
-            **(_session_state(spec) if installed else {}),
-            **coded_fact(hint="dependency_post_install", variant=spec.get("words", feature), package=spec["package"],
+            **coded_fact(hint="dependency_post_install", variant=feature, package=spec["package"],
                          import_name=spec["import_name"]),
         })
 
@@ -765,7 +740,6 @@ def _install_status(args: dict) -> dict:
         if t.get("hint"):
             out["hint"] = t["hint"]
     if t["status"] == "complete":
-        words = OPTIONAL_DEPENDENCIES.get(t["feature"], {}).get("words", t["feature"])
-        out.update(coded_fact(hint="dependency_post_install", variant=words, package=t["package"],
+        out.update(coded_fact(hint="dependency_post_install", variant=t["feature"], package=t["package"],
                               import_name=t["import_name"]))
     return out

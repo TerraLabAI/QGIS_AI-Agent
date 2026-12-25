@@ -483,10 +483,14 @@ def _json_download_links(payload) -> list:
                     if isinstance(value, str) and value.startswith(("http://", "https://"))])
 
 
-_JSONLD_RE = re.compile(r"<script[^<>]*application/ld\+json[^<>]*>", re.IGNORECASE)
+
+
+_SCRIPT_TAG_RE = re.compile(r"<script[^<>]*>", re.IGNORECASE)
+_JSONLD_TYPE_RE = re.compile(r"application/ld\+json", re.IGNORECASE)
 _SCRIPT_END_RE = re.compile(r"</script>", re.IGNORECASE)
 _LINK_TAG_RE = re.compile(r"<link\b[^<>]*>", re.IGNORECASE)
-_ANCHOR_TAG_RE = re.compile(r"<a\b[^<>]*href\s*=\s*[\"']([^\"'#<>]+)[\"'][^<>]*>", re.IGNORECASE)
+_ANCHOR_TAG_RE = re.compile(r"<a\b[^<>]*>", re.IGNORECASE)
+_HREF_RE = re.compile(r"href\s*=\s*[\"']([^\"'#<>]+)[\"']", re.IGNORECASE)
 _ANCHOR_END_RE = re.compile(r"</a>", re.IGNORECASE)
 _ATTR_RE = re.compile(r"([a-zA-Z:-]+)\s*=\s*[\"']([^\"']*)[\"']")
 _DATA_TYPES = ("application/geo+json", "application/vnd.geo+json", "application/json", "text/csv",
@@ -496,7 +500,7 @@ _RDF_RE = re.compile(r"<dcat:(?:downloadURL|accessURL)[^<>]*rdf:resource=[\"']([
 
 
 
-def _spans(page: str, opener, closer):
+def _spans(page: str, opener, closer, keep=None):
 
 
 
@@ -508,6 +512,9 @@ def _spans(page: str, opener, closer):
         start = opener.search(page, position)
         if start is None:
             return
+        if keep is not None and not keep(start.group(0)):
+            position = start.end()
+            continue
         end = closer.search(page, start.end())
         if end is None:
             return
@@ -525,7 +532,7 @@ def _page_distributions(final_url: str, page: str) -> list:
 
     page = page[:3_000_000]
     entries: list = []
-    for _tag, block in _spans(page, _JSONLD_RE, _SCRIPT_END_RE):
+    for _tag, block in _spans(page, _SCRIPT_TAG_RE, _SCRIPT_END_RE, _JSONLD_TYPE_RE.search):
         try:
             data = json.loads(block.strip())
         except ValueError:
@@ -551,8 +558,8 @@ def _page_distributions(final_url: str, page: str) -> list:
             fmt = attrs["type"].lower().rsplit("/", 1)[-1]
             entries.append(_entry_for(attrs.get("title", ""), urllib.parse.urljoin(final_url, _html.unescape(
                 attrs.get("href", ""))), {"geo+json": "geojson", "vnd.geo+json": "geojson"}.get(fmt, fmt)))
-    for tag, text in _spans(page, _ANCHOR_TAG_RE, _ANCHOR_END_RE):
-        url = urllib.parse.urljoin(final_url, _html.unescape(tag.group(1).strip()))
+    for tag, text in _spans(page, _ANCHOR_TAG_RE, _ANCHOR_END_RE, _HREF_RE.search):
+        url = urllib.parse.urljoin(final_url, _html.unescape(_HREF_RE.search(tag.group(0)).group(1).strip()))
         label = " ".join(re.sub(r"<[^<>]+>", " ", text).split())
         entries.append(_entry_for(label if links.extension(label) else "", url))
     return _ranked(entries)

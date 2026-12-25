@@ -51,9 +51,11 @@ from qgis.PyQt.QtCore import QBuffer, QIODevice
 
 from ..core import limits
 from ..core.context_layers import crs_units
+from ..core.layer_order import source_gone
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import tool_error
-from ._layers import resolve_layer
+from ._compat import enum_value
+from ._layers import resolve_layer, source_gone_error
 from .layer_files import discard_staged_write, publish_staged_write, release_layers_at_path, staging_path
 
 
@@ -196,7 +198,8 @@ def _drawing_every_feature(layer, source, copy, request: QgsFeatureRequest):
 
 def _export_source(layer, selected_only: bool, polygons_as_lines: bool):
 
-    is_polygon = QgsWkbTypes.geometryType(layer.wkbType()) == enum_member(Qgis, "GeometryType", "Polygon")
+    is_polygon = QgsWkbTypes.geometryType(layer.wkbType()) == enum_member(
+        QgsWkbTypes, "GeometryType", "PolygonGeometry")
     lines = polygons_as_lines and is_polygon
     request = QgsFeatureRequest()
     if selected_only:
@@ -275,6 +278,8 @@ def export_dxf(layer, path: str, args: dict) -> dict:
     if asked and codec is None:
         return tool_error(
             f"'{asked}' is not a DXF code page.", "INVALID_ARGS", hint="cad_encoding_unknown")
+    if source_gone(layer):
+        return source_gone_error(layer)
     selected_only = bool(args.get("selected_only", False))
     count = layer.selectedFeatureCount() if selected_only else layer.featureCount()
     if selected_only and count == 0:
@@ -306,6 +311,8 @@ def export_dxf(layer, path: str, args: dict) -> dict:
         if not isinstance(other, QgsVectorLayer):
             return tool_error(f"'{name}' is not a vector layer of this project.", "INVALID_ARGS",
                               hint="cad_extra_layer_missing", layer=str(name))
+        if source_gone(other):
+            return source_gone_error(other)
         if other.id() != layer.id() and all(other.id() != seen.id() for seen in extras):
             extras.append(other)
     count += sum(other.featureCount() for other in extras)
@@ -330,13 +337,12 @@ def export_dxf(layer, path: str, args: dict) -> dict:
     dxf.addLayers(drawn)
     scale = _symbology_scale()
     dxf.setSymbologyScale(scale)
-    dxf.setSymbologyExport(enum_member(Qgis, "FeatureSymbologyExport", "PerFeature"))
+    dxf.setSymbologyExport(enum_value((Qgis, "FeatureSymbologyExport.PerFeature"), (QgsDxfExport, "FeatureSymbology")))
     dxf.setDestinationCrs(crs)
     dxf.setForce2d(False)
 
 
     bounds = QgsRectangle()
-    bounds.setNull()
     for part in drawn:
         part_extent = part.layer().extent()
         if part.layer().crs() != crs and crs.isValid():

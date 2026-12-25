@@ -60,26 +60,34 @@ def partitions(prompt: str, rule: dict) -> bool:
                for word in words)
 
 
-def rle_rows(rle, width: int, height: int):
+def _mask_window(rle, width: int, height: int) -> tuple | None:
 
 
     tokens = rle.split() if isinstance(rle, str) else list(rle or ())
     total = width * height
     runs = []
+    left, top, right, bottom = width, height, 0, 0
     for i in range(0, len(tokens) - 1, 2):
         start, count = int(tokens[i]) - 1, int(tokens[i + 1])
         if start < 0 or count <= 0 or start >= total:
             continue
-        runs.append((start, min(count, total - start)))
+        count = min(count, total - start)
+        row, x = divmod(start, width)
+        last = (start + count - 1) // width
+        top, bottom = min(top, row), max(bottom, last + 1)
+        if last == row:
+            left, right = min(left, x), max(right, x + count)
+        else:
+            left, right = 0, width
+        runs.append((row, x, count))
     if not runs:
         return None
-    first = min(start for start, _ in runs) // width
-    last = max(start + count - 1 for start, count in runs) // width
-    buffer = bytearray((last - first + 1) * width)
-    base = first * width
-    for start, count in runs:
-        buffer[start - base:start - base + count] = b"\x01" * count
-    return first, last - first + 1, bytes(buffer)
+    cols, rows = right - left, bottom - top
+    buffer = bytearray(rows * cols)
+    for row, x, count in runs:
+        offset = (row - top) * cols + x - left
+        buffer[offset:offset + count] = b"\x01" * count
+    return left, top, cols, rows, bytes(buffer)
 
 
 def _memory_ogr():
@@ -94,23 +102,27 @@ def polygon(rle, width: int, height: int, extent: tuple) -> QgsGeometry | None:
 
     from osgeo import gdal, ogr
 
-    rows = rle_rows(rle, width, height)
-    if rows is None:
+    window = _mask_window(rle, width, height)
+    if window is None:
         return None
-    first, count, data = rows
+    left, top, cols, rows, data = window
     xmin, ymin, xmax, ymax = extent
     px, py = (xmax - xmin) / width, (ymax - ymin) / height
-    raster = gdal.GetDriverByName("MEM").Create("", width, count, 1, gdal.GDT_Byte)
-    raster.SetGeoTransform((xmin, px, 0.0, ymax - first * py, 0.0, -py))
+    raster = gdal.GetDriverByName("MEM").Create("", cols, rows, 1, gdal.GDT_Byte)
+    raster.SetGeoTransform((xmin + left * px, px, 0.0, ymax - top * py, 0.0, -py))
     band = raster.GetRasterBand(1)
-    band.WriteRaster(0, 0, width, count, data)
+    band.WriteRaster(0, 0, cols, rows, data)
     source = _memory_ogr()
     layer = source.CreateLayer("mask", geom_type=ogr.wkbPolygon)
     layer.CreateField(ogr.FieldDefn("v", ogr.OFTInteger))
 
     gdal.Polygonize(band, band, layer, 0, [])
-    parts = [QgsGeometry.fromWkt(feature.GetGeometryRef().ExportToWkt()) for feature in layer]
-    parts = [part for part in parts if not part.isEmpty()]
+    parts = []
+    for feature in layer:
+        part = QgsGeometry()
+        part.fromWkb(bytes(feature.GetGeometryRef().ExportToWkb()))
+        if not part.isEmpty():
+            parts.append(part)
     if not parts:
         return None
     shape = QgsGeometry.unaryUnion(parts) if len(parts) > 1 else parts[0]
@@ -252,7 +264,7 @@ def _parts_of(whole: QgsGeometry, pool: list, rule: dict) -> list:
 
 
 def merge(objects: list, seam_min_dim: float, rule: dict | None = None, prompt: str = "",
-          pixel: float = 0.0, count: bool = True) -> list:
+          pixel: float = 0.0, count: bool = True, cancelled=lambda: False) -> list | None:
 
 
 
@@ -261,15 +273,20 @@ def merge(objects: list, seam_min_dim: float, rule: dict | None = None, prompt: 
 
 
     rule = {**merge_thresholds(None), **(rule or {})}
-    items = [_measured(item) for item in objects if not item["geometry"].isEmpty()]
-    if count:
-        crops: dict = {}
-        for item in items:
-            crops.setdefault(item.get("crop", 0), []).append(item)
-        items = [kept for crop in crops.values() for kept in _one_per_place(crop, rule)]
+    items, crops = [], {}
+    for number, item in enumerate(objects):
+        if number % 200 == 0 and cancelled():
+            return None
+        if not item["geometry"].isEmpty():
+            target = crops.setdefault(item.get("crop", 0), []) if count else items
+            target.append(_measured(item))
+    for crop in crops.values():
+        if cancelled():
+            return None
+        items.extend(_one_per_place(crop, rule))
+    crops.clear()
+
     index = QgsSpatialIndex()
-    for number, item in enumerate(items):
-        index.addFeature(number, item["box"])
     parent = list(range(len(items)))
 
     def root(i: int) -> int:
@@ -278,18 +295,22 @@ def merge(objects: list, seam_min_dim: float, rule: dict | None = None, prompt: 
             i = parent[i]
         return i
 
+
     for i, item in enumerate(items):
+        if i % 200 == 0 and cancelled():
+            return None
         for j in index.intersects(item["box"]):
-            if j <= i or root(i) == root(j):
-                continue
-            if _joined(item, items[j], seam_min_dim, rule):
-                parent[root(j)] = root(i)
+            if root(i) != root(j) and _joined(items[j], item, seam_min_dim, rule):
+                parent[root(i)] = root(j)
+        index.addFeature(i, item["box"])
     groups: dict = {}
     for i in range(len(items)):
         groups.setdefault(root(i), []).append(items[i])
     give_back = count and partitions(prompt, rule)
     out = []
     for members in groups.values():
+        if cancelled():
+            return None
         if len(members) == 1:
             out.append({"geometry": members[0]["geometry"], "score": members[0]["score"]})
             continue

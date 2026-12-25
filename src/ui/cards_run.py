@@ -33,8 +33,9 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.background import start_kept_thread
+from ..core.logger import log_warning
 from ..core.numbers import as_float
-from ..core.qt_compat import one_shot
+from ..core.qt_compat import one_shot, qt_deleted
 from .card_base import (
     _UNBOUNDED_PX,
     _Card,
@@ -377,6 +378,7 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
 
         self.group = str(group or "")
         self._grant = grant
+        self._chat_offered = _offers_chat(grant)
 
         self._preview = dict(preview) if isinstance(preview, dict) else {}
 
@@ -432,7 +434,11 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
             except RuntimeError:
                 pass
 
-        start_kept_thread(plan, name="ai-agent-seg-card")
+        try:
+            start_kept_thread(plan, name="ai-agent-seg-card")
+        except (RuntimeError, OSError) as exc:
+
+            log_warning(f"Detection estimate unavailable: {type(exc).__name__}")
 
     def _plan_ready(self, plan) -> None:
         if not plan or self.decision is not None or len(self._calls) != 1:
@@ -466,13 +472,17 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
         return self.decision is None and bool(self._open)
 
     def add_call(self, tool_call_id: str, sentence: str, args=None, name: str = "",
-                 addresses=None, group: str = "") -> bool:
+                 addresses=None, group: str = "", grant: str = "") -> bool:
 
 
         if (not self.group or str(group or "") != self.group or not self.is_open()
                 or tool_call_id in [c["id"] for c in self._calls]):
             return False
         self._remember(tool_call_id, sentence, args, name, addresses)
+
+        self._chat_offered = self._chat_offered and _offers_chat(grant)
+        if self._chat_btn is not None and not self._chat_offered:
+            self._chat_btn.hide()
         self._schedule_rebuild()
         return True
 
@@ -660,6 +670,7 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
         if self._proposal is not None:
             self._address_well = self._address_btn = self.code_block = None
             self._fields, self._editors, self._form, self._edit_btn = [], [], None, None
+            self._chat_btn = None
             self._body = self._build_proposal_body(self._proposal, first, reasons)
             self._tag_answers(self._answer_buttons)
             self._show_map_preview()
@@ -691,9 +702,18 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
         offers = offers.split()
         if "server" in offers:
             notes.append(self.tr("Changes the data on its server; Undo cannot bring it back"))
+        if "noundo" in offers:
+            notes.append(self.tr("Undo cannot bring back the file this replaces"))
         if "answer" in offers:
             notes.append(self.tr("Also covers this tool on the same layers in this answer") if "server" in offers
+
+                         else self.tr("Allow: later steps of this kind in this answer will not ask.")
+                         if self._chat_offered
                          else self.tr("Also covers the next calls of this kind in this answer"))
+        if self._chat_offered:
+            notes.append(self.tr("For this chat: later scripts that save files or layer edits will not ask. "
+                                 "Deleting still asks.") if first["name"] == "execute_code" else
+                         self.tr("For this chat: later steps of this kind will not ask. Deleting still asks."))
         if "folder" in offers and folder:
             notes.append(self.tr("Allow lets AI Agent read and write in {folder} for this project.").format(
                 folder=folder))
@@ -769,8 +789,14 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
                                   lambda: self._decide("deny")))
         self._allow_btn = _pill(self._button(self.tr("Allow"), _BTN_PRIMARY_PILL,
                                              lambda: self._decide("allow")))
-        answers = [(deny, "deny"), (self._allow_btn, "allow")]
+        self._chat_btn = _pill(self._button(self.tr("For this chat"), _BTN_GHOST_PILL,
+                                            lambda: self._decide("allow_chat"))) if self._chat_offered else None
+        answers = [(deny, "deny"), *([(self._chat_btn, "allow_chat")] if self._chat_btn else []),
+                   (self._allow_btn, "allow")]
         self._tag_answers(answers)
+
+        for (before, _), (after, _) in zip(answers, answers[1:]):
+            QWidget.setTabOrder(before, after)
 
 
         footer.set_widgets(self._edit_btn or self._code_open_btn or self._address_btn,
@@ -926,6 +952,9 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
             return
         showing = not self._form.isVisible()
         self._form.setVisible(showing)
+        if self._chat_btn is not None:
+
+            self._chat_btn.setVisible(not showing)
         if self._edit_btn is not None:
             self._edit_btn.setText(self.tr("Hide values") if showing else self.tr("Edit values"))
 
@@ -1020,7 +1049,7 @@ class PermissionCard(_Card, FoldMixin, MapProposalMixin):
         image_ask = getattr(self, "_image_ask", None)
         if image_ask is not None and decision != "deny":
             changed[self._open[0]] = {**changed.get(self._open[0], {}), **image_ask.edits()}
-        self.collapse(decision)
+        self.collapse("deny" if decision == "deny" else "allow")
 
 
 
@@ -1074,6 +1103,10 @@ _SERVER_SAYS_IT_BETTER = ("execute_code",)
 
 
 _SERVER_ADDS_TERMS = ("add_xyz_layer",)
+
+
+def _offers_chat(grant) -> bool:
+    return "chat" in str(grant or "").partition("\n")[0].split()
 
 
 def _asks_image(name: str, args) -> bool:
@@ -1158,6 +1191,10 @@ def run_ending(code: str, reason: str, fallback: str) -> tuple[str, str]:
         return (tr("QGIS stopped responding during a step."),
                 tr("The connection to QGIS dropped mid-step. Files written stay on disk; unsaved layers may be gone. "
                    "Reopen QGIS if needed, then Retry."))
+    if key == ("PLUGIN_GONE", "frozen"):
+        return (tr("QGIS stopped responding during a step and was closed. Your saved work is safe."),
+                tr("That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It "
+                   "may freeze QGIS again: try a smaller area or fewer layers."))
     if key == ("PLUGIN_GONE", "crashed"):
         return (tr("QGIS closed during a step. Your saved work is safe."),
                 tr("That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It "
@@ -1224,7 +1261,7 @@ def _first_sentence(text: str) -> tuple[str, str]:
 
 
 
-_NO_RETRY = {("PLUGIN_GONE", "crashed"), ("CONTEXT_TOO_LARGE", "context_too_large"),
+_NO_RETRY = {("PLUGIN_GONE", "crashed"), ("PLUGIN_GONE", "frozen"), ("CONTEXT_TOO_LARGE", "context_too_large"),
              ("INVALID_ARGS", "history_refused")}
 _NEW_CHAT = {("CONTEXT_TOO_LARGE", "context_too_large"), ("INVALID_ARGS", "history_refused")}
 
@@ -1297,14 +1334,15 @@ class ErrorCard(_Card):
                                                   lambda: self.undo_retry_requested.emit(self.run_id)))
             self._undo_retry.hide()
             row.addWidget(self._undo_retry)
+        if self._more_label is not None:
+            self._more_btn = self._button(self.tr("Details"), _BTN_QUIET_LINK, self._toggle_more)
+            row.addWidget(self._more_btn)
 
 
 
         if self.run_id:
-            row.addWidget(self._button(self.tr("Report"), _BTN_QUIET_LINK, self._on_report))
-        if self._more_label is not None:
-            self._more_btn = self._button(self.tr("Details"), _BTN_QUIET_LINK, self._toggle_more)
-            row.addWidget(self._more_btn)
+            self._report = self._button(self.tr("Report"), _BTN_QUIET_LINK, self._on_report)
+            row.addWidget(self._report)
         self._col.addWidget(actions_host)
 
     def _toggle_more(self) -> None:
@@ -1313,11 +1351,13 @@ class ErrorCard(_Card):
         self._more_btn.setText(self.tr("Hide details") if showing else self.tr("Details"))
 
     def _on_report(self) -> None:
+        self._report.setText(self.tr("Report"))
         try:
             from .feedback_dialog import show_feedback
             show_feedback(self, f"{self.message} {self.more}".strip(), self.run_id, entry="error_card")
         except Exception:  # noqa: BLE001
-            return
+            if not qt_deleted(self._report):
+                self._report.setText(f"{self.tr('Report')} · {tr('Failed')}")
 
     def _on_retry(self) -> None:
         self.retry_requested.emit(self.run_id)

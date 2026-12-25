@@ -20,6 +20,10 @@
 
 
 
+
+
+
+
 from __future__ import annotations
 
 import math
@@ -36,6 +40,10 @@ MAX_BARS = 8
 MAX_STEPS = 6
 MAX_COLS = 6
 MAX_ROWS = 12
+
+_PARAMS = {"Stat": ("label", "value", "sub"), "Bars": ("title",), "Bar": ("label", "value", "shown"),
+           "Col": ("name", "values", "kind"), "Tag": ("text", "tone"), "Callout": ("title", "text", "tone"),
+           "Step": ("title", "detail"), "Skill": ("name", "when")}
 TONES = ("neutral", "info", "success", "alert", "danger", "purple")
 _MAX_SOURCE = 20_000
 _MAX_DEPTH = 12
@@ -52,6 +60,13 @@ class Call:
 @dataclass
 class Ref:
     name: str
+
+
+@dataclass
+class _Named:
+
+    name: str
+    value: Any
 
 
 @dataclass
@@ -144,7 +159,7 @@ class _Reader:
                 return None
             if self.peek() == ("op", "("):
                 self.take("(")
-                return Call(value, self._list(")", depth))
+                return Call(value, self._args(value, depth))
             return Ref(value)
         if value == "[":
             return self._list("]", depth)
@@ -164,10 +179,32 @@ class _Reader:
             return obj
         raise _Syntax(str(value))
 
-    def _list(self, close: str, depth: int) -> list:
+    def _args(self, component: str, depth: int) -> list:
+
+
+        params = _PARAMS.get(component, ())
+        placed: dict = {}
+        unknown = []
+        for index, item in enumerate(self._list(")", depth, named=True)):
+            if not isinstance(item, _Named):
+                placed[index] = item
+            elif item.name in params:
+                placed.setdefault(params.index(item.name), item.value)
+            else:
+                unknown.append(item.value)
+        for value in unknown:
+            placed[next(i for i in range(len(placed) + 1) if i not in placed)] = value
+        return [placed.get(i) for i in range(max(placed, default=-1) + 1)]
+
+    def _list(self, close: str, depth: int, named: bool = False) -> list:
         items = []
         while self.peek() != ("op", close):
-            items.append(self.expr(depth + 1))
+            if named and self.peek()[0] == "id" and self.tokens[self.i + 1:self.i + 2] == [("op", "=")]:
+                name = self.take()[1]
+                self.take("=")
+                items.append(_Named(name, self.expr(depth + 1)))
+            else:
+                items.append(self.expr(depth + 1))
             if self.peek() == ("op", ","):
                 self.take(",")
             elif self.peek() != ("op", close):
@@ -206,12 +243,15 @@ def _logical_lines(source: str) -> list:
 def statements(source: str) -> dict:
 
     out: dict = {}
-    for line in _logical_lines(str(source or "")[:_MAX_SOURCE]):
-        line = line.strip()
-        if not line or line.startswith("//") or line.startswith("#"):
-            continue
+    text = str(source or "")
+    lines = [line for line in _logical_lines(text[:_MAX_SOURCE]) if line and not line.startswith(("//", "#"))]
+    for line in lines:
         try:
-            reader = _Reader(_tokens(line))
+            tokens = _tokens(line)
+
+            if len(lines) == 1 and len(text) <= _MAX_SOURCE and tokens[1:2] == [("op", "(")]:
+                tokens = [("id", "root"), ("op", "=")] + tokens
+            reader = _Reader(tokens)
             kind, name = reader.take()
             if kind != "id":
                 continue
@@ -370,6 +410,13 @@ def _block(call: Any) -> Block | None:
         items = [{"title": _text(_arg(s, 0)), "detail": _text(_arg(s, 1))} for s in _calls(_arg(call, 0), "Step")]
         items = [item for item in items if item["title"] or item["detail"]][:MAX_STEPS]
         return Block("Steps", items=items) if items else None
+    if name == "Skill":
+        lines = _arg(call, 2)
+        body = "\n".join(_text(line) for line in lines) if isinstance(lines, list) else _text(lines)
+        title = _text(_arg(call, 0))
+        if not (title and body.strip()):
+            return None
+        return Block("Skill", title=title, text=body.strip(), items=[{"when": _text(_arg(call, 1))}])
     return None
 
 
@@ -419,6 +466,8 @@ def to_text(block: Block) -> str:
     if block.kind == "Steps":
         return "\n".join(f"{i}. {s['title']}" + (f": {s['detail']}" if s["detail"] else "")
                          for i, s in enumerate(block.items, 1))
+    if block.kind == "Skill":
+        return "\n".join(part for part in (block.title, block.items[0]["when"], "", block.text) if part is not None)
     return ""
 
 

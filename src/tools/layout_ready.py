@@ -101,7 +101,7 @@ from qgis.PyQt.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath
 from qgis.PyQt.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem
 
 from ..core import limits, net
-from ..core.background import on_main_thread, run_on_main_thread
+from ..core.background import on_main_thread, run_cleanup_on_main_thread, run_on_main_thread
 from ..core.logger import log_warning
 from ..core.qt_compat import enum_member
 from . import raster_overviews
@@ -833,7 +833,7 @@ def wait(plan: dict, budget_s: float) -> dict:
     late = [picture["name"] for picture in pictures if not picture["done"].is_set()]
     if late or plan["stopped"]:
         plan["unfinished"] = sorted(set(late))
-        run_on_main_thread(_cancel, plan, timeout=10)
+        run_cleanup_on_main_thread(_cancel, plan, timeout=10)
     return plan
 
 
@@ -1325,7 +1325,7 @@ def plan_iterator(walker, dpi: int, flags=None) -> dict:
             run_on_main_thread(slice_, timeout=30)
     finally:
         if state["started"]:
-            run_on_main_thread(walker.end, timeout=30)
+            run_cleanup_on_main_thread(walker.end, timeout=30)
     return run_on_main_thread(launch, plan, timeout=30)
 
 
@@ -1363,13 +1363,19 @@ class _AtlasWalk:
         return [self._layout]
 
     def end(self) -> None:
-        if self._rendering:
-            self._atlas.endRender()
-        for item, mode, extent in self._driven:
-            item.setAtlasScalingMode(mode)
-            item.setExtent(extent)
-        self._layout = self._atlas = None
-        self._driven = []
+        try:
+            if self._rendering:
+                self._atlas.endRender()
+        finally:
+            self._rendering = False
+            self._layout = self._atlas = None
+            driven, self._driven = self._driven, []
+            for item, mode, extent in driven:
+                try:
+                    item.setAtlasScalingMode(mode)
+                    item.setExtent(extent)
+                except RuntimeError:  # nosec B112
+                    continue
 
 
 class _ReportWalk:
@@ -1396,9 +1402,12 @@ class _ReportWalk:
         return [layout] if layout is not None else []
 
     def end(self) -> None:
-        if self._rendering:
-            self._report.endRender()
-        self._report = None
+        try:
+            if self._rendering:
+                self._report.endRender()
+        finally:
+            self._rendering = False
+            self._report = None
 
 
 def _walked_for(key: str, walker, view: tuple, overviews):

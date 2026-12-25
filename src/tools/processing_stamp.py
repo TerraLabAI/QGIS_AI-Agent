@@ -17,12 +17,7 @@ from ..core.provenance import was_there
 _PROVENANCE_COMMAND_MAX = 2000
 
 
-def _stamp_provenance(layer, provenance: dict) -> None:
-
-
-
-
-
+def _stamp_provenance(layer, provenance: dict, *, worker_history: str = "") -> str:
 
 
 
@@ -36,20 +31,24 @@ def _stamp_provenance(layer, provenance: dict) -> None:
 
         from ..core.licence import ORIGIN_PROPERTY, credit_layer, modified_rights, write_derived
 
-        when = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-        algorithm = provenance.get("algorithm") or "a Processing algorithm"
-        command = str(provenance.get("command") or "")
-        if len(command) > _PROVENANCE_COMMAND_MAX:
-            command = command[:_PROVENANCE_COMMAND_MAX] + " ..."
+        line = worker_history
+        if not line:
+            when = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+            algorithm = provenance.get("algorithm") or "a Processing algorithm"
+            command = str(provenance.get("command") or "")
+            if len(command) > _PROVENANCE_COMMAND_MAX:
+                command = command[:_PROVENANCE_COMMAND_MAX] + " ..."
+            inputs = ", ".join(str(name) for name in provenance.get("inputs") or [])
+            line = (f"{when}: {algorithm}"
+                    + (f". Inputs: {inputs}" if inputs else "")
+                    + (f". Command: {command}" if command else ""))
         md = layer.metadata()
 
 
         own = any(str(text).strip() for text in md.licenses())
-        inputs = ", ".join(str(name) for name in provenance.get("inputs") or [])
-        md.addHistoryItem(f"{when}: {algorithm}"
-                          + (f". Inputs: {inputs}" if inputs else "")
-                          + (f". Command: {command}" if command else ""))
-        layer.setMetadata(md)
+        if not worker_history or line not in (md.history() or []):
+            md.addHistoryItem(line)
+            layer.setMetadata(md)
         layer.setCustomProperty(ORIGIN_PROPERTY, True)
         if own:
             credit_layer(layer)
@@ -60,8 +59,10 @@ def _stamp_provenance(layer, provenance: dict) -> None:
             write_derived(layer, list(provenance.get("parents") or []))
     except Exception as exc:  # noqa: BLE001
         log_warning(f"Provenance not written on {layer.name()}: {exc}")
-        return
-    write_metadata_to_file(layer, provenance.get("existed"))
+        return ""
+    if not worker_history:
+        write_metadata_to_file(layer, provenance.get("existed"))
+    return line
 
 
 def _gpkg_table(path: str) -> str:

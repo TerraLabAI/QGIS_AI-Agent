@@ -8,18 +8,20 @@ from __future__ import annotations
 
 import time
 import traceback
+from urllib.parse import urlsplit
 
 from qgis.PyQt.QtCore import QTimer
 
-from ..core import background, crash_note, datum_choice, net, protocol, security, stalls, tuning
+from ..core import background, crash_note, datum_choice, file_opens, net, protocol, security, stalls, tuning
 from ..core import code_effects as ce
-from ..core.layer_release import note_adopted_bytes, settle_adopted
+from ..core.layer_release import PROCESSING_TASKS, note_adopted_bytes, settle_adopted
 from ..core.logger import log, log_warning
 from ..core.protocol import ClientErrorCode as Err
 from ..core.protocol import Danger
+from ..core.qt_compat import qgis_iface
 from ..core.serialization import error_details
 from ..core.tool_registry import coded_fact
-from ..tools import code_runtime, isolated_code
+from ..tools import code_runtime
 from ..tools._layers import pinned_layer_gone
 from .executor_code import CODE_TOOL, tr
 
@@ -54,6 +56,28 @@ def _phase(call: dict, key: str, since: float) -> None:
 
     phases = call.setdefault("phase_ms", {})
     phases[key] = phases.get(key, 0) + max(0, int(round((time.perf_counter() - since) * 1000)))
+
+
+def _say_late_failure(call: dict, task_id: str) -> None:
+
+
+
+    if (PROCESSING_TASKS.get(task_id) or {}).get("status") != "error":
+        return
+    args = call.get("args") if isinstance(call.get("args"), dict) else {}
+    source = str(args.get("source") or args.get("path") or "")
+    name = str(args.get("name") or "").strip() or urlsplit(source).path.rsplit("/", 1)[-1] or "AI Agent"
+    text = tr("{name}: the download that was still running did not finish; nothing was added.").format(name=name)
+    log_warning(text)
+    iface = qgis_iface()
+    if iface is None:
+        return
+    try:
+        from qgis.core import Qgis
+
+        iface.messageBar().pushMessage("AI Agent", text, Qgis.MessageLevel.Warning, 15)
+    except (RuntimeError, AttributeError) as exc:
+        log_warning(f"late failure not shown: {exc}")
 
 
 class _ExecutorExecute:
@@ -100,22 +124,30 @@ class _ExecutorExecute:
         if guard is not None:
             self._fail(call, Err.CRS_GUARD, guard[0], guard[1], details=error_details(guard[2]))
             return
-
-        fresh = not getattr(self._snapshots.get(run_id), "captured", False)
+        if self._table_taken_since(call):
+            return
         if name == CODE_TOOL:
             self._code_note_edit_sessions(call)
 
 
         if danger != Danger.READ or call.get("own_backups"):
+            if self._wait_for_last_copies(call):
+                return
             try:
                 snapshot = self._prepare_snapshot(
                     run_id, name, args, danger, (call.get("overwrites") or []) + (call.get("own_backups") or []),
-                    (call.get("code_plan") or {}).get("granted", ce.ASK))
+
+
+                    ce.FW if call.get("chat_yes") else (call.get("code_plan") or {}).get("granted", ce.ASK))
             except OSError as exc:
 
 
                 self._fail(call, Err.EXECUTION_FAILED, f"The backup failed; the operation was not started. {exc}",
                            "", details=error_details(coded_fact(hint="backup_failed")))
+                return
+            if (call.get("chat_yes") and name != CODE_TOOL
+                    and not self._undo_holds_chat_call(call, run_id, name, args, snapshot)):
+                self._chat_yes_not_enough(call)
                 return
             if call.get("needs_undo_copy") and not self._undo_copy_made(run_id, name, args, snapshot):
 
@@ -123,14 +155,34 @@ class _ExecutorExecute:
                 self._fail(call, Err.EXECUTION_FAILED, "The copy Undo needs could not be made, so this was not "
                            "done. Nothing changed.", "", details=error_details(coded_fact(hint="backup_failed")))
                 return
-            if name == CODE_TOOL and not self._code_restore_point(call, fresh):
+            if name == CODE_TOOL and not self._code_restore_point(call):
                 self._code_no_point(call)
                 return
             if snapshot is not None and snapshot.has_pending_copies() and self._copy_then_run(call, snapshot):
                 return
         self._run_prepared(call)
 
+    def _wait_for_last_copies(self, call: dict) -> bool:
+
+
+        after = self._after_copies
+        if not self.when_files_copied():
+            return False
+        return self._start_after(call, after, after.wait_copied, lambda: None, self._prepare_and_execute)
+
     def _copy_then_run(self, call: dict, snapshot) -> bool:
+
+
+
+        taken = snapshot.take_pending_copies()
+
+        def settle() -> None:
+            snapshot.adopt_copies()
+            snapshot.forget_unmade(taken)
+
+        return self._start_after(call, snapshot, lambda: snapshot.run_pending_copies(taken), settle, self._run_prepared)
+
+    def _start_after(self, call: dict, snapshot, work, settle, start) -> bool:
 
 
         name = str(call.get("name") or "")
@@ -141,11 +193,15 @@ class _ExecutorExecute:
         def done(_result, error_text: str):
             self._background.pop(tool_call_id, None)
             self._inflight.pop(tool_call_id, None)
-            snapshot.adopt_copies()
-            snapshot.forget_unmade(taken)
+            settle()
             if self._closed or tool_call_id in self._answered:
                 return
             _phase(call, "backup_ms", copy_from)
+            if run_id in self._cancelled:
+
+                self._fail(call, Err.CANCELLED, tr("The run was cancelled by the user."),
+                           "The user stopped the run.")
+                return
             if error_text:
                 cause = error_text.split(chr(10), 1)[0]
                 log_warning(f"Backup before {name} failed: {cause}")
@@ -155,17 +211,13 @@ class _ExecutorExecute:
                                details=error_details(coded_fact(hint="backup_failed")))
                 return
             try:
-                self._run_prepared(call)
+                start(call)
             except Exception as exc:  # noqa: BLE001
                 self._fail_unanswered(call, exc)
 
-
-        taken = snapshot.take_pending_copies()
-        task = background.run_off_thread(f"AI Agent: backup before {name}",
-                                         lambda: snapshot.run_pending_copies(taken),
-                                         self._main_callback(call, done))
+        task = background.run_off_thread(f"AI Agent: backup before {name}", work, self._main_callback(call, done))
         if task is None:
-            snapshot.run_pending_copies(taken)
+            work()
             _phase(call, "backup_ms", copy_from)
             return False
         self._background[tool_call_id] = (run_id, task, call)
@@ -226,7 +278,7 @@ class _ExecutorExecute:
         work = None
         if callable(prepare) and str(call.get("run_id") or "") not in self._cancelled:
             try:
-                with stalls.probe(f"prepare.{name}"):
+                with stalls.probe(f"prepare.{name}"), background.calling(str(call.get("tool_call_id"))):
                     work = prepare(call.get("args") or {})
             except Exception as exc:  # noqa: BLE001
                 log_warning(f"{name}: preparation skipped: {exc}")
@@ -314,13 +366,11 @@ class _ExecutorExecute:
         if danger != Danger.READ:
 
             call["journal_before"] = self._journal_before(run_id, name, args, call.get("code_plan"))
+        file_opens.let_go()
         if self._start_background(call, name, args, started):
             return
-        if name == CODE_TOOL and not self._code_point_now(call):
-
-
-            self._code_no_point(call)
-            return
+        if name == CODE_TOOL:
+            self._code_mark_start(call)
 
 
 
@@ -377,14 +427,7 @@ class _ExecutorExecute:
 
 
 
-
-
-        planned = call.pop("code_isolated", None)
-        if planned is None:
-            off_thread = self._background_ok(name, args)
-        else:
-            off_thread = planned or isolated_code.reads_web_services(args)
-        if not off_thread:
+        if not self._background_ok(name, args):
             return False
         if call.get("overwrites") and not getattr(self._registry.get_tool(name), "replaces_on_main", False):
 
@@ -404,7 +447,9 @@ class _ExecutorExecute:
             now = time.monotonic()
             if stage.startswith("wait:"):
                 self._heard[tool_call_id] = (0, None, stage[5:])
-            elif not stage and done:
+            elif not stage and done and done >= _PROGRESS_MIN_BYTES:
+
+
                 self._heard[tool_call_id] = (done, total, self._heard.get(tool_call_id, (0, None, ""))[2])
                 if tool_call_id in self._handed_back:
                     note_adopted_bytes(self._handed_back[tool_call_id], done, total)
@@ -440,6 +485,8 @@ class _ExecutorExecute:
                 if isinstance(result, dict) and not error_text:
                     self._settle_late_layers(call, result)
                 settle_adopted(task_id, result, error_text)
+                if str(call.get("run_id") or "") not in self._threads:
+                    _say_late_failure(call, task_id)
                 return
             _phase(call, "handler_ms", call["handler_from"])
             if error_text:

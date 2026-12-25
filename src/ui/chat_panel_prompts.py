@@ -47,7 +47,7 @@ class _ChatPanelPrompts:
         card.decided.connect(self.folder_decided.emit)
         self._folder_card = card
         self._add(card)
-        QTimer.singleShot(0, self._show_pending_card)
+        QTimer.singleShot(0, self.show_pending_card)
 
     def close_folder_card(self) -> None:
 
@@ -88,13 +88,12 @@ class _ChatPanelPrompts:
         joined = next((c for c in reversed(run.permissions)
                        if isinstance(c, PermissionCard) and group and c.add_call(
                            tool_call_id, sentence, dict(args or {}), name=name, addresses=addresses,
-                           group=group)), None)
+                           group=group, grant=grant)), None)
         if joined is not None:
             joined.quiet = joined.quiet and tool is not None
             self.message_list.register_permission_card(tool_call_id, joined)
 
             self._wait_on_user(run_id, self.tr("Waiting for your approval"))
-            QTimer.singleShot(0, self._show_pending_card)
             return
         card = PermissionCard(tool_call_id, sentence, dict(args or {}), name=name, addresses=addresses,
                               grant=grant, group=group, preview=preview)
@@ -108,12 +107,10 @@ class _ChatPanelPrompts:
         self.mascot_stage.card_shown(CARD, card, "card.permission")
         for button in card.findChildren(QPushButton):
             action = button.property(AGENT_ACTION)
+            if action == "allow_chat":
+                action = "allow"
             if action in ("allow", "deny"):
                 self.mascot_stage.watch(button, f"permission.hover.{action}")
-
-
-
-        QTimer.singleShot(0, self._show_pending_card)
 
     def show_call_running(self, run_id: str, tool_call_id: str) -> None:
 
@@ -133,6 +130,10 @@ class _ChatPanelPrompts:
 
 
         user_waiting(True)
+
+
+
+        QTimer.singleShot(0, self.show_pending_card)
         self.set_status_line(run_id, text)
         if self._status is not None:
             self._status.stop()
@@ -202,7 +203,7 @@ class _ChatPanelPrompts:
         self._drop_status()
         self.set_status_line(run_id, line or self.tr("Thinking..."))
 
-    def _show_pending_card(self) -> None:
+    def show_pending_card(self) -> None:
         try:
             self.message_list.scroll_to_bottom()
         except (AttributeError, RuntimeError):
@@ -355,7 +356,6 @@ class _ChatPanelPrompts:
             card.collapse(answer)
         if isinstance(card, InstallWaitCard):
 
-            card.cleanup()
             self.message_list.remove_widget(card)
         run_id = ""
         for run in self._runs.values():
@@ -402,8 +402,6 @@ class _ChatPanelPrompts:
 
 
 
-            if hasattr(card, "cleanup"):
-                card.cleanup()
             self.message_list.remove_widget(card)
             for run in self._runs.values():
                 if card in run.permissions:
@@ -477,8 +475,9 @@ class _ChatPanelPrompts:
                 self._error_cards[run_id] = card
             return card
 
+
         self._add(built_or_plain(build, "\n".join(part for part in (short or message or code, more) if part),
-                                 "ErrorCard", run_id))
+                                 "ErrorCard", run_id), animate=False)
 
     def open_checkpoints(self) -> None:
 

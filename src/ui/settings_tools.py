@@ -521,8 +521,8 @@ class ToolsPage(Page):
         self._card_look(facts)
         facts.layout().setContentsMargins(0, 0, 0, 0)
         facts.layout().setSpacing(0)
-        trigger_line = (self.tr("Just ask in chat, or type @{name}").format(name=family["name"])
-                        if tool_chip else self.tr("Just ask in chat"))
+        trigger_line = (self.tr("Ask in chat, or type @{name}").format(name=family["name"])
+                        if tool_chip else self.tr("Ask in chat"))
         fact_rows = [
             (self.tr("Setup"), self.tr("Included, ready to use")),
             (self.tr("How to trigger"), trigger_line),

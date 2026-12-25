@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import bisect
 import json
 import posixpath
 import re
@@ -152,7 +153,7 @@ def _fetch(url: str) -> tuple[object | None, dict | None]:
     except urllib.error.HTTPError as e:
         return None, http_refusal(url, e, "HTTP_ERROR")
     except (urllib.error.URLError, OSError) as e:
-        return None, tool_error(f"Could not fetch {url}: {e}", "NETWORK_ERROR")
+        return None, tool_error(f"Could not fetch {url}: {net.failure_text(e)}", "NETWORK_ERROR")
     try:
 
 
@@ -318,39 +319,152 @@ def _fetch_json(args: dict) -> dict:
 
 
 _ACCEPT_TEXT = "text/html, text/plain;q=0.9, text/markdown;q=0.9, */*;q=0.5"
-_DROP_TAGS_RE = re.compile(r"<(script|style|nav|header|footer|noscript|svg|aside|template)\b.*?</\1\s*>",
-                           re.IGNORECASE | re.DOTALL)
 
 
 
 
-_HIDDEN_RE = re.compile(r"<([a-z][a-z0-9]*)\b[^>]*?(?:\shidden(?=[\s>=/])|aria-hidden=[\"']?true"
-                        r"|display\s*:\s*none|visibility\s*:\s*hidden)[^>]*>.*?</\1\s*>",
-                        re.IGNORECASE | re.DOTALL)
+_CLOSE_TAG_RE = re.compile(r"</([a-z][a-z0-9]*)\s*>", re.IGNORECASE)
+_DROP_TAGS_RE = re.compile(r"<(script|style|nav|header|footer|noscript|svg|aside|template)\b", re.IGNORECASE)
+_TAG_NAME_RE = re.compile(r"<([a-z][a-z0-9]*)\b", re.IGNORECASE)
+_TAG_STOP_RE = re.compile(r"[>=]")
+_SPACES_RE = re.compile(r"\s*")
+_WHOLE_TAG_RE = re.compile(r"<([a-z][a-z0-9]*)\b.*", re.IGNORECASE | re.DOTALL)
+
+
+
+
+_HIDDEN_ATTR_RE = re.compile(r"\shidden(?=[\s>=/])|aria-hidden=[\"']?true|display\s*:\s*none|visibility\s*:\s*hidden",
+                             re.IGNORECASE)
 _BLOCK_TAGS_RE = re.compile(r"</?(p|div|br|ul|ol|table|thead|tbody|section|article|main|pre|blockquote|dt|dd"
-                            r"|figure|figcaption)\b[^>]*>", re.IGNORECASE)
-_HEADING_RE = re.compile(r"<h([1-6])\b[^>]*>(.*?)</h\1\s*>", re.IGNORECASE | re.DOTALL)
-_ROW_RE = re.compile(r"<tr\b[^>]*>(.*?)</tr\s*>", re.IGNORECASE | re.DOTALL)
-_CELL_RE = re.compile(r"<t[hd]\b[^>]*>(.*?)</t[hd]\s*>", re.IGNORECASE | re.DOTALL)
-_ITEM_RE = re.compile(r"<li\b[^>]*>", re.IGNORECASE)
-_TAG_RE = re.compile(r"<[^>]+>")
-_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+                            r"|figure|figcaption)\b[^<>]*>", re.IGNORECASE)
+_HEADING_RE = re.compile(r"<h([1-6])\b[^<>]*>", re.IGNORECASE)
+_ROW_RE = re.compile(r"<tr\b[^<>]*>", re.IGNORECASE)
+_CELL_RE = re.compile(r"<t[hd]\b[^<>]*>", re.IGNORECASE)
+_ITEM_RE = re.compile(r"<li\b[^<>]*>", re.IGNORECASE)
+_TAG_RE = re.compile(r"<[^<>]+>")
 _ANCHOR_RE = r"""(?:id|name)\s*=\s*["']{anchor}["']"""
-_MAIN_RES = (re.compile(r"<main\b[^>]*>(.*)</main\s*>", re.IGNORECASE | re.DOTALL),
-             re.compile(r"<([a-z]+)\b[^>]*\brole\s*=\s*[\"']main[\"'][^>]*>(.*)</\1\s*>", re.IGNORECASE | re.DOTALL),
-             re.compile(r"<article\b[^>]*>(.*)</article\s*>", re.IGNORECASE | re.DOTALL))
-_TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title\s*>", re.IGNORECASE | re.DOTALL)
-_OG_TITLE_RE = re.compile(
-    r"<meta[^>]*property\s*=\s*[\"']og:title[\"'][^>]*content\s*=\s*[\"']([^\"']*)", re.IGNORECASE)
-_LINK_RE = re.compile(r"<a\b[^>]*?href\s*=\s*[\"']([^\"'#][^\"']*)[\"'][^>]*>(.*?)</a\s*>", re.IGNORECASE | re.DOTALL)
-_GEO_RE = re.compile(r"<span[^>]*class\s*=\s*[\"']geo[\"'][^>]*>\s*(-?\d+(?:\.\d+)?)\s*[;,]\s*(-?\d+(?:\.\d+)?)",
-                     re.IGNORECASE)
+_MAIN_TAG_RE = re.compile(r"<main\b[^<>]*>", re.IGNORECASE)
+_ROLE_MAIN_RE = re.compile(r"\brole\s*=\s*[\"']main[\"']", re.IGNORECASE)
+_ARTICLE_TAG_RE = re.compile(r"<article\b[^<>]*>", re.IGNORECASE)
+_TITLE_TAG_RE = re.compile(r"<title[^<>]*>", re.IGNORECASE)
+_META_TAG_RE = re.compile(r"<meta\b[^<>]*", re.IGNORECASE)
+_OG_TITLE_RE = re.compile(r"property\s*=\s*[\"']og:title[\"']", re.IGNORECASE)
+_CONTENT_RE = re.compile(r"content\s*=\s*[\"']([^\"']*)", re.IGNORECASE)
+_ANCHOR_TAG_RE = re.compile(r"<a\b[^<>]*>", re.IGNORECASE)
+_HREF_RE = re.compile(r"href\s*=\s*[\"']([^\"'#][^\"']*)[\"']", re.IGNORECASE)
+_SPAN_TAG_RE = re.compile(r"<span\b[^<>]*>", re.IGNORECASE)
+_GEO_CLASS_RE = re.compile(r"class\s*=\s*[\"']geo[\"']", re.IGNORECASE)
+_GEO_RE = re.compile(r"\s*(-?\d+(?:\.\d+)?)\s*[;,]\s*(-?\d+(?:\.\d+)?)")
 _META_CHARSET_RE = re.compile(rb"<meta[^>]*charset\s*=\s*[\"']?([A-Za-z0-9_.:-]+)", re.IGNORECASE)
-_EMBEDDED_JSON_RES = (
-    re.compile(r"<script[^>]*id\s*=\s*[\"']__NEXT_DATA__[\"'][^>]*>(.*?)</script>", re.IGNORECASE | re.DOTALL),
-    re.compile(r"<script[^>]*application/ld\+json[^>]*>(.*?)</script>", re.IGNORECASE | re.DOTALL),
-    re.compile(r"window\.__INITIAL_STATE__\s*=\s*(\{.*?\})\s*;?\s*</script>", re.IGNORECASE | re.DOTALL),
-)
+_SCRIPT_TAG_RE = re.compile(r"<script\b[^<>]*>", re.IGNORECASE)
+_NEXT_DATA_RE = re.compile(r"id\s*=\s*[\"']__NEXT_DATA__[\"']", re.IGNORECASE)
+_JSONLD_TYPE_RE = re.compile(r"application/ld\+json", re.IGNORECASE)
+_INITIAL_STATE_RE = re.compile(r"window\.__INITIAL_STATE__\s*=\s*(?=\{)", re.IGNORECASE)
+_SCRIPT_END_RE = re.compile(r"</script>", re.IGNORECASE)
+
+
+class _Closers:
+
+
+
+    def __init__(self, text: str):
+        self._at: dict[str, list[tuple[int, int]]] = {}
+        for found in _CLOSE_TAG_RE.finditer(text):
+            self._at.setdefault(found.group(1).lower(), []).append((found.start(), found.end()))
+
+    def find(self, names, after: int, last: bool = False):
+
+
+        best = None
+        for name in names:
+            spans = self._at.get(name, ())
+            index = bisect.bisect_left(spans, (after, -1))
+            if index == len(spans):
+                continue
+            span = spans[-1] if last else spans[index]
+            if best is None or (span > best if last else span < best):
+                best = span
+        return best
+
+
+class _AnyTag:
+
+
+
+
+
+    def __init__(self):
+        self._text, self._last = None, {}
+
+    def search(self, text: str, position: int = 0):
+        if text is not self._text:
+            self._text, self._last = text, {quote: text.rfind(quote) for quote in "\"'"}
+        name = _TAG_NAME_RE.search(text, position)
+        if name is None:
+            return None
+        at = name.end()
+        while True:
+            stop = _TAG_STOP_RE.search(text, at)
+            if stop is None:
+                return None
+            if stop.group(0) == ">":
+                return _WHOLE_TAG_RE.match(text, name.start(), stop.end())
+            value = _SPACES_RE.match(text, stop.end()).end()
+            quote = text[value:value + 1]
+            if quote in ('"', "'") and self._last[quote] > value:
+                at = text.index(quote, value + 1) + 1
+            else:
+                at = value
+
+
+def _elements(text: str, opener, names, keep=None, last: bool = False):
+
+
+
+    closers = _Closers(text)
+    position = 0
+    while True:
+        start = opener.search(text, position)
+        if start is None:
+            return
+        position = start.end()
+        if keep is not None and not keep(start.group(0)):
+            continue
+        close = closers.find(names(start), start.end(), last)
+        if close is None:
+            continue
+        yield start, text[start.end():close[0]], close[1]
+        position = close[1]
+
+
+def _sub_elements(text: str, opener, names, replace, keep=None) -> str:
+
+    out, kept_to = [], 0
+    for start, inner, end in _elements(text, opener, names, keep):
+        out += [text[kept_to:start.start()], replace(start, inner)]
+        kept_to = end
+    return "".join(out) + text[kept_to:]
+
+
+def _first_element(text: str, opener, names, keep=None, last: bool = False) -> str | None:
+    return next((inner for _start, inner, _end in _elements(text, opener, names, keep, last)), None)
+
+
+def _same_name(start) -> tuple[str]:
+    return (start.group(1).lower(),)
+
+
+def _without_comments(text: str) -> str:
+    out, position = [], 0
+    while True:
+        start = text.find("<!--", position)
+        end = text.find("-->", start + 4) if start >= 0 else -1
+        if end < 0:
+            return "".join(out) + text[position:]
+        out += [text[position:start], " "]
+        position = end + 3
+
+
 _MAX_LINKS = 30
 
 
@@ -382,7 +496,7 @@ def _fetch_raw(url: str) -> tuple[bytes | None, str, dict | None]:
         failure = http_refusal(url, e, "HTTP_ERROR")
         return None, "", accounts.refused(url, e.code, failure, "page") if accounts.is_refusal(e.code, url) else failure
     except (urllib.error.URLError, OSError) as e:
-        return None, "", tool_error(f"Could not fetch {url}: {e}", "NETWORK_ERROR")
+        return None, "", tool_error(f"Could not fetch {url}: {net.failure_text(e)}", "NETWORK_ERROR")
 
 
 def _cell_text(fragment: str) -> str:
@@ -391,12 +505,13 @@ def _cell_text(fragment: str) -> str:
 
 def _html_to_text(html: str) -> str:
 
-    text = _COMMENT_RE.sub(" ", html)
-    text = _DROP_TAGS_RE.sub(" ", text)
-    text = _HIDDEN_RE.sub(" ", text)
-    text = _HEADING_RE.sub(lambda m: f"\n{'#' * int(m.group(1))} {_cell_text(m.group(2))}\n", text)
-    text = _ROW_RE.sub(lambda m: "\n| " + " | ".join(_cell_text(c) for c in _CELL_RE.findall(m.group(1))) + " |\n",
-                       text)
+    text = _without_comments(html)
+    text = _sub_elements(text, _DROP_TAGS_RE, _same_name, lambda _m, _inner: " ")
+    text = _sub_elements(text, _AnyTag(), _same_name, lambda _m, _inner: " ", keep=_HIDDEN_ATTR_RE.search)
+    text = _sub_elements(text, _HEADING_RE, lambda m: (f"h{m.group(1)}",),
+                         lambda m, inner: f"\n{'#' * int(m.group(1))} {_cell_text(inner)}\n")
+    text = _sub_elements(text, _ROW_RE, lambda _m: ("tr",), lambda _m, inner: "\n| " + " | ".join(
+        _cell_text(cell) for _c, cell, _e in _elements(inner, _CELL_RE, lambda _m: ("th", "td"))) + " |\n")
     text = _ITEM_RE.sub("\n- ", text)
     text = re.sub(r"</li\s*>", "\n", text, flags=re.IGNORECASE)
     text = _BLOCK_TAGS_RE.sub("\n", text)
@@ -434,12 +549,12 @@ def _charset(raw: bytes, content_type: str) -> str:
 
 def _main_block(body: str) -> str:
 
-    for pattern in _MAIN_RES:
-        found = pattern.search(body)
-        if found:
-            block = found.group(found.lastindex)
-            if len(_TAG_RE.sub("", block).strip()) >= 200:
-                return block
+    for opener, names, keep in ((_MAIN_TAG_RE, lambda _m: ("main",), None),
+                                (_AnyTag(), _same_name, _ROLE_MAIN_RE.search),
+                                (_ARTICLE_TAG_RE, lambda _m: ("article",), None)):
+        block = _first_element(body, opener, names, keep, last=True)
+        if block is not None and len(_TAG_RE.sub("", block).strip()) >= 200:
+            return block
     return ""
 
 
@@ -448,8 +563,8 @@ def _page_links(body: str, base: str) -> list[dict]:
     host = urllib.parse.urlsplit(base).hostname or ""
     ranked: list[tuple[int, dict]] = []
     seen: set[str] = set()
-    for href, label in _LINK_RE.findall(body):
-        url = urllib.parse.urljoin(base, _unescape(href.strip()))
+    for tag, label, _end in _elements(body, _ANCHOR_TAG_RE, lambda _m: ("a",), _HREF_RE.search):
+        url = urllib.parse.urljoin(base, _unescape(_HREF_RE.search(tag.group(0)).group(1).strip()))
         parts = urllib.parse.urlsplit(url)
         if parts.scheme not in ("http", "https") or url in seen:
             continue
@@ -470,22 +585,85 @@ def _page_links(body: str, base: str) -> list[dict]:
     return [entry for _, entry in ranked[:_MAX_LINKS]]
 
 
-def _embedded_json(body: str) -> str:
-    for pattern in _EMBEDDED_JSON_RES:
-        found = pattern.search(body)
-        if found and len(found.group(1).strip()) > 40:
-            return found.group(1).strip()
+def _page_title(body: str) -> str:
+
+    title = _first_element(body, _TITLE_TAG_RE, lambda _m: ("title",))
+    if title is not None:
+        return title
+    for tag in _META_TAG_RE.finditer(body):
+        named = _OG_TITLE_RE.search(tag.group(0))
+        content = _CONTENT_RE.search(tag.group(0), named.end()) if named else None
+        if content:
+            return content.group(1)
     return ""
 
 
-_PDF_STREAM_RE = re.compile(rb"stream(?:\r\n|\n|\r)(.*?)(?:\r\n|\n|\r)?endstream", re.DOTALL)
-_PDF_ARRAY_PART_RE = re.compile(rb"\(((?:\\.|[^\\)])*)\)|(-?\d+(?:\.\d+)?)")
-_PDF_TOKEN_RE = re.compile(rb"\(((?:\\.|[^\\)])*)\)\s*(?:Tj|'|\")|\[((?:\\.|[^\\\]])*)\]\s*TJ|\b(?:Td|TD|T\*|Tm)\b")
+def _geo_coordinates(body: str):
+
+    for tag in _SPAN_TAG_RE.finditer(body):
+        if _GEO_CLASS_RE.search(tag.group(0)):
+            found = _GEO_RE.match(body, tag.end())
+            if found:
+                return found
+    return None
+
+
+def _embedded_json(body: str) -> str:
+
+    for keep in (_NEXT_DATA_RE.search, _JSONLD_TYPE_RE.search):
+        found = (_first_element(body, _SCRIPT_TAG_RE, lambda _m: ("script",), keep) or "").strip()
+        if len(found) > 40:
+            return found
+    state = _INITIAL_STATE_RE.search(body)
+    end = _SCRIPT_END_RE.search(body, state.end()) if state else None
+    if end:
+        found = body[state.end():end.start()].rstrip().rstrip(";").rstrip()
+        if found.endswith("}") and len(found) > 40:
+            return found
+    return ""
+
+
+
+
+
+_PDF_STREAM_RE = re.compile(rb"stream(?:\r\n|\n|\r)")
+_PDF_ARRAY_PART_RE = re.compile(rb"(?<!\\)\(((?:\\.|[^\\()])*)\)|(-?\d+(?:\.\d+)?)")
+_PDF_TOKEN_RE = re.compile(rb"(?<!\\)\(((?:\\.|[^\\()])*)\)\s*(?:Tj|'|\")|(?<!\\)\[((?:\\.|[^\\\[\]])*)\]\s*TJ"
+                           rb"|\b(?:Td|TD|T\*|Tm)\b")
 _PDF_TITLE_RE = re.compile(rb"/Title\s*\(((?:\\.|[^\\)]){1,300})\)")
 _PDF_ESCAPES = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"", b"f": b"", b"(": b"(", b")": b")", b"\\": b"\\"}
 _PDF_MAX_INFLATED_BYTES = 64 * 1024 * 1024
 _PDF_MAX_TEXT_CHARS = 2_000_000
 _PDF_MAX_STREAMS = 2000
+
+
+def _pdf_streams(raw: bytes):
+
+    position = 0
+    while True:
+        start = _PDF_STREAM_RE.search(raw, position)
+        end = raw.find(b"endstream", start.end()) if start else -1
+        if end < 0:
+            return
+        body = raw[start.end():end]
+        for eol in (b"\r\n", b"\n", b"\r"):
+            if body.endswith(eol):
+                body = body[:-len(eol)]
+                break
+        yield start.start(), body
+        position = end + len(b"endstream")
+
+
+def _text_blocks(data: bytes):
+
+    position = 0
+    while True:
+        start = data.find(b"BT", position)
+        end = data.find(b"ET", start + 2) if start >= 0 else -1
+        if end < 0:
+            return
+        yield data[start + 2:end]
+        position = end + 2
 
 
 def _pdf_string(raw: bytes) -> str:
@@ -539,10 +717,10 @@ def _pdf_text(raw: bytes) -> tuple[str, str]:
 
 
     inflate_left, chars_left = _PDF_MAX_INFLATED_BYTES, _PDF_MAX_TEXT_CHARS
-    for index, found in enumerate(_PDF_STREAM_RE.finditer(raw)):
+    for index, (at, found) in enumerate(_pdf_streams(raw)):
         if index >= _PDF_MAX_STREAMS or inflate_left <= 0 or chars_left <= 0:
             break
-        stream = _ascii_decoded(raw[max(0, found.start() - 512):found.start()], found.group(1))
+        stream = _ascii_decoded(raw[max(0, at - 512):at], found)
         try:
             data = zlib.decompressobj().decompress(stream, inflate_left)
         except zlib.error:
@@ -550,7 +728,7 @@ def _pdf_text(raw: bytes) -> tuple[str, str]:
         inflate_left -= len(data)
         if b"BT" not in data:
             continue
-        for block in re.findall(rb"BT(.*?)ET", data, re.DOTALL):
+        for block in _text_blocks(data):
             line: list[str] = []
 
             for token in _PDF_TOKEN_RE.finditer(block):
@@ -634,10 +812,10 @@ def _fetch_text(args: dict) -> dict:
             if ext in links.data_extensions():
                 out["call"] = {"tool": "add_data", "args": {"source": url}}
         else:
-            title = _TITLE_RE.search(body) or _OG_TITLE_RE.search(body)
+            title = _page_title(body)
             if title:
-                out["title"] = " ".join(_unescape(_TAG_RE.sub(" ", title.group(1))).split())[:200]
-            coordinates = _GEO_RE.search(body)
+                out["title"] = " ".join(_unescape(_TAG_RE.sub(" ", title)).split())[:200]
+            coordinates = _geo_coordinates(body)
             if coordinates:
                 out["coordinates"] = {"lat": float(coordinates.group(1)), "lon": float(coordinates.group(2))}
             started_at_section = False
@@ -790,6 +968,13 @@ def _add_points_from_json(args: dict) -> dict:
         return tool_error("No record had a valid latitude and longitude.", "INVALID_ARGS",
                           hint="no_valid_lat_lon", lat_key=lat_key, lon_key=lon_key)
 
+    cut = {}
+    if len(records) > limit:
+        why = (f"one call keeps at most {ceiling:,} on this computer" if limit == ceiling
+               else "the call's limit stopped there")
+        cut = {"truncated": True, "coverage": "partial",
+               "_note": f"The layer holds the first {limit:,} of {len(records):,} records: {why}."}
+
 
 
     refused = volume_guard.too_many(len(rows), args, "The JSON answer", held="add_points_from_json")
@@ -823,6 +1008,7 @@ def _add_points_from_json(args: dict) -> dict:
             "extent": {"xmin": extent.xMinimum(), "ymin": extent.yMinimum(),
                        "xmax": extent.xMaximum(), "ymax": extent.yMaximum()},
             "note": "Memory layer in EPSG:4326.", **coded_fact(hint="memory_layer_epsg4326"),
+            **cut,
         }
 
     return run_on_main_thread(_create, timeout=60)

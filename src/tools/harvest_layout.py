@@ -11,6 +11,8 @@ import os
 import time
 
 from qgis.core import (
+    QgsCoordinateTransform,
+    QgsCsException,
     QgsExpression,
     QgsLayoutExporter,
     QgsLayoutFrame,
@@ -27,7 +29,7 @@ from ..core.qt_compat import enum_member
 from ..core.security import expand_path, validate_path
 from ..core.serialization import CodedText
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
-from . import layout_child, layout_ready
+from . import layout_child, layout_ready, layout_scenes
 from ._compat import enum_value
 from .export_rules import _IMAGE_FORMATS, _dpi_for_ground, _ground_per_pixel, export_flags
 from .layer_lookup import require_vector
@@ -240,10 +242,11 @@ def _add_layout_table(args: dict) -> dict:
         return error
 
     columns = list(args.get("fields") or [])
-    missing = [name for name in columns if layer.fields().indexOf(name) < 0]
+    fields = layer.fields()
+    missing = [name for name in columns if fields.indexOf(name) < 0]
     if missing:
         return tool_error(f"Unknown field(s) {missing} on layer {layer.name()!r}", "INVALID_ARGS",
-                          f"Available: {[field.name() for field in layer.fields()]}")
+                          f"Available: {fields.names()}")
 
 
     problem = _expression_error(args.get("filter_expression"), "filter_expression")
@@ -255,23 +258,25 @@ def _add_layout_table(args: dict) -> dict:
         if follow_map is None:
             return tool_error("visible_only needs a map frame in the layout", "INVALID_ARGS", hint="layout_no_map")
 
+    feature_filter = _table_filter(args, layer)
+    max_rows = int(args.get("max_rows") or _LAYOUT_TABLE_ROWS)
+    box = _box_from_args(args, 180, 80)
     table = QgsLayoutItemAttributeTable.create(layout)
+
+    layout.addMultiFrame(table)
     table.setVectorLayer(layer)
-    table.setMaximumNumberOfFeatures(int(args.get("max_rows") or _LAYOUT_TABLE_ROWS))
+    table.setMaximumNumberOfFeatures(max_rows)
     if columns:
         table.setDisplayedFields(columns)
-    feature_filter = _table_filter(args, layer)
     if feature_filter is not None:
         table.setFilterFeatures(True)
         table.setFeatureFilter(feature_filter)
     if follow_map is not None:
         table.setMap(follow_map)
         table.setDisplayOnlyVisibleFeatures(True)
-    layout.addMultiFrame(table)
 
 
     frame = QgsLayoutFrame(layout, table)
-    box = _box_from_args(args, 180, 80)
     _put_on_page(frame, box)
     table.addFrame(frame)
     placement = place_item(layout, frame, box, resizable=True)
@@ -381,6 +386,28 @@ def _apply_atlas_sort(atlas, args: dict) -> None:
         atlas.setSortAscending(bool(args.get("sort_ascending", True)))
 
 
+def _frames_keep_their_box(layout) -> None:
+
+
+
+
+    coverage = layout.atlas().coverageLayer()
+    if coverage is None:
+        return
+    for frame in layout.items():
+        if not isinstance(frame, QgsLayoutItemMap) or not frame.atlasDriven() or not frame.extent().isEmpty():
+            continue
+        try:
+            box = QgsCoordinateTransform(coverage.crs(), frame.crs(), QgsProject.instance()).transformBoundingBox(
+                coverage.extent())
+        except QgsCsException:
+            continue
+        if box.width() <= 0 or box.height() <= 0:
+            box = box.buffered(max(box.width(), box.height(), 1.0))
+        if box.isFinite():
+            frame.zoomToExtent(box)
+
+
 def _follow_atlas(layout, margin) -> int:
 
     fraction = float(margin)
@@ -394,6 +421,7 @@ def _follow_atlas(layout, margin) -> int:
         if auto is not None:
             frame.setAtlasScalingMode(auto)
         frame.setAtlasMargin(fraction)
+    _frames_keep_their_box(layout)
     return len(frames)
 
 
@@ -605,7 +633,7 @@ def _atlas_in_separate_qgis(layout, fmt: str, dpi: int, one_pdf: bool, folder_ba
     }
     report = yield job
     report = report if isinstance(report, dict) else {}
-    kept = ("init_s", "read_s", "export_s", "wall_s", "layers_left_out")
+    kept = ("init_s", "read_s", "export_s", "wall_s", "layers_left_out", "layouts_left_out")
     facts = {"copy_s": copy_s, **{key: report[key] for key in kept if report.get(key)}}
     if report.get("stopped"):
         return {"drawn": False, "stopped": True, **facts}, None
@@ -628,8 +656,8 @@ def _place_atlas_child_output(job: dict, child_info: dict, one_pdf: bool, alread
     pixel_units = child_info.get("pixel_units")
     facts = {k: v for k, v in child_info.items() if k not in ("staged", "pixel_units")}
     target, fmt, dpi = job["path"], job["fmt"], job["dpi"]
-    pages = job["atlas"].count()
     if one_pdf:
+        pages = job["atlas"].count()
         if not os.path.exists(staged):
             return None
         try:
@@ -648,7 +676,8 @@ def _place_atlas_child_output(job: dict, child_info: dict, one_pdf: bool, alread
         return written
     if not os.path.isdir(staged):
         return None
-    produced = sorted(name for name in os.listdir(staged) if os.path.isfile(os.path.join(staged, name)))
+    with os.scandir(staged) as entries:
+        produced = sorted(entry.name for entry in entries if entry.is_file())
     if not produced:
         return None
     placed = []
@@ -660,23 +689,8 @@ def _place_atlas_child_output(job: dict, child_info: dict, one_pdf: bool, alread
         facts["reason"] = f"an atlas page could not be moved into {target}: {exc}"
         return None
     facts["placed"] = placed[0] if len(set(placed)) == 1 else "mixed"
-    new_files = sorted(name for name in set(os.listdir(target)) - already_there
-                       if os.path.isfile(os.path.join(target, name)))
-    kind = "pdf" if fmt == "pdf" else "image"
-    written = {"exported": target, "format": fmt, "dpi": dpi, "pages": pages,
-               "files": [{"path": os.path.join(target, name), "kind": kind} for name in new_files[:20]],
-               "file_count": len(new_files), "separate_qgis": facts}
-    if page_names:
-        written["page_names"] = page_names[:20]
-    if len(new_files) != pages:
-        written["file_count_note"] = (f"{pages} pages were rendered and {len(new_files)} file names are "
-                                      f"new in the folder; the rest replaced files that were already there.")
-    if job["scale"] is not None:
-        written["scale"] = int(job["scale"])
-    written.update(job["ground"])
-    written.update(job["at_ceiling"])
-    if pixel_units:
-        written["pixel_units"] = pixel_units
+    written = _atlas_files(job, page_names, already_there, pixel_units, produced)
+    written["separate_qgis"] = facts
     return written
 
 
@@ -713,6 +727,7 @@ def _export_atlas_with(args: dict, ready, separate: bool = False):
         return tool_error("The atlas has no page: the coverage layer is empty or the filter matches nothing",
                           "INVALID_ARGS", hint="atlas_no_pages")
 
+    _frames_keep_their_box(layout)
     wanted_scale = args.get("scale")
     scale_changed = []
     if wanted_scale is not None:
@@ -730,27 +745,16 @@ def _export_atlas_with(args: dict, ready, separate: bool = False):
 
     one_pdf = fmt == "pdf" and args.get("single_file") is not False
     page_names, already_there, base_name = [], set(), ""
-    if one_pdf:
+    if separate and one_pdf:
         parent = os.path.dirname(output_path)
         if parent:
             os.makedirs(parent, exist_ok=True)
-    else:
-        if os.path.exists(output_path) and not os.path.isdir(output_path):
-            _restore_atlas_scale(scale_changed)
-            what = "PDF" if fmt == "pdf" else "image"
-            return tool_error(f"Atlas {what} output_path is not a folder: {output_path}", "INVALID_ARGS",
-                              hint="atlas_output_not_folder")
-        try:
-            os.makedirs(output_path, exist_ok=True)
-        except OSError as exc:
-            _restore_atlas_scale(scale_changed)
-            return tool_error(f"Could not create atlas output folder {output_path}: {exc}", "EXECUTION_FAILED")
-        page_names, refusal = _atlas_page_names(atlas)
+    elif separate:
+        prepared, refusal = _atlas_folder(output_path, fmt, atlas, layout)
         if refusal:
             _restore_atlas_scale(scale_changed)
             return refusal
-        already_there = set(os.listdir(output_path))
-        base_name = safe_file_name(layout.name(), "layout")
+        page_names, already_there, base_name = prepared
 
     if (ready is not None and (ready["stopped"] or ready["unfinished"])
             and ready["dpi"] == layout_ready.paint_dpi(fmt, dpi)):
@@ -786,6 +790,10 @@ def _export_atlas_with(args: dict, ready, separate: bool = False):
             placed_outcome = _place_atlas_child_output(job, separate_info, one_pdf, already_there, page_names)
             if placed_outcome is not None:
                 return placed_outcome
+    ended_by = layout_scenes.load(layout, dpi)
+    if ended_by:
+        _restore_atlas_scale(scale_changed)
+        return layout_scenes.refusal(ended_by, layout)
     if one_pdf:
         outcome = _atlas_to_one_pdf(job)
     else:
@@ -841,45 +849,63 @@ def _atlas_to_one_pdf(job: dict) -> dict:
     return written
 
 
-def _atlas_to_folder(job: dict) -> dict:
+def _atlas_folder(folder, fmt, atlas, layout):
 
-    folder, fmt, atlas = job["path"], job["fmt"], job["atlas"]
     if os.path.exists(folder) and not os.path.isdir(folder):
         what = "PDF" if fmt == "pdf" else "image"
-        return tool_error(f"Atlas {what} output_path is not a folder: {folder}", "INVALID_ARGS",
-                          hint="atlas_output_not_folder")
+        return None, tool_error(f"Atlas {what} output_path is not a folder: {folder}", "INVALID_ARGS",
+                                hint="atlas_output_not_folder")
     try:
         os.makedirs(folder, exist_ok=True)
     except OSError as exc:
-        return tool_error(f"Could not create atlas output folder {folder}: {exc}", "EXECUTION_FAILED")
+        return None, tool_error(f"Could not create atlas output folder {folder}: {exc}", "EXECUTION_FAILED")
 
 
 
 
     page_names, refusal = _atlas_page_names(atlas)
     if refusal:
-        return refusal
+        return None, refusal
     already_there = set(os.listdir(folder))
 
-    base = os.path.join(folder, safe_file_name(job["layout"].name(), "layout"))
+    return (page_names, already_there, safe_file_name(layout.name(), "layout")), None
+
+
+def _atlas_to_folder(job: dict) -> dict:
+
+    folder, fmt, atlas = job["path"], job["fmt"], job["atlas"]
+    prepared, refusal = _atlas_folder(folder, fmt, atlas, job["layout"])
+    if refusal:
+        return refusal
+    page_names, already_there, base_name = prepared
+    base = os.path.join(folder, base_name)
     (code, message), pixel_units = _held_export(job, _atlas_writer(job, base))
     if _export_failed(code):
         return tool_error(f"Atlas export failed: {message or code}")
+    return _atlas_files(job, page_names, already_there, pixel_units)
 
-    new_files = sorted(name for name in set(os.listdir(folder)) - already_there
-                       if os.path.isfile(os.path.join(folder, name)))
+
+def _atlas_files(job, page_names, already_there, pixel_units, produced=None):
+    folder, fmt, pages = job["path"], job["fmt"], job["atlas"].count()
+    if produced is None:
+        with os.scandir(folder) as entries:
+            new_files = sorted(e.name for e in entries if e.name not in already_there and e.is_file())
+    else:
+
+        existing = {os.path.normcase(name) for name in already_there}
+        new_files = [name for name in produced if os.path.normcase(name) not in existing]
     kind = "pdf" if fmt == "pdf" else "image"
 
 
-    written = {"exported": folder, "format": fmt, "dpi": job["dpi"], "pages": atlas.count(),
+    written = {"exported": folder, "format": fmt, "dpi": job["dpi"], "pages": pages,
                "files": [{"path": os.path.join(folder, name), "kind": kind} for name in new_files[:20]],
                "file_count": len(new_files)}
     if page_names:
         written["page_names"] = page_names[:20]
-    if len(new_files) != atlas.count():
+    if len(new_files) != pages:
 
 
-        written["file_count_note"] = (f"{atlas.count()} pages were rendered and {len(new_files)} file names are "
+        written["file_count_note"] = (f"{pages} pages were rendered and {len(new_files)} file names are "
                                       f"new in the folder; the rest replaced files that were already there.")
     if job["scale"] is not None:
         written["scale"] = int(job["scale"])

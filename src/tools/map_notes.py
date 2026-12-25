@@ -27,6 +27,7 @@ from qgis.core import (
     QgsFillSymbol,
     QgsMarkerSymbol,
     QgsPoint,
+    QgsPointXY,
     QgsProject,
     QgsRasterMarkerSymbolLayer,
     QgsRectangle,
@@ -34,12 +35,14 @@ from qgis.core import (
     QgsSvgMarkerSymbolLayer,
     QgsTextFormat,
     QgsTextRenderer,
+    QgsUnitTypes,
 )
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QSizeF, Qt
 from qgis.PyQt.QtGui import QColor
 
 from ..core.layer_release import remove_layers
 from ..core.qt_compat import enum_member
+from ._compat import enum_value
 from .colour_text import hex_from_qcolor, qcolor_from_text
 
 KINDS = ("title", "copyright", "image")
@@ -211,7 +214,7 @@ def _item(kind: str, settings: dict, canvas):
         item = QgsAnnotationMarkerItem(point)
         item.setSymbol(QgsMarkerSymbol([marker]))
         return item
-    item = QgsAnnotationPointTextItem(str(settings["text"]), point)
+    item = QgsAnnotationPointTextItem(str(settings["text"]), QgsPointXY(anchor))
     item.setFormat(fmt)
     if hasattr(item, "setAlignment"):
         item.setAlignment(enum_member(Qt, "AlignmentFlag", "AlignCenter"))
@@ -228,7 +231,7 @@ def _colour(text):
 def _text_format(settings: dict) -> QgsTextFormat:
     fmt = QgsTextFormat()
     fmt.setSize(float(settings.get("font_size") or 12.0))
-    fmt.setSizeUnit(enum_member(qc.Qgis, "RenderUnit", "Points"))
+    fmt.setSizeUnit(enum_value((qc.Qgis, "RenderUnit.Points"), (QgsUnitTypes, "RenderPoints")))
     fmt.setColor(_colour(settings.get("color")) or QColor("#222222"))
     if _frame_relative() is None:
 

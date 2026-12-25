@@ -21,6 +21,7 @@ import re
 from qgis.core import QgsProject
 
 from ..core.background import run_on_main_thread
+from ..core.host_platform import is_remote_path, is_remote_target
 from ..core.tool_registry import tool_error
 
 _MAX_LAYERS = 5
@@ -32,22 +33,19 @@ def _key(text: str) -> str:
     return re.sub(r"[\W_]+", "", text.casefold())
 
 
-def _file_of(layer) -> str:
-    source = str(layer.source() or "").split("|", 1)[0]
-    return source if os.path.isfile(source) else ""
-
-
 def _project_layers(stem: str) -> list[dict]:
     wanted = _key(stem)
     if not wanted:
         return []
     found = []
     for layer in QgsProject.instance().mapLayers().values():
-        path = _file_of(layer)
-        if not path:
+        path = str(layer.source() or "").split("|", 1)[0]
+        if not os.path.isabs(path):
             continue
         own = os.path.splitext(os.path.basename(path))[0]
-        if wanted in (_key(layer.name()), _key(own)):
+        if wanted not in (_key(layer.name()), _key(own)):
+            continue
+        if not is_remote_path(path) and os.path.isfile(path):
             found.append({"name": layer.name(), "path": path})
             if len(found) >= _MAX_LAYERS:
                 break
@@ -56,6 +54,8 @@ def _project_layers(stem: str) -> list[dict]:
 
 def _nearby(path: str) -> tuple[str, list[str]]:
 
+    if is_remote_target(path):
+        return "", []
     folder = os.path.dirname(path)
     while folder and not os.path.isdir(folder):
         parent = os.path.dirname(folder)

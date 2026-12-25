@@ -89,7 +89,7 @@ _RedirectPolicy = getattr(QNetworkRequest, "RedirectPolicy", QNetworkRequest)
 _NO_LESS_SAFE_REDIRECT = getattr(_RedirectPolicy, "NoLessSafeRedirectPolicy", None)
 _SAME_ORIGIN_REDIRECT = getattr(_RedirectPolicy, "SameOriginRedirectPolicy", None)
 
-_WORTH_ASKING_AGAIN_CODES = ("TIMEOUT", "NO_INTERNET")
+_WORTH_ASKING_AGAIN_CODES = ("TIMEOUT", "NO_INTERNET", "NETWORK_ERROR")
 _RATE_LIMITED_STATUS = 429
 
 _WAIT_STATUSES = (_RATE_LIMITED_STATUS, 503)
@@ -102,6 +102,11 @@ _LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "")
 _URL_RE = re.compile(r"https?://[^\s\"'<>]+")
 _MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 _MAX_REQUEST_BYTES = 2 * 1024 * 1024
+
+
+
+_MAX_CROP_REQUEST_BYTES = 4_100_000
+REQUEST_TOO_LARGE = "Request is too large"
 _HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 _ETAG_RE = re.compile(r'^(W/)?"[\x21\x23-\x7e]{1,128}"$')
 
@@ -299,6 +304,7 @@ def _classify_qt_error(qt_error, error_string: str, http_status: int | None,
 
 
 
+
     qt_error_num = getattr(qt_error, "value", qt_error)
     _log_warning(f"Network error: qt_error={qt_error_num}, http_status={http_status}, "
                  f"detail={_scrub_urls(error_string or '')[:300]}")
@@ -325,10 +331,12 @@ def _classify_qt_error(qt_error, error_string: str, http_status: int | None,
     if http_status is not None and http_status >= 500:
         return "SERVER_ERROR", tr("The service is down for now. Your connection is fine: try again in a few minutes.")
     if http_status is not None:
-        return "SERVER_ERROR", tr("Unexpected server response. Try again.")
+
+        return ("NETWORK_ERROR" if http_status < 400 else "SERVER_ERROR",
+                tr("Unexpected server response. Try again."))
     if qt_error in _CONNECT_FAILURE_ERRORS:
         return "NO_INTERNET", tr("Network error. Check your internet connection.")
-    return "SERVER_ERROR", tr("Connection interrupted. Try again.")
+    return "NETWORK_ERROR", tr("Connection interrupted. Try again.")
 
 
 def _went_through_proxy(reply) -> bool:
@@ -450,7 +458,7 @@ class TerraLabClient:
 
         body = json.dumps(request).encode("utf-8")
         return self._request("POST", "/api/ai-agent/seg/predict", auth=auth, body=body,
-                             timeout_ms=95_000, require_body=True)
+                             timeout_ms=95_000, require_body=True, max_body=_MAX_CROP_REQUEST_BYTES)
 
     def get_account(self, auth: dict, include_usage: bool = False, lang: str = "") -> dict:
 
@@ -610,7 +618,7 @@ class TerraLabClient:
     def _request(self, method: str, path: str, auth: dict | None = None, body: bytes | None = None,
                  timeout_ms: int | None = None, allow_list: bool = False,
                  require_body: bool = False, extra_headers: dict | None = None,
-                 meta: dict | None = None):
+                 meta: dict | None = None, max_body: int = _MAX_REQUEST_BYTES):
 
 
 
@@ -621,11 +629,11 @@ class TerraLabClient:
 
         state: dict = {} if meta is None else meta
         answer, http_status, _ = self._request_once(
-            method, path, auth, body, timeout_ms, allow_list, require_body, state, extra_headers)
+            method, path, auth, body, timeout_ms, allow_list, require_body, state, extra_headers, max_body)
         if method == "GET" and _worth_asking_again(answer, http_status):
             time.sleep(state.get("retry_after_s") or _retry_pause_s())
             answer, _, _ = self._request_once(
-                method, path, auth, body, timeout_ms, allow_list, require_body, state, extra_headers)
+                method, path, auth, body, timeout_ms, allow_list, require_body, state, extra_headers, max_body)
         if isinstance(answer, dict) and answer.get("error") and state.get("retry_after_s") \
                 and answer.get("retry_after") is None:
             answer["retry_after"] = state["retry_after_s"]
@@ -633,13 +641,13 @@ class TerraLabClient:
 
     def _request_once(self, method: str, path: str, auth: dict | None, body: bytes | None,
                       timeout_ms: int, allow_list: bool, require_body: bool, state: dict | None = None,
-                      extra_headers: dict | None = None):
+                      extra_headers: dict | None = None, max_body: int = _MAX_REQUEST_BYTES):
         state = {} if state is None else state
         state["retry_after_s"] = 0.0
         state.pop("etag", None)
         method = str(method or "").upper()
-        if body is not None and len(body) > _MAX_REQUEST_BYTES:
-            return ({"error": "Request is too large", "code": "CLIENT_ERROR"}, None, False)
+        if body is not None and len(body) > max_body:
+            return ({"error": REQUEST_TOO_LARGE, "code": "CLIENT_ERROR"}, None, False)
         try:
             req = self._make_qnetwork_request(auth, timeout_ms, path, extra_headers)
         except ValueError as err:

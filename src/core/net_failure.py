@@ -10,24 +10,28 @@ import http.client
 import socket
 import urllib.error
 import urllib.parse
-import zlib
-
-from .logger import log_warning
 
 
-class LocalUrlRefused(urllib.error.URLError):
+class _Failure(urllib.error.URLError):
+
+
+    def __str__(self) -> str:
+        return str(self.reason)
+
+
+class LocalUrlRefused(_Failure):
     pass
 
 
-class FetchCancelled(urllib.error.URLError):
+class FetchCancelled(_Failure):
     pass
 
 
-class FetchTooLarge(urllib.error.URLError):
+class FetchTooLarge(_Failure):
     pass
 
 
-class FetchDeadline(urllib.error.URLError):
+class FetchDeadline(_Failure):
     pass
 
 
@@ -38,7 +42,7 @@ class BodyTooSlow(FetchDeadline):
 
 
 
-class FetchTooSlow(urllib.error.URLError):
+class FetchTooSlow(_Failure):
     pass
 
 
@@ -48,7 +52,7 @@ class FetchTooSlow(urllib.error.URLError):
 
 
 
-class FetchDropped(urllib.error.URLError):
+class FetchDropped(_Failure):
 
 
 
@@ -67,9 +71,6 @@ class FetchDropped(urllib.error.URLError):
     def __init__(self, reason, host: str = ""):
         super().__init__(reason)
         self.host = host
-
-    def __str__(self) -> str:
-        return str(self.reason)
 
 
 class FetchTruncated(FetchDropped):
@@ -159,10 +160,11 @@ def describe_failure(exc: BaseException) -> str | None:
 
 
 
-    host = str(getattr(exc, "host", "") or "")
-    where = host or "the host"
+
     if isinstance(exc, urllib.error.HTTPError):
         return None
+    host = str(getattr(exc, "host", "") or "")
+    where = host or "the host"
     if isinstance(exc, NetworkUnreachable):
         return str(exc.reason)
     if isinstance(exc, FetchDropped):
@@ -183,11 +185,17 @@ def describe_failure(exc: BaseException) -> str | None:
     return None
 
 
-class FetchWithdrawn(urllib.error.URLError):
+def failure_text(exc: BaseException) -> str:
+
+
+    return describe_failure(exc) or str(getattr(exc, "reason", None) or exc)
+
+
+class FetchWithdrawn(_Failure):
     pass
 
 
-class NetworkUnreachable(urllib.error.URLError):
+class NetworkUnreachable(_Failure):
     pass
 
 
@@ -223,61 +231,3 @@ def _hostname(url: str) -> str:
         return (urllib.parse.urlsplit(str(url)).hostname or "").strip("[]").lower()
     except ValueError:
         return ""
-
-
-def _inflate(body: bytes, encoding: str, max_bytes: int) -> bytes:
-
-
-
-
-
-
-
-    kind = (encoding or "").strip().lower().split(",")[0].strip()
-    if not body or kind not in ("gzip", "x-gzip", "deflate"):
-        return body
-    gzip_stream = "gzip" in kind
-    for wbits in ((16 + zlib.MAX_WBITS,) if gzip_stream else (zlib.MAX_WBITS, -zlib.MAX_WBITS)):
-        try:
-            worker = zlib.decompressobj(wbits)
-            out = worker.decompress(body, max_bytes + 1)
-        except zlib.error:
-            continue
-        if len(out) > max_bytes or worker.unconsumed_tail:
-            raise FetchTooLarge(f"The answer expands to more than {max_bytes} bytes.")
-        if not gzip_stream:
-            if not worker.eof:
-
-                raise FetchTruncated(
-                    "The compressed answer ended before its own end marker, so the file is "
-                    "incomplete. The connection dropped.")
-            return out
-
-
-
-
-
-
-        if not worker.eof:
-            raise FetchTruncated(
-                "The compressed answer ended before its own end marker, so the file is "
-                "incomplete. The connection dropped.")
-        rest = worker.unused_data
-        while rest:
-            worker = zlib.decompressobj(wbits)
-            try:
-                out += worker.decompress(rest, max_bytes + 1 - len(out))
-            except zlib.error:
-                log_warning("Bytes after a complete gzip stream were not a further member; "
-                            "they are ignored.")
-                break
-            if len(out) > max_bytes or worker.unconsumed_tail:
-                raise FetchTooLarge(f"The answer expands to more than {max_bytes} bytes.")
-            if not worker.eof:
-                raise FetchTruncated(
-                    "The compressed answer ended before its own end marker, so the file is "
-                    "incomplete. The connection dropped.")
-            rest = worker.unused_data
-        return out
-    log_warning(f"Body announced as {kind} did not decompress; passing it through as it came.")
-    return body

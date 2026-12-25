@@ -52,6 +52,7 @@ from ..core import (
     net,
     read_clock,
     tuning,
+    vector_tile_scale,
     vsi,
 )
 from ..core.background import run_on_main_thread, still_awaited, take
@@ -62,8 +63,8 @@ from ..core.host_platform import remove_tree, retry_file_op
 from ..core.links import open_data_hosts
 from ..core.logger import log_warning
 from ..core.output_paths import file_stem
-from ..core.policy import AGENT_TMP_DIR, create_managed_temp_dir
-from ..core.provider_uri import encode_uri_url
+from ..core.policy import AGENT_TMP_DIR, PRIVATE_DIR_MODE, create_managed_temp_dir
+from ..core.provider_uri import encode_tile_url
 from ..core.settings import Settings
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
 from ..core.vsi import thread_options
@@ -118,6 +119,8 @@ _PMTILES_MAX_EXTRACT_BYTES = 16 * 1024 * 1024
 
 
 _PMTILES_EXTRACT_ZOOM = 14
+
+_PMTILES_LAYERS_TRIED = 3
 
 
 _PMTILES_ADD_TIMEOUT = 30
@@ -319,8 +322,30 @@ def _needs_backend_signing(url: str) -> bool:
     if parts.scheme != "https":
         return False
     host = (parts.hostname or "").lower().rstrip(".")
-    return host in geodata_rules.rule("stac", "signed_hosts") or host.endswith(
-        tuple(geodata_rules.rule("stac", "signed_suffixes")))
+
+    return host in geodata_rules.rule("stac", "signed_hosts") or any(
+        host == suffix.lstrip(".") or host.endswith("." + suffix.lstrip("."))
+        for suffix in geodata_rules.rule("stac", "signed_suffixes") if suffix.lstrip("."))
+
+
+def _streamed_driver_refusal(source: str, url: str) -> str | None:
+
+
+
+
+    if not str(source).startswith("/vsicurl/"):
+        return None
+    from osgeo import gdal
+
+    try:
+        dataset = gdal.OpenEx(source, gdal.OF_RASTER)
+    except RuntimeError:
+        dataset = None
+    if dataset is None:
+        return None
+    driver = dataset.GetDriver().ShortName
+    dataset = None
+    return vsi.streamed_driver_refusal(driver, url)
 
 
 def _backend_sign_url() -> str:
@@ -476,17 +501,16 @@ def _one_shot_part_paths(url: str) -> tuple[str, str]:
     token = (query.get("t") or [url])[0]
     key = hashlib.sha256(token.encode("utf-8")).hexdigest()[:24]
     folder = os.path.join(AGENT_TMP_DIR, "eodata-parts")
-    os.makedirs(folder, mode=0o700, exist_ok=True)
+    os.makedirs(folder, mode=PRIVATE_DIR_MODE, exist_ok=True)
     return os.path.join(folder, f"{key}.part"), os.path.join(folder, f"{key}.json")
 
 
-def _content_range_total(headers: dict) -> int | None:
+def _piece_size(given: str, at: int, end: int, total: int | None) -> int:
 
-    raw = next((str(v) for k, v in (headers or {}).items() if str(k).lower() == "content-range"), "")
-    try:
-        return int(raw.rsplit("/", 1)[1])
-    except (IndexError, ValueError):
-        return None
+    span = net.content_range(given)
+    if span is None or (total is not None and span[2] != total) or span[:2] != (at, min(end, span[2] - 1)):
+        raise net.FetchTruncated(f"The server did not return the requested bytes {at} to {end} of the file.")
+    return span[2]
 
 
 def _piece_worth_asking_again(exc: BaseException) -> bool:
@@ -499,7 +523,7 @@ def _piece_worth_asking_again(exc: BaseException) -> bool:
     return isinstance(exc, (net.FetchDropped, net.FetchDeadline)) or bool(net.describe_failure(exc))
 
 
-def _read_piece(ask, start: int, end: int, stopped) -> tuple[bytes, dict]:
+def _read_piece(ask, start: int, end: int, stopped, total: int | None = None) -> tuple[bytes, dict, int]:
 
 
 
@@ -512,6 +536,8 @@ def _read_piece(ask, start: int, end: int, stopped) -> tuple[bytes, dict]:
     have = b""
     stalls = asks = 0
     while True:
+        if stopped():
+            raise net.FetchCancelled("The run was stopped.")
         asks += 1
         at = start + len(have)
         try:
@@ -520,7 +546,14 @@ def _read_piece(ask, start: int, end: int, stopped) -> tuple[bytes, dict]:
             if not _piece_worth_asking_again(exc):
                 raise
             got = getattr(exc, "received", b"") or b""
-            have += got
+            given = getattr(exc, "content_range", "")
+            if got and given:
+                total = _piece_size(given, at, end, total)
+                if len(got) >= min(total, end + 1) - at:
+                    raise
+                have += got
+            else:
+                got = b""
             stalls = 0 if got else stalls + 1
             if stalls >= _one_shot("piece_stalls", 3, 1, 20) or asks >= _one_shot("piece_asks", 10, 1, 60):
                 raise net.FetchDropped(
@@ -538,16 +571,15 @@ def _read_piece(ask, start: int, end: int, stopped) -> tuple[bytes, dict]:
                 time.sleep(min(0.2, max(0.0, waited_until - time.monotonic())))
             continue
         headers = {str(k): str(v) for k, v in (answer.headers or {}).items()}
-        if at > start:
+        given = next((v for k, v in headers.items() if k.lower() == "content-range"), None)
+        if given is None and start == 0 and (total is None or len(answer.body) == total):
 
-            given = next((v for k, v in headers.items() if k.lower() == "content-range"), "")
-            if not given and start == 0:
-
-                return answer.body, headers
-            if not given.replace(" ", "").lower().startswith(f"bytes{at}-"):
-                raise urllib.error.URLError(f"Asked for the file from byte {at}, the server answered "
-                                            f"{given or 'the whole file'}.")
-        return have + answer.body, headers
+            return answer.body, headers, len(answer.body)
+        total = _piece_size(given or "", at, end, total)
+        expected = min(total, end + 1) - at
+        if len(answer.body) != expected:
+            raise net.FetchTruncated(f"The server sent {len(answer.body)} of {expected} bytes of a piece.")
+        return have + answer.body, headers, total
 
 
 def _download_one_shot(url: str, polite: bool) -> tuple[str, dict]:
@@ -593,8 +625,10 @@ def _download_one_shot_parts(url: str, polite: bool) -> tuple[str, dict]:
             record = json.load(handle)
     except (OSError, ValueError):
         record = {}
-    if not (isinstance(record, dict) and isinstance(record.get("total"), int)
-            and record.get("piece") == piece_bytes
+    if not (isinstance(record, dict) and record.get("version") == 2
+            and isinstance(record.get("total"), int) and 0 < record["total"] <= _ONE_SHOT_MAX_BYTES
+            and isinstance(record.get("done"), list) and all(type(i) is int for i in record["done"])
+            and isinstance(record.get("headers"), dict) and record.get("piece") == piece_bytes
             and os.path.exists(part) and os.path.getsize(part) == record["total"]):
         record = {}
 
@@ -612,13 +646,12 @@ def _download_one_shot_parts(url: str, polite: bool) -> tuple[str, dict]:
                          polite=polite, cancel=stopped)
 
     if not record:
-        body, headers = _read_piece(lambda at, end: ask(at, end, whole=True), 0, piece_bytes - 1, stopped)
-        total = _content_range_total(headers)
-        if total is None or total > _ONE_SHOT_MAX_BYTES:
-            if total is not None:
-                raise net.FetchTooLarge(f"The file is {total} bytes, over the {_ONE_SHOT_MAX_BYTES} "
-                                        "bytes this tool reads.")
-
+        body, headers, total = _read_piece(lambda at, end: ask(at, end, whole=True), 0, piece_bytes - 1, stopped)
+        if total > _ONE_SHOT_MAX_BYTES:
+            raise net.FetchTooLarge(f"The file is {total} bytes, over the {_ONE_SHOT_MAX_BYTES} bytes this tool reads.")
+        if total == len(body):
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(record_path)
             with open(part, "wb") as handle:
                 handle.write(body)
             return part, headers
@@ -626,7 +659,7 @@ def _download_one_shot_parts(url: str, polite: bool) -> tuple[str, dict]:
             handle.truncate(total)
             handle.seek(0)
             handle.write(body)
-        record = {"total": total, "done": [0], "headers": headers, "piece": piece_bytes}
+        record = {"version": 2, "total": total, "done": [0], "headers": headers, "piece": piece_bytes}
         with open(record_path, "w", encoding="utf-8") as handle:
             json.dump(record, handle)
     total = record["total"]
@@ -639,23 +672,20 @@ def _download_one_shot_parts(url: str, polite: bool) -> tuple[str, dict]:
         start = index * piece_bytes
         end = min(total, start + piece_bytes) - 1
         try:
-            body, _headers = _read_piece(ask, start, end, stopped)
-            if len(body) != end - start + 1:
-                raise net.FetchTruncated(f"The download stopped after {len(body)} of the "
-                                         f"{end - start + 1} bytes of one piece.")
+            body, _, _ = _read_piece(ask, start, end, stopped, total)
+            with lock:
+                with open(part, "r+b") as handle:
+                    handle.seek(start)
+                    handle.write(body)
+                record["done"].append(index)
+                with open(record_path, "w", encoding="utf-8") as handle:
+                    json.dump(record, handle)
         except BaseException as exc:
             with lock:
                 if not gave_up.is_set():
                     failures.append(exc)
                     gave_up.set()
             raise
-        with lock:
-            with open(part, "r+b") as handle:
-                handle.seek(start)
-                handle.write(body)
-            record["done"] = sorted(done.union(record.get("done") or [], [index]))
-            with open(record_path, "w", encoding="utf-8") as handle:
-                json.dump(record, handle)
 
     if missing:
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=_one_shot("streams", 2, 1, 8))
@@ -759,7 +789,7 @@ def add_raster_downloaded(url: str, name: str | None, *, polite: bool = True,
             return tool_error(f"That raster cannot be streamed and is too large to download: {exc}",
                               "EXECUTION_FAILED", hint="download_too_large", url=url)
         if net.describe_failure(exc):
-            return tool_error(f"The raster download did not finish: {exc}", "NETWORK_ERROR",
+            return tool_error(f"The raster download did not finish: {net.failure_text(exc)}", "NETWORK_ERROR",
                               hint="download_interrupted", url=url)
         return tool_error(f"Could not download that raster: {exc}", "EXECUTION_FAILED",
                           hint="download_failed", url=url)
@@ -995,6 +1025,10 @@ def _add_cog(final_url: str, name: str | None, note: str | None = None, extra: d
 
 
     vsi.apply_persistent()
+    refused = _streamed_driver_refusal(source, final_url)
+    if refused:
+        return tool_error(f"This asset is not opened: {refused}.", "PERMISSION_DENIED",
+                          hint="asset_address_refused", url=final_url)
     stretch = elevation_stretch(source, name)
     built = _raster_built_here(source, name or "COG")
 
@@ -1207,6 +1241,10 @@ def _read_window(url: str, bbox: list, name: str | None, source: str = "") -> di
     if dataset is None:
         return {**tool_error(f"Could not open the raster: {gdal.GetLastErrorMsg() or 'GDAL could not read it'}",
                              "INVALID_ARGS"), "url": url, "_unopened": True}
+    refused = vsi.streamed_driver_refusal(dataset.GetDriver().ShortName, url)
+    if refused:
+        return tool_error(f"This asset is not opened: {refused}.", "PERMISSION_DENIED",
+                          hint="asset_address_refused", url=url)
     transform = dataset.GetGeoTransform()
     wkt = dataset.GetProjection()
     if not wkt or transform[2] or transform[4]:
@@ -1374,14 +1412,14 @@ def _horizontal_part(osr, srs):
     return None
 
 
-def _gtiff_creation_options(gdal) -> list[str]:
-    options = ["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"]
-    try:
-        if int(gdal.VersionInfo("VERSION_NUM")) >= 3070100:
-            options.append("NUM_THREADS=ALL_CPUS")
-    except (AttributeError, TypeError, ValueError):
-        pass
-    return options
+def _gtiff_creation_options(gdal, driver=None, *, bands: int = 1) -> list[str]:
+    options = ["TILED=YES", "BIGTIFF=IF_SAFER", *vsi.gtiff_thread_options(gdal)]
+    if driver is not None and "<Value>ZSTD</Value>" in (driver.GetMetadataItem("DMD_CREATIONOPTIONLIST") or ""):
+
+
+        tiles = ["BLOCKXSIZE=512", "BLOCKYSIZE=128"] if bands > 1 else []
+        return ["COMPRESS=ZSTD", "ZSTD_LEVEL=1", *tiles, *options]
+    return ["COMPRESS=DEFLATE", *options]
 
 
 def _can_direct_read_window(gdal, dataset) -> bool:
@@ -1404,6 +1442,19 @@ def _can_direct_read_window(gdal, dataset) -> bool:
     return True
 
 
+def _window_spans(origin: int, length: int, block: int, limit: int):
+
+    offset = 0
+    while offset < length:
+        size = min(limit, length - offset)
+        if offset + size < length:
+            aligned = size - (origin + offset + size) % block
+            if aligned > 0:
+                size = aligned
+        yield offset, size
+        offset += size
+
+
 def _copy_window_direct(gdal, dataset, path: str, x0: int, y0: int, cols: int, rows: int,
                         srs_wkt: str | None, clock: read_clock.ReadClock | None,
                         late: dict | None) -> str | None:
@@ -1421,16 +1472,18 @@ def _copy_window_direct(gdal, dataset, path: str, x0: int, y0: int, cols: int, r
     first_band = dataset.GetRasterBand(1)
     dtype = first_band.DataType
     pixel_bytes = max(1, (gdal.GetDataTypeSize(dtype) // 8) * count)
-    block_h = max(1, int(first_band.GetBlockSize()[1] or 256))
-    row_bytes = max(1, cols * pixel_bytes)
-    tile_rows_per_strip = max(1, _WINDOW_STRIP_BYTES // max(1, row_bytes * block_h))
-    strip_h = tile_rows_per_strip * block_h
+    block_w, block_h = (max(1, int(n or 256)) for n in first_band.GetBlockSize())
+    pixels = max(1, _WINDOW_STRIP_BYTES // pixel_bytes)
+
+    height = min(pixels, max(block_h, pixels // cols))
 
     gt = dataset.GetGeoTransform()
     out_gt = (gt[0] + x0 * gt[1], gt[1], 0.0, gt[3] + y0 * gt[5], 0.0, gt[5])
     dst = None
     try:
-        dst = driver.Create(path, cols, rows, count, dtype, _gtiff_creation_options(gdal))
+        large = cols >= 512 and cols * rows * pixel_bytes > _WINDOW_STRIP_BYTES
+        options = _gtiff_creation_options(gdal, driver if large else None, bands=count)
+        dst = driver.Create(path, cols, rows, count, dtype, options)
         if dst is None:
             return gdal.GetLastErrorMsg() or "GDAL could not create the output GeoTIFF"
         dst.SetGeoTransform(out_gt)
@@ -1471,26 +1524,27 @@ def _copy_window_direct(gdal, dataset, path: str, x0: int, y0: int, cols: int, r
             if bmeta:
                 dst_b.SetMetadata(bmeta)
 
-        dy = 0
+        done = 0
+        total = cols * rows
         gdal.ErrorReset()
-        while dy < rows:
-            if _pmtiles_cancelled():
-                return ""
-            if clock is not None and dy > 0 and clock.over(dy / float(rows)):
-                if late is not None:
-                    late["share"] = float(dy) / float(rows)
-                return "window read exceeded call clock"
+        for dy, ch in _window_spans(y0, rows, block_h, height):
 
-            src_y = y0 + dy
-            aligned_end = ((src_y // block_h) + tile_rows_per_strip) * block_h
-            ch = min(rows - dy, max(block_h, aligned_end - src_y) if dy == 0 else strip_h)
-            buf = dataset.ReadRaster(x0, src_y, cols, ch)
-            if buf is None or gdal.GetLastErrorType() >= gdal.CE_Failure:
-                return "" if _pmtiles_cancelled() else (gdal.GetLastErrorMsg() or "GDAL could not read the window")
-            if dst.WriteRaster(0, dy, cols, ch, buf) != 0:
-                return gdal.GetLastErrorMsg() or "GDAL could not write the window"
-            dy += ch
-        dst.FlushCache()
+            for dx, cw in _window_spans(x0, cols, block_w, pixels // ch):
+                if _pmtiles_cancelled():
+                    return ""
+                if clock is not None and done and clock.over(done / total):
+                    if late is not None:
+                        late["share"] = done / total
+                    return "window read exceeded call clock"
+                buf = dataset.ReadRaster(x0 + dx, y0 + dy, cw, ch)
+                if buf is None or gdal.GetLastErrorType() >= gdal.CE_Failure:
+                    return "" if _pmtiles_cancelled() else (gdal.GetLastErrorMsg() or "GDAL could not read the window")
+                if dst.WriteRaster(dx, dy, cw, ch, buf) != 0:
+                    return gdal.GetLastErrorMsg() or "GDAL could not write the window"
+                del buf
+                done += cw * ch
+        if dst.FlushCache() not in (0, None) or gdal.GetLastErrorType() >= gdal.CE_Failure:
+            return gdal.GetLastErrorMsg() or "GDAL could not finish the GeoTIFF"
         dst = None
         return None
     except RuntimeError as exc:
@@ -2097,6 +2151,22 @@ def _pmtiles_read_blocks(gdal, dataset, url: str, bbox: list, chosen: str, zoom:
             "tiles_rescued": rescued, "tiles_unread": unread_tiles}
 
 
+def _first_layer_with_features(url: str, bbox: list, name: str | None, max_zoom: int | None, empty: dict) -> dict:
+
+
+    for other in empty["layers_available"][1:1 + _PMTILES_LAYERS_TRIED]:
+        if _pmtiles_cancelled():
+            break
+        found = _extract_pmtiles(url, bbox, other, name, max_zoom)
+        if found.get("_error"):
+            break
+        if found["feature_count"]:
+            remove_tree(os.path.dirname(empty["path"]))
+            return found
+        remove_tree(os.path.dirname(found["path"]))
+    return empty
+
+
 def _extract_zoom(max_zoom: int | None) -> int:
     return _PMTILES_EXTRACT_ZOOM if max_zoom is None else max(0, min(_PMTILES_EXTRACT_ZOOM, int(max_zoom)))
 
@@ -2219,6 +2289,9 @@ _MVT_PIECE_BUDGET = 8 * 1024 * 1024
 _MVT_RESCUE_MIN_STORED = 512 * 1024
 
 _MVT_RESCUE_MAX_TILES = 2048
+
+
+_MVT_RESCUE_MAX_BYTES = 64 * 1024 * 1024
 
 
 def _mvt_varint(buf, pos: int) -> tuple[int, int]:
@@ -2360,7 +2433,7 @@ def _tiles_in_bbox(bbox: list, zoom: int) -> list:
 
 def _rescue_oversized_tiles(gdal, url: str, bbox: list, layer: str, zoom: int, path: str) -> dict:
 
-    import gzip
+    import zlib
 
     rescued, unread = 0, []
     tiles = _tiles_in_bbox(bbox, zoom)
@@ -2373,6 +2446,9 @@ def _rescue_oversized_tiles(gdal, url: str, bbox: list, layer: str, zoom: int, p
         stat = gdal.VSIStatL(address)
         if stat is None or stat.size < _MVT_RESCUE_MIN_STORED:
             continue
+        if stat.size > _MVT_RESCUE_MAX_BYTES:
+            unread.append(f"{zoom}/{x}/{y}")
+            continue
         handle = gdal.VSIFOpenL(address, "rb")
         if handle is None:
             unread.append(f"{zoom}/{x}/{y}")
@@ -2381,11 +2457,16 @@ def _rescue_oversized_tiles(gdal, url: str, bbox: list, layer: str, zoom: int, p
             stored = bytes(gdal.VSIFReadL(1, stat.size, handle) or b"")
         finally:
             gdal.VSIFCloseL(handle)
-        try:
-            raw = gzip.decompress(stored) if stored[:2] == b"\x1f\x8b" else stored
-        except (OSError, EOFError):
-            unread.append(f"{zoom}/{x}/{y}")
-            continue
+        raw = stored
+        if stored[:2] == b"\x1f\x8b":
+            try:
+                inflater = zlib.decompressobj(wbits=31)
+                raw = inflater.decompress(stored, _MVT_RESCUE_MAX_BYTES)
+            except zlib.error:
+                inflater = None
+            if inflater is None or not inflater.eof:
+                unread.append(f"{zoom}/{x}/{y}")
+                continue
         if len(raw) <= _MVT_GDAL_MAX_BYTES:
             continue
         try:
@@ -2433,9 +2514,15 @@ def _add_pmtiles_extract(url: str, name: str | None, args: dict, max_zoom: int |
                           hint="pmtiles_extract_bytes_cap", cap_mb=round(_PMTILES_MAX_EXTRACT_BYTES / 1e6),
                           box_mb=round(held / 1e6, 1), bbox=bbox, box_km2=round(area, 1), url=url)
     if over and not lifted:
+
+
+
+        x0, x1, y0, y1 = pmtiles_directory._tile_range(bbox, zoom)
         return tool_error(f"The area asked for is {area:,.0f} km2, over the {_PMTILES_MAX_AREA_KM2:,.0f} km2 "
                           "one extract may cover.", "INVALID_ARGS", hint="pmtiles_extract_area_cap",
-                          cap_km2=_PMTILES_MAX_AREA_KM2, bbox=bbox, box_km2=round(area, 1), url=url)
+                          cap_km2=_PMTILES_MAX_AREA_KM2, bbox=bbox, box_km2=round(area, 1), url=url,
+                          box_tiles=max(0, x1 - x0 + 1) * max(0, y1 - y0 + 1), head_bytes=len(head),
+                          directory_compression=head[97] if len(head) > 97 else -1)
 
     started = time.monotonic()
     deadline = (started + limits.current("CALL_MAX_SECONDS_BACKGROUND") * _PMTILES_LIFTED_CLOCK_SHARE
@@ -2443,6 +2530,8 @@ def _add_pmtiles_extract(url: str, name: str | None, args: dict, max_zoom: int |
     extract = _extract_pmtiles(url, bbox, args.get("layer"), name, max_zoom, deadline)
     if extract.get("_error"):
         return extract
+    if not args.get("layer") and not lifted and not extract["feature_count"] and not extract.get("tiles_unread"):
+        extract = _first_layer_with_features(url, bbox, name, max_zoom, extract)
     if _pmtiles_cancelled():
         return _pmtiles_stopped(url)
 
@@ -2520,7 +2609,7 @@ def _add_pmtiles_as_tiles(url: str, name: str | None, args: dict) -> dict:
 
     _prefetch_pmtiles(url)
 
-    uri = f"type=xyz&url={encode_uri_url(url)}"
+    uri = f"type=xyz&url={encode_tile_url(url)}"
 
     def _create():
         layer = QgsVectorTileLayer(uri, name or "PMTiles")
@@ -2530,6 +2619,7 @@ def _add_pmtiles_as_tiles(url: str, name: str | None, args: dict) -> dict:
                                  "first.", "INVALID_ARGS"), "url": url}
         if not still_awaited():
             return dict(_NOT_AWAITED)
+        vector_tile_scale.watch(layer)
         QgsProject.instance().addMapLayer(layer)
         return {"layer_name": layer.name(), "layer_id": layer.id(), "url": url,
                 "provider": "vector tiles",

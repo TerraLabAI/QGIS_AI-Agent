@@ -8,6 +8,7 @@ import os
 import re
 import time
 import uuid
+from dataclasses import dataclass
 
 from qgis.core import (
     Qgis,
@@ -26,7 +27,7 @@ from qgis.core import (
     QgsVectorLayerFeatureSource,
     QgsWkbTypes,
 )
-from qgis.PyQt.QtCore import QFileInfo
+from qgis.PyQt.QtCore import QFileInfo, QTimer
 
 from ..core import background, ground, invalid_geometry, layer_order, net
 from ..core import provenance as origin
@@ -37,32 +38,38 @@ from ..core.layer_release import (
     CANCELED_AT_UNLOAD,
     PROCESSING_TASKS,
     cleanup_canceled_destination,
+    in_turn,
     let_go,
     on_proc_progress,
     on_proc_terminated,
     release_held,
     remove_layers,
+    submit_registered,
     sweep_consumed_tasks,
     sync_with_qgis,
     unwatch_if_idle,
     watch_removals,
+    writes_under_way,
 )
 from ..core.logger import log_warning
 from ..core.numbers import as_int
-from ..core.output_paths import gpkg_sink_uri, gpkg_table_target
+from ..core.output_paths import default_folder, gpkg_sink_uri, gpkg_table_target
 from ..core.policy import create_managed_temp_dir
-from ..core.postcondition import read_ahead
+from ..core.postcondition import keep_band_range, read_ahead
+from ..core.processing_inputs import parameter_sources
 from ..core.provenance import existing_files
 from ..core.qgis_plugins import algorithm_refusal
-from ..core.security import refused_share, validate_path
+from ..core.qt_compat import qt_deleted
+from ..core.security import refused_share, validate_path, validate_read
 from ..core.serialization import cut_string
 from ..core.tool_registry import coded_fact, tool_error
 from ..core.vsi import STREAMED_PREFIXES
-from . import processing_child, select_by_location
+from . import processing_child, processing_own_project, processing_references, select_by_location, zonal_exact
 from ._layers import resolve_layer
 from .crs_at_load import normalise_crs
 from .data_common import built_here, worker_options
-from .layer_files import release_layers_at_path, same_file
+from .guards import file_part
+from .layer_files import release_layers_at_path, same_file, source_file, sources_behind
 from .postconditions import calculator_inputs, joined_input_fields, read_ahead_memory, read_raster_ahead, report_checks
 from .postconditions import read_ahead as read_checks_ahead
 from .processing_crs_checks import (
@@ -95,10 +102,13 @@ from .processing_destinations import (
     _temporary_suffix,
     destination_report,
     fid_keyed_destinations,
+    file_key,
+    files_written,
     modified_destination_layers,
     output_evidence_problem,
 )
 from .processing_guards import (
+    _ASYNC_FEATURES,
     _clip_tap_repair,
     _distance_sanity,
     _empty_input_check,
@@ -109,6 +119,7 @@ from .processing_guards import (
     _hillshade_input_check,
     _linear_cutline,
     _parameter_sanity,
+    _raster_formula_check,
     _raster_size_sanity,
     _resolve_layer_inputs,
     _static_enum_repair,
@@ -116,6 +127,9 @@ from .processing_guards import (
     _undeclared_nodata_check,
     _unresolved_input_check,
     _window_sanity,
+    empty_geometry_note,
+    file_layer,
+    fine_step_refusal,
     ignored_parameters,
     localise_streamed_rasters,
     make_streamed_copy,
@@ -123,8 +137,11 @@ from .processing_guards import (
     remember_streamed_copy,
     selected_sources,
     source_definition,
+    spatial_index_preflight,
     streamable_path,
     streamed_raster_addresses,
+    without_empty_geometries,
+    wrong_geometry_refusal,
 )
 from .processing_paths import alias_fragile_paths, safe_output_name
 from .processing_stamp import _stamp_provenance
@@ -224,6 +241,30 @@ def _vector_destination(definition) -> bool:
 _URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
 
 
+def destination_kind(value: str) -> tuple[str, str]:
+
+
+
+
+
+
+
+
+    text = value.strip()
+    if not _URI_SCHEME.match(text):
+        return "file", text
+    low = text.lower()
+    if low.startswith("memory:"):
+        return "memory", text
+    from .danger import _database_sink
+
+    if _database_sink(text):
+        return "database", text
+    if low.startswith("ogr:") and not low[4:].lstrip().startswith("dbname="):
+        return "file", text[4:]
+    return "refused", text
+
+
 
 
 _OGR_DRIVERS = {"gpkg": "GPKG", "shp": "ESRI Shapefile", "geojson": "GeoJSON", "json": "GeoJSON", "csv": "CSV",
@@ -289,6 +330,8 @@ def _record_history(alg, parameters: dict, context) -> dict:
 
 _PREPARED_INPUTS: dict = {}
 
+_PREPARED_FILE_BYTES = 5 * 1024 * 1024
+
 _PREPARED_AT_ONCE = 8
 
 
@@ -312,14 +355,36 @@ def _remote_raster_strings(alg, parameters: dict) -> list:
     return found
 
 
+def _local_files(alg, parameters: dict) -> dict:
+
+    found: dict = {}
+    for definition in alg.parameterDefinitions():
+        value, kind = parameters.get(definition.name()), definition.type()
+        if kind in ("source", "vector", "raster"):
+            items, raster = [value], kind == "raster"
+        elif kind == "multilayer" and isinstance(value, list):
+            items, raster = value, _takes_rasters(definition)
+        else:
+            continue
+        for item in items:
+            text = item.strip() if isinstance(item, str) else ""
+            if (text and os.path.isabs(text) and _file_is_big(text, _PREPARED_FILE_BYTES)
+                    and not validate_read(file_part(text))):
+                found.setdefault(text, raster)
+    return found
+
+
 def prepare_inputs(args: dict):
 
     algorithm_id = str(args.get("algorithm_id") or "")
     alg = QgsApplication.processingRegistry().algorithmById(algorithm_id) if algorithm_id else None
-    return prepare_remote_rasters(alg, [args.get("parameters")])
+    return prepare_layers(alg, [args.get("parameters")])
 
 
-def prepare_remote_rasters(alg, parameter_sets: list):
+def prepare_layers(alg, parameter_sets: list):
+
+
+
 
 
 
@@ -337,12 +402,13 @@ def prepare_remote_rasters(alg, parameter_sets: list):
     if alg is None:
         return None
 
-    remote = []
+    remote, local = [], {}
     for parameters in parameter_sets:
         if isinstance(parameters, dict):
+            local.update(_local_files(alg, parameters))
             remote += [text for text in _remote_raster_strings(alg, parameters) if text not in remote]
     streamed_jobs = plan_streamed_copies(alg.id(), parameter_sets)
-    if not remote and not streamed_jobs:
+    if not remote and not local and not streamed_jobs:
         return None
 
     def work():
@@ -373,6 +439,18 @@ def prepare_remote_rasters(alg, parameter_sets: list):
                 if opened.get("valid"):
                     return
 
+        def open_local(text, raster):
+            if cancel is not None and cancel():
+                return
+
+            def make():
+                name, kind = os.path.basename(file_part(text)), QgsRasterLayer if raster else QgsVectorLayer
+                return kind(text, name, "gdal" if raster else "ogr", worker_options(kind))
+
+            handle = built_here(make, read_extent=False)
+            if handle is not None:
+                built[text] = handle
+
         def copy_streamed(job):
             source, stem = job
             if cancel is not None and cancel():
@@ -382,15 +460,16 @@ def prepare_remote_rasters(alg, parameter_sets: list):
                 copied_streamed[source] = path
 
 
-        total_jobs = len(remote) + len(streamed_jobs)
+        total_jobs = len(remote) + len(local) + len(streamed_jobs)
         with background.KeptThreadPool(min(total_jobs, _PREPARED_AT_ONCE), "run_processing prepare") as pool:
             futures = [pool.submit(build, text) for text in remote]
+            futures += [pool.submit(open_local, text, raster) for text, raster in local.items()]
             futures += [pool.submit(copy_streamed, job) for job in streamed_jobs]
             for future in futures:
                 try:
                     future.result()
                 except Exception as exc:  # noqa: BLE001
-                    log_warning(f"Remote raster not prepared: {exc}")
+                    log_warning(f"Input not prepared: {exc}")
 
         def finish():
             _PREPARED_INPUTS.clear()
@@ -444,6 +523,10 @@ def _with_prepared_inputs(parameters: dict) -> dict:
         elif isinstance(value, list):
             out[key] = [prepared.get(item.strip(), item) if isinstance(item, str) else item for item in value]
     return out
+
+
+_MADE_MEANWHILE = "{names} was written by another run while this one waited. Nothing was replaced."
+_UNSAVED_THERE = "Cannot replace the Processing destination while {names} has unsaved edits. Nothing was run."
 
 
 def _run_processing(args: dict, algorithm=None) -> dict:
@@ -514,7 +597,7 @@ def _run_processing(args: dict, algorithm=None) -> dict:
                  + (f" matching {expression}" if expression else "")
                  + (f" (of {total})" if total >= 0 else "")
                  for key, (_layer_id, count, total, name, only_selected, expression) in selected.items()]
-    dropped = ignored_parameters(alg, parameters)
+    dropped = ignored_parameters(alg, parameters) + empty_geometry_note(algorithm_id, parameters)
 
     in_degrees, ground_note = _geographic_distance_check(alg, parameters, bool(args.get("confirm_large")))
     if in_degrees:
@@ -535,6 +618,7 @@ def _run_processing(args: dict, algorithm=None) -> dict:
 
 
     unfilled_dem = unfilled_dem_warning(alg, algorithm_id, parameters, bool(args.get("confirm_large")))
+    spatial_index_notes = spatial_index_preflight(alg, algorithm_id, parameters)
     warning = ground_note
     undeclared_nodata = _undeclared_nodata_check(algorithm_id, parameters, bool(args.get("confirm_large")))
     if undeclared_nodata:
@@ -565,9 +649,15 @@ def _run_processing(args: dict, algorithm=None) -> dict:
         return unresolved
 
 
+    unreadable_formula = _raster_formula_check(alg, parameters)
+    if unreadable_formula:
+        return unreadable_formula
     empty = _empty_input_check(alg, parameters)
     if empty:
         return empty
+    crashes = wrong_geometry_refusal(alg, parameters) or fine_step_refusal(alg, parameters)
+    if crashes:
+        return tool_error(f"{crashes} Nothing was run.", "INVALID_ARGS")
 
     sanitized_parameters = dict(parameters)
 
@@ -575,24 +665,6 @@ def _run_processing(args: dict, algorithm=None) -> dict:
     managed_output_dir = None
     released = []
     destination_names = _destination_names(alg)
-
-
-    input_ids = set()
-    for key, value in parameters.items():
-        if key in destination_names:
-            continue
-        for item in (value if isinstance(value, (list, tuple)) else [value]):
-            if isinstance(item, str):
-
-
-                is_path = any(mark in item for mark in ("|", "/", "\\"))
-                found = QgsProject.instance().mapLayer(item) if is_path else resolve_layer(item)
-                if found is not None:
-                    input_ids.add(found.id())
-
-
-    input_paths = _input_file_paths(parameters, destination_names)
-
     def _protects_input(path: str) -> bool:
         return any(same_file(path, other) for other in input_paths)
 
@@ -648,14 +720,16 @@ def _run_processing(args: dict, algorithm=None) -> dict:
                             f"delimiters.", "INVALID_ARGS", hint="gpkg_sink_quote")
                     plans.append(("table", name, (gpkg_path, table_name, sink_uri)))
                     continue
-                looks_like_path = (
-                    os.path.isabs(current_value)
-                    or current_value.startswith(("~", ".", ".."))
-                    or "/" in current_value
-                    or "\\" in current_value
-                    or bool(os.path.splitext(current_value)[1])
-                )
-                if looks_like_path:
+                kind, current_value = destination_kind(current_value)
+                if kind == "refused":
+                    return tool_error(f"{name}: {current_value!r} is not a place run_processing writes to. Give a "
+                                      "file path, a GeoPackage table or TEMPORARY_OUTPUT.", "INVALID_ARGS")
+                if kind == "file":
+                    if not (os.path.isabs(current_value) or current_value.startswith(("~", "."))
+                            or "/" in current_value or "\\" in current_value):
+
+
+                        current_value = os.path.join(default_folder(), current_value)
 
 
                     expanded = os.path.expanduser(current_value)
@@ -673,29 +747,44 @@ def _run_processing(args: dict, algorithm=None) -> dict:
     except Exception as e:
         return tool_error(f"Failed to validate processing outputs: {e}")
 
+    def _leaves(layer) -> bool:
+
+        file, table = source_file(layer.source()), gpkg_table_target(layer.source() or "")
+        return any(same_file(file, payload) if kind == "file" else
+                   table and same_file(file, payload[0]) and table[1].casefold() == payload[1].casefold()
+                   for kind, _name, payload in plans if kind != "temp")
+
+
+
+
+    filters = {f"filter of {key}": entry[5] for key, entry in selected.items()}
+    read, loaded_files = processing_references.layers_read(
+        alg, algorithm_id, {**parameters, **filters}, destination_names, _leaves)
+    input_ids = {layer.id() for layer in read}
+
+
+    given = {**{key: value for key, value in parameters.items() if key not in destination_names},
+             "loaded by an expression": sorted(loaded_files)}
+    input_paths = _input_file_paths(given, destination_names)
+
 
 
 
 
     input_tables = set()
     input_sources = []
-    for key, value in parameters.items():
-        if key in destination_names:
-            continue
-        for item in (value if isinstance(value, (list, tuple)) else [value]):
-            if not isinstance(item, str):
-                continue
-            layer = QgsProject.instance().mapLayer(item)
-            source = layer.source() if layer is not None else item
-            table = gpkg_table_target(source)
-            if table is not None:
-                input_tables.add((os.path.normcase(os.path.abspath(table[0])), table[1].casefold()))
-            if layer is not None:
 
 
-                path = source.split("|", 1)[0]
-                if path and os.path.isfile(path):
-                    input_sources.append(path)
+    behind = [source for layer in read for source in (layer.source(), *sources_behind(layer))]
+    input_sources += [path for path in [*map(source_file, behind),
+                                        *(file for layer in read for file in processing_references.files_of(layer))]
+                      if path and os.path.isfile(path)]
+    given_texts = [re.sub(r"^ogr://", "", item) for item in parameter_sources(given) if isinstance(item, str)]
+    given_texts = [item for item in given_texts if not item.lstrip().startswith(("\\\\", "//"))]
+    for source in [*behind, *given_texts] if any(kind == "table" for kind, _name, _payload in plans) else []:
+        table = processing_references.table_read(source)
+        if table is not None:
+            input_tables.add((os.path.normcase(os.path.abspath(table[0])), table[1].casefold()))
     for kind, name, payload in plans:
         overwritten = ""
         if kind == "file" and (_protects_input(payload) or any(same_file(payload, other) for other in input_sources)):
@@ -713,8 +802,12 @@ def _run_processing(args: dict, algorithm=None) -> dict:
 
 
     appends = _appends_to_destination(alg, sanitized_parameters)
-    file_destination_paths = [payload for kind, _name, payload in plans
-                              if kind == "file" and not (appends and os.path.exists(payload))]
+
+    def own_files() -> list:
+        return [payload for kind, _name, payload in plans
+                if kind == "file" and not (appends and os.path.exists(payload))]
+
+    file_destination_paths = own_files()
 
 
 
@@ -799,22 +892,24 @@ def _run_processing(args: dict, algorithm=None) -> dict:
             log_warning(f"{algorithm_id}: listing parameter definitions failed: {exc}")
         return failure
 
-    modified_outputs: list[str] = []
-    for kind, _name, payload in plans:
-        if kind == "table":
-            gpkg_path, table_name, _sink_uri = payload
-            if not _protects_input(gpkg_path):
-                modified_outputs.extend(
-                    modified_destination_layers(gpkg_path, table_name, skip_ids=input_ids))
-        elif kind == "file" and not _protects_input(payload):
-            modified_outputs.extend(modified_destination_layers(payload, skip_ids=input_ids))
-    if modified_outputs:
+    def unsaved_there() -> str:
+
+        modified_outputs: list[str] = []
+        for kind, _name, payload in plans:
+            if kind == "table":
+                gpkg_path, table_name, _sink_uri = payload
+                if not _protects_input(gpkg_path):
+                    modified_outputs.extend(
+                        modified_destination_layers(gpkg_path, table_name, skip_ids=input_ids))
+            elif kind == "file" and not _protects_input(payload):
+                modified_outputs.extend(modified_destination_layers(payload, skip_ids=input_ids))
+        return ", ".join(dict.fromkeys(modified_outputs))
+
+    names = unsaved_there()
+    if names:
         if managed_output_dir is not None:
             remove_tree(managed_output_dir)
-        names = ", ".join(dict.fromkeys(modified_outputs))
-        return tool_error(
-            f"Cannot replace the Processing destination while {names} has unsaved edits. Nothing was run.",
-            hint="destination_has_unsaved_edits", layers=names)
+        return tool_error(_UNSAVED_THERE.format(names=names), hint="destination_has_unsaved_edits", layers=names)
 
 
 
@@ -827,12 +922,12 @@ def _run_processing(args: dict, algorithm=None) -> dict:
         return not_aliased
     repairs += alias_notes
 
+    def make_way() -> None:
 
 
 
-    _forget_canceled_destinations(file_destination_paths)
 
-    try:
+        _forget_canceled_destinations(own_files())
         for kind, _name, payload in plans:
             if kind == "table":
                 gpkg_path, table_name, sink_uri = payload
@@ -844,6 +939,35 @@ def _run_processing(args: dict, algorithm=None) -> dict:
                     os.makedirs(parent, exist_ok=True)
                 if not _protects_input(payload):
                     released.extend(release_layers_at_path(payload, skip_ids=input_ids, delete_existing=not appends))
+
+    def there() -> set:
+
+        named = [(payload, "") if kind == "file" else payload[:2] for kind, _name, payload in plans
+                 if kind != "temp" and not (kind == "file" and appends)]
+        found = existing_files({str(n): f"{path}|layername={table}" if table else path
+                                for n, (path, table) in enumerate(named)})
+        return {(path, table) for path, table in named if origin.was_there(path, table, found)}
+
+    def at_its_turn(approved: set) -> dict:
+
+
+        made = sorted({os.path.basename(path) + (f" ({table})" if table else "") for path, table in there() - approved})
+        if made:
+            raise RuntimeError(_MADE_MEANWHILE.format(names=", ".join(made)))
+        edited = unsaved_there()
+        if edited:
+            raise RuntimeError(_UNSAVED_THERE.format(names=edited))
+        make_way()
+        return {"destination_paths": own_files(), "existed": existing_files(sanitized_parameters)}
+
+
+    outputs = files_written(alg, sanitized_parameters)
+    waits = writes_under_way(frozenset(outputs))
+    try:
+
+        approved = {(path, table) for path, table in (there() if waits else ()) if table or file_key(path) not in waits}
+        if not waits:
+            make_way()
     except Exception as e:
         return tool_error(f"Failed to prepare processing outputs: {e}")
 
@@ -889,6 +1013,7 @@ def _run_processing(args: dict, algorithm=None) -> dict:
             path_aliases=path_aliases,
             child_job=child_job,
             select_job=select_job,
+            prepare=(lambda: at_its_turn(approved)) if waits else None,
         )
         if dropped:
             repairs += dropped
@@ -897,22 +1022,41 @@ def _run_processing(args: dict, algorithm=None) -> dict:
         entry = PROCESSING_TASKS.get(started.get("task_id"))
         for key, value in (("repairs", repairs), ("selection", selection), ("defaults", defaults),
                            ("measurement", measurement.get("measurement")), ("warning", warning),
-                           ("unfilled_dem", unfilled_dem)):
+                           ("unfilled_dem", unfilled_dem), ("spatial_index_notes", spatial_index_notes)):
             if value:
                 started[key] = value
                 if entry is not None:
                     entry[key] = value
         return started
 
+    if waits:
+        if managed_output_dir is not None:
+            remove_tree(managed_output_dir)
+        names = ", ".join(sorted(os.path.basename(outputs[key]) for key in waits))
+        return tool_error(f"Another run is still writing {names}. Nothing was run: start this one once it ended.",
+                          "BUSY")
     target = algorithm if algorithm is not None else algorithm_id
     held_since = time.monotonic()
     run_parameters, prefilters = _prefiltered(run_parameters)
+    run_parameters = without_empty_geometries(algorithm_id, run_parameters)
     import processing
 
-    for key, expression, extract in prefilters:
+    while prefilters:
+        job = prefilters.pop(0)
+        key, expression, extractor, extract = job
+        logged = len(feedback.errors)
+        lost = _copy_lost_rows(extract)
+        if lost:
+            return tool_error(f"Selecting the features of {key} that match {expression} failed, so "
+                              f"{algorithm_id} did not run: {lost}")
         try:
-            processing.run("native:extractbyexpression", extract, feedback=feedback, context=context)
+            processing.run(extractor, extract, feedback=feedback, context=context)
         except Exception as e:
+            again = _multipart_retry(job, feedback, run_parameters)
+            if again:
+                del feedback.errors[logged:]
+                prefilters[:0] = again
+                continue
             return tool_error(f"Selecting the features of {key} that match {expression} failed, so "
                               f"{algorithm_id} did not run: {e}")
     try:
@@ -1002,7 +1146,7 @@ def _run_processing(args: dict, algorithm=None) -> dict:
     out = {"algorithm": algorithm_id,
            "outputs": _process_outputs(result, output_name=args.get("output_name"), provenance=provenance,
                                        destination_parameters=sanitized_parameters, algorithm_id=algorithm_id,
-                                       add_to_project=in_project)}
+                                       add_to_project=in_project, algorithm=alg)}
     unreadable = output_evidence_problem(alg, sanitized_parameters, out["outputs"])
     if unreadable:
         failed = _processing_error(f"Processing finished, but {unreadable}", alg)
@@ -1035,6 +1179,8 @@ def _run_processing(args: dict, algorithm=None) -> dict:
         out["warning"] = warning
     if unfilled_dem:
         out["unfilled_dem"] = unfilled_dem
+    if spatial_index_notes:
+        out["spatial_index_notes"] = spatial_index_notes
     out.update(measurement)
     if managed_output_dir is not None:
         out["outputs_note"] = f"unspecified outputs were written to a managed temp dir: {managed_output_dir}"
@@ -1042,6 +1188,7 @@ def _run_processing(args: dict, algorithm=None) -> dict:
         out["replaced_layers"] = released
     _report_empty_outputs(out)
     _report_log(out, feedback)
+    _weigh_small_zones(out, algorithm_id, sanitized_parameters)
     report_checks(out, algorithm_id, sanitized_parameters, skips_invalid(context))
     if not _threadable(alg):
 
@@ -1052,6 +1199,13 @@ def _run_processing(args: dict, algorithm=None) -> dict:
 
 
 
+
+
+def _weigh_small_zones(out: dict, algorithm_id: str, parameters: dict) -> None:
+
+    output = (out.get("outputs") or {}).get("OUTPUT")
+    layer_id = output.get("layer_id") if isinstance(output, dict) else None
+    zonal_exact.report(out, algorithm_id, parameters, QgsProject.instance().mapLayer(layer_id or ""))
 
 
 def _report_empty_outputs(out: dict) -> None:
@@ -1141,6 +1295,24 @@ def raster_file_problem(path: str) -> str:
         gdal.PopErrorHandler()
 
 
+_FILE_OUTPUTS = frozenset({"outputFile", "outputFolder", "outputHtml"})
+_VALUE_OUTPUTS = frozenset({"outputString", "outputNumber", "outputBoolean", "outputVariant", "outputBranch"})
+_NON_LAYER_OUTPUTS = _VALUE_OUTPUTS | _FILE_OUTPUTS
+
+
+def _file_summary(value, kind):
+
+    if not isinstance(value, str) or not value:
+        return _plain_output(value)
+    problem = validate_path(value, write=False)
+    if problem:
+        return {"path": value, "warning": problem}
+    exists = os.path.isdir(value) if kind == "outputFolder" else os.path.isfile(value)
+    if not exists:
+        return {"path": value, "missing": True, **coded_fact(hint="output_file_not_written")}
+    return {"path": value, "exists": True}
+
+
 def _process_outputs(result_map: dict, context=None, output_name=None, provenance=None,
                      destination_parameters=None, algorithm_id=None, add_to_project=True, built=None,
                      algorithm=None) -> dict:
@@ -1156,24 +1328,32 @@ def _process_outputs(result_map: dict, context=None, output_name=None, provenanc
 
 
 
-
-
     output = {}
     added = []
     pending = []
-    kept_out = []
+    to_stamp = []
 
     def place(key, layer, path=None):
         source = path or _file_of(layer)
+        if provenance:
+
+            made = (built or {}).get(source)
+            if made and made.history:
+                _stamp_provenance(layer, provenance, worker_history=made.history)
+            else:
+                to_stamp.append(layer)
         if not add_to_project and source:
             output[key] = _layer_summary(layer, source, in_project=False)
-            kept_out.append(layer)
             return
         pending.append(layer)
         added.append((key, layer))
         output[key] = _layer_summary(layer, path)
 
     for key, value in (result_map or {}).items():
+        kind = _output_kind(algorithm_id, key, algorithm)
+        if kind in _NON_LAYER_OUTPUTS:
+            output[key] = _file_summary(value, kind) if kind in _FILE_OUTPUTS else _plain_output(value)
+            continue
         declared = (destination_parameters or {}).get(key)
 
 
@@ -1181,11 +1361,7 @@ def _process_outputs(result_map: dict, context=None, output_name=None, provenanc
         table_target = gpkg_table_target(declared) if isinstance(declared, str) else None
         if table_target:
             value = f"{table_target[0]}|layername={table_target[1]}"
-        if _output_kind(algorithm_id, key, algorithm) == "outputString":
-
-
-            output[key] = _plain_output(value)
-        elif isinstance(value, QgsMapLayer):
+        if isinstance(value, QgsMapLayer):
             if not value.isValid():
                 output[key] = {"layer_name": value.name(), "readable": False,
                                "warning": "the algorithm returned an invalid QGIS layer"}
@@ -1248,21 +1424,8 @@ def _process_outputs(result_map: dict, context=None, output_name=None, provenanc
                 output[key] = _plain_output(value)
     if pending:
         QgsProject.instance().addMapLayers(pending, True)
-    if provenance:
-
-
-
-
-        stamped_ids = {id(made[0]) for made in (built or {}).values() if made and made[0] is not None}
-        stamped_files = {
-            os.path.normcase(os.path.normpath(str(val).split("|", 1)[0]))
-            for val, made in (built or {}).items()
-            if made and len(made) >= 3 and made[2]
-        }
-        for layer in [layer for _key, layer in added] + kept_out:
-            layer_file = os.path.normcase(os.path.normpath(_file_of(layer))) if _file_of(layer) else ""
-            if id(layer) not in stamped_ids and layer_file not in stamped_files:
-                _stamp_provenance(layer, provenance)
+    for layer in to_stamp:
+        _stamp_provenance(layer, provenance)
     added = _drop_leftovers(added, output)
     name = str(output_name or "").strip()
     if name and added:
@@ -1481,11 +1644,11 @@ def _output_layer(value: str, context, hint: str, built=None) -> tuple:
 
 
     made = (built or {}).get(value)
-    if made is not None and made[0] is not None:
-        return made[0], made[1]
     layer = _native_output_layer(value, context, hint)
-    if made is not None and len(made) >= 2 and isinstance(made[1], str):
-        return layer, made[1]
+    if made is not None:
+        if isinstance(layer, QgsRasterLayer) and not made.problem:
+            keep_band_range(layer, made.band_range)
+        return layer, made.problem
     return layer, (raster_file_problem(value) if isinstance(layer, QgsRasterLayer) else "")
 
 
@@ -1601,15 +1764,6 @@ def _plain_output(value):
 
 
 
-
-
-_ASYNC_FEATURES = 1_000
-
-
-
-
-
-
 _ASYNC_PIXELS = 16_000_000
 
 
@@ -1642,7 +1796,7 @@ def _size_of(layer) -> tuple[int, int]:
     return max(features, 0), max(pixels, 0)
 
 
-def _file_is_big(value: str) -> bool:
+def _file_is_big(value: str, over: int = _ASYNC_FILE_BYTES) -> bool:
 
 
 
@@ -1653,7 +1807,7 @@ def _file_is_big(value: str) -> bool:
     if not path or path.startswith(("/vsi", "memory:")) or "://" in path or refused_share(path):
         return False
     try:
-        return os.path.getsize(os.path.expanduser(path)) > _ASYNC_FILE_BYTES
+        return os.path.getsize(os.path.expanduser(path)) > over
     except (OSError, ValueError):
         return False
 
@@ -1741,6 +1895,7 @@ def _start_async_processing(
     existed=None,
     child_job=None,
     select_job=None,
+    prepare=None,
 ) -> dict:
     sweep_consumed_tasks()
     task_id = "proc-" + uuid.uuid4().hex[:12]
@@ -1764,6 +1919,9 @@ def _start_async_processing(
     feedback = _CapturingFeedback()
 
 
+    named = files_written(alg, parameters)
+    writes = frozenset(named)
+    taken = [named[key] for key in writes_under_way(writes)]
     if select_job is not None:
         task, prefilters = select_by_location.SelectTask(select_job, feedback), []
     elif child_job is not None:
@@ -1772,7 +1930,9 @@ def _start_async_processing(
             lambda ok, report, tid=task_id, ctx=context, fb=feedback: _on_child_done(tid, ok, report, ctx, fb))
     else:
         given, prefilters = _prefiltered(run_parameters if run_parameters is not None else parameters)
-        task = None if prefilters else QgsProcessingAlgRunnerTask(alg, given, context, feedback)
+        given = without_empty_geometries(algorithm_id, given)
+
+        task = None if prefilters or taken else _runner(alg, given, context, feedback)
     PROCESSING_TASKS[task_id] = {
         "status": "running",
         "progress": 0,
@@ -1788,6 +1948,7 @@ def _start_async_processing(
         "run_token": layer_order.current_run(),
         "tool_call_id": background.current_call(),
         "existed": existed,
+        "writes": writes,
         "destination_paths": list(destination_paths or []),
 
         "temporary_dir": temporary_dir,
@@ -1798,12 +1959,26 @@ def _start_async_processing(
     if child_job is not None:
         PROCESSING_TASKS[task_id]["separate_qgis"] = True
     watch_removals()
-    if task is None:
-        _run_prefilters(task_id, prefilters, context, feedback,
-                        lambda: _launch(task_id, QgsProcessingAlgRunnerTask(alg, given, context, feedback),
-                                        context, feedback, False))
-    else:
-        _launch(task_id, task, context, feedback, child_job is not None)
+
+    def start() -> None:
+        if prepare is not None:
+            PROCESSING_TASKS[task_id].update(prepare())
+        elif taken:
+
+            made = sorted(os.path.basename(path) for path in taken if os.path.exists(path))
+            if made:
+                raise RuntimeError(_MADE_MEANWHILE.format(names=", ".join(made)))
+            PROCESSING_TASKS[task_id]["destination_paths"] = list({*(destination_paths or []), *taken})
+        if task is None:
+            _run_prefilters(task_id, prefilters, given, context, feedback,
+                            lambda: _launch(task_id, _runner(alg, given, context, feedback),
+                                            context, feedback, False))
+        else:
+            _launch(task_id, task, context, feedback, child_job is not None)
+
+    in_turn(task_id, start)
+    if PROCESSING_TASKS.get(task_id, {}).get("status") == "error":
+        return _get_task_status({"task_id": task_id})
     return {
         "task_id": task_id,
         "status": "running",
@@ -1814,6 +1989,15 @@ def _start_async_processing(
         "poll": {"tool": "get_task_status", "args": {"task_id": task_id},
                  "interval_s": _POLL_INTERVAL_S, "label": _shown_name(alg, algorithm_id)},
     }
+
+
+def _runner(alg, given: dict, context, feedback):
+
+    given, lent = processing_own_project.lend(alg, given, context)
+    task = QgsProcessingAlgRunnerTask(alg, given, context, feedback)
+    if lent is not None:
+        task.executed.connect(lambda _ok, _results, project=lent: processing_own_project.take_back(project))
+    return task
 
 
 def _launch(task_id: str, task, context, feedback, child: bool) -> None:
@@ -1838,8 +2022,25 @@ def _launch(task_id: str, task, context, feedback, child: bool) -> None:
 
 
 
-    task.taskTerminated.connect(lambda tid=task_id: on_proc_terminated(tid))
-    QgsApplication.taskManager().addTask(task)
+    def terminated():
+
+
+        current = PROCESSING_TASKS.get(task_id)
+        if child and current is not None and current.get("finished_writing"):
+            return
+        on_proc_terminated(task_id)
+
+    task.taskTerminated.connect(terminated)
+    if _unprepared(task):
+        QTimer.singleShot(0, terminated)
+        return
+    submit_registered(task_id, task)
+
+
+def _unprepared(task) -> bool:
+
+
+    return task.isCanceled()
 
 
 def _prefiltered(parameters: dict) -> tuple[dict, list]:
@@ -1862,20 +2063,104 @@ def _prefiltered(parameters: dict) -> tuple[dict, list]:
             value, QgsProcessingFeatureSourceDefinition) else ""
         if not expression:
             continue
-        layer = QgsProject.instance().mapLayer(value.source.staticValue())
+        reference = value.source.staticValue()
+        layer = QgsProject.instance().mapLayer(reference) or file_layer(reference)
         if not isinstance(layer, QgsVectorLayer) or not layer.isSpatial():
             continue
         if out is parameters:
             out = dict(parameters)
             folder = create_managed_temp_dir("prefilter")
         path = os.path.join(folder, f"{str(key).lower()}.fgb")
-        source = QgsProcessingFeatureSourceDefinition(layer.id(), value.selectedFeaturesOnly)
-        jobs.append((key, expression, {"INPUT": source, "EXPRESSION": expression, "OUTPUT": path}))
+        source = QgsProcessingFeatureSourceDefinition(reference, value.selectedFeaturesOnly)
+        jobs.append((key, expression, _EXTRACT, {"INPUT": source, "EXPRESSION": expression, "OUTPUT": path}))
         out[key] = path
     return out, jobs
 
 
-def _run_prefilters(task_id: str, jobs: list, run_context, feedback, start) -> None:
+_EXTRACT = "native:extractbyexpression"
+
+_READS_THE_LAYER = frozenset({"$id", "$x", "$y", "$currentfeature", "is_multipart", "is_selected", "num_selected",
+                              "get_feature_by_id", "id", "layer", "layer_id", "layer_name"})
+
+
+def _multipart_retry(job: tuple, feedback, parameters: dict) -> list:
+
+
+
+
+
+
+
+    from qgis.core import QgsExpression, QgsFeatureRequest
+
+    key, expression, algorithm_id, extract = job
+    source = extract["INPUT"]
+    if algorithm_id != _EXTRACT or feedback.isCanceled() or isinstance(source, str):
+        return []
+    reference = source.source.staticValue()
+    layer = QgsProject.instance().mapLayer(reference) or file_layer(reference)
+    read = QgsExpression(expression)
+    if layer is None or layer_order.is_remote_vector(layer):
+        return []
+    rows = layer.selectedFeatureCount() if source.selectedFeaturesOnly else layer.featureCount()
+    if (rows < 0 or not QgsWkbTypes.isSingleType(layer.wkbType())
+            or _READS_THE_LAYER & (set(read.referencedFunctions()) | set(read.referencedVariables()))):
+        return []
+    whole = QgsProcessingFeatureSourceDefinition(reference, source.selectedFeaturesOnly)
+
+    whole.flags = QgsProcessingFeatureSourceDefinition.Flag.FlagOverrideDefaultGeometryCheck
+    whole.geometryCheck = QgsFeatureRequest.InvalidGeometryCheck.GeometryNoCheck
+    stem = os.path.splitext(extract["OUTPUT"])[0]
+    copy, subset = f"{stem}_all.fgb", f"{stem}_multi.fgb"
+    parameters[key] = subset
+    return [(key, expression, "native:promotetomulti", {"INPUT": whole, "OUTPUT": copy}),
+            (key, expression, _EXTRACT, {"INPUT": copy, "EXPRESSION": expression, "OUTPUT": subset, _ROWS: rows})]
+
+
+_ROWS = "_rows_expected"
+
+
+def _copy_lost_rows(extract: dict) -> str:
+
+
+    rows = extract.pop(_ROWS, None)
+    if rows is None:
+        return ""
+    copy = QgsVectorLayer(extract["INPUT"], "copy", "ogr")
+    kept = copy.featureCount() if copy.isValid() else 0
+    return "" if kept == rows else (
+        f"only {kept} of its {rows} features fit one geometry type. It mixes points, lines or polygons, "
+        "or holds features with no geometry.")
+
+
+def _after_task(task_id: str, step) -> None:
+
+
+
+
+
+
+    entry = PROCESSING_TASKS.get(task_id)
+    if entry is None or entry["status"] != "running":
+        on_proc_terminated(task_id)
+        return
+    entry["between_tasks"] = True
+
+    def resume():
+        entry.pop("between_tasks", None)
+        if PROCESSING_TASKS.get(task_id) is not entry or entry["status"] != "running":
+            on_proc_terminated(task_id)
+            return
+        try:
+            step()
+        except Exception as exc:  # noqa: BLE001
+            on_proc_terminated(task_id, error=f"Processing could not start the next stage: {exc}")
+
+    QTimer.singleShot(0, resume)
+
+
+def _run_prefilters(task_id: str, jobs: list, given: dict, run_context, feedback, start) -> None:
+
 
 
     entry = PROCESSING_TASKS.get(task_id)
@@ -1886,7 +2171,12 @@ def _run_prefilters(task_id: str, jobs: list, run_context, feedback, start) -> N
     if not jobs:
         start()
         return
-    (key, expression, parameters), rest = jobs[0], jobs[1:]
+    (key, expression, extractor, parameters), rest = jobs[0], jobs[1:]
+    lost = _copy_lost_rows(parameters)
+    if lost:
+        on_proc_terminated(task_id, error=f"Selecting the features of {key} that match {expression} failed, "
+                                          f"so {entry.get('algorithm')} did not run: {lost}")
+        return
     context = QgsProcessingContext()
     context.setProject(QgsProject.instance())
     from qgis.core import QgsExpressionContext, QgsExpressionContextUtils
@@ -1894,15 +2184,19 @@ def _run_prefilters(task_id: str, jobs: list, run_context, feedback, start) -> N
     context.setExpressionContext(QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(None)))
     ground.measure_processing_on_ellipsoid(context)
     context.setInvalidGeometryCheck(run_context.invalidGeometryCheck())
-    task = QgsProcessingAlgRunnerTask(
-        QgsApplication.processingRegistry().algorithmById("native:extractbyexpression"),
-        parameters, context, feedback)
+    task = _runner(QgsApplication.processingRegistry().algorithmById(extractor), parameters, context, feedback)
     over = []
+    logged = len(feedback.errors)
 
     def failed(tid=task_id):
         if over:
             return
         over.append(True)
+        again = _multipart_retry(jobs[0], feedback, given)
+        if again:
+            del feedback.errors[logged:]
+            _after_task(tid, lambda: _run_prefilters(tid, again + rest, given, run_context, feedback, start))
+            return
         on_proc_terminated(tid)
         failed_entry = PROCESSING_TASKS.get(tid)
         if failed_entry is not None and failed_entry.get("status") == "error":
@@ -1913,14 +2207,17 @@ def _run_prefilters(task_id: str, jobs: list, run_context, feedback, start) -> N
     def done(ok, _results, ctx=context):
         if ok and not over:
             over.append(True)
-            _run_prefilters(task_id, rest, run_context, feedback, start)
+            _after_task(task_id, lambda: _run_prefilters(task_id, rest, given, run_context, feedback, start))
         elif not ok:
             failed()
 
     entry["task"] = task
     task.executed.connect(done)
     task.taskTerminated.connect(failed)
-    QgsApplication.taskManager().addTask(task)
+    if _unprepared(task):
+        QTimer.singleShot(0, failed)
+        return
+    submit_registered(task_id, task)
 
 
 def _shown_name(alg, algorithm_id: str) -> str:
@@ -1952,6 +2249,7 @@ def _on_child_done(task_id: str, ok: bool, report: dict, context, feedback) -> N
 
 
         held_since = time.monotonic()
+        entry["between_tasks"] = True
         try:
             import processing
 
@@ -1962,10 +2260,13 @@ def _on_child_done(task_id: str, ok: bool, report: dict, context, feedback) -> N
             feedback.reportError(str(exc))
             ok = False
         entry["main_thread_s"] = round(time.monotonic() - held_since, 1)
+        entry.pop("between_tasks", None)
         entry.pop("separate_qgis", None)
-    _on_proc_done(task_id, ok, results, context)
-    if report.get("work_dir"):
-        remove_tree(report["work_dir"])
+    try:
+        _on_proc_done(task_id, ok, results, context)
+    finally:
+        if report.get("work_dir"):
+            remove_tree(report["work_dir"])
 
 
 def _carry_advice(entry: dict, explained: dict) -> None:
@@ -2038,9 +2339,14 @@ def _on_proc_done(task_id: str, ok: bool, results, context):
 
 
         entry["finished_writing"] = True
-        if _outputs_built_off_main(task_id, entry, results, context):
-            return
-        _finish_outputs(entry, results, context)
+
+        def load_outputs():
+            if not _outputs_built_off_main(task_id, entry, results, context):
+                _finish_outputs(entry, results, context)
+                let_go(entry)
+
+        _after_task(task_id, load_outputs)
+        return
     else:
         entry["status"] = "error"
         feedback = entry.get("feedback")
@@ -2091,6 +2397,8 @@ def _finish_outputs(entry: dict, results, context, built=None) -> None:
             entry["progress"] = 100
             _report_empty_outputs(entry)
             _report_log(entry, entry.get("feedback"))
+            _weigh_small_zones(entry, entry.get("algorithm") or entry.get("algorithm_id") or "",
+                               entry.get("parameters") or {})
             report_checks(entry, entry.get("algorithm") or entry.get("algorithm_id") or "",
                           entry.get("parameters") or {}, skips_invalid(entry.get("context")))
     except Exception as e:
@@ -2111,16 +2419,9 @@ def _outputs_built_off_main(task_id: str, entry: dict, results, context) -> bool
 
 
 
-
-
-
-
-
-
-
     builds = _output_builds(results, context, entry.get("parameters") or {}, entry.get("algorithm"),
                             entry.get("alg"))
-    reads = _output_reads(results, context)
+    reads = _output_reads(results, context, entry.get("algorithm"), entry.get("alg"))
     if not builds and not reads:
         return False
     try:
@@ -2150,6 +2451,8 @@ def _output_builds(result_map: dict, context, destination_parameters: dict, algo
 
     builds = {}
     for key, value in (result_map or {}).items():
+        if _output_kind(algorithm_id, key, algorithm) in _NON_LAYER_OUTPUTS:
+            continue
         declared = destination_parameters.get(key)
         table_target = gpkg_table_target(declared) if isinstance(declared, str) else None
         if table_target:
@@ -2176,7 +2479,7 @@ def _output_builds(result_map: dict, context, destination_parameters: dict, algo
     return builds
 
 
-def _output_reads(result_map: dict, context) -> dict:
+def _output_reads(result_map: dict, context, algorithm_id=None, algorithm=None) -> dict:
 
 
 
@@ -2184,8 +2487,8 @@ def _output_reads(result_map: dict, context) -> dict:
 
 
     reads = {}
-    for value in (result_map or {}).values():
-        if not isinstance(value, str) or not value:
+    for key, value in (result_map or {}).items():
+        if not isinstance(value, str) or not value or _output_kind(algorithm_id, key, algorithm) in _NON_LAYER_OUTPUTS:
             continue
         try:
             layer = context.temporaryLayerStore().mapLayer(value)
@@ -2194,6 +2497,14 @@ def _output_reads(result_map: dict, context) -> dict:
         except Exception:  # noqa: BLE001
             layer = None
     return reads
+
+
+@dataclass
+class _OutputChecks:
+    hint: str
+    problem: str = ""
+    history: str = ""
+    band_range: dict | None = None
 
 
 def _build_outputs(builds: dict, transform_context, entry: dict, reads: dict | None = None,
@@ -2210,17 +2521,11 @@ def _build_outputs(builds: dict, transform_context, entry: dict, reads: dict | N
 
 
 
-
-
-
-
-
-
     built = {}
     for value, hint in builds.items():
         if entry.get("status") != "running":
             break
-        found = {"problem": "", "stamped": False}
+        found = _OutputChecks(hint)
 
         def prepare(value=value, hint=hint, found=found):
             first = QFileInfo(value.split("|", 1)[0])
@@ -2241,14 +2546,13 @@ def _build_outputs(builds: dict, transform_context, entry: dict, reads: dict | N
                     options.skipCrsValidation = True
                     layer = QgsRasterLayer(value, name, "gdal", options)
                     if layer.isValid():
-                        found["problem"] = raster_file_problem(value)
+                        found.problem = raster_file_problem(value)
                         _declare_raster_crs(layer)
-                        read_ahead(layer)
+                        found.band_range = read_ahead(layer)
                         if calc_from:
                             read_raster_ahead(value, calc_from)
                 if layer.isValid() and provenance and not (layer.isSpatial() and not layer.crs().isValid()):
-                    _stamp_provenance(layer, provenance)
-                    found["stamped"] = True
+                    found.history = _stamp_provenance(layer, provenance)
             finally:
 
 
@@ -2260,7 +2564,7 @@ def _build_outputs(builds: dict, transform_context, entry: dict, reads: dict | N
             prepare()
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Worker output pre-read failed for {os.path.basename(value.split('|', 1)[0])}: {exc}")
-        built[value] = (None, found["problem"], found["stamped"], hint)
+        built[value] = found
     for layer_id, source in (reads or {}).items():
         if entry.get("status") != "running":
             break
@@ -2272,42 +2576,24 @@ def _outputs_built(task_id: str, results, context, built, error: str) -> None:
 
 
     entry = PROCESSING_TASKS.get(task_id) or CANCELED_AT_UNLOAD.pop(task_id, None)
-    layers = {}
-    output_hints = set()
-    if isinstance(built, dict):
-        for value, item in built.items():
-            if len(item) >= 4:
-                handle, problem, stamped, hint = item[:4]
-                if hint:
-                    output_hints.add(str(hint))
-                layers[value] = (background.take(handle) if handle is not None else None, problem, stamped)
-            else:
-                handle, problem = item[:2]
-                layers[value] = (background.take(handle) if handle is not None else None, problem, False)
     if entry is None or entry.get("status") != "running":
-        layers.clear()
         if entry is not None and entry.get("status") == "canceled":
             cleanup_canceled_destination(entry)
             let_go(entry)
         return
     if error:
         log_warning(f"Outputs of {entry.get('algorithm')} not built off the main thread: {error[:300]}")
+    checks = built or {}
     try:
         from ..core import crash_note
 
         alg_name = str(entry.get("algorithm") or "")
-        kinds = ",".join(sorted(output_hints)) if output_hints else "other"
+        kinds = ",".join(sorted({item.hint for item in checks.values() if item.hint})) or "other"
         crash_note.step(f"processing_outputs {alg_name} ({kinds})")
     except Exception as exc:  # noqa: BLE001
         log_warning(f"Crash note step not recorded: {exc}")
-    _finish_outputs(entry, results, context, built=layers)
-    layers.clear()
+    _finish_outputs(entry, results, context, built=checks)
     let_go(entry)
-
-
-    for other in list(PROCESSING_TASKS.values()):
-        if other.get("sequence") is not None and other.get("status") == "running":
-            other["sequence"].advance()
 
 
 def _get_task_status(args: dict) -> dict:
@@ -2349,6 +2635,8 @@ def _get_task_status(args: dict) -> dict:
 
             "checks",
 
+            "small_zones",
+
 
             "files_written",
 
@@ -2362,6 +2650,8 @@ def _get_task_status(args: dict) -> dict:
             "warning",
 
             "unfilled_dem",
+
+            "spatial_index_notes",
 
 
             "note",
@@ -2436,7 +2726,8 @@ def _cancel_task(args: dict) -> dict:
 
         entry["status"] = "canceled"
         try:
-            task.cancel()
+            if not entry.get("between_tasks") and not qt_deleted(task):
+                task.cancel()
         except Exception:  # nosec B110
             pass
         return {"task_id": task_id, "status": "canceled"}
@@ -2471,21 +2762,38 @@ def shutdown() -> int:
         if task is None or entry.get("status") != "running" or entry.get("finished_writing"):
             continue
         entry["status"] = "canceled"
+        if entry.get("between_tasks") or qt_deleted(task):
+            continue
         try:
             task.cancel()
             asked += 1
         except Exception:  # nosec B110
             pass
 
+    ended = []
     for task_id, entry in PROCESSING_TASKS.items():
         if entry.get("status") == "canceled" and entry.get("sequence") is None and "task" in entry:
 
 
-            CANCELED_AT_UNLOAD[task_id] = {"status": "canceled", "temporary_dir": entry.get("temporary_dir"),
-                                            "destination_paths": list(entry.get("destination_paths") or []),
-                                            "held_layers": entry.pop("held_layers", None) or []}
+            pending = {"status": "canceled", "temporary_dir": entry.get("temporary_dir"),
+                       "destination_paths": list(entry.get("destination_paths") or []),
+                       "held_layers": entry.pop("held_layers", None) or []}
+            if not entry.get("separate_qgis"):
+                pending["parameters"] = entry.get("parameters")
+            if entry.get("path_aliases") is not None:
+                pending["path_aliases"] = entry.pop("path_aliases")
+            CANCELED_AT_UNLOAD[task_id] = pending
+
+
+            task = entry["task"]
+            if entry.get("between_tasks") or qt_deleted(task):
+                ended.append(task_id)
+            elif hasattr(task, "destroyed"):
+                task.destroyed.connect(lambda *, tid=task_id: on_proc_terminated(tid))
     for entry in PROCESSING_TASKS.values():
         release_held(entry)
     PROCESSING_TASKS.clear()
+    for task_id in ended:
+        on_proc_terminated(task_id)
     unwatch_if_idle()
     return asked

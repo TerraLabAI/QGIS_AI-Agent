@@ -14,6 +14,11 @@
 
 
 
+
+
+
+
+
 from __future__ import annotations
 
 import json
@@ -24,7 +29,7 @@ from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 
 from .i18n import current_locale
 from .numbers import as_int
-from .qt_compat import disconnect_quietly, qt_deleted
+from .qt_compat import disconnect_quietly, enum_member, qt_deleted
 from .settings import Settings
 
 OTHER = "__other__"
@@ -84,16 +89,31 @@ def other_count() -> int:
     return as_int((_flag or {}).get("other") or 0, 0)
 
 
-def _base() -> str:
+def _browse_flag() -> dict:
+    value = (_flag or {}).get("browse")
+    return value if isinstance(value, dict) else {}
+
+
+def browsable() -> bool:
+    return bool(_browse_flag())
+
+
+def totals() -> tuple:
+
+    flag = _browse_flag()
+    return as_int(flag.get("publishers") or 0, 0), as_int(flag.get("datasets") or 0, 0)
+
+
+def _address(path: str) -> str:
 
     parts = urllib.parse.urlsplit(Settings().server_url)
     scheme = "http" if parts.scheme == "ws" else "https"
-    return f"{scheme}://{parts.netloc}/sources/rows"
+    return f"{scheme}://{parts.netloc}/sources/{path}"
 
 
 def _locale() -> str:
 
-    return str(current_locale() or "").replace("-", "_").split("_")[0][:8]
+    return str(current_locale() or "").replace("-", "_")[:8]
 
 
 def _disk_path(family: str, locale: str) -> str:
@@ -106,6 +126,10 @@ def _disk_path(family: str, locale: str) -> str:
     return os.path.join(PLUGIN_CACHE_DIR, "source_rows", f"{digest}.json")
 
 
+def _valid_rows(rows) -> bool:
+    return isinstance(rows, list) and all(isinstance(row, dict) and row.get("id") for row in rows)
+
+
 def _read_disk(family: str, locale: str) -> list | None:
     if not _tag:
         return None
@@ -114,7 +138,7 @@ def _read_disk(family: str, locale: str) -> list | None:
             rows = json.load(handle)
     except (OSError, ValueError):
         return None
-    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else None
+    return rows if _valid_rows(rows) else None
 
 
 def _write_disk(family: str, locale: str, rows: list) -> None:
@@ -150,26 +174,77 @@ def fetch(on_done, family: str = "", query: str = "", country: str = ""):
 
     if not available():
         return None
-    locale = _locale()
+    locale, tag = _locale(), _tag
     if family:
         hit = cached(family)
         if hit is not None:
             on_done(list(hit), "")
             return None
+        params = {"family": family}
+    else:
+        params = {"q": query, **({"country": country} if country else {})}
+
+    def answered(doc: dict, error: str) -> None:
+        rows = doc.get("rows")
+        if not error and (not _valid_rows(rows) or doc.get("total", len(rows)) != len(rows)):
+            error = "incomplete source list"
+        if error:
+            on_done([], error)
+            return
+        if family:
+            _cache[(family, locale, tag)] = rows
+            _write_disk(family, locale, rows)
+        on_done(list(rows), "")
+
+    return _ask("rows", params, answered)
+
+
+def browse(on_done, filters: dict, after: int = 0, query: str = ""):
+
+
+
+    wanted = {key: value for key, value in filters.items() if value}
+    if query:
+        wanted["q"] = query
+
+    def answered(doc: dict, error: str) -> None:
+        if not error and not (_valid_rows(doc.get("rows")) and isinstance(doc.get("total"), int)):
+            error = "incomplete source list"
+        on_done({} if error else doc, error)
+
+    return _ask("browse", {**wanted, "after": after}, answered) if browsable() else None
+
+
+def offers(on_done, filters: dict, find: str = "", after: int = 0):
+
+
+    wanted = {key: value for key, value in filters.items() if value}
+    if find:
+        wanted["find"] = find
+
+    def answered(doc: dict, error: str) -> None:
+        kept = all(isinstance(doc.get(key), list) for key in ("countries", "themes", "publishers"))
+        if not error and not kept:
+            error = "incomplete source list"
+        on_done({} if error else doc, error)
+
+    return _ask("browse", {**wanted, "offers": 1, "publishers_after": after}, answered) if browsable() else None
+
+
+def _ask(path: str, params: dict, on_answer):
+
     from qgis.core import QgsNetworkAccessManager
 
+    locale, tag = _locale(), _tag
     key = Settings().activation_key
     if not key:
-        on_done([], "no key")
+        on_answer({}, "no key")
         return None
-    params = {"locale": locale}
-    if family:
-        params["family"] = family
-    else:
-        params["q"] = query
-        if country:
-            params["country"] = country
-    request = QNetworkRequest(QUrl(_base() + "?" + urllib.parse.urlencode(params)))
+    request = QNetworkRequest(QUrl(_address(path) + "?" + urllib.parse.urlencode({"locale": locale, **params})))
+    if hasattr(request, "setTransferTimeout"):
+        request.setTransferTimeout(30_000)
+    request.setAttribute(enum_member(QNetworkRequest, "Attribute", "CacheLoadControlAttribute"),
+                         enum_member(QNetworkRequest, "CacheLoadControl", "AlwaysNetwork"))
     request.setRawHeader(b"Accept", b"application/json")
     request.setRawHeader(b"Authorization", f"Bearer {key}".encode())
     reply = QgsNetworkAccessManager.instance().get(request)
@@ -185,19 +260,24 @@ def fetch(on_done, family: str = "", query: str = "", country: str = ""):
             return
         try:
             if reply.error() != QNetworkReply.NetworkError.NoError:
-                on_done([], reply.errorString() or "network error")
+                on_answer({}, reply.errorString() or "network error")
                 return
-            raw = bytes(reply.read(_MAX_BYTES))
+            if tag != _tag or locale != _locale() or not available():
+                on_answer({}, "catalog changed")
+                return
+            raw = bytes(reply.read(_MAX_BYTES + 1))
+            if len(raw) > _MAX_BYTES:
+                on_answer({}, "source list too large")
+                return
             try:
-                doc = json.loads(raw.decode("utf-8", "replace"))
+                doc = json.loads(raw.decode("utf-8"))
             except ValueError:
-                on_done([], "unreadable answer")
+                on_answer({}, "unreadable answer")
                 return
-            rows = [r for r in (doc or {}).get("rows") or [] if isinstance(r, dict)]
-            if family:
-                _cache[(family, locale, _tag)] = rows
-                _write_disk(family, locale, rows)
-            on_done(list(rows), "")
+            if isinstance(doc, dict):
+                on_answer(doc, "")
+            else:
+                on_answer({}, "unreadable answer")
         except RuntimeError:
             pass
         finally:

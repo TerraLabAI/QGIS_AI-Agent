@@ -26,7 +26,7 @@ from .host_platform import IS_WINDOWS, retry_file_op
 from .i18n import UI_LANGUAGES, current_locale
 from .net_state import clear_cache
 from .plan import effort_default
-from .policy import state_dir  # noqa: F401
+from .policy import state_dir
 
 GROUP = "TerraLab/AIAgent"
 DEFAULT_SERVER_URL = "wss://agent.terra-lab.ai/ws"
@@ -599,6 +599,8 @@ class Settings:
     def hidden_plugins(self, folders) -> None:
         clean = sorted({str(f).strip() for f in (folders or []) if str(f or "").strip()})
         self._cache_set("hidden_plugins", ",".join(clean))
+
+
 
 
 

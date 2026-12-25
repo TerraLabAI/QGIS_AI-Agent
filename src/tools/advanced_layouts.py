@@ -19,7 +19,7 @@ from ..core.host_platform import retry_file_op
 from ..core.qt_compat import enum_member
 from ..core.security import validate_path
 from ..core.tool_registry import tool_error
-from . import layout_child, layout_ready
+from . import layout_child, layout_ready, layout_scenes
 from .export_rules import (
     _IMAGE_FORMATS,
     _dpi_for_ground,
@@ -398,6 +398,14 @@ def _export_layout_with(args: dict, ready, separate: bool = False):
 
     if not overwrite and os.path.exists(output_path):
         return tool_error(f"File already exists: {output_path}. overwrite:true replaces it.", "INVALID_ARGS")
+    if georeference and fmt in _IMAGE_FORMATS and not (overwrite and os.path.exists(output_path)):
+
+
+        sides = [_world_file_path(output_path)] + ([output_path + ".aux.xml"] if fmt != "tif" else [])
+        taken = next((side for side in sides if os.path.exists(side)), "")
+        if taken:
+            return tool_error(f"{taken} already exists, and a georeferenced export of {os.path.basename(output_path)} "
+                              "would replace it. Choose another file name.", "INVALID_ARGS")
     refused = _unwritable_target(output_path)
     if refused:
         return refused
@@ -545,6 +553,9 @@ def _export_layout_with(args: dict, ready, separate: bool = False):
 
             why = (separate_qgis or {}).get("reason") if separate else layout_child.why_not(args, layout)
             crash_note.step(f"page here: {str(why or 'main-thread export')[:60]}")
+            ended_by = layout_scenes.load(layout, dpi)
+            if ended_by:
+                return layout_scenes.refusal(ended_by, layout)
 
             result = layout_ready.drawn(layout, ready, export, paint_dpi)
         exported = True
@@ -621,6 +632,8 @@ def _export_layout_with(args: dict, ready, separate: bool = False):
 
     from .layout_quality import assess_layout
     out["layout_checks"] = assess_layout(layout)
+    if out["layout_checks"].get("layout_warnings"):
+        out["layout_warnings"] = out["layout_checks"]["layout_warnings"]
     furniture = furniture_check(layout)
     if furniture is not None:
         out["furniture_check"] = furniture
@@ -656,9 +669,9 @@ def _drawn_in_separate_qgis(layout_name, fmt, output_path, dpi, args, held):
     copy_s = round(time.monotonic() - started, 2)
     report = yield job
     report = report if isinstance(report, dict) else {}
-    facts = {"copy_s": copy_s, **{key: report[key] for key in ("init_s", "read_s", "simplify_s", "export_s",
+    facts = {"copy_s": copy_s, **{key: report[key] for key in ("rows_s", "init_s", "read_s", "simplify_s", "export_s",
                                                                  "wall_s", "simplified", "pdf", "layers_left_out",
-                                                                 "read_parts_s")
+                                                                 "layouts_left_out", "read_parts_s", "spare", "phase")
                                                                  if report.get(key)}}
     if report.get("stopped"):
         return facts, enum_member(QgsLayoutExporter, "ExportResult", "Canceled")

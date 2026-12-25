@@ -53,7 +53,7 @@ import tempfile
 import threading
 import time
 import types
-from collections import OrderedDict
+from collections import OrderedDict, deque
 
 from ..core import background, limits, net, security, tuning
 from ..core import code_effects as ce
@@ -65,8 +65,8 @@ from ..core.logger import log_warning
 from ..core.policy import create_managed_temp_dir
 from ..core.serialization import cut_string
 from ..core.tool_registry import tool_error
-from . import code_guard, code_guard_runtime, code_hints, code_namespace, code_runtime, code_split, code_tripwire
-from .child_python import _tail, exit_name, python_for_child, read_json, start_refused
+from . import code_analysis, code_guard_io, code_guard_runtime, code_hints, code_namespace, code_runtime, code_tripwire
+from .child_python import SpareChild, _tail, exit_name, python_for_child, read_json, start_refused
 from .child_python import environment as _environment
 
 _PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -131,8 +131,9 @@ _COPY_FAILED: set[str] = set()
 
 
 SPARE_IDLE_S = 86_400.0
-_SPARE: list = []
-_SPARE_LOCK = threading.Lock()
+_CHILD = SpareChild("ai-agent-code-spare")
+
+_SPARE, _SPARE_LOCK = _CHILD.held, _CHILD.lock
 _SPARE_OFF = [False]
 
 
@@ -180,10 +181,6 @@ def _layer_xml(layer) -> str:
 
 
 
-
-
-
-
     from qgis.core import QgsReadWriteContext
     from qgis.PyQt.QtXml import QDomDocument
 
@@ -194,11 +191,6 @@ def _layer_xml(layer) -> str:
     text = document.toString()
     if written is False or not text:
         raise ValueError("QGIS wrote no layer definition")
-    check = QDomDocument()
-    result = check.setContent(text)
-    parsed = result[0] if isinstance(result, tuple) else result
-    if not parsed:
-        raise ValueError("the written definition could not be parsed")
     return text
 
 
@@ -376,7 +368,7 @@ def _project_changing_methods() -> frozenset[str]:
         return _TRAP_METHODS
     import qgis.core as core
 
-    bases = [base for base in (getattr(core, name, None) for name in code_split.TRAP_BASES)
+    bases = [base for base in (getattr(core, name, None) for name in code_analysis.TRAP_BASES)
              if isinstance(base, type)]
     read_only: set[str] = set()
     for class_name in _READ_ONLY_CLASSES:
@@ -395,16 +387,16 @@ def _project_changing_methods() -> frozenset[str]:
                     free.add(key)
                 continue
             names.update(name for name in dir(value)
-                         if name not in code_split.TRAP_KEEP
+                         if name not in code_analysis.TRAP_KEEP
                          and name not in _COMMON_ATTRIBUTES
                          and name not in read_only
-                         and code_split.TRAP_RE.match(name))
+                         and code_analysis.TRAP_RE.match(name))
     _FREE_CLASSES = frozenset(free)
     _TRAP_METHODS = frozenset(names)
     return _TRAP_METHODS
 
 
-def plan(code: str) -> dict:
+def plan(code: str, *, eligibility_only: bool = False) -> dict:
 
 
 
@@ -420,62 +412,78 @@ def plan(code: str) -> dict:
 
 
 
-    reason = code_split.live_reason(code, changing=_project_changing_methods(), free_classes=_FREE_CLASSES)
+    analysis = code_analysis.analyze(code)
+    reason = analysis.live_reason(changing=_project_changing_methods(), free_classes=_FREE_CLASSES)
     if reason:
         return {"reason": reason}
-
-
-    workspace = security.workspace_dir()
-
-
-    read_roots = security.read_roots()
-    if not code_split.needs_qgis(code):
-        return {"reason": "", "needs_qgis": False, "layers": [], "project": {}, "workspace": workspace,
-                "read_roots": read_roots, "write_roots": security.write_roots()}
+    if not analysis.needs_qgis:
+        if eligibility_only:
+            return {"reason": "", "needs_qgis": False}
+        return {"reason": "", "needs_qgis": False, "layers": [], "project": {}, "workspace": security.workspace_dir(),
+                "read_roots": security.read_roots(), "write_roots": security.write_roots()}
 
 
     from qgis.core import QgsMapLayer, QgsProject, QgsRasterLayer, QgsUnitTypes, QgsVectorLayer  # noqa: F401
 
     project = QgsProject.instance()
-    dynamic = code_split.lists_layers(code)
+    dynamic = analysis.lists_layers
 
-    written = code_split.helper_layer_names(code)
+    written = analysis.helper_layer_names
     helper_names = {code_namespace.loose_name(name) for name in written}
 
 
 
-    known = {code_namespace.loose_name(layer.name()) for layer in project.mapLayers().values()}
+    layers = project.mapLayers()
+    over_limit = {"reason": f"reaches more than {MAX_LAYERS} layers"}
+    if dynamic and len(layers) > MAX_LAYERS:
+        return over_limit
+    known = set()
+    pending = deque()
+    for layer_id, layer in layers.items():
+        if dynamic and not written:
+            pending.append(layer)
+            continue
+        name = layer.name()
+        loose = code_namespace.loose_name(name) if written else None
+        if written:
+            known.add(loose)
+        if dynamic or (name and name in code) or layer_id in code or loose in helper_names:
+            pending.append(layer)
+            if len(pending) > MAX_LAYERS:
+                return over_limit
     missing = sorted(name for name in written
-                     if code_namespace.loose_name(name) not in known and project.mapLayer(name) is None)
+                     if code_namespace.loose_name(name) not in known and name not in layers)
     if missing:
         return {"reason": f"layer({missing[0]!r}) names no layer of this project"}
-    pending = [layer for layer in project.mapLayers().values()
-               if dynamic or (layer.name() and layer.name() in code) or layer.id() in code
-               or code_namespace.loose_name(layer.name()) in helper_names]
     partners: set[str] = set()
     seen: set[str] = set()
     reached = []
     while pending:
-        layer = pending.pop(0)
-        if layer.id() in seen:
+        layer = pending.popleft()
+        layer_id = layer.id()
+        if layer_id in seen:
             continue
-        seen.add(layer.id())
-        why = (("could not be rebuilt in a separate process earlier this session" if layer.id() in _COPY_FAILED
+        if len(seen) >= MAX_LAYERS:
+            return over_limit
+        seen.add(layer_id)
+        why = (("could not be rebuilt in a separate process earlier this session" if layer_id in _COPY_FAILED
                 else "") or _ineligible(layer) or _outside_reference(layer))
         if why:
 
 
-            origin = "joined " if layer.id() in partners else ""
+            origin = "joined " if layer_id in partners else ""
             return {"reason": f"{origin}layer {layer.name()!r} {why}"}
         reached.append(layer)
         for partner_id in _joined_layer_ids(layer):
-            partner = project.mapLayer(partner_id)
-            if partner is None or partner.id() in seen:
+            partner = layers.get(partner_id)
+            if partner is None or partner_id in seen or partner_id in partners:
                 continue
-            partners.add(partner.id())
+            partners.add(partner_id)
             pending.append(partner)
-    if len(reached) > MAX_LAYERS:
-        return {"reason": f"reaches more than {MAX_LAYERS} layers"}
+    if not hasattr(QgsMapLayer, "setId") and any(layer.id() in code for layer in reached):
+        return {"reason": "names a layer id this QGIS cannot give a copied layer"}
+    if eligibility_only:
+        return {"reason": "", "needs_qgis": True}
     chosen: list[dict] = []
     for layer in reached:
         is_vector = isinstance(layer, QgsVectorLayer)
@@ -494,8 +502,6 @@ def plan(code: str) -> dict:
             "crs_wkt": crs.toWkt() if crs.isValid() else "",
             "xml": xml,
         })
-    if any(entry["id"] in code for entry in chosen) and not hasattr(QgsMapLayer, "setId"):
-        return {"reason": "names a layer id this QGIS cannot give a copied layer"}
 
 
 
@@ -503,8 +509,8 @@ def plan(code: str) -> dict:
 
 
     held_back, layer_names = [], []
-    if not dynamic and code_split.helper_computed(code):
-        held_back = [{"id": layer.id(), "name": layer.name()} for layer in project.mapLayers().values()
+    if not dynamic and analysis.helper_computed:
+        held_back = [{"id": layer.id(), "name": layer.name()} for layer in layers.values()
                      if layer.id() not in seen]
         if held_back:
             layer_names = [layer.name() for layer in code_namespace.ordered_layers(project)]
@@ -512,8 +518,8 @@ def plan(code: str) -> dict:
     return {
         "reason": "",
         "needs_qgis": True,
-        "workspace": workspace,
-        "read_roots": read_roots,
+        "workspace": security.workspace_dir(),
+        "read_roots": security.read_roots(),
         "write_roots": security.write_roots(),
         "layers": chosen,
         "held_back": held_back,
@@ -551,7 +557,7 @@ def runs_isolated(args: dict) -> bool:
     if not python_for_child():
         return False
     try:
-        planned = plan(code)
+        planned = plan(code, eligibility_only=True)
     except Exception as exc:  # noqa: BLE001
         log_warning(f"execute_code isolation check failed: {exc}")
         return False
@@ -592,6 +598,34 @@ _WINDOWS_FAULTS = {0xC0000005: "access violation", 0xC000008E: "float divide by 
                    0xC00000FD: "stack overflow"}
 _FRAME = re.compile(r'^\s*File "([^"]*)", line (\d+) in (\S+)', re.MULTILINE)
 _LIBRARY_ROOT = re.compile(r"site-packages|dist-packages|lib|python\d+(\.\d+)?", re.IGNORECASE)
+
+
+
+
+
+
+_EXECUTOR_KEYS = frozenset({"needs_permission", "isolated", code_tripwire.CREATED_KEY})
+_FACT_TYPES = (int, float, bool)
+
+
+def _fact(value):
+
+    if isinstance(value, str):
+        return str.__str__(value)
+    return value if type(value) in _FACT_TYPES else None
+
+
+def plain_facts(facts) -> dict:
+
+
+    out: dict = {}
+    if type(facts) is not dict:
+        return out
+    for fact, value in list(facts.items()):
+        value = _fact(value)
+        if isinstance(fact, str) and not fact.startswith("_") and fact not in _EXECUTOR_KEYS and value is not None:
+            out[str.__str__(fact)] = value
+    return out
 
 
 def raised_hint(exc_type: str) -> dict:
@@ -738,17 +772,15 @@ def _names_back(status: dict, folder: str) -> dict:
 
 def _store_names(chat: str, values: dict, drop: list, lost: dict | None = None) -> None:
 
-    names = code_runtime.kept(chat)
-    for name in drop:
-        names.pop(name, None)
-    names.update(values)
+    names = dict(values)
 
     held = {name for name, kind in (lost or {}).items() if kind == "QgsProject"}
     if held:
         from qgis.core import QgsProject
 
         names.update(dict.fromkeys(held, QgsProject.instance()))
-    code_runtime.keep(chat, names, set(), lost={k: v for k, v in (lost or {}).items() if k not in held})
+    code_runtime.keep(chat, names, set(), lost={k: v for k, v in (lost or {}).items() if k not in held},
+                      removed=drop)
 
 
 def _put_names(out: dict, status: dict, folder: str) -> None:
@@ -792,57 +824,54 @@ def _spawn(python: str, work_dir: str, args: list, stdin) -> subprocess.Popen:
         )
 
 
-def _start_spare(python: str) -> None:
-
-    if _SPARE_OFF[0] or _QGIS_CHILD_UNAVAILABLE[0] or not isolation_enabled():
-        return
-    with _SPARE_LOCK:
-        if _SPARE:
-            return
+def _start_spare(python: str, *, generation=None, background=False) -> None:
+    def create(ticket):
+        if _SPARE_OFF[0] or _QGIS_CHILD_UNAVAILABLE[0] or not isolation_enabled():
+            return None
+        interpreter = python or python_for_child()
+        if not interpreter or ticket is not _CHILD.generation:
+            return None
+        key = _spare_key(interpreter)
         work_dir = create_managed_temp_dir("execute-code")
         try:
-            process = _spawn(python, work_dir, ["--spare"], subprocess.PIPE)
+            process = _spawn(interpreter, work_dir, ["--spare"], subprocess.PIPE)
         except OSError as exc:
             log_warning(f"execute_code spare not started: {exc}")
             remove_tree(work_dir)
-            return
-        _SPARE.append((process, work_dir, _spare_key(python), time.monotonic()))
+            return None
+        return process, work_dir, key, time.monotonic()
+
+    _CHILD.start(create, _drop, generation=generation, background=background)
 
 
-def _start_spare_soon(python: str) -> None:
-    threading.Thread(target=_start_spare, args=(python,), name="ai-agent-code-spare", daemon=True).start()
+def _start_spare_soon(python: str, generation=None) -> None:
+    _start_spare(python, generation=generation, background=True)
 
 
 def start_spare_ahead() -> None:
 
-
-
-    def start() -> None:
-        python = python_for_child()
-        if python:
-            _start_spare(python)
-    threading.Thread(target=start, name="ai-agent-code-spare", daemon=True).start()
+    _start_spare_soon("")
 
 
 def _drop(process, work_dir: str) -> None:
 
+    with contextlib.suppress(OSError):
+        process.stdin.close()
     if process.poll() is None:
-        with contextlib.suppress(OSError):
-            process.stdin.close()
         _stop(process)
     remove_tree(work_dir)
 
 
-def _take_spare(python: str):
+def _take_spare(python: str, generation=None):
 
-    with _SPARE_LOCK:
-        if not _SPARE:
-            return None
-        process, work_dir, key, started = _SPARE.pop()
+    spare = _CHILD.take(generation=generation)
+    if spare is None:
+        return None
+    process, work_dir, key, started = spare
     if process.poll() is not None:
 
         _SPARE_OFF[0] = True
-        remove_tree(work_dir)
+        _drop(process, work_dir)
         return None
     idle_s = tuning.threshold("code_spare_idle_s", SPARE_IDLE_S, 0.0, SPARE_IDLE_S)
     if time.monotonic() - started > idle_s or key != _spare_key(python):
@@ -853,11 +882,9 @@ def _take_spare(python: str):
 
 def shutdown() -> None:
 
-    with _SPARE_LOCK:
-        held = list(_SPARE)
-        _SPARE.clear()
-    for process, work_dir, _key, _started in held:
-        _drop(process, work_dir)
+    spare = _CHILD.take(shutdown=True)
+    if spare is not None:
+        _drop(spare[0], spare[1])
 
 
 def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: float,
@@ -871,7 +898,8 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
 
 
     needs_qgis = bool(planned.get("needs_qgis"))
-    spare = _take_spare(python) if needs_qgis else None
+    generation = _CHILD.generation
+    spare = _take_spare(python, generation) if needs_qgis else None
     work_dir = spare[1] if spare else create_managed_temp_dir("execute-code")
     names_dir = os.path.join(work_dir, "names")
     job_path = os.path.join(work_dir, "job.json")
@@ -883,8 +911,6 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
         os.makedirs(names_dir, exist_ok=True)
         name_files, modules, left_out = _send_names(planned.get("kept") or {}, names_dir)
         if left_out:
-            if spare:
-                _drop(spare[0], work_dir)
             return {"_fallback": "kept_names", "detail": ", ".join(left_out)}
         job = {
             "code": code,
@@ -908,7 +934,7 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
 
 
             "temp_dir": tempfile.gettempdir(),
-            "max_output_chars": code_guard.MAX_OUTPUT_CHARS,
+            "max_output_chars": code_guard_io.MAX_OUTPUT_CHARS,
             "max_result_chars": MAX_RESULT_CHARS,
             "names_dir": names_dir,
             "names": name_files,
@@ -924,15 +950,18 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
                 process.stdin.write(f"{job_path}\t{status_path}\n".encode())
                 process.stdin.close()
             except OSError:
+                with contextlib.suppress(OSError):
+                    process.stdin.close()
                 _stop(process)
                 process = None
+            spare = None
         if process is None:
             try:
                 process = _spawn(python, work_dir, [job_path, status_path], subprocess.DEVNULL)
             except OSError as exc:
                 return {"_fallback": "setup", "detail": start_refused(exc)}
         if needs_qgis:
-            _start_spare_soon(python)
+            _start_spare_soon(python, generation)
         try:
             while process.poll() is None:
                 if cancel_check is not None and cancel_check():
@@ -940,7 +969,7 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
                     return {
                         **tool_error("execute_code was stopped.", "CANCELLED"),
                         "executed": False,
-                        "stdout": _cap(_read_text(stdout_path, code_guard.MAX_OUTPUT_CHARS)),
+                        "stdout": _cap(_read_text(stdout_path, code_guard_io.MAX_OUTPUT_CHARS)),
                         "isolated": True,
                     }
                 if time.monotonic() - started > timeout_s:
@@ -948,7 +977,7 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
                     return tool_error(
                         f"execute_code stopped after {int(timeout_s)} s.", "EXEC_TIMEOUT",
                         hint="exec_timeout", executed=False,
-                        stdout=_cap(_read_text(stdout_path, code_guard.MAX_OUTPUT_CHARS)),
+                        stdout=_cap(_read_text(stdout_path, code_guard_io.MAX_OUTPUT_CHARS)),
                         timeout_s=int(timeout_s), isolated=True,
                     )
                 time.sleep(poll_s)
@@ -959,13 +988,15 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
         _CHILD_CREATED.paths = [str(p) for p in (status.get("created") or []) if isinstance(p, str)]
 
 
+
         security.note_own_paths([entry.get("path") for entry in (status.get("files") or [])
-                                 if isinstance(entry, dict) and entry.get("path")])
-        stdout = _read_text(stdout_path, code_guard.MAX_OUTPUT_CHARS)
+                                 if isinstance(entry, dict) and isinstance(entry.get("path"), str)
+                                 and security.validate_path(entry["path"], write=True) is None])
+        stdout = _read_text(stdout_path, code_guard_io.MAX_OUTPUT_CHARS)
         dropped = status.get("stdout_dropped")
         if dropped:
             stdout += (f"\n\n[TRUNCATED: {int(dropped):,} more characters were printed, showing the first "
-                       f"{code_guard.MAX_OUTPUT_CHARS:,}]")
+                       f"{code_guard_io.MAX_OUTPUT_CHARS:,}]")
         phase = str(status.get("phase") or "")
         if phase == "done" and status.get("names_failed"):
 
@@ -1017,8 +1048,9 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
                     if isinstance(entry, dict) and entry.get("path")]
             if made:
                 out["files_written"] = made
+
             shown = [path for path in (status.get("show_files") or [])
-                     if isinstance(path, str) and os.path.isfile(path)]
+                     if isinstance(path, str) and security.validate_read(path) is None and os.path.isfile(path)]
             if shown:
                 out["files"] = [{"path": path} for path in shown]
             _put_names(out, status, names_dir)
@@ -1045,8 +1077,9 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
             coded = status.get("coded")
             if isinstance(coded, dict) and coded.get("hint"):
                 out.setdefault("hint", str(coded["hint"]))
-                for fact, value in (coded.get("facts") or {}).items():
-                    out.setdefault(str(fact), value)
+
+                for fact, value in plain_facts(coded.get("facts")).items():
+                    out.setdefault(fact, value)
             if "hint" not in out:
                 out.update(raised_hint(exc_type))
             if written:
@@ -1087,7 +1120,10 @@ def run_child(code: str, planned: dict, python: str, cancel_check, timeout_s: fl
             )
         return {"_fallback": "setup", "detail": detail}
     finally:
-        remove_tree(work_dir)
+        if spare is not None:
+            _drop(spare[0], work_dir)
+        else:
+            remove_tree(work_dir)
 
 
 def _tripped(status: dict, stdout: str) -> dict:
@@ -1128,14 +1164,8 @@ _PREREAD_TOO_SLOW: set[str] = set()
 
 def _written_strings(code: str) -> set[str] | None:
 
-    import ast
-
-    try:
-        tree = ast.parse(code)
-    except (SyntaxError, ValueError):
-        return None
-    return {node.value.casefold() for node in ast.walk(tree)
-            if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+    strings = code_analysis.analyze(code).strings
+    return None if strings is None else {text.casefold() for text in strings}
 
 
 def _web_service_layers(code: str) -> list:
@@ -1262,8 +1292,7 @@ def _plan_with_names(code: str, chat: str) -> dict:
 
     planned = plan(code)
     if not planned.get("reason"):
-        kept = code_runtime.kept(chat)
-        planned["kept"] = {name: kept[name] for name in code_split.names_read(code) if name in kept}
+        planned["kept"] = code_runtime.kept(chat, only=code_analysis.analyze(code).names_read)
     return planned
 
 
@@ -1361,8 +1390,8 @@ def _run(args: dict, run_in_qgis, api_help) -> dict:
         while len(_IN_QGIS) > 256:
             _IN_QGIS.popitem(last=False)
         trapped = str(outcome.get("detail") or "a project-changing call")
-        if trapped not in _CLOSES_PROJECT and (outcome.get("quiet")
-                                               or code_split.quiet_before(code, int(outcome.get("line") or 0))):
+        if trapped not in _CLOSES_PROJECT and (
+                outcome.get("quiet") or code_analysis.analyze(code).quiet_before(int(outcome.get("line") or 0))):
 
 
 
@@ -1438,7 +1467,6 @@ def _in_context(context, run_in_qgis, args: dict) -> dict:
 
 
         ready = getattr(context, "before_in_qgis", None)
-        if callable(ready) and not ready():
-            return tool_error("The snippet did not run: the project could not be saved first, so Undo "
-                              "could not take it back.", "EXECUTION_FAILED", executed=False)
+        if callable(ready):
+            ready()
         return run_in_qgis(args)

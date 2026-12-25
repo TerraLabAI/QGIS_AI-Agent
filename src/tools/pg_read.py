@@ -223,8 +223,8 @@ def filter_needs_card(provider: str, source: str, subset: str) -> str:
 
     table = f"{uri.table()} AS tl_filter" if uri.table().startswith("(") else uri.quotedTablename()
 
-    text, nonce = message(f"SELECT 1 FROM {table} WHERE {subset}", 0,  # nosec B608
-                          _FILTER_TIMEOUT_MS)
+    sql = f"SELECT 1 FROM {table} WHERE {subset}"  # nosec B608
+    text, nonce = message(sql, 0, _FILTER_TIMEOUT_MS)
     from ..core.quiet_credentials import no_login_prompt
 
     try:
@@ -233,8 +233,16 @@ def filter_needs_card(provider: str, source: str, subset: str) -> str:
             conn.execSql(text)
         return ""
     except Exception as exc:  # noqa: BLE001
-        kind, code, _ = verdict(str(exc), nonce)
-        if kind == ERROR and code != "42601":
+        said = str(exc)
+        kind, code, _ = verdict(said, nonce)
+
+
+
+
+
+        proven = f"tlread-{nonce} read:" in said
+        fails_alone = (f"tlread-{nonce} open:" in said and ";" not in sql and code.startswith(("22", "42")))
+        if kind == ERROR and code != "42601" and (proven or fails_alone):
             return ""
 
         return "sends a filter its database does not prove only reads"

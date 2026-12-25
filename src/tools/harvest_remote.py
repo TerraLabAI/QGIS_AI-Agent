@@ -228,7 +228,8 @@ _CACHE_ARCGIS_S = 300
 ARCGIS_TOKEN_HEADER = "X-Esri-Authorization"  # nosec B105
 
 
-def _arcgis_describe(url: str, token: str | None):
+def _arcgis_describe(url: str, token: str | None, trouble: list | None = None):
+
 
 
 
@@ -257,9 +258,11 @@ def _arcgis_describe(url: str, token: str | None):
 
 
         raise
-    except urllib.error.HTTPError:
+    except urllib.error.HTTPError as exc:
 
 
+        if trouble is not None and exc.code >= 500:
+            trouble.append(f"HTTP {exc.code}")
         return None
     except ValueError:
         return None
@@ -276,6 +279,11 @@ def _arcgis_describe(url: str, token: str | None):
                 or isinstance(reason, (socket.timeout, TimeoutError))
                 or net._never_reached_a_server(exc)):
             return {"_unreachable": str(reason)[:160], "_may_try": provider_may_try(exc, url)}
+        return None
+    if isinstance(payload, dict) and payload.get("status") == "error":
+
+        if trouble is not None:
+            trouble.append("; ".join(str(one).strip() for one in payload.get("messages") or [])[:160] or "an error")
         return None
     return payload if isinstance(payload, dict) else None
 
@@ -408,7 +416,8 @@ def _add_arcgis_rest_layer(args: dict) -> dict:
             url=url,
         )
 
-    info = _arcgis_describe(url, token)
+    trouble: list = []
+    info = _arcgis_describe(url, token, trouble)
     if info and info.get("_refused"):
         return tool_error(f"{url} was not opened: {info['_refused']}", "NETWORK_ERROR")
     silent = bool(info and info.get("_unreachable"))
@@ -541,6 +550,11 @@ def _add_arcgis_rest_layer(args: dict) -> dict:
             if silent:
                 return tool_error(f"{url} sent no answer to its description request, and QGIS could not "
                                   "open it either." + (f" Provider: {reason}" if reason else ""), "NETWORK_ERROR")
+            if trouble:
+                return tool_error(
+                    f"{urllib.parse.urlsplit(url).hostname} is in trouble: asked to describe {url}, it answered "
+                    f"'{trouble[0]}', and QGIS could not open the layer either.",
+                    "HTTP_ERROR", hint="arcgis_server_error", url=url)
             return tool_error(
                 f"QGIS could not open the {kind} layer at {url}." + (f" Provider: {reason}" if reason else ""),
                 "INVALID_ARGS",

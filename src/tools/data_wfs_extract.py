@@ -32,11 +32,18 @@ from __future__ import annotations
 import collections
 import hashlib
 import os
-import re
 import threading
 import time
 
-from qgis.core import QgsDataSourceUri, QgsFeature, QgsFeatureRequest, QgsProject, QgsSettings, QgsVectorLayer
+from qgis.core import (
+    QgsCoordinateReferenceSystem,
+    QgsDataSourceUri,
+    QgsFeature,
+    QgsFeatureRequest,
+    QgsProject,
+    QgsSettings,
+    QgsVectorLayer,
+)
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QEventLoop, Qt
 
@@ -67,8 +74,6 @@ _ADD_TIMEOUT = 30
 
 _SEEN_MAX = 100_000
 
-_PAGING_KEYS_RE = re.compile(r"(?i)([?&])(?:startindex|count|maxfeatures)=[^&]*&?")
-
 
 
 
@@ -76,6 +81,7 @@ _PAGING_KEYS_RE = re.compile(r"(?i)([?&])(?:startindex|count|maxfeatures)=[^&]*&
 _ONE_READER = threading.Lock()
 
 
+_NO_GEOMETRY = 100
 _BOOL, _INT, _UINT, _LONG, _ULONG, _DOUBLE = 1, 2, 3, 4, 5, 6
 _DATE, _TIME, _DATETIME = 14, 15, 16
 _ISO_WITH_MS = enum_member(Qt, "DateFormat", "ISODateWithMs")
@@ -93,7 +99,7 @@ def _ogr_geometry_type(ogr, wkb: int) -> int:
     else:
         flat, modifier = wkb % 1000, wkb // 1000
         has_z, has_m = modifier in (1, 3), modifier in (2, 3)
-    if flat == 100:
+    if flat == _NO_GEOMETRY:
         return ogr.wkbNone
     if not 1 <= flat <= 17:
         return ogr.wkbUnknown
@@ -199,6 +205,7 @@ class _GeoPackage:
         self._flat_multi = geometry_type not in (ogr.wkbNone, ogr.wkbUnknown) and ogr.GT_IsSubClassOf(
             ogr.GT_Flatten(geometry_type), ogr.wkbGeometryCollection)
         self._cap = int(limits.current("MAX_STREAM_BYTES"))
+        self._keep = net.keep_free_bytes(os.path.dirname(path))
         self._seen: set[bytes] = set()
         self._order: collections.deque = collections.deque()
 
@@ -311,7 +318,7 @@ class _GeoPackage:
                         free = net.free_disk_bytes(os.path.dirname(self._path))
                         table.StartTransaction()
                         in_tx = True
-                        if size >= self._cap or (free is not None and free < net.STREAM_KEEP_FREE_BYTES):
+                        if size >= self._cap or (None not in (free, self._keep) and free < self._keep):
                             state["ended_by"] = "disk"
                             break
         finally:
@@ -355,7 +362,7 @@ def _page_source(source: QgsDataSourceUri, start: int, count: int) -> str:
 
 
     page = QgsDataSourceUri(source.uri(False))
-    url = _PAGING_KEYS_RE.sub(r"\1", page.param("url")).rstrip("?&")
+    url = page.param("url")
     for key, value in (("url", f"{url}{'&' if '?' in url else '?'}STARTINDEX={start}"),
                        ("pagingEnabled", "false"), ("maxNumFeatures", str(count))):
         page.removeParam(key)
@@ -436,6 +443,8 @@ def _rest(source: QgsDataSourceUri, name: str, state: dict, halted: threading.Ev
                 if not sent:
                     if reported:
                         state["page_error"] = str(reported[-1])[:400]
+                    elif total and int(state["written"]) < total:
+                        state["page_error"] = f"The service returned an empty page before its count of {total:,}."
                     else:
                         state["complete"] = True
                     return
@@ -449,7 +458,7 @@ def _rest(source: QgsDataSourceUri, name: str, state: dict, halted: threading.Ev
             finally:
                 sip.delete(layer)
                 _flush_deletes()
-            start += step
+            start += min(step, ask)
     finally:
         state["pages"] = pages
 
@@ -476,9 +485,14 @@ def _read(uri: str, name: str, path: str, table: str, state: dict, halted: threa
                 state["invalid"] = ""
             return
         crs = layer.crs()
+        wkb = int(getattr(layer.wkbType(), "value", layer.wkbType()))
+        if not crs.isValid() and wkb != _NO_GEOMETRY:
+
+
+
+            crs = QgsCoordinateReferenceSystem(QgsDataSourceUri(uri).param("srsname"))
         state.update(fields=[(field.name(), _type_number(field)) for field in layer.fields()],
-                     wkb=int(getattr(layer.wkbType(), "value", layer.wkbType())),
-                     authid=crs.authid(), wkt=crs.toWkt())
+                     wkb=wkb, authid=crs.authid(), wkt=crs.toWkt())
         if halted.is_set():
             return
         source = QgsDataSourceUri(uri)

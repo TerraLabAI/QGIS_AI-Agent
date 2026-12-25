@@ -18,7 +18,6 @@ import time
 import uuid
 
 from qgis.core import (
-    QgsApplication,
     QgsDataSourceUri,
     QgsFeatureRequest,
     QgsProject,
@@ -32,14 +31,15 @@ from qgis.utils import iface
 from ..core import background, canvas_glide, layer_egress, layer_order, limits, security
 from ..core.attribute_tables import tables_closed
 from ..core.follow import hold_view
-from ..core.layer_release import PROCESSING_TASKS, readers_of, remove_layers, sweep_consumed_tasks
+from ..core.layer_release import PROCESSING_TASKS, readers_of, remove_layers, submit_registered, sweep_consumed_tasks
 from ..core.logger import log, log_warning
 from ..core.output_paths import file_stem
 from ..core.policy import create_managed_temp_dir
-from ..core.postcondition import read_ahead
+from ..core.postcondition import keep_band_range, read_ahead
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
 from ..core.vsi import gtiff_thread_options, thread_options
+from . import whole_file
 from ._layers import file_gone_error, layer_not_found, resolve_layer, wfs_feature_cap
 from .data_common import built_here, worker_options
 from .layer_files import release_layers_at_path
@@ -66,6 +66,7 @@ def register_harvest_view_tools(registry: ToolRegistry):
             "required": ["layer_name", "filter"],
         },
         handler=_set_layer_filter,
+        background=whole_file.filter_apart,
 
 
         always_confirm=_filter_may_write,
@@ -189,6 +190,26 @@ def _filter_may_write(args: dict) -> bool:
 
 
 def _set_layer_filter(args: dict) -> dict:
+
+    if background.on_main_thread():
+        return _filtered(args)
+    rows: list = []
+    out = whole_file.on_main(_filtered, args, rows)
+    if rows:
+        whole = whole_file.read(rows.pop(), shapes=False)
+        if whole is not None:
+            out["feature_count"] = whole["count"]
+            _note_empty(out)
+    return out
+
+
+def _note_empty(out: dict) -> None:
+    if out["filter"] and out["feature_count"] == 0:
+        out["_note"] = "The filter matches no feature: the layer shows nothing until the filter changes."
+
+
+def _filtered(args: dict, rows: list | None = None) -> dict:
+
     layer, error = require_vector(args["layer_name"])
     if error:
         return error
@@ -216,7 +237,10 @@ def _set_layer_filter(args: dict) -> dict:
             hint="filter_rejected", layer=layer.name(), filter=expression, provider=layer.providerType(),
         )
     layer.triggerRepaint()
-    count = _feature_count(layer)
+    apart = whole_file.source(layer) if rows is not None else None
+    if apart is not None:
+        rows.append(apart)
+    count = _feature_count(layer) if apart is None else -1
     cap = wfs_feature_cap(layer)
     out = {
         "layer_id": layer.id(),
@@ -242,8 +266,8 @@ def _set_layer_filter(args: dict) -> dict:
             out["warning"] = (f"The service holds {count:,} features under this filter and the layer loads "
                               f"{cap:,} of them, the first in the service's own order.")
             out.update(coded_fact(hint="filter_wfs_capped", features_available=count, loaded=cap))
-    if expression and count == 0:
-        out["_note"] = "The filter matches no feature: the layer shows nothing until the filter changes."
+    if count >= 0:
+        _note_empty(out)
     return out
 
 
@@ -532,7 +556,7 @@ def _hillshade_built_here(path: str, name: str):
     def make():
         layer = QgsRasterLayer(path, name, "gdal", worker_options(QgsRasterLayer))
         if layer.isValid():
-            read_ahead(layer)
+            keep_band_range(layer, read_ahead(layer))
         return layer
 
     return built_here(make)
@@ -782,7 +806,9 @@ def _create_hillshade(args: dict) -> dict:
         "source_layer": layer.name(),
         "output_path": output_path,
     }
-    QgsApplication.taskManager().addTask(task)
+    submit_registered(task_id, task)
+    if PROCESSING_TASKS[task_id]["status"] == "error":
+        return tool_error(PROCESSING_TASKS.pop(task_id)["error"], "EXECUTION_FAILED")
     return {
         "task_id": task_id,
         "status": "running",

@@ -43,6 +43,7 @@ from ..core.protocol import ClientErrorCode as Err
 from ..core.snapshot import RunSnapshot, diff_changed, unsaved_edit_layers
 from ..core.tool_registry import tool_error
 from ..core.watchdog import MainThreadWatchdog
+from .answers import Answers
 from .executor_accounts import _ExecutorAccounts
 from .executor_calls import _ExecutorCalls
 from .executor_code import _ExecutorCode, tr
@@ -128,9 +129,6 @@ class ToolExecutor(_ExecutorAccounts, _ExecutorInstallWait, _ExecutorRuns, _Exec
         self._main_line_due = False
         self._pending: dict[str, dict] = {}
         self._questions: dict[str, dict] = {}
-
-
-        self._refused_costly: dict[str, set[str]] = {}
         self._run_mode: dict[str, tuple[str, str]] = {}
 
 
@@ -196,21 +194,12 @@ class ToolExecutor(_ExecutorAccounts, _ExecutorInstallWait, _ExecutorRuns, _Exec
 
         self._replaced: set[str] = set()
 
-
-
-
-
-        self._run_allowed: dict[str, dict[str, str]] = {}
-
-
-        self._run_denied: dict[str, set[str]] = {}
-
-
-        self._run_code_granted: dict[str, str] = {}
-        self._run_capture_s: dict[str, float] = {}
+        self._answers = Answers(settings)
 
 
         self._code_escalated: dict[str, str] = {}
+
+        self._code_own_card: set[str] = set()
 
 
         self._held: dict[str, tuple] = {}
@@ -218,6 +207,8 @@ class ToolExecutor(_ExecutorAccounts, _ExecutorInstallWait, _ExecutorRuns, _Exec
 
 
         self._after_pending: tuple | None = None
+
+        self._after_copies = None
         self.history = CheckpointHistory()
 
 

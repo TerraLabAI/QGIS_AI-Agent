@@ -108,8 +108,7 @@ def avoid_reserved_name(stem: str) -> str:
     return f"_{stem}" if first in RESERVED_NAMES else stem
 
 
-def safe_file_name(name: str, fallback: str = "export") -> str:
-
+def safe_file_name(name: str, fallback: str = "export", *, stem_limit: int | None = _MAX_STEM_CHARS) -> str:
 
 
 
@@ -124,7 +123,7 @@ def safe_file_name(name: str, fallback: str = "export") -> str:
     stem, ext = os.path.splitext(cleaned)
     if len(ext) > _MAX_EXT_CHARS:
         stem, ext = cleaned, ""
-    stem = avoid_reserved_name(stem[:_MAX_STEM_CHARS].strip(" .")) or fallback
+    stem = avoid_reserved_name(stem[:stem_limit].strip(" .")) or fallback
     return stem + ext
 
 

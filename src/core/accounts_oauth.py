@@ -237,7 +237,7 @@ class DeviceSignIn(QgsTask):
             time.sleep(0.25)
         return not self.isCanceled()
 
-    def run(self) -> bool:  # noqa: C901
+    def run(self) -> bool:
         try:
             return self._run_flow()
         except Exception:  # noqa: BLE001
@@ -288,7 +288,7 @@ class DeviceSignIn(QgsTask):
         self.reason = "expired"
         return False
 
-    def finished(self, ok: bool) -> None:  # noqa: D401
+    def finished(self, ok: bool) -> None:
         if not ok:
             self._result = {}
         self.done.emit(bool(ok), "" if ok else (self.reason or "cancelled"))

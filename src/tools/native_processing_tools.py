@@ -547,9 +547,8 @@ def _built_entries(algorithms: list, registry: ToolRegistry) -> list:
         names.add(name)
         rows.append([name, str(algorithm.id()), schema])
     if left_out:
-        log_warning(f"{left_out} Processing algorithms left out of the tool catalog to keep the hello "
-                    f"under {_CATALOG_MAX_BYTES // 1000} kB, which the server would otherwise refuse; "
-                    f"run_processing still runs them")
+        log_warning(f"{left_out} Processing algorithms left out of the tool catalog; "
+                    "run_processing still runs them")
     return rows
 
 

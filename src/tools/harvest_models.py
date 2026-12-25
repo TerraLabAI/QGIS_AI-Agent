@@ -76,22 +76,22 @@ def _model_plan(args: dict) -> tuple[str, list]:
 
 def _prepare_batch(args: dict):
 
-    from .processing_run import prepare_remote_rasters
+    from .processing_run import prepare_layers
 
     try:
         alg = QgsApplication.processingRegistry().algorithmById(_resolve_algorithm_id(args["algorithm"]))
     except (_SpecError, KeyError):
         return None
-    return prepare_remote_rasters(alg, list(args.get("parameters_list") or []))
+    return prepare_layers(alg, list(args.get("parameters_list") or []))
 
 
 def _prepare_model(args: dict):
 
-    from .processing_run import prepare_remote_rasters
+    from .processing_run import prepare_layers
 
     model = str(args.get("model") or "").strip()
     alg = _model_from_file(model)[0] if model.lower().endswith(".model3") else _registered_model(model)[0]
-    return prepare_remote_rasters(alg, [args.get("parameters")])
+    return prepare_layers(alg, [args.get("parameters")])
 
 
 def register_harvest_models_tools(registry: ToolRegistry):
@@ -123,6 +123,8 @@ def register_harvest_models_tools(registry: ToolRegistry):
             "required": ["algorithm", "parameters_list"],
         },
         handler=_execute_processing_batch,
+
+        always_confirm=_batch_command_line_is_code,
 
         prepare=_prepare_batch,
         processing=_batch_plan,
@@ -844,9 +846,21 @@ def _main_thread_entry(algorithm_id: str, index: int, parameters, layer_name, en
     return line
 
 
+def _batch_command_line_is_code(args: dict) -> bool:
+
+    from .core_tools import _gdal_command_line_is_code
+
+    try:
+        algorithm_id = _resolve_algorithm_id(args.get("algorithm"))
+    except Exception:  # noqa: BLE001
+        return False
+    return any(_gdal_command_line_is_code({"algorithm_id": algorithm_id, "parameters": entry})
+               for entry in args.get("parameters_list") or () if isinstance(entry, dict))
+
+
 def _execute_processing_batch(args: dict) -> dict:
     from . import guards
-    from .core_tools import _runs_a_script
+    from .core_tools import _gdal_command_line_is_code, _runs_a_script
     from .processing_decisions import _threadable
     from .processing_guards import _gone_input_check
     from .processing_run import take_prepared_inputs
@@ -863,7 +877,10 @@ def _execute_processing_batch(args: dict) -> dict:
 
 
 
-    if any(_runs_a_script({"algorithm_id": algorithm_id, "parameters": entry}) for entry in parameters_list):
+
+    if any(_runs_a_script({"algorithm_id": algorithm_id, "parameters": entry})
+           and not _gdal_command_line_is_code({"algorithm_id": algorithm_id, "parameters": entry})
+           for entry in parameters_list):
         return tool_error(f"{algorithm_id} runs code the call does not show, so it goes through run_processing, "
                           "which asks the user first.", "PERMISSION_DENIED")
     paid = guards.paid_algorithm_refusal({"algorithm_id": algorithm_id})
@@ -1226,12 +1243,13 @@ class _BatchRun:
             self.results.append({"index": index, "seconds": round(time.monotonic() - started, 2),
                                  "status": "canceled", "message": "Stopped while running; nothing was added."})
             return False
+        if child["status"] != "running":
+            child.update(_consumed=True, _consumed_at=time.time())
+            self.results.append(self._line(index, started, child))
+            return False
         self.running[task_id] = (index, started, frozenset(writes), frozenset(reads))
-        task = child.get("task")
-        for name in ("executed", "taskTerminated"):
-            signal = getattr(task, name, None)
-            if signal is not None:
-                signal.connect(lambda *_args, tid=task_id: self._ended(tid))
+
+        child["when_settled"] = lambda: self._ended(task_id)
         return True
 
     def _ended(self, task_id: str) -> None:
@@ -1460,7 +1478,7 @@ def _run_model(args: dict) -> dict:
     from .processing_decisions import _threadable
     from .processing_destinations import _destination_names, _output_names
     from .processing_guards import _gone_input_check, crash_refusal
-    from .processing_run import _heavy_inputs, _process_outputs, _run_processing
+    from .processing_run import _heavy_inputs, _process_outputs, _run_processing, destination_kind
 
     model = str(args["model"]).strip()
     parameters = dict(args.get("parameters") or {})
@@ -1511,12 +1529,28 @@ def _run_model(args: dict) -> dict:
     for key, value in list(parameters.items()):
         if not isinstance(value, str) or value in ("TEMPORARY_OUTPUT", "memory:"):
             continue
-        upper = key.upper()
-        if key not in outputs and "OUTPUT" not in upper and "DEST" not in upper:
+        if not value.strip():
             continue
-        if not (os.path.isabs(value) or value.startswith(("~", ".")) or "/" in value or "\\" in value):
+        if key not in outputs:
+
+
+            upper = key.upper()
+            if "OUTPUT" not in upper and "DEST" not in upper:
+                continue
+            if not (os.path.isabs(value) or value.startswith(("~", ".")) or "/" in value or "\\" in value):
+                continue
+            problem = validate_path(value.split("|", 1)[0], write=True)
+            if problem:
+                return tool_error(problem, "PERMISSION_DENIED", hint="model_output_path_refused")
             continue
-        problem = validate_path(value.split("|", 1)[0], write=True)
+        table = gpkg_table_target(value)
+        kind, target = ("file", table[0]) if table else destination_kind(value)
+        if kind in ("memory", "database"):
+            continue
+        if kind == "refused":
+            return tool_error(f"{key}: {value!r} is not a place run_model writes to. Give a file path, a "
+                              "GeoPackage table or TEMPORARY_OUTPUT.", "INVALID_ARGS")
+        problem = validate_path(target.split("|", 1)[0], write=True)
         if problem:
             return tool_error(problem, "PERMISSION_DENIED", hint="model_output_path_refused")
 
@@ -1552,4 +1586,4 @@ def _run_model(args: dict) -> dict:
         result = processing.run(file_alg, parameters, feedback=feedback)
     except Exception as e:
         return tool_error(f"Model run failed: {e}", "EXECUTION_FAILED", hint="model_run_failed")
-    return _named({"model": model, "outputs": _process_outputs(result)})
+    return _named({"model": model, "outputs": _process_outputs(result, algorithm=file_alg)})

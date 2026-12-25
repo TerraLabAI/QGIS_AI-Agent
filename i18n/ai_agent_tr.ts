@@ -123,10 +123,6 @@
             <translation>ArcGIS katmanını ekle[ {name}]</translation>
         </message>
         <message>
-            <source>Add the Earth Engine dataset[ {name}]</source>
-            <translation>Earth Engine veri kümesini ekle[ {name}]</translation>
-        </message>
-        <message>
             <source>Add the WFS layer[ {name}]</source>
             <translation>WFS katmanını ekle[ {name}]</translation>
         </message>
@@ -325,10 +321,6 @@
         <message>
             <source>Compute a route</source>
             <translation>Rota hesapla</translation>
-        </message>
-        <message>
-            <source>Compute an index with Earth Engine</source>
-            <translation>Earth Engine ile bir indeks hesapla</translation>
         </message>
         <message>
             <source>Compute relief images[ of {dem}]</source>
@@ -535,10 +527,6 @@
             <translation>{INPUT} geometrilerini onar</translation>
         </message>
         <message>
-            <source>Flow lines from {origin_field} to {destination_field} of {table_layer}</source>
-            <translation>{table_layer} için {origin_field} alanından {destination_field} alanına akış çizgileri</translation>
-        </message>
-        <message>
             <source>Georeference {raster}</source>
             <translation>{raster} rasterini coğrafi referansla</translation>
         </message>
@@ -573,6 +561,10 @@
         <message>
             <source>Import {layer_name} into PostGIS[ table {table}]</source>
             <translation>{layer_name} katmanını PostGIS'e aktar[ ({table} tablosu)]</translation>
+        </message>
+        <message>
+            <source>Replace PostGIS table[ {table}][ in schema {schema}] with {layer_name}</source>
+            <translation>PostGIS tablosunu[ {table}][ ({schema} şemasında)] {layer_name} ile değiştir</translation>
         </message>
         <message>
             <source>In an empty box</source>
@@ -887,10 +879,6 @@
             <translation>Katman ağacını oku</translation>
         </message>
         <message>
-            <source>Read the map scale</source>
-            <translation>Harita ölçeğini oku</translation>
-        </message>
-        <message>
             <source>Read the map view</source>
             <translation>Harita görünümünü oku</translation>
         </message>
@@ -979,10 +967,6 @@
             <translation>AI Segmentation incelemesini kaydet</translation>
         </message>
         <message>
-            <source>Save the custom CRS {name}</source>
-            <translation>Özel CRS'yi kaydet: {name}</translation>
-        </message>
-        <message>
             <source>Save the layout as a template</source>
             <translation>Baskı düzenini şablon olarak kaydet</translation>
         </message>
@@ -1049,10 +1033,6 @@
         <message>
             <source>Set NoData on {layer_name}</source>
             <translation>NoData ayarla: {layer_name}</translation>
-        </message>
-        <message>
-            <source>Set legend image for {layer_name}</source>
-            <translation>Gösterge görüntüsünü ayarla: {layer_name}</translation>
         </message>
         <message>
             <source>Set the CRS of {layer_name} to {crs}</source>
@@ -1523,10 +1503,6 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>süresi doldu</translation>
         </message>
         <message>
-            <source>Flow lines: {}</source>
-            <translation>Akış çizgileri: {}</translation>
-        </message>
-        <message>
             <source>Voice dictation</source>
             <translation>Sesle yazdırma</translation>
         </message>
@@ -1711,8 +1687,8 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>Web sayfası bağlantısı değil, bu yüzden açılmadı.</translation>
         </message>
         <message>
-            <source>Real tasks done from one sentence.</source>
-            <translation>Tek cümleyle yapılan gerçek işler.</translation>
+            <source>Pick one: its sentence goes into your chat.</source>
+            <translation>Birini seçin: cümlesi sohbetinize gelir.</translation>
         </message>
         <message>
             <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
@@ -1990,6 +1966,67 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <source>Map notes</source>
             <translation>Harita notları</translation>
         </message>
+        <message>
+            <source>{n} features read</source>
+            <translation>{n} obje okundu</translation>
+        </message>
+        <message>
+            <source>QGIS stopped responding during a step and was closed. Your saved work is safe.</source>
+            <translation>QGIS bir adım sırasında yanıt vermeyi bıraktı ve kapatıldı. Kaydedilmiş çalışmanız güvende.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may freeze QGIS again: try a smaller area or fewer layers.</source>
+            <translation>Bu adım tamamlanmadı. Yazılan dosyalar diskte kalır; kaydedilmemiş ve geçici katmanlar gitti. QGIS yine donabilir: daha küçük bir alan veya daha az katman deneyin.</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Beceriler</translation>
+        </message>
+        <message>
+            <location filename="src/ui/library/parts.py" />
+            <source>Back</source>
+            <translation>Geri</translation>
+        </message>
+        <message>
+            <source>Save as skill</source>
+            <translation>Beceri olarak kaydet</translation>
+        </message>
+        <message>
+            <source>On your layers</source>
+            <translation>Katmanlarınızda</translation>
+        </message>
+        <message>
+            <source>Run on</source>
+            <translation>Çalıştırılacak veri</translation>
+        </message>
+        <message>
+            <source>The example's data</source>
+            <translation>Örnek verisi</translation>
+        </message>
+        <message>
+            <source>Your project</source>
+            <translation>Projeniz</translation>
+        </message>
+        <message>
+            <source>First in an empty message</source>
+            <translation>Boş bir mesajda en başta</translation>
+        </message>
+        <message>
+            <source>Move to chat</source>
+            <translation>Sohbete taşı</translation>
+        </message>
+        <message>
+            <source>Open skills and commands</source>
+            <translation>Becerileri ve komutları aç</translation>
+        </message>
+        <message>
+            <source>Search chats</source>
+            <translation>Sohbetlerde ara</translation>
+        </message>
+        <message>
+            <source>This looks like a map task for AI Agent, not a bug report.</source>
+            <translation>Bu bir hata bildirimi değil, AI Agent için bir harita görevine benziyor.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentContext</name>
@@ -2243,6 +2280,10 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <source>{name} is hidden in the Layers panel.</source>
             <translation>{name}, Katmanlar panelinde gizli.</translation>
         </message>
+        <message>
+            <source>QGIS could not load SQLite. Restart QGIS. If the problem persists, repair your QGIS installation.</source>
+            <translation>QGIS, SQLite'ı yükleyemedi. QGIS'i yeniden başlatın. Sorun devam ederse QGIS kurulumunu onarın.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentStreamFallback</name>
@@ -2251,7 +2292,7 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>{day} UTC, çevrimiçi kaynak yanıt vermeyi bıraktı ({error}); katman artık {source} kaynağından alınan {box} (EPSG:4326) alanının yerel bir kopyasını okuyor</translation>
         </message>
         <message>
-            <source>{name} could not be read online, and a local copy of the area on view failed too: {reason}</source>
+            <source>{name} could not be read online, and a local copy of the area in view failed too: {reason}</source>
             <translation>{name} çevrimiçi okunamadı ve görünen alanın yerel kopyası da başarısız oldu: {reason}</translation>
         </message>
         <message>
@@ -2259,7 +2300,7 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>{name} çevrimiçi okunamadı ve yerel kopyası açılmadı.</translation>
         </message>
         <message>
-            <source>{name} could not be read online: it now shows a local copy of the area on view.</source>
+            <source>{name} could not be read online: it now shows a local copy of the area in view.</source>
             <translation>{name} çevrimiçi okunamadı: artık görünen alanın yerel bir kopyasını gösteriyor.</translation>
         </message>
     </context>
@@ -2346,8 +2387,8 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>Çok fazla deneme. {n} saniye bekleyin, sonra yeniden deneyin.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
-            <translation>Sunucudan beklenmeyen yanıt. Lütfen yeniden deneyin.</translation>
+            <source>Unexpected server response. Try again.</source>
+            <translation>Beklenmeyen sunucu yanıtı. Yeniden deneyin.</translation>
         </message>
         <message>
             <source>Waiting for the sign-in page in your browser...</source>
@@ -2632,6 +2673,14 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <source>Yes</source>
             <translation>Evet</translation>
         </message>
+        <message>
+            <source>Copied</source>
+            <translation>Kopyalandı</translation>
+        </message>
+        <message>
+            <source>Copy answer</source>
+            <translation>Yanıtı kopyala</translation>
+        </message>
     </context>
     <context>
         <name>AgentController</name>
@@ -2828,7 +2877,7 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>Çalışma katmanları</translation>
         </message>
         <message>
-            <source>You have used every task of this period.</source>
+            <source>You have used all your tasks for this period.</source>
             <translation>Bu dönemdeki tüm görevlerinizi kullandınız.</translation>
         </message>
         <message>
@@ -2872,8 +2921,8 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>geçici bir katman</translation>
         </message>
         <message>
-            <source>{n} more files are in the same case.</source>
-            <translation>Aynı durumda {n} dosya daha var.</translation>
+            <source>{n} more files have the same problem.</source>
+            <translation>{n} dosyada daha aynı sorun var.</translation>
         </message>
         <message>
             <source>Stopped: AI Agent was updated or turned off during this run.</source>
@@ -2908,8 +2957,8 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>Mesaj gönderilmedi: TerraLab bağlantısı kapalı.</translation>
         </message>
         <message>
-            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
-            <translation>TerraLab'a bağlı değil, hiçbir şey gönderilmedi. Yeniden bağlanıyor; Yeniden dene, bağlantı gelince saklanan mesajınızı gönderir.</translation>
+            <source>Not connected to TerraLab, so nothing was sent. Reconnecting; once back, Retry sends your message.</source>
+            <translation>TerraLab'a bağlı değil, bu yüzden hiçbir şey gönderilmedi. Yeniden bağlanıyor; bağlantı gelince Yeniden dene mesajınızı gönderir.</translation>
         </message>
         <message>
             <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
@@ -2974,6 +3023,10 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
         <message>
             <source>Markdown (*.md)</source>
             <translation>Markdown (*.md)</translation>
+        </message>
+        <message>
+            <source>Mode changed. It applies from your next message.</source>
+            <translation>Mod değiştirildi. Sonraki mesajınızdan itibaren geçerli.</translation>
         </message>
     </context>
     <context>
@@ -3385,6 +3438,10 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <source>Working</source>
             <translation>Çalışıyor</translation>
         </message>
+        <message>
+            <source>Prompt loaded from project file. Review and press Enter to run.</source>
+            <translation>İstem proje dosyasından yüklendi. Gözden geçirin ve çalıştırmak için Enter'a basın.</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3698,10 +3755,6 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>{n} katman</translation>
         </message>
         <message>
-            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
-            <translation>Dosya veya katman ekleyin. Katmanlar panelinden bir katman sürükleyin; Ctrl+V bir resim yapıştırır.</translation>
-        </message>
-        <message>
             <source>Attachments too large for one message. Remove {name} or another.</source>
             <translation>Ekler tek mesaj için fazla büyük. {name} veya başka birini kaldırın.</translation>
         </message>
@@ -3741,6 +3794,10 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <source>Stop dictation and send</source>
             <translation>Dikteyi durdur ve gönder</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; {keys} pastes a picture.</source>
+            <translation>Dosya veya katman ekleyin. Katmanlar panelinden bir katman sürükleyin; {keys} bir resim yapıştırır.</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -3765,8 +3822,16 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>Araçlar</translation>
         </message>
         <message>
-            <source>Type to search layers, tools, data sources and plugins</source>
-            <translation>Katmanları, araçları, veri kaynaklarını ve eklentileri aramak için yazın</translation>
+            <source>Type to find more</source>
+            <translation>Daha fazlasını bulmak için yazın</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Beceriler</translation>
+        </message>
+        <message>
+            <source>Commands</source>
+            <translation>Komutlar</translation>
         </message>
     </context>
     <context>
@@ -3860,10 +3925,6 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>Erişim</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>Sohbete yüklemek için bir veri setine tıklayın</translation>
-        </message>
-        <message>
             <source>Datasets ({shown} of {total})</source>
             <translation>Veri setleri ({shown} / {total})</translation>
         </message>
@@ -3918,6 +3979,106 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
         <message>
             <source>{n} datasets</source>
             <translation>{n} veri seti</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Agriculture</source>
+            <translation>Tarım</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Basemaps</source>
+            <translation>Altlık haritalar</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Boundaries</source>
+            <translation>Sınırlar</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Buildings</source>
+            <translation>Binalar</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Cadastre &amp; planning</source>
+            <translation>Kadastro ve planlama</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Climate &amp; weather</source>
+            <translation>İklim ve hava durumu</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Economy</source>
+            <translation>Ekonomi</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Elevation</source>
+            <translation>Yükseklik</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Energy &amp; utilities</source>
+            <translation>Enerji ve altyapı</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Geology &amp; soil</source>
+            <translation>Jeoloji ve toprak</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Hazards</source>
+            <translation>Tehlikeler</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Health</source>
+            <translation>Sağlık</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Imagery</source>
+            <translation>Görüntüler</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Land cover</source>
+            <translation>Arazi örtüsü</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Nature</source>
+            <translation>Doğa</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Other</source>
+            <translation>Diğer</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Places &amp; addresses</source>
+            <translation>Yerler ve adresler</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Population</source>
+            <translation>Nüfus</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Transport</source>
+            <translation>Ulaşım</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Water</source>
+            <translation>Su</translation>
         </message>
     </context>
     <context>
@@ -4003,10 +4164,6 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>Ülkeye göre</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>Sohbete yüklemek için bir veri setine tıklayın</translation>
-        </message>
-        <message>
             <source>Elevation &amp; terrain</source>
             <translation>Yükseklik &amp; arazi</translation>
         </message>
@@ -4027,10 +4184,6 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>Eşleşen kaynak yok. AI Agent yine de veriyi bulabilir.</translation>
         </message>
         <message>
-            <source>Nothing to connect or configure. Just ask for what you need in chat.</source>
-            <translation>Bağlanacak veya ayarlanacak bir şey yok. İhtiyacınızı sohbette sormanız yeterli.</translation>
-        </message>
-        <message>
             <source>Open catalogs</source>
             <translation>Açık kataloglar</translation>
         </message>
@@ -4043,20 +4196,24 @@ Silme, bekleme süresi bitince kesinleşir. O zamana kadar terra-lab.ai üzerind
             <translation>Uydu &amp; görüntü</translation>
         </message>
         <message>
-            <source>Search {n} datasets, sources or a country</source>
-            <translation>{n} veri seti, kaynak veya ülke ara</translation>
-        </message>
-        <message>
-            <source>See all (%n)</source>
-            <translation>Tümünü gör (%n)</translation>
-        </message>
-        <message>
             <source>Worldwide</source>
             <translation>Dünya geneli</translation>
         </message>
         <message>
             <source>{n} datasets</source>
             <translation>{n} veri seti</translation>
+        </message>
+        <message>
+            <source>Publishers</source>
+            <translation>Yayıncılar</translation>
+        </message>
+        <message>
+            <source>Show more</source>
+            <translation>Daha fazla göster</translation>
+        </message>
+        <message>
+            <source>{publishers} publishers, {datasets} datasets</source>
+            <translation>{publishers} yayıncı, {datasets} veri seti</translation>
         </message>
     </context>
     <context>
@@ -4554,6 +4711,10 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>AI Agent aracı</translation>
         </message>
         <message>
+            <source>Skill</source>
+            <translation>Beceri</translation>
+        </message>
+        <message>
             <source>QGIS plugin</source>
             <translation>QGIS eklentisi</translation>
         </message>
@@ -4582,13 +4743,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
         <message>
             <source>Videos, guides and the other TerraLab plugins. Links open in your browser.</source>
             <translation>Videolar, kılavuzlar ve diğer TerraLab eklentileri. Bağlantılar tarayıcında açılır.</translation>
-        </message>
-    </context>
-    <context>
-        <name>LibraryRail</name>
-        <message>
-            <source>Home</source>
-            <translation>Ana sayfa</translation>
         </message>
     </context>
     <context>
@@ -4694,7 +4848,7 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Oturum açma beklenmedik şekilde başarısız oldu. Yeniden denemek için Oturum aç'a tıklayın.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>Sunucudan beklenmedik bir yanıt geldi. Lütfen tekrar deneyin.</translation>
         </message>
         <message>
@@ -5071,6 +5225,26 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <source>{n} s</source>
             <translation>{n} sn</translation>
         </message>
+        <message>
+            <source>Allow: later steps of this kind in this answer will not ask.</source>
+            <translation>İzin ver: bu yanıttaki bu türden sonraki adımlar sormaz.</translation>
+        </message>
+        <message>
+            <source>For this chat</source>
+            <translation>Bu sohbet için</translation>
+        </message>
+        <message>
+            <source>For this chat: later scripts that save files or layer edits will not ask. Deleting still asks.</source>
+            <translation>Bu sohbet için: dosya veya katman düzenlemesi kaydeden sonraki betikler sormaz. Silme işlemi yine sorulur.</translation>
+        </message>
+        <message>
+            <source>For this chat: later steps of this kind will not ask. Deleting still asks.</source>
+            <translation>Bu sohbet için: bu türden sonraki adımlar sormaz. Silme işlemi yine sorulur.</translation>
+        </message>
+        <message>
+            <source>Undo cannot bring back the file this replaces</source>
+            <translation>Geri al, değiştirilen dosyayı geri getiremez</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5081,10 +5255,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
         <message>
             <source>Ask first</source>
             <translation>Önce sor</translation>
-        </message>
-        <message>
-            <source>Asks before deleting, overwriting, installing or reaching an unknown site.</source>
-            <translation>Silmeden, üzerine yazmadan, kurmadan veya bilinmeyen bir siteye erişmeden önce sorar.</translation>
         </message>
         <message>
             <source>Asks your permission for every change.</source>
@@ -5131,10 +5301,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>AI Agent'ın sormadan yapabilecekleri</translation>
         </message>
         <message>
-            <source>Works on its own. Asks only about credits, installs, other plugins and unknown sites.</source>
-            <translation>Kendi başına çalışır. Yalnızca kredi, kurulum, diğer eklentiler ve bilinmeyen siteler hakkında sorar.</translation>
-        </message>
-        <message>
             <source>{mode}: what AI Agent may do without asking</source>
             <translation>{mode}: AI Agent'ın sormadan yapabilecekleri</translation>
         </message>
@@ -5151,14 +5317,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Yalnızca riskli değişikliklerden önce sorar.</translation>
         </message>
         <message>
-            <source>It brings your project back. Files on disk are not covered.</source>
-            <translation>Projenizi geri getirir. Diskteki dosyalar kapsam dışıdır.</translation>
-        </message>
-        <message>
-            <source>Spending credits or reaching an unknown site.</source>
-            <translation>Kredi harcamak veya bilinmeyen bir siteye erişmek.</translation>
-        </message>
-        <message>
             <source>Still asks for what matters</source>
             <translation>Önemli olanlar için yine de sorar</translation>
         </message>
@@ -5171,12 +5329,40 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Kendi başına çalışır</translation>
         </message>
         <message>
-            <source>Works on its own and rarely asks.</source>
-            <translation>Kendi başına çalışır ve nadiren sorar.</translation>
+            <source>Asks before deleting, unbacked overwrites, outside folders, remote edits, installs or unknown sites.</source>
+            <translation>Silmeden, yedeksiz üzerine yazmadan, dış klasörlerden, uzak düzenlemelerden, kurulumlardan veya bilinmeyen sitelerden önce sorar.</translation>
         </message>
         <message>
-            <source>Every step runs without asking, even deleting a layer or running code.</source>
-            <translation>Her adım sormadan çalışır, bir katmanı silmek veya kod çalıştırmak dahil.</translation>
+            <source>Credits, installs, other plugins, unknown sites, folders outside your project, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>Krediler, kurulumlar, diğer eklentiler, bilinmeyen siteler, proje dışındaki klasörler, uzak veritabanı düzenlemeleri, yedeksiz proje kayıtları ve kurumun zorunlu kıldığı kod denetimleri.</translation>
+        </message>
+        <message>
+            <source>Inspects layers and answers questions without changing your project or files.</source>
+            <translation>Projenizi veya dosyalarınızı değiştirmeden katmanları inceler ve soruları yanıtlar.</translation>
+        </message>
+        <message>
+            <source>It brings your project and backed-up local files back. Large files, network shares and remote databases are not covered.</source>
+            <translation>Projenizi ve yedeklenmiş yerel dosyaları geri getirir. Büyük dosyalar, ağ paylaşımları ve uzak veritabanları kapsam dışıdır.</translation>
+        </message>
+        <message>
+            <source>Project edits, deletes and allowed local writes run without asking.</source>
+            <translation>Proje düzenlemeleri, silmeler ve izin verilen yerel yazmalar sormadan çalışır.</translation>
+        </message>
+        <message>
+            <source>Read-only</source>
+            <translation>Salt okunur</translation>
+        </message>
+        <message>
+            <source>Reads and answers only; changes nothing.</source>
+            <translation>Yalnızca okur ve yanıtlar; hiçbir şeyi değiştirmez.</translation>
+        </message>
+        <message>
+            <source>Works on its own and asks only on hard limits.</source>
+            <translation>Kendi başına çalışır ve yalnızca kesin sınırlarda sorar.</translation>
+        </message>
+        <message>
+            <source>Works on its own. Still asks about credits, installs, other plugins, unknown sites, outside folders, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>Kendi başına çalışır. Krediler, kurulumlar, diğer eklentiler, bilinmeyen siteler, dış klasörler, uzak veritabanı düzenlemeleri, yedeksiz proje kayıtları ve kurumun zorunlu kıldığı kod denetimleri için yine sorar.</translation>
         </message>
     </context>
     <context>
@@ -5446,26 +5632,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Ekibiniz için AI Agent</translation>
         </message>
         <message>
-            <source>How many people work at your company?</source>
-            <translation>Şirketinizde kaç kişi çalışıyor?</translation>
-        </message>
-        <message>
-            <source>1 to 10</source>
-            <translation>1 ila 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11 ila 50</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51 ila 250</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>Ne tür bir kuruluş?</translation>
         </message>
@@ -5490,44 +5656,8 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Geri</translation>
         </message>
         <message>
-            <source>Your company</source>
-            <translation>Şirketiniz</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>İş e-postası (isteğe bağlı)</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Gönder</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>Şirketinizin adını girin.</translation>
-        </message>
-        <message>
-            <source>This email address is not valid.</source>
-            <translation>Bu e-posta adresi geçerli değil.</translation>
-        </message>
-        <message>
-            <source>Request sent</source>
-            <translation>Talep gönderildi</translation>
-        </message>
-        <message>
-            <source>We reply within one working day.</source>
-            <translation>Bir iş günü içinde yanıt veriyoruz.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>Ücretsiz demo veya ekip eğitimi, 20 dakika</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>Grégoire Bruneau ile, şirketinizde ilgilenen herkes için</translation>
-        </message>
-        <message>
-            <source>Book a time</source>
-            <translation>Randevu al</translation>
         </message>
         <message>
             <source>Opens in your browser</source>
@@ -6112,10 +6242,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Kullanımınız yüklenemedi</translation>
         </message>
         <message>
-            <source>Every task, day by day, on terra-lab.ai</source>
-            <translation>Her görev, gün gün, terra-lab.ai'de</translation>
-        </message>
-        <message>
             <source>Everything else here works without an account.</source>
             <translation>Buradaki diğer her şey hesap olmadan çalışır.</translation>
         </message>
@@ -6246,10 +6372,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
         <message>
             <source>Try another card</source>
             <translation>Başka kart dene</translation>
-        </message>
-        <message>
-            <source>Update card</source>
-            <translation>Kartı güncelle</translation>
         </message>
         <message>
             <source>You're out of tasks this month</source>
@@ -6514,6 +6636,14 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
         <message>
             <source>Reset settings?</source>
             <translation>Ayarlar sıfırlansın mı?</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Beceriler</translation>
+        </message>
+        <message>
+            <source>Write a skill for </source>
+            <translation>Şunun için bir beceri yaz: </translation>
         </message>
     </context>
     <context>
@@ -6839,10 +6969,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>projenizde yapacağı değişiklikler çalışmadan önce gösterilemez</translation>
         </message>
         <message>
-            <source>ran with unsaved edits open on {layers}, so nothing was put back</source>
-            <translation>{layers} üzerinde kaydedilmemiş düzenlemeler açıkken çalıştı, bu yüzden hiçbir şey geri konmadı</translation>
-        </message>
-        <message>
             <source>running in the background (task {id})</source>
             <translation>arka planda çalışıyor (görev {id})</translation>
         </message>
@@ -6879,10 +7005,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Oturum açıldı</translation>
         </message>
         <message>
-            <source>could not be put back, so what it changed is still in the project</source>
-            <translation>geri konulamadı, bu nedenle yaptığı değişiklikler projede kalmaya devam ediyor</translation>
-        </message>
-        <message>
             <source>Stopped after this step had finished: its changes are in the project.</source>
             <translation>Bu adım tamamlandıktan sonra durduruldu: değişiklikleri projede.</translation>
         </message>
@@ -6913,6 +7035,10 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
         <message>
             <source>saves the edit to '{layer}' on its server ({provider})</source>
             <translation>'{layer}' düzenlemesini sunucusuna kaydeder ({provider})</translation>
+        </message>
+        <message>
+            <source>{name}: the download that was still running did not finish; nothing was added.</source>
+            <translation>{name}: hâlâ süren indirme tamamlanmadı; hiçbir şey eklenmedi.</translation>
         </message>
     </context>
     <context>
@@ -6996,10 +7122,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
         <message>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>Bu isteği sohbet kutusuna koyar, düzenlemeye hazırdır.</translation>
-        </message>
-        <message>
-            <source>Click to load this dataset with AI Agent.</source>
-            <translation>Bu veri setini AI Agent ile yüklemek için tıklayın.</translation>
         </message>
     </context>
     <context>
@@ -7277,6 +7399,18 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Etiket konumları kaydedilmedi</translation>
         </message>
         <message>
+            <source>Project not saved</source>
+            <translation>Proje kaydedilmedi</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the whole file: the disk may be full. The file you saved before is back. Free some space, then save again.</source>
+            <translation>QGIS dosyanın tamamını yazamadı: disk dolu olabilir. Önceki kaydettiğiniz dosya yerine kondu. Yer açın, sonra yeniden kaydedin.</translation>
+        </message>
+        <message>
+            <source>The project's file is damaged or gone. What is left of the last save is in {folder}</source>
+            <translation>Proje dosyası bozuk ya da kayıp. Son kayıttan kalanlar şu klasörde: {folder}</translation>
+        </message>
+        <message>
             <source>AI Agent is still saving layers</source>
             <translation>AI Agent katmanları hâlâ kaydediyor</translation>
         </message>
@@ -7295,6 +7429,10 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
         <message>
             <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
             <translation>{n} geçici katman ({names}) diskte değil: proje kapanınca kaybolur.</translation>
+        </message>
+        <message>
+            <source>Finish editing the layers you want to keep, then try again.</source>
+            <translation>Saklamak istediğiniz katmanlardaki düzenlemeyi bitirin, sonra yeniden deneyin.</translation>
         </message>
     </context>
     <context>
@@ -8007,136 +8145,32 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
     <context>
         <name>EarthEngineConnect</name>
         <message>
-            <source>A non-commercial Earth Engine project is not for commercial work.</source>
-            <translation>Ticari olmayan bir Earth Engine projesi ticari işler için kullanılamaz.</translation>
-        </message>
-        <message>
             <source>Cancel</source>
             <translation>İptal</translation>
-        </message>
-        <message>
-            <source>Change project</source>
-            <translation>Projeyi değiştir</translation>
-        </message>
-        <message>
-            <source>Choose project</source>
-            <translation>Proje seç</translation>
-        </message>
-        <message>
-            <source>Choose your Earth Engine project</source>
-            <translation>Earth Engine projenizi seçin</translation>
         </message>
         <message>
             <source>Connect</source>
             <translation>Bağlan</translation>
         </message>
         <message>
-            <source>Connect Earth Engine</source>
-            <translation>Earth Engine'e bağlan</translation>
-        </message>
-        <message>
             <source>Connected</source>
             <translation>Bağlandı</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused your project {project}.</source>
-            <translation>Earth Engine {project} projenizi reddetti.</translation>
-        </message>
-        <message>
-            <source>Earth Engine runs on one of your Google Cloud projects.</source>
-            <translation>Earth Engine, Google Cloud projelerinizden birinde çalışır.</translation>
-        </message>
-        <message>
-            <source>Finish signing in to Google in your browser.</source>
-            <translation>Google oturum açma işlemini tarayıcınızda tamamlayın.</translation>
-        </message>
-        <message>
-            <source>Google refused the sign-in ({error}).</source>
-            <translation>Google oturum açmayı reddetti ({error}).</translation>
-        </message>
-        <message>
-            <source>Google refused your saved sign-in.</source>
-            <translation>Google kayıtlı oturumunuzu reddetti.</translation>
         </message>
         <message>
             <source>Install</source>
             <translation>Kur</translation>
         </message>
         <message>
-            <source>Installing earthengine-api...</source>
-            <translation>earthengine-api kuruluyor...</translation>
-        </message>
-        <message>
-            <source>Open the sign-in page again</source>
-            <translation>Oturum açma sayfasını yeniden aç</translation>
-        </message>
-        <message>
-            <source>Project refused</source>
-            <translation>Proje reddedildi</translation>
-        </message>
-        <message>
-            <source>Register a project</source>
-            <translation>Proje kaydet</translation>
-        </message>
-        <message>
             <source>Sign in again</source>
             <translation>Yeniden oturum aç</translation>
-        </message>
-        <message>
-            <source>Sign in with Google</source>
-            <translation>Google ile oturum aç</translation>
-        </message>
-        <message>
-            <source>Sign in with Google and pick your own Cloud project.</source>
-            <translation>Google ile oturum açın ve kendi Cloud projenizi seçin.</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish ({error}).</source>
-            <translation>Oturum açma tamamlanmadı ({error}).</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish within 5 minutes.</source>
-            <translation>Oturum açma 5 dakika içinde tamamlanmadı.</translation>
         </message>
         <message>
             <source>Sign-in expired</source>
             <translation>Oturumun süresi doldu</translation>
         </message>
         <message>
-            <source>The Earth Engine API is off in your project {project}.</source>
-            <translation>Earth Engine API'si {project} projenizde kapalı.</translation>
-        </message>
-        <message>
             <source>Try again</source>
             <translation>Yeniden dene</translation>
-        </message>
-        <message>
-            <source>Turn on the Earth Engine API</source>
-            <translation>Earth Engine API'sini aç</translation>
-        </message>
-        <message>
-            <source>Use this project</source>
-            <translation>Bu projeyi kullan</translation>
-        </message>
-        <message>
-            <source>Your Earth Engine sign-in expired.</source>
-            <translation>Earth Engine oturumunuzun süresi doldu.</translation>
-        </message>
-        <message>
-            <source>Your project {project} is not registered for Earth Engine.</source>
-            <translation>{project} projeniz Earth Engine için kayıtlı değil.</translation>
-        </message>
-        <message>
-            <source>earthengine-api did not install: {error}</source>
-            <translation>earthengine-api kurulamadı: {error}</translation>
-        </message>
-        <message>
-            <source>Cloud project ID</source>
-            <translation>Cloud proje kimliği</translation>
-        </message>
-        <message>
-            <source>Open the Cloud console</source>
-            <translation>Cloud console'u aç</translation>
         </message>
         <message>
             <source>You're signed in</source>
@@ -8147,10 +8181,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Bu sekmeyi kapatıp QGIS'e dönebilirsiniz.</translation>
         </message>
         <message>
-            <source>In QGIS, pick the Cloud project Earth Engine runs on.</source>
-            <translation>QGIS'te, Earth Engine'in çalıştığı Cloud projesini seçin.</translation>
-        </message>
-        <message>
             <source>Sign-in didn't finish</source>
             <translation>Oturum açma tamamlanmadı</translation>
         </message>
@@ -8159,44 +8189,8 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Bu sekmeyi kapatıp QGIS'ten yeniden deneyin.</translation>
         </message>
         <message>
-            <source>Checking {project} with Earth Engine...</source>
-            <translation>{project}, Earth Engine ile denetleniyor...</translation>
-        </message>
-        <message>
-            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
-            <translation>Earth Engine, Google'ın earthengine-api paketine ihtiyaç duyar. Yaklaşık bir dakikada kurulur, sonra Google ile oturum açarsınız.</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
-            <translation>Earth Engine {project} projesini reddetti ({error}). Kimliği ve rolünüzü kontrol edin.</translation>
-        </message>
-        <message>
-            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
-            <translation>Earth Engine'e ulaşılamıyor ({error}). Bağlantınızı veya QGIS proxy'sini kontrol edin (Ayarlar &gt; Seçenekler &gt; Ağ).</translation>
-        </message>
-        <message>
-            <source>Next to the project name at the top of console.cloud.google.com.</source>
-            <translation>console.cloud.google.com sayfasının üstünde, proje adının yanında.</translation>
-        </message>
-        <message>
-            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
-            <translation>Kaydedilmedi: QGIS'in kasası kilitli kaldı. Yeniden bağlanın ve ana parolayı belirleyin.</translation>
-        </message>
-        <message>
             <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
             <translation>QGIS bir ana parola istiyor. Kayıtlı tüm oturumları kilitler ve kurtarılamaz: güvenle saklayın.</translation>
-        </message>
-        <message>
-            <source>The Google Cloud project ID Earth Engine runs on.</source>
-            <translation>Earth Engine'in çalıştığı Google Cloud proje kimliği.</translation>
-        </message>
-        <message>
-            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
-            <translation>Google oturumunuz QGIS içinde şifreli kalır. TerraLab'a veya yapay zeka ajanına asla gönderilmez.</translation>
-        </message>
-        <message>
-            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
-            <translation>Tarayıcınız Google oturum açmayı açar. Earth Engine sonra kendi Google Cloud projenizde, onun koşullarıyla çalışır.</translation>
         </message>
     </context>
     <context>
@@ -8654,6 +8648,20 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
         </message>
     </context>
     <context>
+        <name>CodeLibraryCalls</name>
+        <message>
+            <source>the image save</source>
+            <translation>görüntü kaydı</translation>
+        </message>
+    </context>
+    <context>
+        <name>CodeVectorWrite</name>
+        <message>
+            <source>the layer export</source>
+            <translation>katman dışa aktarımı</translation>
+        </message>
+    </context>
+    <context>
         <name>ComposerDictation</name>
         <message>
             <source>Cancel (Esc)</source>
@@ -8696,7 +8704,7 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Ayarları aç</translation>
         </message>
         <message>
-            <source>Stopped at {n} minutes, the longest one recording can be.</source>
+            <source>Stopped at {n} minutes, the longest a recording can be.</source>
             <translation>{n} dakikada durduruldu, bir kaydın en uzun süresi bu.</translation>
         </message>
         <message>
@@ -8763,6 +8771,14 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <source>Stop, keep the words</source>
             <translation>Durdur, sözcükleri koru</translation>
         </message>
+        <message>
+            <source>The microphone did not start. Check that one is plugged in and allowed in your system's privacy settings, then press again.</source>
+            <translation>Mikrofon başlatılamadı. Bir mikrofonun takılı ve sistemin gizlilik ayarlarında izinli olduğundan emin olun, sonra tekrar basın.</translation>
+        </message>
+        <message>
+            <source>macOS is asking to use the microphone for "AI Agent for QGIS". Allow it to start.</source>
+            <translation>macOS, “AI Agent for QGIS” için mikrofon kullanma izni istiyor. Başlamak için izin verin.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -8810,10 +8826,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>{layer} katmanı {source} sisteminden {target} sistemine {operation} ile dönüştürülür, hassasiyet yaklaşık {accuracy}.</translation>
         </message>
         <message>
-            <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
-            <translation>{layer} katmanı {source} sisteminden {target} sistemine {operation} ile dönüştürülür, hassasiyeti bilinmiyor.</translation>
-        </message>
-        <message>
             <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
             <translation>Daha doğru olan ({accuracy}) QGIS'te bulunmayan bir ızgara dosyası gerektirir.</translation>
         </message>
@@ -8852,6 +8864,34 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
         <message>
             <source>Transformations</source>
             <translation>Dönüşümler</translation>
+        </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks ({grids}).</source>
+            <translation>Daha doğru olan ({accuracy}) QGIS'te bulunmayan bir ızgara dosyası gerektirir ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks ({grids}).</source>
+            <translation>Doğru bir kaydırma, QGIS'te bulunmayan bir ızgara dosyası gerektirir ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks.</source>
+            <translation>Doğru bir kaydırma, QGIS'te bulunmayan bir ızgara dosyası gerektirir.</translation>
+        </message>
+        <message>
+            <source>Approximate shift</source>
+            <translation>Yaklaşık kaydırma</translation>
+        </message>
+        <message>
+            <source>Missing grid</source>
+            <translation>Eksik ızgara</translation>
+        </message>
+        <message>
+            <source>approximate</source>
+            <translation>yaklaşık</translation>
+        </message>
+        <message>
+            <source>{layer} goes from {source} to {target} through {operation}, using an approximate shift of unknown accuracy (positions may be off by 1 to 2 m or more).</source>
+            <translation>{layer}, doğruluğu bilinmeyen yaklaşık bir kaydırma kullanılarak {operation} ile {source} sisteminden {target} sistemine dönüştürülüyor (konumlar 1 ila 2 m veya daha fazla sapabilir).</translation>
         </message>
     </context>
     <context>
@@ -9503,8 +9543,8 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Dahil, kullanıma hazır</translation>
         </message>
         <message>
-            <source>Just ask in chat</source>
-            <translation>Sohbette sormanız yeterli</translation>
+            <source>Ask in chat</source>
+            <translation>Sohbette isteyin</translation>
         </message>
         <message>
             <source>Output</source>
@@ -9535,8 +9575,8 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Sohbette dene</translation>
         </message>
         <message>
-            <source>Just ask in chat, or type @{name}</source>
-            <translation>Sohbette sormanız veya @{name} yazmanız yeterli</translation>
+            <source>Ask in chat, or type @{name}</source>
+            <translation>Sohbette isteyin veya @{name} yazın</translation>
         </message>
     </context>
     <context>
@@ -9549,22 +9589,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
     <context>
         <name>TeamQuestions</name>
         <message>
-            <source>1 to 10</source>
-            <translation>1 ila 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11 ila 50</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51 ila 250</translation>
-        </message>
-        <message>
             <source>AI Agent for your team</source>
             <translation>Ekibiniz için AI Agent</translation>
         </message>
@@ -9573,24 +9597,8 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Geri</translation>
         </message>
         <message>
-            <source>Book a time</source>
-            <translation>Randevu al</translation>
-        </message>
-        <message>
             <source>Engineering firm</source>
             <translation>Mühendislik firması</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>Şirketinizin adını girin.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>Ücretsiz demo veya ekip eğitimi, 20 dakika</translation>
-        </message>
-        <message>
-            <source>How many people work at your company?</source>
-            <translation>Şirketinizde kaç kişi çalışıyor?</translation>
         </message>
         <message>
             <source>NGO or research</source>
@@ -9609,10 +9617,6 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Kamu kurumu</translation>
         </message>
         <message>
-            <source>Request sent</source>
-            <translation>Talep gönderildi</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Gönder</translation>
         </message>
@@ -9621,32 +9625,12 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>Ekip talebiniz gönderiliyor</translation>
         </message>
         <message>
-            <source>This email address is not valid.</source>
-            <translation>Bu e-posta adresi geçerli değil.</translation>
-        </message>
-        <message>
             <source>We opened our contact form in your browser.</source>
             <translation>İletişim formumuzu tarayıcınızda açtık.</translation>
         </message>
         <message>
-            <source>We reply within one working day.</source>
-            <translation>Bir iş günü içinde yanıt veriyoruz.</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>Ne tür bir kuruluş?</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>Grégoire Bruneau ile, şirketinizde ilgilenen herkes için</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>İş e-postası (isteğe bağlı)</translation>
-        </message>
-        <message>
-            <source>Your company</source>
-            <translation>Şirketiniz</translation>
         </message>
         <message>
             <source>Your request did not go through. Try again.</source>
@@ -9657,8 +9641,100 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
             <translation>{n}/3</translation>
         </message>
         <message>
-            <source>Last step: where can we reach you?</source>
-            <translation>Son adım: size nasıl ulaşabiliriz?</translation>
+            <source>2 to 5</source>
+            <translation>2 ila 5</translation>
+        </message>
+        <message>
+            <source>6 to 20</source>
+            <translation>6 ila 20</translation>
+        </message>
+        <message>
+            <source>Choose a time</source>
+            <translation>Saat seçin</translation>
+        </message>
+        <message>
+            <source>Choose your slot</source>
+            <translation>Zaman aralığınızı seçin</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>Devam</translation>
+        </message>
+        <message>
+            <source>Enter your work email or your organization's website.</source>
+            <translation>İş e-postanızı veya kurumunuzun web sitesini girin.</translation>
+        </message>
+        <message>
+            <source>How many people use or could use QGIS at your organization?</source>
+            <translation>Kurumunuzda kaç kişi QGIS kullanıyor veya kullanabilir?</translation>
+        </message>
+        <message>
+            <source>Just me</source>
+            <translation>Yalnızca ben</translation>
+        </message>
+        <message>
+            <source>Let's find a time to train your team on AI Agent.</source>
+            <translation>Ekibinize AI Agent eğitimi vermek için bir zaman bulalım.</translation>
+        </message>
+        <message>
+            <source>Let's go through security and what happens to your data.</source>
+            <translation>Güvenliği ve verilerinize ne olduğunu birlikte inceleyelim.</translation>
+        </message>
+        <message>
+            <source>Let's set up AI Agent for your team.</source>
+            <translation>AI Agent'ı ekibiniz için kuralım.</translation>
+        </message>
+        <message>
+            <source>Let's sort out your quote or invoice together.</source>
+            <translation>Teklifinizi veya faturanızı birlikte halledelim.</translation>
+        </message>
+        <message>
+            <source>Let's work out how many tasks your team needs.</source>
+            <translation>Ekibinizin kaç göreve ihtiyacı olduğunu hesaplayalım.</translation>
+        </message>
+        <message>
+            <source>More tasks for the team</source>
+            <translation>Ekip için daha fazla görev</translation>
+        </message>
+        <message>
+            <source>More than 20</source>
+            <translation>20'den fazla</translation>
+        </message>
+        <message>
+            <source>Pay by invoice or quote</source>
+            <translation>Fatura veya teklifle ödeme</translation>
+        </message>
+        <message>
+            <source>Pick a time to talk it through on video with someone from our team.</source>
+            <translation>Ekibimizden biriyle görüntülü görüşmek için bir saat seçin.</translation>
+        </message>
+        <message>
+            <source>Security and data use</source>
+            <translation>Güvenlik ve veri kullanımı</translation>
+        </message>
+        <message>
+            <source>Train the team</source>
+            <translation>Ekibi eğitin</translation>
+        </message>
+        <message>
+            <source>Using AI Agent at work? We set it up with you and your team. What do you need?</source>
+            <translation>AI Agent'ı işte mi kullanıyorsunuz? Sizinle ve ekibinizle birlikte kuruyoruz. Neye ihtiyacınız var?</translation>
+        </message>
+        <message>
+            <source>We could not find this work email or website. Check it, or use the address you use at work.</source>
+            <translation>Bu iş e-postasını veya web sitesini bulamadık. Kontrol edin ya da işte kullandığınız adresi girin.</translation>
+        </message>
+        <message>
+            <source>Work email or website</source>
+            <translation>İş e-postası veya web sitesi</translation>
+        </message>
+        <message>
+            <source>Your work email or your organization's website, so we know who we are talking to.</source>
+            <translation>Kiminle konuştuğumuzu bilmemiz için iş e-postanız veya kurumunuzun web sitesi.</translation>
+        </message>
+        <message>
+            <source>name@company.com or company.com</source>
+            <translation>name@company.com veya company.com</translation>
         </message>
     </context>
     <context>
@@ -9714,6 +9790,305 @@ Katmanlar panelinde göstermek için tıklayın.</translation>
         <message>
             <source>All</source>
             <translation>Tümü</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataOsmGeometry</name>
+        <message>
+            <source>lines</source>
+            <translation>çizgiler</translation>
+        </message>
+        <message>
+            <source>points</source>
+            <translation>noktalar</translation>
+        </message>
+        <message>
+            <source>polygons</source>
+            <translation>poligonlar</translation>
+        </message>
+    </context>
+    <context>
+        <name>_MineRow</name>
+        <message>
+            <source>More</source>
+            <translation>Daha fazla</translation>
+        </message>
+    </context>
+    <context>
+        <name>SkillsSettingsPage</name>
+        <message>
+            <source>Add</source>
+            <translation>Ekle</translation>
+        </message>
+        <message>
+            <source>Commune report, our template</source>
+            <translation>Belediye raporu, şablonumuz</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>Sil</translation>
+        </message>
+        <message>
+            <source>Delete this skill?</source>
+            <translation>Bu beceri silinsin mi?</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>Sohbette kullan</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>Düzenle</translation>
+        </message>
+        <message>
+            <source>Export the skill</source>
+            <translation>Beceriyi dışa aktar</translation>
+        </message>
+        <message>
+            <source>Import a skill</source>
+            <translation>Beceriyi içe aktar</translation>
+        </message>
+        <message>
+            <source>Instructions</source>
+            <translation>Talimatlar</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>Ad</translation>
+        </message>
+        <message>
+            <source>Search skills</source>
+            <translation>Becerilerde ara</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md)</source>
+            <translation>Beceri dosyaları (*.md)</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Beceriler</translation>
+        </message>
+        <message>
+            <source>When I ask for a commune report</source>
+            <translation>Belediye raporu istediğimde</translation>
+        </message>
+        <message>
+            <source>Write a skill</source>
+            <translation>Beceri yaz</translation>
+        </message>
+        <message>
+            <source>Your skills</source>
+            <translation>Becerileriniz</translation>
+        </message>
+        <message>
+            <source>Back to Skills</source>
+            <translation>Becerilere dön</translation>
+        </message>
+        <message>
+            <source>Create with the AI agent</source>
+            <translation>Yapay zekâ ajanıyla oluştur</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>Dışa aktar…</translation>
+        </message>
+        <message>
+            <source>Import a file…</source>
+            <translation>Dosya içe aktar…</translation>
+        </message>
+        <message>
+            <source>Leave</source>
+            <translation>Ayrıl</translation>
+        </message>
+        <message>
+            <source>Leave without saving?</source>
+            <translation>Kaydetmeden ayrılınsın mı?</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Daha fazla</translation>
+        </message>
+        <message>
+            <source>More about {name}</source>
+            <translation>{name} hakkında daha fazla</translation>
+        </message>
+        <message>
+            <source>No skill matches this search.</source>
+            <translation>Bu aramayla eşleşen beceri yok.</translation>
+        </message>
+        <message>
+            <source>No skill yet. Write how you do a task once: the AI agent follows it.</source>
+            <translation>Henüz beceri yok. Bir işi nasıl yaptığınızı bir kez yazın: yapay zekâ ajanı bunu izler.</translation>
+        </message>
+        <message>
+            <source>QGIS could not read this file.</source>
+            <translation>QGIS bu dosyayı okuyamadı.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save the skill in its profile folder.</source>
+            <translation>QGIS beceriyi profil klasörüne kaydedemedi.</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the file. Choose another folder.</source>
+            <translation>QGIS dosyayı yazamadı. Başka bir klasör seçin.</translation>
+        </message>
+        <message>
+            <source>QGIS could not delete the skill. Close the programs that have its file open.</source>
+            <translation>QGIS beceriyi silemedi. Dosyasını açık tutan programları kapatın.</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Kaydet</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md *.txt)</source>
+            <translation>Beceri dosyaları (*.md *.txt)</translation>
+        </message>
+        <message>
+            <source>The AI agent reads {count} skills at a time: the first {count} that are on.</source>
+            <translation>Yapay zekâ ajanı aynı anda {count} beceri okur: açık olanların ilk {count} tanesi.</translation>
+        </message>
+        <message>
+            <source>This file holds no instructions.</source>
+            <translation>Bu dosyada talimat yok.</translation>
+        </message>
+        <message>
+            <source>This file is too large to be a skill.</source>
+            <translation>Bu dosya beceri olamayacak kadar büyük.</translation>
+        </message>
+        <message>
+            <source>Use this skill</source>
+            <translation>Bu beceriyi kullan</translation>
+        </message>
+        <message>
+            <source>When to use</source>
+            <translation>Ne zaman kullanılır</translation>
+        </message>
+        <message>
+            <source>Write the instructions…</source>
+            <translation>Talimatları yazın…</translation>
+        </message>
+        <message>
+            <source>You lose your changes to this skill.</source>
+            <translation>Bu beceride yaptığınız değişiklikler kaybolur.</translation>
+        </message>
+        <message>
+            <source>Your ways of working, which the AI agent follows.</source>
+            <translation>Yapay zekâ ajanının izlediği çalışma biçimleriniz.</translation>
+        </message>
+        <message>
+            <source>Type / in an empty message to use one.</source>
+            <translation>Birini kullanmak için boş bir mesaja / yazın.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DatasetCard</name>
+        <message>
+            <source>Content</source>
+            <translation>İçerik</translation>
+        </message>
+        <message>
+            <source>Covers</source>
+            <translation>Kapsam</translation>
+        </message>
+        <message>
+            <source>Date</source>
+            <translation>Tarih</translation>
+        </message>
+        <message>
+            <source>Licence</source>
+            <translation>Lisans</translation>
+        </message>
+        <message>
+            <source>Lines</source>
+            <translation>Çizgiler</translation>
+        </message>
+        <message>
+            <source>Map image</source>
+            <translation>Harita görüntüsü</translation>
+        </message>
+        <message>
+            <source>Points</source>
+            <translation>Noktalar</translation>
+        </message>
+        <message>
+            <source>Polygons</source>
+            <translation>Poligonlar</translation>
+        </message>
+        <message>
+            <source>Publisher's page</source>
+            <translation>Yayıncının sayfası</translation>
+        </message>
+        <message>
+            <source>Raster</source>
+            <translation>Raster</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>Sohbette kullan</translation>
+        </message>
+        <message>
+            <source>{n} lines</source>
+            <translation>{n} çizgi</translation>
+        </message>
+        <message>
+            <source>{n} points</source>
+            <translation>{n} nokta</translation>
+        </message>
+        <message>
+            <source>{n} polygons</source>
+            <translation>{n} poligon</translation>
+        </message>
+    </context>
+    <context>
+        <name>SourceFilters</name>
+        <message>
+            <source>Country</source>
+            <translation>Ülke</translation>
+        </message>
+        <message>
+            <source>Europe</source>
+            <translation>Avrupa</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>Yükleniyor...</translation>
+        </message>
+        <message>
+            <source>Nothing found.</source>
+            <translation>Sonuç bulunamadı.</translation>
+        </message>
+        <message>
+            <source>Publisher</source>
+            <translation>Yayıncı</translation>
+        </message>
+        <message>
+            <source>Remove this filter</source>
+            <translation>Bu filtreyi kaldır</translation>
+        </message>
+        <message>
+            <source>Search a country</source>
+            <translation>Ülke ara</translation>
+        </message>
+        <message>
+            <source>Search a publisher</source>
+            <translation>Yayıncı ara</translation>
+        </message>
+        <message>
+            <source>Search a theme</source>
+            <translation>Tema ara</translation>
+        </message>
+        <message>
+            <source>The list could not be loaded. Close it and try again.</source>
+            <translation>Liste yüklenemedi. Kapatıp yeniden deneyin.</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>Tema</translation>
+        </message>
+        <message>
+            <source>Worldwide</source>
+            <translation>Dünya geneli</translation>
         </message>
     </context>
 </TS>

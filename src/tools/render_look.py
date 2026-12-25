@@ -28,7 +28,7 @@ from ..core.qt_compat import enum_member
 from ..core.security import _is_remote_share, validate_path
 from ..core.snapshot_paths import source_path
 from ..core.tool_registry import coded_fact, tool_error
-from . import layout_child, layout_ready
+from . import layout_child, layout_ready, pdf_render
 
 
 
@@ -40,11 +40,6 @@ _DEFAULT_LONGEST_PX = 1200
 _PIXMAP_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".jfif", ".jpe", ".webp", ".gif", ".bmp", ".tif", ".tiff"})
 
 _PDF_OPEN_DPI = 150.0
-
-_PDF_CHILD_BYTES = 2_000_000
-_PDF_CHILD_S = 170.0
-_PDF_WORKER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "workers",
-                           "pdf_page_worker.py")
 
 
 def crop_box(args: dict):
@@ -207,7 +202,7 @@ def layout_page_start(args: dict) -> dict:
     count = int(pages.pageCount())
     if count <= 0:
         return tool_error(f"Layout '{layout.name()}' has no page.", "INVALID_ARGS")
-    page = as_int(args.get("page") or 1, 1)
+    page = as_int(args.get("page", 1), 1)
     if not 1 <= page <= count:
         return tool_error(f"Layout '{layout.name()}' has {count} page(s), so page {page} does not exist.",
                           "INVALID_ARGS")
@@ -230,8 +225,12 @@ def layout_page_start(args: dict) -> dict:
         out["items_outside_page"] = outside
         out["note"] = f"Off the page and cut on export: {', '.join(str(name) for name in outside[:8])}."
         out["note_next_hint"] = "layout_items_outside_page"
-    if facts.get("warnings"):
-        out["layout_warnings"] = facts["warnings"][:8]
+    merged_warnings: list[str] = []
+    for text in list(facts.get("warnings") or []) + list(facts.get("layout_warnings") or []):
+        if text and text not in merged_warnings:
+            merged_warnings.append(text)
+    if merged_warnings:
+        out["layout_warnings"] = merged_warnings[:12]
     plan = {"layout_name": layout.name(), "page": page, "width": width, "height": height, "dpi": dpi,
             "facts": out, "page_key": (QgsProject.instance().fileName(), layout.name(), page)}
     job = _page_job(layout, plan)
@@ -358,8 +357,8 @@ def layout_page_draw(started: dict) -> dict:
         names = _mark_left_out(image, layout, page - 1, held)
         facts = {**facts, "three_d_maps_left_out": names,
                  "three_d_note": ("A 3D map is left as a grey frame in this look: QGIS draws a 3D scene on its "
-                                  "main thread until every terrain and tile has loaded, which held QGIS past "
-                                  "this call's limit on 12 of 51 such looks. Exporting the layout draws it.")}
+                                  "main thread until every terrain and tile has loaded, which can take "
+                                  "longer than this call allows. Exporting the layout draws it.")}
     return {"image": image, "facts": facts}
 
 
@@ -436,28 +435,21 @@ def _svg_image(path: str, args: dict):
 
 def _pdf_with_qt(path: str, page: int, args: dict):
 
-    QPdfDocument = None
-    for module in ("qgis.PyQt.QtPdf", "PyQt6.QtPdf", "PyQt5.QtPdf"):
-        try:
-            QPdfDocument = __import__(module, fromlist=["QPdfDocument"]).QPdfDocument
-            break
-        except (ImportError, AttributeError):
-            continue
-    if QPdfDocument is None:
-        return None, ""
-    document = QPdfDocument(None)
-    document.load(path)
-    count = int(document.pageCount() or 0)
-    if count <= 0:
-        return None, "the PDF has no page this QGIS can read"
-    if page > count:
-        return None, f"the PDF has {count} page(s), so page {page} does not exist"
-    size = document.pagePointSize(page - 1)
-    width, height = _sized(size.width() or 1.0, size.height() or 1.0, args)
-    image = document.render(page - 1, QSize(width, height))
-    if image is None or image.isNull():
-        return None, "Qt could not draw that PDF page"
-    return image, ""
+    with pdf_render.pdf_document() as document:
+        if document is None:
+            return None, ""
+        document.load(path)
+        count = int(document.pageCount() or 0)
+        if count <= 0:
+            return None, "the PDF has no page this QGIS can read"
+        if page > count:
+            return None, f"the PDF has {count} page(s), so page {page} does not exist"
+        size = document.pagePointSize(page - 1)
+        width, height = _sized(size.width() or 1.0, size.height() or 1.0, args)
+        image = document.render(page - 1, QSize(width, height))
+        if image is None or image.isNull():
+            return None, "Qt could not draw that PDF page"
+        return image, ""
 
 
 def _page_mm(structure: dict, page: int = 1) -> tuple:
@@ -470,13 +462,7 @@ def _page_mm(structure: dict, page: int = 1) -> tuple:
     return float(entry.get("width_mm") or 0), float(entry.get("height_mm") or 0)
 
 
-def _first_page_mm(structure: dict) -> tuple:
-
-    return _page_mm(structure, 1)
-
-
 def _pdf_with_gdal(path: str, args: dict, structure: dict | None = None, page: int = 1):
-
 
 
 
@@ -485,13 +471,38 @@ def _pdf_with_gdal(path: str, args: dict, structure: dict | None = None, page: i
     pages_known = int((structure or {}).get("pages") or 0)
     if pages_known > 0 and page > pages_known:
         return None, f"the PDF has {pages_known} page(s), so page {page} does not exist"
+    from .render_wait import stop_requested
+
     width_mm, height_mm = _page_mm(structure or {}, page)
     if width_mm > 0 and height_mm > 0:
         width, height = _sized(width_mm, height_mm, args)
         dpi = 25.4 * max(width / width_mm, height / height_mm)
-        image, why = _pdf_in_child(path, width, height, dpi, page=page)
-        if image is not None or why:
-            return image, why
+        image, _, why = pdf_render.draw_pdf_page(path, width, height, dpi, page=page)
+    else:
+
+
+        from qgis.PyQt.QtCore import Qt
+
+        width = max(_sized(1, 1, args))
+        cap = limits.current("MAX_RENDER_WIDTH_PX") * limits.current("MAX_RENDER_HEIGHT_PX")
+        image, _, why = pdf_render.draw_pdf_page(path, width, page=page, preview_pixels=cap)
+        if image is not None:
+            size = _sized(image.width(), image.height(), args)
+            image = image.scaled(*size, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                 Qt.TransformationMode.SmoothTransformation)
+    if image is not None or why:
+        return image, why
+
+
+    if not pdf_render.acquire(pdf_render.DRIVER_LOCK, stop_requested):
+        return None, "the page was stopped"
+    try:
+        return _local_pdf_page(path, args, page)
+    finally:
+        pdf_render.DRIVER_LOCK.release()
+
+
+def _local_pdf_page(path: str, args: dict, page: int):
     try:
         from osgeo import gdal
     except ImportError:  # pragma: no cover
@@ -559,68 +570,6 @@ def _pdf_with_gdal(path: str, args: dict, structure: dict | None = None, page: i
     return image, ""
 
 
-def _pdf_in_child(path: str, width: int, height: int, dpi: float, page: int = 1):
-
-
-
-
-
-
-
-
-    import subprocess  # nosec B404
-
-    from qgis.PyQt.QtGui import QImage
-
-    from ..core.background import run_on_main_thread
-    from ..core.host_platform import IS_WINDOWS, remove_tree
-    from ..core.policy import create_managed_temp_dir
-    from .child_python import _tail, environment, exit_name, python_for_child, start_refused
-    from .render_wait import stop_requested
-
-    python = run_on_main_thread(python_for_child, timeout=10)
-    if not python:
-        return None, ""
-    work = create_managed_temp_dir("pdfpage-")
-    out_png, log_path = os.path.join(work, "page.png"), os.path.join(work, "worker.log")
-    env = environment(python, work)
-    env["GDAL_PAM_ENABLED"] = "NO"
-    kwargs = {}
-    if IS_WINDOWS:
-        kwargs["creationflags"] = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                                   | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
-    try:
-        with open(log_path, "wb") as log_handle:
-            try:
-                process = subprocess.Popen(  # nosec B603
-                    [python, "-s", _PDF_WORKER, path, out_png, str(int(width)), str(int(height)),
-                     f"{dpi:.3f}", str(int(page))],
-                    cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=log_handle, stderr=subprocess.STDOUT,
-                    **kwargs)
-            except OSError as exc:
-                start_refused(exc)
-                return None, ""
-            started = time.monotonic()
-            while process.poll() is None:
-                if stop_requested() or time.monotonic() - started > _PDF_CHILD_S:
-                    process.kill()
-                    process.wait()
-                    return None, ("the page was stopped" if stop_requested()
-                                  else f"GDAL drew nothing in {int(_PDF_CHILD_S)} s")
-                time.sleep(0.1)
-        code = process.returncode
-        if code != 0 or not os.path.isfile(out_png):
-            name = exit_name(code)
-            return None, ("GDAL's PDF driver ended without a page" + (f" ({name})" if name else "")
-                          + (f": {_tail(log_path, 300)}" if not name and _tail(log_path, 300) else ""))
-        image = QImage(out_png)
-        if image.isNull():
-            return None, "the page GDAL drew did not decode"
-        return image, ""
-    finally:
-        remove_tree(work)
-
-
 def file_image(args: dict) -> dict:
 
 
@@ -638,10 +587,12 @@ def file_image(args: dict) -> dict:
         return tool_error(path_error, "INVALID_ARGS")
     if not os.path.isfile(path):
         return tool_error(f"No file at {path}.", "INVALID_ARGS", hint="render_file_missing")
-    page = as_int(args.get("page") or 1, 1)
+    page = as_int(args.get("page", 1), 1)
     suffix = os.path.splitext(path)[1].lower()
 
     if suffix == ".pdf":
+        if page < 1:
+            return tool_error("PDF pages start at 1.", "INVALID_ARGS")
         from .pdf_facts import pdf_facts
 
         structure = pdf_facts(path)

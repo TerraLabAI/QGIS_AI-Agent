@@ -16,20 +16,19 @@ from __future__ import annotations
 
 import hashlib
 import os
-import tempfile
 
 from qgis.PyQt.QtCore import QObject, Qt, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QImage, QPainter, QPainterPath, QPixmap
 from qgis.PyQt.QtNetwork import QNetworkRequest
 
-from ..core.host_platform import retry_file_op
 from ..core.policy import PLUGIN_CACHE_DIR
-from .image_guard import read_bounded_image
+from .image_guard import cover_image, read_bounded_image
 from .thumbnail_cache import (
     HTTP_STATUS,
     NETWORK_NO_ERROR,
     NO_LESS_SAFE,
     REDIRECT_POLICY,
+    cache_picture,
     drop_reply,
     is_picture_url_usable,
 )
@@ -57,16 +56,7 @@ def circular_avatar_pixmap(image: QImage, diameter: int) -> QPixmap | None:
     if image.isNull() or diameter <= 0:
         return None
     side = int(diameter) * AVATAR_OVERSAMPLE
-    scaled = image.scaled(
-        side, side,
-        Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-        Qt.TransformationMode.SmoothTransformation,
-    )
-    square = scaled.copy(
-        max(0, (scaled.width() - side) // 2),
-        max(0, (scaled.height() - side) // 2),
-        side, side,
-    )
+    square = cover_image(image, side, side)
     pixmap = QPixmap(side, side)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
@@ -96,35 +86,6 @@ def cached_avatar_pixmap(url: str, diameter: int) -> QPixmap | None:
     if image is None:
         return None
     return circular_avatar_pixmap(image, diameter)
-
-
-def store_avatar_bytes(url: str, data: bytes) -> None:
-
-
-
-
-
-
-
-    path = avatar_cache_path(url)
-    part = ""
-    try:
-        os.makedirs(AVATAR_CACHE_DIR, exist_ok=True)
-        handle_fd, part = tempfile.mkstemp(prefix=os.path.basename(path) + ".",
-                                           suffix=".part", dir=AVATAR_CACHE_DIR)
-        with os.fdopen(handle_fd, "wb") as handle:
-            handle.write(data)
-
-
-
-
-
-
-        retry_file_op(os.replace, part, path)
-    except OSError:
-        if part:
-            from ..core.host_platform import remove_quietly
-            remove_quietly(part)
 
 
 class AccountAvatarLoader(QObject):
@@ -205,5 +166,5 @@ class AccountAvatarLoader(QObject):
         pixmap = circular_avatar_pixmap(image, self._diameter)
         if pixmap is None:
             return
-        store_avatar_bytes(self._url, data)
+        cache_picture(avatar_cache_path(self._url), data)
         self.loaded.emit(pixmap)

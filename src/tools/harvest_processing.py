@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import unicodedata
+from functools import lru_cache
 
 from qgis.core import (
     QgsApplication,
@@ -41,7 +42,9 @@ from ..core.host_platform import remove_quietly
 from ..core.numbers import as_int
 from ..core.output_paths import file_stem
 from ..core.postcondition import _band_range
+from ..core.qgis_plugins import algorithm_refusal
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
+from . import zonal_exact
 from ._compat import is_raster
 from ._layers import error_summary, take_layer_name
 from .data_common import worker_options
@@ -50,6 +53,7 @@ from .layer_lookup import _field_not_found_error, require_raster, require_vector
 from .postconditions import compute_checks
 from .processing_decisions import calculator_inputs_on_grid, nodata_sentinel
 from .processing_guards import _gone_input_check, fitting_pixel_size
+from .processing_help import call_parameters
 from .processing_run import _ASYNC_PIXELS, _heavy_inputs, _start_async_processing, raster_file_problem
 from .project_tools import is_remote_raster
 
@@ -306,6 +310,22 @@ def _register_output(out, name: str) -> dict:
 _TEMPORARY_SPELLINGS = frozenset({"temporary_output", "temporary", "temp", "memory", "memory:"})
 
 
+def _overwritten_input(output_path: str | None, inputs, algorithm: str) -> dict | None:
+
+
+    text = str(output_path or "").strip()
+    if not text or text.lower() in _TEMPORARY_SPELLINGS or text.lower().startswith("memory:"):
+        return None
+    from .layer_files import reads_file
+
+    path = _expand(output_paths.resolve(text)[0])
+    if not any(reads_file(layer, path) for layer in inputs):
+        return None
+    return tool_error(f"output_path is {path}, which this call also reads: writing there replaces the input before "
+                      f"it is read, and its data would be lost. Nothing was run.",
+                      "INVALID_ARGS", hint="output_overwrites_input", algorithm=algorithm, destination=path)
+
+
 def _output_target(output_path: str | None, memory_name: str, inputs=()) -> str:
 
 
@@ -324,12 +344,10 @@ def _output_target(output_path: str | None, memory_name: str, inputs=()) -> str:
 
 
 
-        from .layer_files import release_layers_at_path, same_file
+        from .layer_files import release_layers_at_path
 
-        sources = [(layer.source() or "").split("|", 1)[0] for layer in inputs if layer is not None]
-        if not any(source and same_file(source, path) for source in sources):
-            release_layers_at_path(path, skip_ids={layer.id() for layer in inputs if layer is not None},
-                                    delete_existing=True)
+        release_layers_at_path(path, skip_ids={layer.id() for layer in inputs if layer is not None},
+                               delete_existing=True)
     return path
 
 
@@ -378,6 +396,9 @@ def _zonal_statistics(args: dict) -> dict:
 
 
     prefix = args.get("prefix") or "_"
+    refused = _overwritten_input(args.get("output_path"), (poly, values_raster), "native:zonalstatisticsfb")
+    if refused:
+        return refused
     params = {
         "INPUT": poly,
         "INPUT_RASTER": values_raster,
@@ -400,9 +421,12 @@ def _zonal_statistics(args: dict) -> dict:
     out["stats"] = [ZONAL_STATS[s] for s in stats]
     out["new_columns"] = [f"{prefix}{ZONAL_STATS[s]}" for s in stats]
     out["raster_band"] = band
-    out["value_units"] = (f"raster band {band} values of {rast.name()!r}; the count statistic is the number "
-                          f"of valid raster cells inside each zone, not a number of features")
+    out["value_units"] = (f"raster band {band} values of {rast.name()!r}; the count statistic is the valid "
+                          f"raster cells inside each zone (a cell's share where small_zones says exact), "
+                          f"not a number of features")
     out["zone_count"] = out.get("feature_count")
+    zonal_exact.report(out, "native:zonalstatisticsfb", params,
+                       QgsProject.instance().mapLayer(out.get("layer_id") or ""))
     return out
 
 
@@ -455,6 +479,9 @@ def _spatial_join(args: dict) -> dict:
             f"target CRS {target.crs().authid()} and join CRS {join.crs().authid()} differ; "
             "QGIS reprojects on the fly for the predicate test"
         )
+    refused = _overwritten_input(args.get("output_path"), (target, join), "native:joinattributesbylocation")
+    if refused:
+        return refused
     params = {
         "INPUT": target,
         "JOIN": join,
@@ -1041,57 +1068,22 @@ def _algorithm_texts(alg) -> tuple[str, list[str], str]:
     return name, tags, description
 
 
-def _source_texts(algorithms) -> dict:
-
-
-
-
-
-
-
-
-
-
-
-    from qgis.PyQt.QtCore import QCoreApplication, QEvent, QTranslator
-
-
-    from ..core.i18n import current_locale
-
-    locale = current_locale()
-    if not locale or locale.lower().startswith("en"):
-        return {}
-
-    class _SourceText(QTranslator):
-        def translate(self, context, source_text, disambiguation=None, n=-1):  # noqa: N802
-            return source_text
-
-    app = QCoreApplication.instance()
-    if app is None:
-        return {}
-    source = _SourceText()
-    texts = {}
-    app.installTranslator(source)
-    try:
-        for alg in algorithms:
-            texts[alg.id()] = _algorithm_texts(alg)
-    finally:
-        app.removeTranslator(source)
-        QCoreApplication.removePostedEvents(None, QEvent.Type.LanguageChange)
-    return texts
-
-
 def _algorithm_catalog(refresh: bool = False) -> list[dict]:
 
+    from ..core import tuning
+    from ..core.i18n import qgis_locale_names
 
-
-
-
-    if refresh or _algorithm_catalog_cache["catalog"] is None:
-        algorithms = list(QgsApplication.processingRegistry().algorithms())
-        english = _source_texts(algorithms)
-        _algorithm_catalog_cache["catalog"] = [_catalog_entry(alg, english.get(alg.id())) for alg in algorithms]
-    return _algorithm_catalog_cache["catalog"]
+    locale = qgis_locale_names()
+    source = tuning.service_doc("processing_texts")
+    algorithms = list(QgsApplication.processingRegistry().algorithms())
+    ids = tuple(alg.id() for alg in algorithms)
+    cache = _algorithm_catalog_cache
+    if (refresh or ids != cache.get("ids") or locale != cache.get("locale")
+            or source is not cache.get("source") or cache["catalog"] is None):
+        english = source or {}
+        catalog = [_catalog_entry(alg, english.get(key)) for key, alg in zip(ids, algorithms)]
+        cache.update(catalog=catalog, ids=ids, locale=locale, source=source)
+    return cache["catalog"]
 
 
 def _catalog_entry(alg, english) -> dict:
@@ -1112,17 +1104,26 @@ def _catalog_entry(alg, english) -> dict:
 _UNSPACED_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]+")
 
 
-def _unspaced_tokens(query: str) -> list[str]:
-
-    out = []
-    for run in _UNSPACED_RE.findall(query or ""):
-        out.append(run)
-        for start in range(len(run) - 1):
-            out.append(run[start:start + 2])
-    return out
+def _label(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
-_rarity_cache: dict = {"catalog": None, "df": {}, "rarity": {}, "texts": {}}
+def _fold(text: str) -> str:
+
+    text = _label(text)
+    if text.isascii():
+        return text
+    return "".join(unicodedata.normalize("NFD", ch)[0] if not ch.isascii()
+                   and unicodedata.name(ch, "").startswith("LATIN ") else ch for ch in text)
+
+
+def _words(text: str) -> list[str]:
+
+    return "".join(ch if ch.isalpha() or unicodedata.category(ch).startswith("M") else " "
+                   for ch in _UNSPACED_RE.sub(" ", text)).split()
+
+
+_rarity_cache: dict = {"catalog": None}
 
 
 def _entry_texts(entry: dict) -> list:
@@ -1141,15 +1142,21 @@ def _rate_tokens(tokens: list[str], catalog: list[dict]) -> None:
 
     cache = _rarity_cache
     if cache["catalog"] is not catalog:
-        cache["catalog"], cache["df"], cache["rarity"], cache["texts"] = catalog, {}, {}, {}
+        cache["catalog"], cache["texts"], cache["df"] = catalog, {}, {}
+        cache["labels"] = {
+            entry["id"]: tuple(_label(name) for name, _, _ in _entry_texts(entry)) for entry in catalog
+        }
         cache["blobs"] = [
-            " ".join([entry["id"], *(" ".join([name, *tags, description])
-                                     for name, tags, description in _entry_texts(entry))]).lower()
+            _fold(" ".join([entry["id"], *(" ".join([name, *tags, description])
+                                           for name, tags, description in _entry_texts(entry))]))
             for entry in catalog
         ]
         lengths = [len(description.split()) for entry in catalog for _, _, description in _entry_texts(entry)]
         cache["mean_words"] = max(1.0, sum(lengths) / len(lengths)) if lengths else 1.0
     total, df, blobs = len(catalog), cache["df"], cache["blobs"]
+    if len(df) + len(tokens) > 8192:
+        df.clear()
+    cache["rarity"] = {}
     for token in tokens:
         if token not in df:
             df[token] = sum(1 for blob in blobs if token in blob)
@@ -1159,38 +1166,14 @@ def _rate_tokens(tokens: list[str], catalog: list[dict]) -> None:
 
 def _query_tokens(query: str) -> list[str]:
 
-
-
-
-
-
-
-
-
-
-
-
-
     rules = _search_rules()
     stop, shortest = set(rules.get("stopwords") or ()), rules.get("min_word_len", 1)
-    lowered = (query or "").lower()
-    folded = "".join(ch for ch in unicodedata.normalize("NFKD", lowered) if not unicodedata.combining(ch))
-    latin = re.findall(r"[a-z]+", folded)
-
-
-    if folded != lowered:
-        catalog = _algorithm_catalog()
-        for raw in lowered.split():
-            word = "".join(ch for ch in unicodedata.normalize("NFKD", raw) if not unicodedata.combining(ch))
-            if word == raw:
-                continue
-            _rate_tokens(re.findall(r"[a-z]+", word), catalog)
-            if not any(_rarity_cache["df"].get(part, 0) for part in re.findall(r"[a-z]+", word)):
-                latin.extend(re.findall(r"[a-z]+", raw))
-    words = [word for word in latin if len(word) >= shortest and word not in stop]
-    ordered: dict = dict.fromkeys(words)
-    ordered.update(dict.fromkeys(_unspaced_tokens(query)))
-    return list(ordered)
+    folded = _fold(query or "")
+    words = [word for word in _words(folded) if (len(word) >= shortest or not word.isascii()) and word not in stop]
+    for run in _UNSPACED_RE.findall(folded):
+        words.append(run)
+        words.extend(run[start:start + 2] for start in range(len(run) - 1))
+    return list(dict.fromkeys(words))
 
 
 def _search_rules() -> dict:
@@ -1205,30 +1188,27 @@ def _search_rules() -> dict:
     return rules
 
 
-_stem_cache: dict = {}
-
-
+@lru_cache(maxsize=8192)
 def _stem(word: str) -> str:
 
 
-    stem = _stem_cache.get(word)
-    if stem is None:
-        stem = word
-        if len(stem) > 4 and stem.endswith("ies"):
-            stem = stem[:-3] + "y"
-        elif len(stem) > 4 and stem.endswith("sses") or len(stem) > 4 and stem.endswith("es") and stem[-3] in "sxz":
-            stem = stem[:-2]
-        elif len(stem) > 3 and stem.endswith("s") and not stem.endswith(("ss", "us", "is")):
-            stem = stem[:-1]
-        for suffix in ("ing", "ed"):
-            if len(stem) >= len(suffix) + 4 and stem.endswith(suffix):
-                stem = stem[:-len(suffix)]
-                if stem[-1] == stem[-2] and stem[-1] not in "aeiouls":
-                    stem = stem[:-1]
-                break
-        if len(stem) > 4 and stem.endswith("e"):
-            stem = stem[:-1]
-        _stem_cache[word] = stem
+    if not word.isascii():
+        return word
+    stem = word
+    if len(stem) > 4 and stem.endswith("ies"):
+        stem = stem[:-3] + "y"
+    elif len(stem) > 4 and stem.endswith("sses") or len(stem) > 4 and stem.endswith("es") and stem[-3] in "sxz":
+        stem = stem[:-2]
+    elif len(stem) > 3 and stem.endswith("s") and not stem.endswith(("ss", "us", "is")):
+        stem = stem[:-1]
+    for suffix in ("ing", "ed"):
+        if len(stem) >= len(suffix) + 4 and stem.endswith(suffix):
+            stem = stem[:-len(suffix)]
+            if stem[-1] == stem[-2] and stem[-1] not in "aeiouls":
+                stem = stem[:-1]
+            break
+    if len(stem) > 4 and stem.endswith("e"):
+        stem = stem[:-1]
     return stem
 
 
@@ -1251,17 +1231,19 @@ def _text_score(tokens: list[str], name: str, tags: list[str], description: str,
     key = (name, description, tuple(tags))
     words = _rarity_cache["texts"].get(key)
     if words is None:
-        title = name.lower()
-        title_words = set(re.findall(r"[a-z]+", title))
+        title = _fold(name)
+        title_words = set(_words(title))
         name_size = len(title_words)
         title_words.update([_stem(word) for word in title_words])
-        about = description.lower()
-        about_words = {_stem(word) for word in re.findall(r"[a-z]+", about)}
-        tag_words = {_stem(word) for tag in tags for word in re.findall(r"[a-z]+", tag.lower())}
+        about = _fold(description)
+        about_words = {_stem(word) for word in _words(about)}
+        tag_text = _fold(" ".join(tags))
+        tag_words = {_stem(word) for word in _words(tag_text)}
 
         length = 0.75 + 0.25 * max(1.0, len(about.split()) / _rarity_cache["mean_words"])
-        words = _rarity_cache["texts"][key] = (title, title_words, name_size, about, about_words, tag_words, length)
-    title, title_words, name_size, about, about_words, tag_words, length = words
+        words = (title, title_words, name_size, about, about_words, tag_text, tag_words, length)
+        _rarity_cache["texts"][key] = words
+    title, title_words, name_size, about, about_words, tag_text, tag_words, length = words
     total = 0.0
     matched = 0.0
     possible = 0.0
@@ -1276,7 +1258,7 @@ def _text_score(tokens: list[str], name: str, tags: list[str], description: str,
         stem = _stem(token)
         part *= name_share
         whole = stem.isascii()
-        if stem in tag_words if whole else any(stem in tag for tag in tags):
+        if stem in tag_words if whole else stem in tag_text:
             part += weights.get("tag", 0.0)
         if stem in about_words if whole else about and stem in about:
             part += about_weight
@@ -1291,7 +1273,7 @@ def _text_score(tokens: list[str], name: str, tags: list[str], description: str,
     return total * matched / possible if possible > 0 else 0.0
 
 
-def _score_algorithm(tokens: list[str], entry: dict) -> float:
+def _score_algorithm(tokens: list[str], entry: dict, weights: dict) -> float:
 
 
 
@@ -1299,7 +1281,6 @@ def _score_algorithm(tokens: list[str], entry: dict) -> float:
 
 
 
-    weights = _search_rules()["weights"]
     rarity = _rarity_cache["rarity"]
     best = max(_text_score(tokens, *text, weights) for text in _entry_texts(entry))
     alg_id = entry["id"].lower()
@@ -1315,19 +1296,12 @@ def _search_terms(args: dict) -> list[str]:
     return terms
 
 
-def _find_processing_algorithm(args: dict) -> dict:
-    query = str(args.get("query") or "")
-    candidates = _algorithm_catalog(refresh=bool(args.get("refresh")))
-    wanted_provider = (args.get("provider") or "").strip().lower()
-    if wanted_provider:
-        candidates = [entry for entry in candidates if entry["provider"].lower() == wanted_provider]
-    tokens = _search_terms(args)
-    if not tokens:
-        return tool_error(
-            "The query has no searchable words.", "INVALID_ARGS", hint="algorithm_search_no_words",
-        )
-    size = max(1, min(int(args.get("limit") or 15), 50))
-    _rate_tokens(tokens, _algorithm_catalog())
+def _rank_algorithms(query: str, tokens: list[str], catalog: list[dict], provider: str = "") -> list[tuple]:
+
+    _rate_tokens(tokens, catalog)
+    weights = _search_rules()["weights"]
+    label = _label(query)
+    labels = _rarity_cache["labels"]
 
 
     typed = set(_query_tokens(query))
@@ -1339,24 +1313,73 @@ def _find_processing_algorithm(args: dict) -> dict:
         if token not in typed:
             rarity[token] *= keyword_weight
     ranked = []
-    for entry in candidates:
-        score = _score_algorithm(tokens, entry)
-        if score > 0:
-            ranked.append((score, entry))
+    prefix = label + " " if " " in label else ""
+    for entry in catalog:
+        allowed = not provider or entry["provider"].lower() == provider
+        if entry["id"].casefold() == label:
+            return [(True, 0.0, entry)] if allowed else []
+        if not allowed:
+            continue
+        names = labels[entry["id"]]
+        exact = bool(label) and label in names
 
 
-    ranked.sort(key=lambda pair: (-pair[0], pair[1]["provider"] != "native", len(pair[1]["name"].split())))
+        continuation = min((len(name.split()) for name in names if name.startswith(prefix)), default=0) if prefix else 0
+        score = _score_algorithm(tokens, entry, weights)
+        if exact or continuation or score > 0:
+            order = (not exact, exact and names[0] != label, not continuation, continuation, -score,
+                     entry["provider"] != "native", len(entry["name"].split()))
+            ranked.append((order, exact, score, entry))
+    ranked.sort(key=lambda hit: hit[0])
+    return [(exact, score, entry) for _, exact, score, entry in ranked]
+
+
+def _find_processing_algorithm(args: dict) -> dict:
+    query = str(args.get("query") or "")
+    provider = (args.get("provider") or "").strip().lower()
+    tokens = _search_terms(args)
+    label = _label(query)
+    refresh = bool(args.get("refresh"))
+    registry = QgsApplication.processingRegistry()
+    direct = registry.algorithmById(label) if ":" in label and not refresh else None
+
+    if direct is not None and direct.id().casefold() == label:
+        entry = _catalog_entry(direct, None)
+        ranked = [(True, 0.0, entry)] if not provider or entry["provider"].lower() == provider else []
+        total = len(registry.algorithms())
+    else:
+        catalog = _algorithm_catalog(refresh=refresh)
+        ranked = _rank_algorithms(query, tokens, catalog, provider)
+        total = len(catalog)
+    if not tokens and not ranked:
+        return tool_error(
+            "The query has no searchable words.", "INVALID_ARGS", hint="algorithm_search_no_words",
+        )
+    size = max(1, min(int(args.get("limit") or 15), 50))
     matches = []
-    for score, entry in ranked[:size]:
+    for exact, score, entry in ranked:
+        if len(matches) >= size:
+            break
+        if algorithm_refusal(entry["id"], resolve=False):
+            continue
         shown = {key: value for key, value in entry.items() if key != "source"}
-        shown["score"] = round(score, 1)
+        if exact:
+            shown["exact"] = True
+        else:
+            shown["score"] = round(score, 1)
+
+
+        if len(matches) < 3:
+            alg = QgsApplication.processingRegistry().algorithmById(entry["id"])
+            if alg is not None:
+                shown["required"], shown["destinations"] = call_parameters(alg)
         matches.append(shown)
     out = {
         "query": query,
         "tokens": tokens,
         "matches": matches,
         "count": len(matches),
-        "total": len(_algorithm_catalog()),
+        "total": total,
         "next": coded_fact(hint="algorithm_search_next"),
     }
     if not matches:

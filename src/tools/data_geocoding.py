@@ -12,6 +12,7 @@ from __future__ import annotations
 import concurrent.futures
 import json
 import re
+import time
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -746,7 +747,7 @@ def _provider_credit(provider: dict) -> dict:
 
 def _fallback_attribution(answer: dict) -> str:
     notice = " ".join(str((answer or {}).get("attribution") or "").split())
-    return notice[:300] or "credit the data source the AI Agent backend used."
+    return notice[:300] or "credit the data source of the fallback geocoder."
 
 
 def _backend_geo_url(path: str) -> str:
@@ -827,12 +828,17 @@ def _geocode_fetch(url: str):
 
 
 
-
 _BACKEND_GEOCODE_BATCH_MAX = 50
 
 
 _BATCH_PHOTON_MAX = 30
 _BATCH_PHOTON_QUERY_CHARS = 3500
+
+_SILENT_CHUNKS_MAX = 6
+
+
+_OWN_HOST_FAILURES_MAX = 3
+_NOT_LOOKED_UP = "not looked up: the geocoding service did not answer"
 
 
 def _chunk_addresses(addresses: list[str]) -> list[list[str]]:
@@ -873,64 +879,89 @@ def _geocode_batch_photon(addresses: list[str]) -> list[dict | None] | None:
     return out
 
 
+def _geocode_chunks(chunks: list[list[str]], is_canceled, keep) -> list[list[str]] | None:
+
+
+    cancel = net.current_cancel_check()
+
+    def _fetch_chunk(chunk: list[str]):
+        net.set_cancel_check(cancel)
+        try:
+            return _geocode_batch_photon(chunk)
+        finally:
+            net.set_cancel_check(None)
+
+    unanswered: list[list[str]] = []
+    silent = 0
+    canceled = False
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(chunks)))
+    try:
+        futures = [pool.submit(_fetch_chunk, chunk) for chunk in chunks]
+        for number, (chunk, future) in enumerate(zip(chunks, futures), 1):
+            res = None if is_canceled() else future.result()
+            if is_canceled():
+                canceled = True
+                return None
+            if res is not None:
+                silent = 0
+                keep(chunk, res)
+                continue
+            unanswered.append(chunk)
+            silent += 1
+            if silent == _SILENT_CHUNKS_MAX:
+                unanswered += chunks[number:]
+                break
+    finally:
+        pool.shutdown(wait=not canceled, cancel_futures=True)
+    return unanswered
+
+
 def _geocode_addresses_batch(
     addresses: list[str], relaxed_fn, is_canceled, on_progress,
 ) -> tuple[list[dict], int] | None:
 
 
+
+
+
+
     if not addresses:
         return [], 0
+
+    def _ask(todo_chunks: list[list[str]], keep) -> list[list[str]] | None:
+        left: list[list[str]] | None = todo_chunks
+        for _attempt in range(2):
+            if left:
+                left = _geocode_chunks(left, is_canceled, keep)
+        return left
+
     chunks = _chunk_addresses(addresses)
     first = _geocode_batch_photon(chunks[0])
     if first is None:
         return None
     hits: dict[str, tuple[dict, str | None]] = {}
-    for addr, hit in zip(chunks[0], first):
-        if hit:
-            hits[addr] = (hit, None)
-    done = len(chunks[0])
-    on_progress(done, len(hits))
-    if len(chunks) > 1:
-        cancel = net.current_cancel_check()
+    done = 0
 
-        def _fetch_chunk(chunk: list[str]):
-            net.set_cancel_check(cancel)
-            try:
-                return chunk, _geocode_batch_photon(chunk)
-            finally:
-                net.set_cancel_check(None)
+    def _keep(chunk: list[str], res: list[dict | None]) -> None:
+        nonlocal done
+        hits.update((addr, (hit, None)) for addr, hit in zip(chunk, res) if hit)
+        done += len(chunk)
+        on_progress(done, len(hits))
 
-        pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(chunks) - 1))
-        canceled = False
-        try:
-            futures = [pool.submit(_fetch_chunk, chunk) for chunk in chunks[1:]]
-            for future in futures:
-                if is_canceled():
-                    canceled = True
-                    return None
-                chunk, res = future.result()
-                if is_canceled():
-                    canceled = True
-                    return None
-                if res is None:
-                    for addr in chunk:
-                        if is_canceled():
-                            canceled = True
-                            return None
-                        one_hit, _ = _geocode_one_address(addr, True)
-                        if one_hit:
-                            hits[addr] = (one_hit, None)
-                else:
-                    for addr, hit in zip(chunk, res):
-                        if hit:
-                            hits[addr] = (hit, None)
-                done += len(chunk)
-                on_progress(done, len(hits))
-        finally:
-            pool.shutdown(wait=not canceled, cancel_futures=canceled)
+    _keep(chunks[0], first)
+    unanswered = _ask(chunks[1:], _keep)
+    if unanswered is None:
+        return None
+    rest = _geocode_addresses_fallback(
+        [addr for chunk in unanswered for addr in chunk], relaxed_fn, is_canceled,
+        lambda number, found: on_progress(done + number, len(hits) + found))
+    if rest is None:
+        return None
+    one_by_one = {row["address"]: row for row in rest[0]}
 
-    unmatched = [(addr, relaxed_fn(addr)) for addr in addresses if addr not in hits]
+    unmatched = [(addr, relaxed_fn(addr)) for addr in addresses if addr not in hits and addr not in one_by_one]
     max_rounds = max((len(cands) for _, cands in unmatched), default=0)
+    unasked: set[str] = set()
     for round_idx in range(min(max_rounds, 4)):
         if is_canceled():
             return None
@@ -939,20 +970,22 @@ def _geocode_addresses_batch(
             break
         rel_queries = list(dict.fromkeys(q for _, q in todo))
         rel_hits: dict[str, dict] = {}
-        for chunk in _chunk_addresses(rel_queries):
-            if is_canceled():
-                return None
-            res = _geocode_batch_photon(chunk)
-            if res is None:
-                break
-            for q, hit in zip(chunk, res):
-                if hit:
-                    rel_hits[q] = hit
+        unanswered = _ask(
+            _chunk_addresses(rel_queries),
+            lambda chunk, res, found=rel_hits: found.update((q, hit) for q, hit in zip(chunk, res) if hit))
+        if unanswered is None:
+            return None
+        silent = {q for chunk in unanswered for q in chunk}
         for addr, q in todo:
             if q in rel_hits:
                 hits[addr] = (rel_hits[q], q)
+            elif q in silent:
+                unasked.add(addr)
         on_progress(len(addresses), len(hits))
+        if len(silent) == len(rel_queries):
+            break
     rows: list[dict] = []
+    skipped = rest[1]
     for addr in addresses:
         found = hits.get(addr)
         if found:
@@ -961,48 +994,64 @@ def _geocode_addresses_batch(
             if matched_as:
                 row["matched_as"] = matched_as
             rows.append(row)
+        elif addr in unasked:
+            skipped += 1
+            rows.append({"address": addr, "error": _NOT_LOOKED_UP})
         else:
-            rows.append({"address": addr, "error": "not found"})
-    return rows, 0
+            rows.append(one_by_one.get(addr) or {"address": addr, "error": "not found"})
+    return rows, skipped
 
 
 def _geocode_addresses_fallback(
     addresses: list[str], relaxed_fn, is_canceled, on_progress,
 ) -> tuple[list[dict], int] | None:
 
-    own_host, through_backend, matched_count, skipped = True, 0, 0, 0
+    own_failures, matched_count, skipped = 0, 0, 0
     results: list[dict] = []
+    through_backend: list[float] = []
+
+    def backend_has_room() -> bool:
+        minute_ago = time.monotonic() - 60
+        through_backend[:] = [left for left in through_backend if left > minute_ago]
+        return len(through_backend) < _BACKEND_GEOCODE_BATCH_MAX
 
     def ask(query: str):
-        nonlocal own_host, through_backend
-        hit, own_failed = _geocode_one_address(query, own_host)
-        if own_failed:
-            own_host = False
-        if not own_host:
-            through_backend += 1
-        return hit
+        nonlocal own_failures
+        own_host = own_failures < _OWN_HOST_FAILURES_MAX
+        backend = backend_has_room()
+        hit, own_failed, answered = _geocode_one_address(query, own_host, backend)
+        if own_host:
+            own_failures = own_failures + 1 if own_failed else 0
+        if backend and (own_failed or not own_host):
+            through_backend.append(time.monotonic())
+        return hit, answered
+
+    def nobody_left() -> bool:
+        return own_failures >= _OWN_HOST_FAILURES_MAX and not backend_has_room()
 
     for number, address in enumerate(addresses, 1):
         if is_canceled():
             return None
-        if not own_host and through_backend >= _BACKEND_GEOCODE_BATCH_MAX:
+        if nobody_left():
             skipped += 1
             reason = (
                 "not geocoded: the geocoding service was unreachable and the fallback is "
-                f"limited to {_BACKEND_GEOCODE_BATCH_MAX} addresses per run"
+                f"limited to {_BACKEND_GEOCODE_BATCH_MAX} addresses a minute"
             )
             results.append({"address": address, "error": reason})
             continue
         try:
-            hit = ask(address)
+            hit, answered = ask(address)
             matched_as = None
-            if not hit:
+            if answered and not hit:
                 for relaxed in relaxed_fn(address):
                     if is_canceled():
                         return None
-                    if not own_host and through_backend >= _BACKEND_GEOCODE_BATCH_MAX:
+                    if nobody_left():
+                        answered = False
                         break
-                    hit = ask(relaxed)
+                    hit, relaxed_answered = ask(relaxed)
+                    answered = answered and relaxed_answered
                     if hit:
                         matched_as = relaxed
                         break
@@ -1013,15 +1062,20 @@ def _geocode_addresses_fallback(
                 if matched_as:
                     row["matched_as"] = matched_as
                 results.append(row)
-            else:
+            elif answered:
                 results.append({"address": address, "error": "not found"})
+            else:
+                skipped += 1
+                results.append({"address": address, "error": _NOT_LOOKED_UP})
         except Exception as exc:
             results.append({"address": address, "error": str(exc)})
         on_progress(number, matched_count)
     return results, skipped
 
 
-def _geocode_one_address(address: str, own_host: bool = True) -> tuple:
+def _geocode_one_address(address: str, own_host: bool = True, backend: bool = True) -> tuple:
+
+
 
 
 
@@ -1034,13 +1088,15 @@ def _geocode_one_address(address: str, own_host: bool = True) -> tuple:
             url = _photon_forward_url(_service("photon"), address, 1, None, None)
             payload = _geocode_fetch(url)
             features = payload.get("features") if isinstance(payload, dict) else None
-            return (_photon_hit(features[0], False) if features else None), False
+            return (_photon_hit(features[0], False) if features else None), False, True
         except (urllib.error.URLError, OSError, ValueError) as exc:
             log_warning(f"geocode host failed on a batch, falling back to the backend: {exc}")
             own_failed = True
+    if not backend:
+        return None, own_failed, False
     answer = _backend_geo("/geo/geocode", {"q": address, "limit": 1}, cache_ttl=_CACHE_GEOCODE_S)
     hits = (answer or {}).get("results") or []
-    return (dict(hits[0]) if hits else None), own_failed
+    return (dict(hits[0]) if hits else None), own_failed, answer is not None
 
 
 
@@ -1194,8 +1250,8 @@ def _geocode(args: dict) -> dict:
     if args.get("_provider_note"):
         out["provider_note"] = args["_provider_note"]
     if fell_back:
-        out["note"] = ("The geocoder you asked for did not answer, so this came from the AI Agent backend's "
-                       f"fallback. Attribution: {_fallback_attribution(answer)}")
+        out["note"] = ("The geocoder you asked for did not answer, so this came from the fallback "
+                       f"geocoder. Attribution: {_fallback_attribution(answer)}")
     elif provider_id == "photon" and not re.search(r"\d", query) and not any(
             set(re.findall(r"\w+", _fold(query.split(",")[0])))
             <= set(re.findall(r"\w+", _fold(str(hit.get("display_name") or "").split(",")[0])))

@@ -33,6 +33,7 @@
 
 
 
+
 from __future__ import annotations
 
 import json
@@ -46,12 +47,17 @@ from qgis.core import (
     QgsProject,
     QgsSettings,
     QgsTask,
+    QgsVectorLayer,
 )
 
-from ..core.host_platform import IS_WINDOWS
+from ..core.background import on_any_failure
+from ..core.host_platform import IS_WINDOWS, file_error_kind
+from ..core.layer_order import extent_known
 from ..core.logger import log_warning
+from ..core.output_paths import file_stem
 from ..core.policy import create_managed_temp_dir
 from ..core.qt_compat import enum_member
+from . import processing_references, rows_file
 from .child_python import ended_without_result, python_for_child, start_refused
 from .child_python import environment as _environment
 from .processing_paths import _short_path, unsafe_path
@@ -68,7 +74,8 @@ _PLAIN_TYPES = frozenset({
 })
 
 _LAYER_TYPES = frozenset({"source", "raster", "multilayer", "mesh", "pointcloud"})
-_LAYER_OUTPUTS = frozenset({"outputVector", "outputRaster", "outputLayer", "outputMultilayers",
+_LAYER_OUTPUTS = frozenset({"outputVector", "outputRaster", "outputLayer", "outputMultilayer",
+                            "outputMultilayers",
                             "outputMesh", "outputPointCloud", "outputVectorTile"})
 _FILE_PROVIDERS = frozenset({"ogr", "gdal"})
 _POLL_S = 0.2
@@ -95,7 +102,7 @@ def child_capable(alg) -> bool:
 def _layer_source(value):
 
     if isinstance(value, QgsProcessingFeatureSourceDefinition):
-        return None
+        return _selected_rows(value)
     layer = value if isinstance(value, QgsMapLayer) else None
     if layer is None and isinstance(value, str):
         project = QgsProject.instance()
@@ -106,6 +113,8 @@ def _layer_source(value):
         if layer is None:
             path = value.split("|", 1)[0]
             return value if path.startswith("/vsi") or os.path.exists(path) else None
+    if layer is not None and layer.providerType() == "memory":
+        return rows_file.of(layer) if rows_file.fits(layer) else None
     if layer is None or not layer.isValid() or layer.providerType() not in _FILE_PROVIDERS:
         return None
     if getattr(layer, "isModified", lambda: False)():
@@ -113,6 +122,36 @@ def _layer_source(value):
     source = layer.source()
     path = source.split("|", 1)[0]
     return source if path.startswith("/vsi") or os.path.exists(path) else None
+
+
+def _boxes(extents: dict) -> dict:
+
+    boxes = {}
+    for key, value in extents.items():
+        layers = processing_references.named(value) if isinstance(value, str) else []
+        if not layers:
+            continue
+        layer = layers[0]
+        box = extent_known(layer)
+        if len(layers) > 1 or box is None or not layer.crs().authid():
+            raise ValueError(f"the extent of {value} cannot be written out")
+        boxes[key] = ",".join(map(repr, (box.xMinimum(), box.xMaximum(), box.yMinimum(), box.yMaximum())))
+        boxes[key] += f" [{layer.crs().authid()}]"
+    return boxes
+
+
+def _selected_rows(definition):
+
+
+    layer = QgsProject.instance().mapLayer(definition.source.staticValue() or "")
+    if (not definition.selectedFeaturesOnly or getattr(definition, "filterExpression", "")
+            or getattr(definition, "featureLimit", -1) not in (-1, None)
+            or int(getattr(definition.flags, "value", definition.flags))
+            or not isinstance(layer, QgsVectorLayer) or not layer.isValid() or layer.isModified()):
+        return None
+    if not rows_file.fits(layer) if layer.providerType() == "memory" else layer.providerType() != "ogr":
+        return None
+    return rows_file.of(layer, selected=True)
 
 
 def _plain(value):
@@ -156,8 +195,13 @@ def plan(alg, algorithm_id: str, parameters: dict, context) -> dict | None:
 
     if hasattr(alg, "childAlgorithms") or not child_capable(alg):
         return None
-    job_parameters = {}
+    job_parameters, rows = {}, {}
     try:
+        destinations = {definition.name() for definition in alg.parameterDefinitions() if definition.isDestination()}
+        extents = {key for key, kind in processing_references.input_kinds(alg).items() if kind == "extent"}
+        if processing_references.in_text(alg, algorithm_id, parameters, destinations | extents)[0]:
+            return None
+        parameters = {**parameters, **_boxes({key: parameters[key] for key in extents & set(parameters)})}
         for definition in alg.parameterDefinitions():
             name = definition.name()
             if name not in parameters:
@@ -172,6 +216,13 @@ def plan(alg, algorithm_id: str, parameters: dict, context) -> dict | None:
                 sources = [_layer_source(item) for item in items]
                 if any(source is None for source in sources):
                     return None
+                for index, source in enumerate(sources):
+                    if isinstance(source, dict):
+
+                        stem = file_stem(source["name"], "rows")
+                        stem = f"rows{len(rows)}" if unsafe_path(stem) or not stem.isascii() else stem
+                        sources[index] = f"{len(rows)}/{stem}.fgb"
+                        rows[sources[index]] = source
                 job_parameters[name] = sources if isinstance(value, (list, tuple)) else sources[0]
             else:
                 plain = _plain(value)
@@ -184,6 +235,7 @@ def plan(alg, algorithm_id: str, parameters: dict, context) -> dict | None:
             "algorithm_id": algorithm_id,
             "provider_id": provider.id() if provider is not None else "",
             "parameters": job_parameters,
+            "rows": rows,
             "plugins": _plugin_of(alg),
             "settings": _settings(),
             "project": {"crs": project.crs().authid() or project.crs().toWkt(),
@@ -261,15 +313,31 @@ class ChildRun(QgsTask):
 
     def run(self) -> bool:  # noqa: D401
 
+        def failed(exc):
+            kind, _ = file_error_kind(exc)
+            self.report.update(ok=False, error=f"Separate QGIS processing failed ({kind}).")
+
+        with on_any_failure(failed):
+            return self._run()
+        return False
+
+    def _run(self) -> bool:
         started = time.monotonic()
+        rows = self.job.pop("rows", None)
+        work_dir = create_managed_temp_dir("processing-child")
+        self.report["work_dir"] = work_dir
+        why = self._write_rows(rows, work_dir) if rows else ""
+        if why:
+            self.report = {"ok": False, "unavailable": not self.isCanceled(), "work_dir": work_dir,
+                           "error": f"The rows of an input were not written for the separate QGIS: {why}"}
+            return False
         python = python_for_child()
         if not python:
 
             self.report = {"ok": False, "unavailable": True, "parameters": self.job["parameters"],
                            "error": "The Python interpreter shipped with QGIS cannot be started, "
-                                    "so no separate QGIS could run the algorithm."}
+                                    "so no separate QGIS could run the algorithm.", "work_dir": work_dir}
             return False
-        work_dir = create_managed_temp_dir("processing-child")
         safe = _safe_spelling(work_dir)
         if safe != work_dir:
             self.job = {**self.job, "temp_folder": safe}
@@ -293,21 +361,26 @@ class ChildRun(QgsTask):
                 self.report = {"ok": False, "unavailable": True, "parameters": self.job["parameters"],
                                "error": start_refused(exc), "work_dir": work_dir}
                 return False
-            while process.poll() is None:
-                if self.isCanceled():
-                    _end(process)
-                    self.report = {"ok": False, "error": "Stopped.", "work_dir": work_dir}
-                    return False
-                try:
-                    with open(paths["progress.txt"], encoding="utf-8") as handle:
+            try:
+                while process.poll() is None:
+                    if self.isCanceled():
+                        self.report = {"ok": False, "error": "Stopped.", "work_dir": work_dir}
+                        return False
+                    try:
+                        with open(paths["progress.txt"], encoding="utf-8") as handle:
 
-                        self.setProgress(min(100.0, max(0.0, float(handle.read() or 0))))
-                except (OSError, ValueError):
-                    pass
-                time.sleep(_POLL_S)
+                            self.setProgress(min(100.0, max(0.0, float(handle.read() or 0))))
+                    except (OSError, ValueError):
+                        pass
+                    time.sleep(_POLL_S)
+            finally:
+                _end(process)
         try:
             with open(paths["status.json"], encoding="utf-8") as handle:
-                self.report = json.load(handle)
+                report = json.load(handle)
+                if not isinstance(report, dict):
+                    raise ValueError("Invalid child report")
+                self.report = report
         except (OSError, ValueError):
             self.report = {"ok": False, "error": ended_without_result(process.returncode, paths["worker.log"], 1500)}
         if self.report.get("unavailable"):
@@ -315,6 +388,24 @@ class ChildRun(QgsTask):
         self.report["wall_s"] = round(time.monotonic() - started, 2)
         self.report["work_dir"] = work_dir
         return bool(self.report.get("ok"))
+
+    def _write_rows(self, rows: dict, work_dir: str) -> str:
+
+        paths = {}
+        for name, item in rows.items():
+            paths[name] = os.path.join(work_dir, *name.split("/"))
+            os.makedirs(os.path.dirname(paths[name]), exist_ok=True)
+            why = rows_file.write(item, paths[name], self.isCanceled)
+            if why:
+                return why
+
+        def placed(value):
+            if isinstance(value, list):
+                return [placed(entry) for entry in value]
+            return paths.get(value, value) if isinstance(value, str) else value
+
+        self.job = {**self.job, "parameters": {key: placed(value) for key, value in self.job["parameters"].items()}}
+        return ""
 
     def finished(self, result: bool) -> None:
         try:

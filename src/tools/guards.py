@@ -28,17 +28,21 @@ from urllib.parse import unquote
 
 from ..core import limits, links, security, security_urls, tuning, vsi
 from ..core.code_effects import remote_literals
+from ..core.host_platform import resolved
 from ..core.numbers import as_float
+from ..core.processing_inputs import interpolation_sources
 from ..core.serialization import CodedText
 from ..core.served_state import get_connectors
 from ..core.tool_registry import spec
 from .danger import (
     _DRIVE_RE,
     _OGR_DBNAME_RE,
+    default_extensions,
     looks_like_disk_path,
     paid_algorithms,
     processing_output_params,
     processing_writes_database,
+    written_files,
 )
 
 OVERWRITE_KEYS = ("overwrite", "OVERWRITE", "allow_overwrite", "replace_existing")
@@ -305,7 +309,7 @@ def _leaves_outside(value, skip: set, depth: int = 0):
 
 
 
-        yield from (entry.split("::~::", 1)[0] for entry in value.split("::|::"))
+        yield from interpolation_sources(value)
     elif isinstance(value, str):
         yield value
     elif depth < _MAX_ARGUMENT_DEPTH and isinstance(value, dict):
@@ -421,12 +425,17 @@ def _addresses(args: dict):
 
 
 
+
 _EXPRESSION_DENIED_RE = _re.compile(
-    r"(?is)(?<![\w.])(env|eval|eval_template|sqlite_fetch_and_increment|load_layer)(?:\s|/\*(?:[^*]|\*(?!/)){0,2000}\*/|--[^\n]{0,2000}\n)*\(")
+    r"(?is)(?<![\w.])[\"`\[]?(env|eval|eval_template|sqlite_fetch_and_increment|load_layer)[\"`\]]?"
+    r"(?:\s|/\*(?:[^*]|\*(?!/)){0,2000}\*/|--[^\n]{0,2000}\n)*\(")
 
 
 
 _EXPRESSION_FILE_RE = _re.compile(r"(?is)(?<![\w.])(?:exif|exif_geotag)\s*\(\s*'([^']+)'")
+
+_EXPRESSION_EXIF_RE = _re.compile(r"(?is)(?<![\w.])[\"`\[]?(?:exif|exif_geotag)[\"`\]]?\s*\(\s*")
+_EXIF_JUDGED_ARG_RE = _re.compile(r"""(?s)(?:'[^']*'|"[^"]*"|[A-Za-z_]\w*)\s*[,)]""")
 
 
 def _check_expression_functions(name: str, args: dict) -> dict | None:
@@ -448,6 +457,12 @@ def _check_expression_functions(name: str, args: dict) -> dict | None:
             error = security.validate_read(path)
             if error:
                 return _refusal(error, "", "PERMISSION_DENIED")
+        for call in _EXPRESSION_EXIF_RE.finditer(text):
+            if not _EXIF_JUDGED_ARG_RE.match(text, call.end()):
+
+                return _coded_refusal("exif() reads a file: give it a path written out in quotes or a field "
+                                      "holding the path.", "expression_function_refused", "PERMISSION_DENIED",
+                                      function="exif")
     return None
 
 
@@ -546,9 +561,12 @@ def unvouched_urls(name: str, args, listed=()) -> list[str]:
 
 
             continue
-        if stripped in listed or stripped.split("#", 1)[0] in listed:
-            continue
         decoded = unquote(stripped)
+
+
+        if stripped in listed or (stripped.split("#", 1)[0] in listed
+                                  and not _carried_target(stripped, decoded)):
+            continue
 
 
 
@@ -637,10 +655,12 @@ def _carried_target(url: str, decoded: str) -> str:
 
 
 def _current_project_file() -> str:
+
+
     try:
         from qgis.core import QgsProject
 
-        return os.path.realpath(QgsProject.instance().fileName() or "")
+        return QgsProject.instance().fileName() or ""
     except Exception:
         return ""
 
@@ -667,7 +687,7 @@ def _in_qgis_svg_folders(value: str) -> bool:
 def _same_path(a: str, b: str) -> bool:
     if not (a and b) or "\x00" in a or "\x00" in b:
         return False
-    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+    return os.path.normcase(resolved(a)) == os.path.normcase(resolved(b))
 
 
 def saved_over_open_project(name: str, args: dict | None) -> str:
@@ -769,6 +789,7 @@ def write_targets(name: str, args: dict) -> list[str]:
         algorithm = str(args.get("algorithm_id") or args.get("algorithm") or args.get("model") or "")
         outputs = processing_output_params(algorithm)
         parameter_sets = declared.processing(args)[1]
+        extensions = None
         for params in parameter_sets if isinstance(parameter_sets, (list, tuple)) else ():
             if not isinstance(params, dict):
                 continue
@@ -776,9 +797,27 @@ def write_targets(name: str, args: dict) -> list[str]:
                 upper = key.upper()
                 is_output = key in outputs if outputs is not None else ("OUTPUT" in upper or "DEST" in upper)
                 candidate = value.get("path") if isinstance(value, dict) else value
-                if is_output and looks_like_disk_path(candidate):
-                    targets.append(file_part(str(candidate)))
+                if not is_output or not isinstance(candidate, str):
+                    continue
+
+
+                if extensions is None:
+                    extensions = default_extensions(algorithm)
+                targets += [file_part(path) for path in written_files(candidate, extensions.get(key, ""))
+                            if looks_like_disk_path(path)]
     return targets
+
+
+def _fill_default_target(name: str, args: dict) -> None:
+
+    declared = spec(name)
+    if declared is None or declared.default_target is None:
+        return
+    key = declared.writes_at[0]
+    if not str(args.get(key) or "").strip():
+        target = declared.default_target(args)
+        if target:
+            args[key] = target
 
 
 def file_part(value: str) -> str:
@@ -832,6 +871,19 @@ def gpkg_table_target(name: str, args: dict) -> str:
     return table or ""
 
 
+_OWN_TABLE_MARK = "|layername="
+
+
+def own_table(path: str, table: str) -> str:
+
+    return f"{path}{_OWN_TABLE_MARK}{table.casefold()}"
+
+
+def own_file(entry: str) -> str:
+
+    return entry.partition(_OWN_TABLE_MARK)[0]
+
+
 def gpkg_has_table(path: str, table: str) -> bool | None:
 
     if not table or not os.path.isfile(path):
@@ -864,11 +916,13 @@ def _check_paths(name: str, args: dict, own_files: frozenset = frozenset()) -> d
 
 
 
+
+
     writes = write_targets(name, args)
     declared = spec(name)
-    project_file = _current_project_file()
     overwrites: list[str] = []
     creates: list[str] = []
+    creates_tables: list[str] = []
 
 
     own_replaced: list[str] = []
@@ -884,9 +938,9 @@ def _check_paths(name: str, args: dict, own_files: frozenset = frozenset()) -> d
                 refused["write_folder"] = folder
             return refused
         if not os.path.exists(expanded):
-            creates.append(os.path.realpath(expanded))
+            creates.append(resolved(expanded))
             continue
-        real = os.path.realpath(expanded)
+        real = resolved(expanded)
         own = real in own_files
         if os.path.isfile(expanded):
             table = (declared.gpkg_table(args, expanded)
@@ -898,20 +952,24 @@ def _check_paths(name: str, args: dict, own_files: frozenset = frozenset()) -> d
                         f"The existing GeoPackage cannot be inspected safely: {expanded}",
                         "gpkg_not_inspectable", path=expanded,
                     )
+                entry = own_table(real, table)
                 if not table_exists:
+                    if table:
+                        creates_tables.append(entry)
                     continue
-                if own:
+                if own or entry in own_files:
                     args["overwrite"] = True
-                    own_replaced.append(real)
+                    own_replaced.append(real if own else entry)
                     continue
                 if not _overwrite_requested(args):
                     return _coded_refusal(
                         f"GeoPackage table '{table}' already exists in {expanded}.",
                         "gpkg_table_exists", table=table, path=expanded,
                     )
-                overwrites.append(os.path.realpath(expanded))
+                overwrites.append(real)
                 continue
-            if declared is not None and declared.saves_open_project and _same_path(expanded, project_file):
+            if declared is not None and declared.saves_open_project and _same_path(
+                    expanded, _current_project_file()):
                 continue
             if own:
                 args["overwrite"] = True
@@ -919,7 +977,7 @@ def _check_paths(name: str, args: dict, own_files: frozenset = frozenset()) -> d
                 continue
             if not _overwrite_requested(args):
                 return _coded_refusal(f"{expanded} already exists.", "output_file_exists", path=expanded)
-            overwrites.append(os.path.realpath(expanded))
+            overwrites.append(real)
 
 
 
@@ -979,7 +1037,7 @@ def _check_paths(name: str, args: dict, own_files: frozenset = frozenset()) -> d
         if error:
             return _refusal(error, "", "PERMISSION_DENIED")
     return {"overwrites": overwrites, "destructive": bool(overwrites), "creates": creates,
-            "own_replaced": own_replaced}
+            "creates_tables": creates_tables, "own_replaced": own_replaced}
 
 
 def _subdataset_file(value: str) -> str:
@@ -1069,10 +1127,6 @@ def _clamp_limits(args: dict) -> None:
 
 _CREATE_COUNT_KEYS = ("count", "num_features", "number_of_points", "point_count", "n_points",
                       "max_cells", "cells", "num_cells")
-
-
-
-
 
 
 
@@ -1473,6 +1527,7 @@ def check_call(name: str, args: dict, own_files: frozenset = frozenset()) -> dic
         check = checker()
         if check:
             return check
+    _fill_default_target(name, args)
     verdict = _check_paths(name, args, own_files)
     if verdict.get("error"):
         return verdict

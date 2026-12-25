@@ -51,7 +51,8 @@ from .logger import log_warning
 from .serialization import coded_like
 
 _REFUSALS_MAX = 8
-_SOURCE_CHARS = 4000
+
+_SOURCE_CHARS = 2_000_000
 
 _run_layers: set = set()
 _refusals: dict = {}
@@ -116,8 +117,9 @@ def note_run_layers(layers) -> None:
     for layer_id, name, urls in noted:
         pending, refused = [], False
         for url in urls:
-            host = security_urls.normal_host(url)
-            if not host or security_urls._routed_public_host(host):
+
+
+            if not security_urls.normal_host(url):
                 continue
             name_to_ask = security_urls.name_to_resolve(url)
             if name_to_ask and security_urls.start_lookup(name_to_ask) is not None:

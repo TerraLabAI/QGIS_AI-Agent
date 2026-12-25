@@ -18,11 +18,12 @@ from qgis.PyQt.QtCore import Qt, QVariantAnimation, pyqtSignal
 from qgis.PyQt.QtWidgets import QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from ..core import quota_view
+from ..core.qt_compat import qt_deleted
 from ..core.settings import Settings
 from .bubbles import AgentBubble, StatusLine
 from .chat_panel_layout import _ChatPanelLayout
 from .chat_panel_prompts import _ChatPanelPrompts
-from .chat_panel_queue import TRAY_TUCK, QueueStrip, _ChatPanelQueue
+from .chat_panel_queue import QueueStrip, _ChatPanelQueue
 from .chat_panel_runs import _ChatPanelRuns
 from .chat_panel_shared import _Run, _wrap
 from .chat_panel_threads import _ChatPanelThreads
@@ -39,7 +40,7 @@ from .message_list import MessageList
 from .notice_bar import NoticeBar
 from .quota_card import QuotaCard, RunsLeftLine
 from .shared import CHAT_PANEL_OBJECT
-from .style import EASE_ENTER, MIN_PANEL_WIDTH, SPACE_CARD, SPACE_TIGHT, panel_qss
+from .style import EASE_ENTER, MIN_PANEL_WIDTH, RADIUS_COMPOSER, SPACE_CARD, SPACE_TIGHT, lay_shadow, panel_qss
 from .tasks_panel import TasksPanel
 from .toast import Toast
 from .update_gate import UpdateGate
@@ -122,6 +123,8 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
 
     keep_pro_requested = pyqtSignal()
     start_now_requested = pyqtSignal(str)
+
+    more_tasks_requested = pyqtSignal(str)
     reconnect_requested = pyqtSignal()
     memory_undo_requested = pyqtSignal(str)
     help_requested = pyqtSignal(str)
@@ -234,14 +237,17 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
 
         self.composer = Composer(self)
         self.composer.set_privacy_gate(self._require_privacy_notice)
-        self._composer_host = _wrap(self.composer, (12, SPACE_CARD, 12, SPACE_TIGHT), self)
+        self._composer_host = _wrap(self.composer, (12, SPACE_CARD, 12, SPACE_CARD), self)
         self.queue_strip = QueueStrip(self._composer_host)
         host = self._composer_host.layout()
         host.insertWidget(0, self.queue_strip)
 
 
-        host.setSpacing(-TRAY_TUCK)
+        host.setSpacing(0)
+        host.insertSpacing(1, 0)
+        self.queue_strip.shown_changed.connect(self._tuck_queue)
         self.composer.raise_()
+        lay_shadow(self.composer, "raised", RADIUS_COMPOSER)
         self._col.addWidget(self._composer_host)
         self.runs_line = RunsLeftLine(self)
         self._runs_host = _wrap(self.runs_line, (12, 0, 12, SPACE_TIGHT), self)
@@ -250,7 +256,7 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
 
 
 
-        self._empty_rows = _wrap(self.empty_state.rows_widget(), (12, 0, 12, SPACE_CARD), self)
+        self._empty_rows = _wrap(self.empty_state.rows_widget(), (12, SPACE_TIGHT, 12, SPACE_CARD), self)
         self._col.addWidget(self._empty_rows)
 
 
@@ -373,6 +379,10 @@ class ChatPanel(_ChatPanelRuns, _ChatPanelQueue, _ChatPanelPrompts, _ChatPanelTh
         return self.header
 
     def cleanup(self) -> None:
+        self._replay_generation += 1
+        quiet = self.__dict__.get("_quiet_timer")
+        if not qt_deleted(quiet):
+            quiet.stop()
 
 
         try:

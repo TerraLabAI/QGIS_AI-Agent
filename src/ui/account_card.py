@@ -27,7 +27,6 @@ from qgis.PyQt.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMenu,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -57,6 +56,7 @@ from .settings_pages import GHOST_BTN_QSS, INPUT_QSS, PRIMARY_BTN_QSS
 from .shared import (
     AGENT_CARD_KIND,
     AGENT_REQUEST_ID,
+    PanelMenu,
     available_screen_rect,
     exec_dialog,
     keep_on_screen,
@@ -222,8 +222,6 @@ class AccountCard(_Card, FoldMixin):
                 what += "."
             sent = self.tr("Sent to {host} only.").format(host=host)
             return self.tr("Use your {label} access?").format(label=label), f"{what} {sent}".strip()
-        if self.provider == "earthengine":
-            return self._earthengine()[:2]
         if (accounts.PROVIDERS.get(self.provider) or {}).get("own"):
             from .account_drive import card_texts
             return card_texts(self.kind, self.provider, self.need)
@@ -275,10 +273,6 @@ class AccountCard(_Card, FoldMixin):
                     self.tr("{host} opens with a token or an API key from your account.").format(host=host))
         return self.tr("Sign in to {host}").format(host=host), self.tr("This service answers only a signed-in user.")
 
-    def _earthengine(self) -> tuple[str, str, str]:
-        from .earthengine_connect import card_texts
-        return card_texts(self.kind, str(self.need.get("reason") or ""), str(self.need.get("project") or ""))
-
     def _build_body(self) -> QWidget:
         body_widget = QWidget(self)
         body = QVBoxLayout(body_widget)
@@ -326,9 +320,7 @@ class AccountCard(_Card, FoldMixin):
             no.setObjectName("accountSkip")
             retry = self.kind == "retry"
             browser = accounts_oauth.browser_ready(self.provider)
-            if self.provider == "earthengine":
-                text = self._earthengine()[2]
-            elif browser:
+            if browser:
                 link = None
                 if _uses_keys(self.provider):
                     link = self._button(self.tr("Use S3 keys instead"), _BTN_QUIET_LINK, self._sign_in_keys)
@@ -383,7 +375,7 @@ class AccountCard(_Card, FoldMixin):
         return None, [no, pair]
 
     def _allow_menu(self, anchor: QWidget) -> None:
-        menu = QMenu(anchor)
+        menu = PanelMenu(anchor)
         menu.setStyleSheet(scale_qss_font_px(_MENU_QSS))
         thread = menu.addAction(self.tr("Allow for this conversation"))
         thread.setObjectName("accountAllowThread")
@@ -487,10 +479,7 @@ class AccountCard(_Card, FoldMixin):
         origin = str(self.need.get("key") or "")
         if "://" not in origin and url:
             origin = url
-        if self.provider == "earthengine":
-            from .earthengine_connect import ConnectDialog
-            dialog = ConnectDialog(self.window(), sign_in=self.kind == "retry" and self.need.get("reason") != "project")
-        elif self.need.get("store"):
+        if self.need.get("store"):
             from .account_cloud import CloudKeysDialog
             dialog = CloudKeysDialog(self.need, self.window())
         elif keys or _uses_keys(self.provider):

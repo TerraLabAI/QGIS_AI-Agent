@@ -65,6 +65,11 @@ WAYPOINT_MIN_LENGTH = 1.2
 
 OVERLAY_Z = 900
 
+
+
+SLOW_START_MS = 250
+
+_slow_layers: frozenset = frozenset()
 _active: Glide | None = None
 
 
@@ -331,7 +336,8 @@ class Glide:
         span = QgsRectangle(self.before)
         for i in range(21):
             span.combineExtentWith(self.path.at(i / 20))
-        if span.width() > self.after.width() * 1.001 or span.height() > self.after.height() * 1.001:
+        if not self._renders_hold_qgis() and (
+                span.width() > self.after.width() * 1.001 or span.height() > self.after.height() * 1.001):
             self.job = self._render(span, OVERVIEW_PIXEL_RATIO)
         if self.job is None:
             self._draw_waypoints()
@@ -343,9 +349,14 @@ class Glide:
 
 
         highest = max((self.path.at(i / 40) for i in range(41)), key=lambda view: view.width())
-        self._render(highest, APEX_PIXEL_RATIO)
-        for t in WAYPOINTS:
-            self._render(self.path.at(_ease(t)), WAYPOINT_PIXEL_RATIO)
+        for view, pixel_ratio in ((highest, APEX_PIXEL_RATIO),
+                                  *((self.path.at(_ease(t)), WAYPOINT_PIXEL_RATIO) for t in WAYPOINTS)):
+            if self._renders_hold_qgis():
+                return
+            self._render(view, pixel_ratio)
+
+    def _renders_hold_qgis(self) -> bool:
+        return bool(_slow_layers) and _slow_layers <= set(self.canvas.mapSettings().layerIds())
 
     def _z(self, extent: QgsRectangle, pixel_ratio: float) -> float:
 
@@ -368,7 +379,11 @@ class Glide:
         layer["job"] = job
         self.under.append(layer)
         job.finished.connect(partial(self._on_under, layer))
+        clock = _started()
         job.start()
+        if clock.elapsed() > SLOW_START_MS:
+            global _slow_layers
+            _slow_layers = frozenset(settings.layerIds())
         return job
 
     def _on_under(self, layer: dict) -> None:
@@ -376,7 +391,8 @@ class Glide:
 
         from .qt_compat import qt_deleted
 
-        job, layer["job"] = layer["job"], None
+
+        job, layer["job"] = layer.get("job"), None
         if job is None or layer not in self.under or qt_deleted(self.canvas):
             return
         gate = job is self.job
@@ -473,6 +489,10 @@ class Glide:
                 return None
             t = min(1.0, self.clock.elapsed() / self.ms)
             view = self.path.at(_ease(t))
+            if view.width() <= 0 or view.height() <= 0:
+
+
+                return stop()
             for layer in self.under:
                 if layer["item"] is not None:
                     self._place(layer["item"], layer["extent"], view)

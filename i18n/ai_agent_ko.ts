@@ -123,10 +123,6 @@
             <translation>ArcGIS 레이어[ {name}] 추가</translation>
         </message>
         <message>
-            <source>Add the Earth Engine dataset[ {name}]</source>
-            <translation>Earth Engine 데이터셋[ {name}] 추가</translation>
-        </message>
-        <message>
             <source>Add the WFS layer[ {name}]</source>
             <translation>WFS 레이어[ {name}] 추가</translation>
         </message>
@@ -325,10 +321,6 @@
         <message>
             <source>Compute a route</source>
             <translation>경로 계산</translation>
-        </message>
-        <message>
-            <source>Compute an index with Earth Engine</source>
-            <translation>Earth Engine으로 지수 계산</translation>
         </message>
         <message>
             <source>Compute relief images[ of {dem}]</source>
@@ -535,10 +527,6 @@
             <translation>{INPUT}의 지오메트리 수정</translation>
         </message>
         <message>
-            <source>Flow lines from {origin_field} to {destination_field} of {table_layer}</source>
-            <translation>{table_layer}의 {origin_field}에서 {destination_field}로 가는 흐름선</translation>
-        </message>
-        <message>
             <source>Georeference {raster}</source>
             <translation>{raster} 지리참조</translation>
         </message>
@@ -573,6 +561,10 @@
         <message>
             <source>Import {layer_name} into PostGIS[ table {table}]</source>
             <translation>{layer_name}을(를) PostGIS로 가져오기[ (테이블 {table})]</translation>
+        </message>
+        <message>
+            <source>Replace PostGIS table[ {table}][ in schema {schema}] with {layer_name}</source>
+            <translation>PostGIS 테이블[ {table}][ (스키마 {schema})]을(를) {layer_name}(으)로 바꾸기</translation>
         </message>
         <message>
             <source>In an empty box</source>
@@ -887,10 +879,6 @@
             <translation>레이어 트리 읽기</translation>
         </message>
         <message>
-            <source>Read the map scale</source>
-            <translation>지도 축척 읽기</translation>
-        </message>
-        <message>
             <source>Read the map view</source>
             <translation>지도 화면 읽기</translation>
         </message>
@@ -979,10 +967,6 @@
             <translation>AI Segmentation 검토 저장</translation>
         </message>
         <message>
-            <source>Save the custom CRS {name}</source>
-            <translation>사용자 정의 CRS {name} 저장</translation>
-        </message>
-        <message>
             <source>Save the layout as a template</source>
             <translation>레이아웃을 템플릿으로 저장</translation>
         </message>
@@ -1049,10 +1033,6 @@
         <message>
             <source>Set NoData on {layer_name}</source>
             <translation>{layer_name}에 NoData 설정</translation>
-        </message>
-        <message>
-            <source>Set legend image for {layer_name}</source>
-            <translation>{layer_name}의 범례 이미지 설정</translation>
         </message>
         <message>
             <source>Set the CRS of {layer_name} to {crs}</source>
@@ -1523,10 +1503,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>만료됨</translation>
         </message>
         <message>
-            <source>Flow lines: {}</source>
-            <translation>흐름선: {}</translation>
-        </message>
-        <message>
             <source>Voice dictation</source>
             <translation>음성 받아쓰기</translation>
         </message>
@@ -1711,8 +1687,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>웹 페이지 링크가 아니라서 열지 않았습니다.</translation>
         </message>
         <message>
-            <source>Real tasks done from one sentence.</source>
-            <translation>한 문장으로 실제 작업을 처리합니다.</translation>
+            <source>Pick one: its sentence goes into your chat.</source>
+            <translation>하나를 고르면 그 문장이 채팅에 들어갑니다.</translation>
         </message>
         <message>
             <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
@@ -1990,6 +1966,67 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Map notes</source>
             <translation>지도 메모</translation>
         </message>
+        <message>
+            <source>{n} features read</source>
+            <translation>피처 {n}개 읽음</translation>
+        </message>
+        <message>
+            <source>QGIS stopped responding during a step and was closed. Your saved work is safe.</source>
+            <translation>단계 진행 중 QGIS가 응답하지 않아 종료되었습니다. 저장된 작업은 안전합니다.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may freeze QGIS again: try a smaller area or fewer layers.</source>
+            <translation>그 단계가 끝나지 않았습니다. 기록된 파일은 디스크에 남지만, 저장하지 않은 레이어와 임시 레이어는 사라집니다. QGIS가 다시 응답하지 않을 수 있으니 영역을 줄이거나 레이어를 줄여 보세요.</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>스킬</translation>
+        </message>
+        <message>
+            <location filename="src/ui/library/parts.py" />
+            <source>Back</source>
+            <translation>이전</translation>
+        </message>
+        <message>
+            <source>Save as skill</source>
+            <translation>스킬로 저장</translation>
+        </message>
+        <message>
+            <source>On your layers</source>
+            <translation>내 레이어로</translation>
+        </message>
+        <message>
+            <source>Run on</source>
+            <translation>실행 대상</translation>
+        </message>
+        <message>
+            <source>The example's data</source>
+            <translation>예제 데이터</translation>
+        </message>
+        <message>
+            <source>Your project</source>
+            <translation>내 프로젝트</translation>
+        </message>
+        <message>
+            <source>First in an empty message</source>
+            <translation>빈 메시지의 맨 앞에 입력</translation>
+        </message>
+        <message>
+            <source>Move to chat</source>
+            <translation>채팅으로 옮기기</translation>
+        </message>
+        <message>
+            <source>Open skills and commands</source>
+            <translation>스킬 및 명령 열기</translation>
+        </message>
+        <message>
+            <source>Search chats</source>
+            <translation>채팅 검색</translation>
+        </message>
+        <message>
+            <source>This looks like a map task for AI Agent, not a bug report.</source>
+            <translation>버그 신고가 아니라 AI Agent에게 맡길 지도 작업처럼 보입니다.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentContext</name>
@@ -2243,6 +2280,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>{name} is hidden in the Layers panel.</source>
             <translation>{name}은(는) 레이어 패널에서 숨겨져 있습니다.</translation>
         </message>
+        <message>
+            <source>QGIS could not load SQLite. Restart QGIS. If the problem persists, repair your QGIS installation.</source>
+            <translation>QGIS에서 SQLite를 불러오지 못했습니다. QGIS를 다시 시작하세요. 문제가 계속되면 QGIS 설치를 복구하세요.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentStreamFallback</name>
@@ -2251,7 +2292,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>{day} UTC, 온라인 소스가 응답하지 않아({error}) 레이어가 이제 {source}에서 가져온 {box}(EPSG:4326)의 로컬 사본을 읽습니다</translation>
         </message>
         <message>
-            <source>{name} could not be read online, and a local copy of the area on view failed too: {reason}</source>
+            <source>{name} could not be read online, and a local copy of the area in view failed too: {reason}</source>
             <translation>{name}을(를) 온라인에서 읽을 수 없고, 현재 보이는 영역의 로컬 사본도 실패했습니다: {reason}</translation>
         </message>
         <message>
@@ -2259,7 +2300,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>{name}을(를) 온라인에서 읽을 수 없고, 로컬 사본도 열리지 않았습니다.</translation>
         </message>
         <message>
-            <source>{name} could not be read online: it now shows a local copy of the area on view.</source>
+            <source>{name} could not be read online: it now shows a local copy of the area in view.</source>
             <translation>{name}을(를) 온라인에서 읽을 수 없어 현재 보이는 영역의 로컬 사본을 표시합니다.</translation>
         </message>
     </context>
@@ -2346,7 +2387,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>시도 횟수가 너무 많습니다. {n}초 기다린 후 다시 시도하세요.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>서버에서 예상치 못한 응답이 왔습니다. 다시 시도해 주세요.</translation>
         </message>
         <message>
@@ -2632,6 +2673,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Yes</source>
             <translation>예</translation>
         </message>
+        <message>
+            <source>Copied</source>
+            <translation>복사됨</translation>
+        </message>
+        <message>
+            <source>Copy answer</source>
+            <translation>답변 복사</translation>
+        </message>
     </context>
     <context>
         <name>AgentController</name>
@@ -2828,7 +2877,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>작업 레이어</translation>
         </message>
         <message>
-            <source>You have used every task of this period.</source>
+            <source>You have used all your tasks for this period.</source>
             <translation>이번 기간의 모든 작업을 사용했습니다.</translation>
         </message>
         <message>
@@ -2872,8 +2921,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>임시 레이어</translation>
         </message>
         <message>
-            <source>{n} more files are in the same case.</source>
-            <translation>같은 상태의 파일이 {n}개 더 있습니다.</translation>
+            <source>{n} more files have the same problem.</source>
+            <translation>같은 문제가 있는 파일이 {n}개 더 있습니다.</translation>
         </message>
         <message>
             <source>Stopped: AI Agent was updated or turned off during this run.</source>
@@ -2908,8 +2957,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>메시지를 보내지 못했습니다. TerraLab과의 연결이 끊어졌습니다.</translation>
         </message>
         <message>
-            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
-            <translation>TerraLab에 연결되어 있지 않아 아무것도 보내지 않았습니다. 다시 연결하는 중입니다. 다시 시도를 누르면 보관된 메시지가 연결 후 전송됩니다.</translation>
+            <source>Not connected to TerraLab, so nothing was sent. Reconnecting; once back, Retry sends your message.</source>
+            <translation>TerraLab에 연결되어 있지 않아 아무것도 보내지 않았습니다. 다시 연결하는 중입니다. 연결되면 다시 시도가 메시지를 보냅니다.</translation>
         </message>
         <message>
             <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
@@ -2974,6 +3023,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Markdown (*.md)</source>
             <translation>Markdown (*.md)</translation>
+        </message>
+        <message>
+            <source>Mode changed. It applies from your next message.</source>
+            <translation>모드가 변경되었습니다. 다음 메시지부터 적용됩니다.</translation>
         </message>
     </context>
     <context>
@@ -3385,6 +3438,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Working</source>
             <translation>작업 중</translation>
         </message>
+        <message>
+            <source>Prompt loaded from project file. Review and press Enter to run.</source>
+            <translation>프로젝트 파일에서 프롬프트를 불러왔습니다. 검토한 뒤 Enter를 눌러 실행하세요.</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3698,10 +3755,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>레이어 {n}개</translation>
         </message>
         <message>
-            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
-            <translation>파일이나 레이어를 추가하세요. 레이어 패널에서 레이어를 끌어오세요. Ctrl+V로 그림을 붙여넣습니다.</translation>
-        </message>
-        <message>
             <source>Attachments too large for one message. Remove {name} or another.</source>
             <translation>첨부 파일이 너무 커서 메시지 하나에 담을 수 없습니다. {name} 또는 다른 파일을 제거하세요.</translation>
         </message>
@@ -3741,6 +3794,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Stop dictation and send</source>
             <translation>음성 입력을 중지하고 보내기</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; {keys} pastes a picture.</source>
+            <translation>파일이나 레이어를 추가하세요. 레이어 패널에서 레이어를 끌어오세요. {keys}로 그림을 붙여넣습니다.</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -3765,8 +3822,16 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>도구</translation>
         </message>
         <message>
-            <source>Type to search layers, tools, data sources and plugins</source>
-            <translation>입력하여 레이어, 도구, 데이터 소스, 플러그인 검색</translation>
+            <source>Type to find more</source>
+            <translation>입력하여 더 찾기</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>스킬</translation>
+        </message>
+        <message>
+            <source>Commands</source>
+            <translation>명령</translation>
         </message>
     </context>
     <context>
@@ -3860,10 +3925,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>접근</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>데이터셋을 클릭하면 채팅에서 불러옵니다</translation>
-        </message>
-        <message>
             <source>Datasets ({shown} of {total})</source>
             <translation>데이터셋 ({total}개 중 {shown}개)</translation>
         </message>
@@ -3918,6 +3979,106 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>{n} datasets</source>
             <translation>데이터셋 {n}개</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Agriculture</source>
+            <translation>농업</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Basemaps</source>
+            <translation>기본도</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Boundaries</source>
+            <translation>경계</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Buildings</source>
+            <translation>건물</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Cadastre &amp; planning</source>
+            <translation>지적 및 도시계획</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Climate &amp; weather</source>
+            <translation>기후 및 날씨</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Economy</source>
+            <translation>경제</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Elevation</source>
+            <translation>표고</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Energy &amp; utilities</source>
+            <translation>에너지 및 공공시설</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Geology &amp; soil</source>
+            <translation>지질 및 토양</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Hazards</source>
+            <translation>재해</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Health</source>
+            <translation>보건</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Imagery</source>
+            <translation>영상</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Land cover</source>
+            <translation>토지 피복</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Nature</source>
+            <translation>자연</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Other</source>
+            <translation>기타</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Places &amp; addresses</source>
+            <translation>장소 및 주소</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Population</source>
+            <translation>인구</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Transport</source>
+            <translation>교통</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Water</source>
+            <translation>수자원</translation>
         </message>
     </context>
     <context>
@@ -4003,10 +4164,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>국가별</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>데이터셋을 클릭하면 채팅에서 불러옵니다</translation>
-        </message>
-        <message>
             <source>Elevation &amp; terrain</source>
             <translation>고도 &amp; 지형</translation>
         </message>
@@ -4027,10 +4184,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>일치하는 소스가 없습니다. 그래도 AI Agent가 데이터를 찾을 수 있습니다.</translation>
         </message>
         <message>
-            <source>Nothing to connect or configure. Just ask for what you need in chat.</source>
-            <translation>연결하거나 설정할 것이 없습니다. 필요한 것을 채팅에서 요청하세요.</translation>
-        </message>
-        <message>
             <source>Open catalogs</source>
             <translation>공개 카탈로그</translation>
         </message>
@@ -4043,20 +4196,24 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>위성 &amp; 이미지</translation>
         </message>
         <message>
-            <source>Search {n} datasets, sources or a country</source>
-            <translation>데이터셋 {n}개, 소스 또는 국가 검색</translation>
-        </message>
-        <message>
-            <source>See all (%n)</source>
-            <translation>모두 보기 (%n)</translation>
-        </message>
-        <message>
             <source>Worldwide</source>
             <translation>전 세계</translation>
         </message>
         <message>
             <source>{n} datasets</source>
             <translation>데이터셋 {n}개</translation>
+        </message>
+        <message>
+            <source>Publishers</source>
+            <translation>제공 기관</translation>
+        </message>
+        <message>
+            <source>Show more</source>
+            <translation>더 보기</translation>
+        </message>
+        <message>
+            <source>{publishers} publishers, {datasets} datasets</source>
+            <translation>제공 기관 {publishers}곳, 데이터셋 {datasets}개</translation>
         </message>
     </context>
     <context>
@@ -4554,6 +4711,10 @@ Click to show it in the Layers panel.</source>
             <translation>AI Agent 도구</translation>
         </message>
         <message>
+            <source>Skill</source>
+            <translation>스킬</translation>
+        </message>
+        <message>
             <source>QGIS plugin</source>
             <translation>QGIS 플러그인</translation>
         </message>
@@ -4582,13 +4743,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Videos, guides and the other TerraLab plugins. Links open in your browser.</source>
             <translation>동영상, 가이드, 그리고 다른 TerraLab 플러그인. 링크는 브라우저에서 열립니다.</translation>
-        </message>
-    </context>
-    <context>
-        <name>LibraryRail</name>
-        <message>
-            <source>Home</source>
-            <translation>홈</translation>
         </message>
     </context>
     <context>
@@ -4694,7 +4848,7 @@ Click to show it in the Layers panel.</source>
             <translation>로그인에 예기치 않게 실패했습니다. 로그인을 클릭해 다시 시도하세요.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>서버에서 예기치 않은 응답이 왔습니다. 다시 시도하세요.</translation>
         </message>
         <message>
@@ -5071,6 +5225,26 @@ Click to show it in the Layers panel.</source>
             <source>{n} s</source>
             <translation>{n}초</translation>
         </message>
+        <message>
+            <source>Allow: later steps of this kind in this answer will not ask.</source>
+            <translation>허용: 이 답변에서 이어지는 같은 종류의 단계는 묻지 않습니다.</translation>
+        </message>
+        <message>
+            <source>For this chat</source>
+            <translation>이 채팅에서 허용</translation>
+        </message>
+        <message>
+            <source>For this chat: later scripts that save files or layer edits will not ask. Deleting still asks.</source>
+            <translation>이 채팅에서 허용: 이후 파일이나 레이어 편집을 저장하는 스크립트는 묻지 않습니다. 삭제는 계속 묻습니다.</translation>
+        </message>
+        <message>
+            <source>For this chat: later steps of this kind will not ask. Deleting still asks.</source>
+            <translation>이 채팅에서 허용: 이후 같은 종류의 단계는 묻지 않습니다. 삭제는 계속 묻습니다.</translation>
+        </message>
+        <message>
+            <source>Undo cannot bring back the file this replaces</source>
+            <translation>실행 취소로는 교체되는 파일을 되돌릴 수 없습니다</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5081,10 +5255,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Ask first</source>
             <translation>먼저 묻기</translation>
-        </message>
-        <message>
-            <source>Asks before deleting, overwriting, installing or reaching an unknown site.</source>
-            <translation>삭제, 덮어쓰기, 설치 또는 알 수 없는 사이트에 접속하기 전에 묻습니다.</translation>
         </message>
         <message>
             <source>Asks your permission for every change.</source>
@@ -5131,10 +5301,6 @@ Click to show it in the Layers panel.</source>
             <translation>묻지 않고 AI Agent가 할 수 있는 일</translation>
         </message>
         <message>
-            <source>Works on its own. Asks only about credits, installs, other plugins and unknown sites.</source>
-            <translation>알아서 작업합니다. 크레딧, 설치, 다른 플러그인, 알 수 없는 사이트에 대해서만 묻습니다.</translation>
-        </message>
-        <message>
             <source>{mode}: what AI Agent may do without asking</source>
             <translation>{mode}: 묻지 않고 AI Agent가 할 수 있는 일</translation>
         </message>
@@ -5151,14 +5317,6 @@ Click to show it in the Layers panel.</source>
             <translation>위험한 변경 전에만 묻습니다.</translation>
         </message>
         <message>
-            <source>It brings your project back. Files on disk are not covered.</source>
-            <translation>프로젝트를 되돌려 줍니다. 디스크의 파일은 해당되지 않습니다.</translation>
-        </message>
-        <message>
-            <source>Spending credits or reaching an unknown site.</source>
-            <translation>크레딧을 사용하거나 알 수 없는 사이트에 접속할 때입니다.</translation>
-        </message>
-        <message>
             <source>Still asks for what matters</source>
             <translation>중요한 일은 여전히 묻습니다</translation>
         </message>
@@ -5171,12 +5329,40 @@ Click to show it in the Layers panel.</source>
             <translation>알아서 작업합니다</translation>
         </message>
         <message>
-            <source>Works on its own and rarely asks.</source>
-            <translation>알아서 작업하며 거의 묻지 않습니다.</translation>
+            <source>Asks before deleting, unbacked overwrites, outside folders, remote edits, installs or unknown sites.</source>
+            <translation>삭제, 백업 없는 덮어쓰기, 외부 폴더, 원격 편집, 설치, 알 수 없는 사이트 전에 묻습니다.</translation>
         </message>
         <message>
-            <source>Every step runs without asking, even deleting a layer or running code.</source>
-            <translation>레이어 삭제나 코드 실행까지, 모든 단계가 묻지 않고 실행됩니다.</translation>
+            <source>Credits, installs, other plugins, unknown sites, folders outside your project, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>크레딧, 설치, 다른 플러그인, 알 수 없는 사이트, 프로젝트 밖의 폴더, 원격 데이터베이스 편집, 백업 없는 프로젝트 저장, 조직에서 요구하는 코드 검사.</translation>
+        </message>
+        <message>
+            <source>Inspects layers and answers questions without changing your project or files.</source>
+            <translation>프로젝트나 파일을 변경하지 않고 레이어를 살펴보고 질문에 답합니다.</translation>
+        </message>
+        <message>
+            <source>It brings your project and backed-up local files back. Large files, network shares and remote databases are not covered.</source>
+            <translation>프로젝트와 백업된 로컬 파일을 되돌립니다. 대용량 파일, 네트워크 공유, 원격 데이터베이스는 포함되지 않습니다.</translation>
+        </message>
+        <message>
+            <source>Project edits, deletes and allowed local writes run without asking.</source>
+            <translation>프로젝트 편집, 삭제, 허용된 로컬 쓰기는 묻지 않고 실행합니다.</translation>
+        </message>
+        <message>
+            <source>Read-only</source>
+            <translation>읽기 전용</translation>
+        </message>
+        <message>
+            <source>Reads and answers only; changes nothing.</source>
+            <translation>읽고 답하기만 하며, 아무것도 변경하지 않습니다.</translation>
+        </message>
+        <message>
+            <source>Works on its own and asks only on hard limits.</source>
+            <translation>알아서 작업하며 엄격한 제한에 해당할 때만 묻습니다.</translation>
+        </message>
+        <message>
+            <source>Works on its own. Still asks about credits, installs, other plugins, unknown sites, outside folders, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>알아서 작업합니다. 크레딧, 설치, 다른 플러그인, 알 수 없는 사이트, 외부 폴더, 원격 데이터베이스 편집, 백업 없는 프로젝트 저장, 조직에서 요구하는 코드 검사는 계속 묻습니다.</translation>
         </message>
     </context>
     <context>
@@ -5446,26 +5632,6 @@ Click to show it in the Layers panel.</source>
             <translation>팀을 위한 AI Agent</translation>
         </message>
         <message>
-            <source>How many people work at your company?</source>
-            <translation>회사에 몇 명이 근무하나요?</translation>
-        </message>
-        <message>
-            <source>1 to 10</source>
-            <translation>1~10명</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11~50명</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51~250명</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>어떤 유형의 조직인가요?</translation>
         </message>
@@ -5490,44 +5656,8 @@ Click to show it in the Layers panel.</source>
             <translation>이전</translation>
         </message>
         <message>
-            <source>Your company</source>
-            <translation>회사 이름</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>업무용 이메일 (선택)</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>보내기</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>회사 이름을 입력해 주세요.</translation>
-        </message>
-        <message>
-            <source>This email address is not valid.</source>
-            <translation>올바르지 않은 이메일 주소입니다.</translation>
-        </message>
-        <message>
-            <source>Request sent</source>
-            <translation>요청을 보냈습니다</translation>
-        </message>
-        <message>
-            <source>We reply within one working day.</source>
-            <translation>영업일 기준 1일 이내에 답변드립니다.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>무료 데모 또는 팀 교육, 20분</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>Grégoire Bruneau와 함께, 회사에서 관심 있는 모든 분을 위한 시간</translation>
-        </message>
-        <message>
-            <source>Book a time</source>
-            <translation>시간 예약</translation>
         </message>
         <message>
             <source>Opens in your browser</source>
@@ -6112,10 +6242,6 @@ Click to show it in the Layers panel.</source>
             <translation>사용량을 불러오지 못했습니다</translation>
         </message>
         <message>
-            <source>Every task, day by day, on terra-lab.ai</source>
-            <translation>모든 작업을 terra-lab.ai에서 일별로 확인하세요</translation>
-        </message>
-        <message>
             <source>Everything else here works without an account.</source>
             <translation>이 밖의 모든 기능은 계정 없이 사용할 수 있습니다.</translation>
         </message>
@@ -6246,10 +6372,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Try another card</source>
             <translation>다른 카드로 시도</translation>
-        </message>
-        <message>
-            <source>Update card</source>
-            <translation>카드 업데이트</translation>
         </message>
         <message>
             <source>You're out of tasks this month</source>
@@ -6514,6 +6636,14 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Reset settings?</source>
             <translation>설정을 초기화할까요?</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>스킬</translation>
+        </message>
+        <message>
+            <source>Write a skill for </source>
+            <translation>다음 작업을 위한 스킬 작성: </translation>
         </message>
     </context>
     <context>
@@ -6839,10 +6969,6 @@ Click to show it in the Layers panel.</source>
             <translation>프로젝트에 가하는 변경 사항을 실행 전에는 표시할 수 없습니다</translation>
         </message>
         <message>
-            <source>ran with unsaved edits open on {layers}, so nothing was put back</source>
-            <translation>{layers}에 저장하지 않은 편집이 열려 있는 상태로 실행되어 아무것도 복원되지 않았습니다</translation>
-        </message>
-        <message>
             <source>running in the background (task {id})</source>
             <translation>백그라운드에서 실행 중 (작업 {id})</translation>
         </message>
@@ -6879,10 +7005,6 @@ Click to show it in the Layers panel.</source>
             <translation>로그인됨</translation>
         </message>
         <message>
-            <source>could not be put back, so what it changed is still in the project</source>
-            <translation>다시 넣을 수 없어서, 변경한 내용이 프로젝트에 여전히 남아 있습니다</translation>
-        </message>
-        <message>
             <source>Stopped after this step had finished: its changes are in the project.</source>
             <translation>이 단계가 끝난 뒤에 중지되었습니다. 변경 내용은 프로젝트에 반영되어 있습니다.</translation>
         </message>
@@ -6913,6 +7035,10 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>saves the edit to '{layer}' on its server ({provider})</source>
             <translation>'{layer}'의 편집을 해당 서버({provider})에 저장합니다</translation>
+        </message>
+        <message>
+            <source>{name}: the download that was still running did not finish; nothing was added.</source>
+            <translation>{name}: 진행 중이던 다운로드가 완료되지 않아 아무것도 추가되지 않았습니다.</translation>
         </message>
     </context>
     <context>
@@ -6996,10 +7122,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>이 요청을 채팅 입력란에 넣어 바로 편집할 수 있게 합니다.</translation>
-        </message>
-        <message>
-            <source>Click to load this dataset with AI Agent.</source>
-            <translation>클릭하면 AI Agent로 이 데이터셋을 불러옵니다.</translation>
         </message>
     </context>
     <context>
@@ -7277,6 +7399,18 @@ Click to show it in the Layers panel.</source>
             <translation>라벨 위치가 저장되지 않았습니다</translation>
         </message>
         <message>
+            <source>Project not saved</source>
+            <translation>프로젝트가 저장되지 않음</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the whole file: the disk may be full. The file you saved before is back. Free some space, then save again.</source>
+            <translation>QGIS가 파일 전체를 쓰지 못했습니다. 디스크가 가득 찼을 수 있습니다. 이전에 저장한 파일을 되돌려 놓았습니다. 공간을 확보한 뒤 다시 저장하세요.</translation>
+        </message>
+        <message>
+            <source>The project's file is damaged or gone. What is left of the last save is in {folder}</source>
+            <translation>프로젝트 파일이 손상되었거나 없어졌습니다. 마지막 저장에서 남은 내용은 {folder}에 있습니다</translation>
+        </message>
+        <message>
             <source>AI Agent is still saving layers</source>
             <translation>AI Agent가 아직 레이어를 저장하는 중입니다</translation>
         </message>
@@ -7295,6 +7429,10 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
             <translation>임시 레이어 {n}개({names})가 디스크에 없습니다. 프로젝트를 닫으면 사라집니다.</translation>
+        </message>
+        <message>
+            <source>Finish editing the layers you want to keep, then try again.</source>
+            <translation>남길 레이어의 편집을 마친 뒤 다시 시도하세요.</translation>
         </message>
     </context>
     <context>
@@ -8007,136 +8145,32 @@ Click to show it in the Layers panel.</source>
     <context>
         <name>EarthEngineConnect</name>
         <message>
-            <source>A non-commercial Earth Engine project is not for commercial work.</source>
-            <translation>비상업용 Earth Engine 프로젝트는 상업적 작업에 사용할 수 없습니다.</translation>
-        </message>
-        <message>
             <source>Cancel</source>
             <translation>취소</translation>
-        </message>
-        <message>
-            <source>Change project</source>
-            <translation>프로젝트 변경</translation>
-        </message>
-        <message>
-            <source>Choose project</source>
-            <translation>프로젝트 선택</translation>
-        </message>
-        <message>
-            <source>Choose your Earth Engine project</source>
-            <translation>Earth Engine 프로젝트를 선택하세요</translation>
         </message>
         <message>
             <source>Connect</source>
             <translation>연결</translation>
         </message>
         <message>
-            <source>Connect Earth Engine</source>
-            <translation>Earth Engine 연결</translation>
-        </message>
-        <message>
             <source>Connected</source>
             <translation>연결됨</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused your project {project}.</source>
-            <translation>Earth Engine이 프로젝트 {project}을(를) 거부했습니다.</translation>
-        </message>
-        <message>
-            <source>Earth Engine runs on one of your Google Cloud projects.</source>
-            <translation>Earth Engine은 사용자의 Google Cloud 프로젝트 중 하나에서 실행됩니다.</translation>
-        </message>
-        <message>
-            <source>Finish signing in to Google in your browser.</source>
-            <translation>브라우저에서 Google 로그인을 마치세요.</translation>
-        </message>
-        <message>
-            <source>Google refused the sign-in ({error}).</source>
-            <translation>Google이 로그인을 거부했습니다({error}).</translation>
-        </message>
-        <message>
-            <source>Google refused your saved sign-in.</source>
-            <translation>Google이 저장된 로그인을 거부했습니다.</translation>
         </message>
         <message>
             <source>Install</source>
             <translation>설치</translation>
         </message>
         <message>
-            <source>Installing earthengine-api...</source>
-            <translation>earthengine-api 설치 중...</translation>
-        </message>
-        <message>
-            <source>Open the sign-in page again</source>
-            <translation>로그인 페이지 다시 열기</translation>
-        </message>
-        <message>
-            <source>Project refused</source>
-            <translation>프로젝트 거부됨</translation>
-        </message>
-        <message>
-            <source>Register a project</source>
-            <translation>프로젝트 등록</translation>
-        </message>
-        <message>
             <source>Sign in again</source>
             <translation>다시 로그인</translation>
-        </message>
-        <message>
-            <source>Sign in with Google</source>
-            <translation>Google로 로그인</translation>
-        </message>
-        <message>
-            <source>Sign in with Google and pick your own Cloud project.</source>
-            <translation>Google로 로그인하고 본인의 Cloud 프로젝트를 선택하세요.</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish ({error}).</source>
-            <translation>로그인이 완료되지 않았습니다({error}).</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish within 5 minutes.</source>
-            <translation>5분 안에 로그인이 완료되지 않았습니다.</translation>
         </message>
         <message>
             <source>Sign-in expired</source>
             <translation>로그인 만료됨</translation>
         </message>
         <message>
-            <source>The Earth Engine API is off in your project {project}.</source>
-            <translation>프로젝트 {project}에서 Earth Engine API가 꺼져 있습니다.</translation>
-        </message>
-        <message>
             <source>Try again</source>
             <translation>다시 시도</translation>
-        </message>
-        <message>
-            <source>Turn on the Earth Engine API</source>
-            <translation>Earth Engine API 켜기</translation>
-        </message>
-        <message>
-            <source>Use this project</source>
-            <translation>이 프로젝트 사용</translation>
-        </message>
-        <message>
-            <source>Your Earth Engine sign-in expired.</source>
-            <translation>Earth Engine 로그인이 만료되었습니다.</translation>
-        </message>
-        <message>
-            <source>Your project {project} is not registered for Earth Engine.</source>
-            <translation>프로젝트 {project}은(는) Earth Engine에 등록되어 있지 않습니다.</translation>
-        </message>
-        <message>
-            <source>earthengine-api did not install: {error}</source>
-            <translation>earthengine-api를 설치하지 못했습니다: {error}</translation>
-        </message>
-        <message>
-            <source>Cloud project ID</source>
-            <translation>Cloud 프로젝트 ID</translation>
-        </message>
-        <message>
-            <source>Open the Cloud console</source>
-            <translation>Cloud console 열기</translation>
         </message>
         <message>
             <source>You're signed in</source>
@@ -8147,10 +8181,6 @@ Click to show it in the Layers panel.</source>
             <translation>이 탭을 닫고 QGIS로 돌아가세요.</translation>
         </message>
         <message>
-            <source>In QGIS, pick the Cloud project Earth Engine runs on.</source>
-            <translation>QGIS에서 Earth Engine이 실행되는 Cloud 프로젝트를 선택하세요.</translation>
-        </message>
-        <message>
             <source>Sign-in didn't finish</source>
             <translation>로그인이 완료되지 않았습니다</translation>
         </message>
@@ -8159,44 +8189,8 @@ Click to show it in the Layers panel.</source>
             <translation>이 탭을 닫고 QGIS에서 다시 시도하세요.</translation>
         </message>
         <message>
-            <source>Checking {project} with Earth Engine...</source>
-            <translation>Earth Engine에서 {project} 확인 중...</translation>
-        </message>
-        <message>
-            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
-            <translation>Earth Engine에는 Google의 earthengine-api가 필요합니다. 약 1분이면 설치되며, 이후 Google로 로그인합니다.</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
-            <translation>Earth Engine이 {project}을(를) 거부했습니다({error}). ID와 내 역할을 확인하세요.</translation>
-        </message>
-        <message>
-            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
-            <translation>Earth Engine에 연결할 수 없습니다({error}). 연결 또는 QGIS 프록시를 확인하세요(설정 &gt; 옵션 &gt; 네트워크).</translation>
-        </message>
-        <message>
-            <source>Next to the project name at the top of console.cloud.google.com.</source>
-            <translation>console.cloud.google.com 상단의 프로젝트 이름 옆에 있습니다.</translation>
-        </message>
-        <message>
-            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
-            <translation>저장되지 않았습니다. QGIS 보관함이 잠긴 채로 남아 있었습니다. 다시 연결하고 마스터 비밀번호를 설정하세요.</translation>
-        </message>
-        <message>
             <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
             <translation>QGIS가 마스터 비밀번호를 요청합니다. 저장된 모든 로그인 정보를 잠그며 복구할 수 없으니 안전하게 보관하세요.</translation>
-        </message>
-        <message>
-            <source>The Google Cloud project ID Earth Engine runs on.</source>
-            <translation>Earth Engine이 실행되는 Google Cloud 프로젝트 ID입니다.</translation>
-        </message>
-        <message>
-            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
-            <translation>Google 로그인 정보는 QGIS 안에서 암호화된 채로 유지됩니다. TerraLab이나 AI 에이전트로는 절대 전송되지 않습니다.</translation>
-        </message>
-        <message>
-            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
-            <translation>브라우저에서 Google 로그인이 열립니다. 이후 Earth Engine은 내 Google Cloud 프로젝트에서 해당 약관에 따라 실행됩니다.</translation>
         </message>
     </context>
     <context>
@@ -8654,6 +8648,20 @@ Click to show it in the Layers panel.</source>
         </message>
     </context>
     <context>
+        <name>CodeLibraryCalls</name>
+        <message>
+            <source>the image save</source>
+            <translation>이미지 저장</translation>
+        </message>
+    </context>
+    <context>
+        <name>CodeVectorWrite</name>
+        <message>
+            <source>the layer export</source>
+            <translation>레이어 내보내기</translation>
+        </message>
+    </context>
+    <context>
         <name>ComposerDictation</name>
         <message>
             <source>Cancel (Esc)</source>
@@ -8696,7 +8704,7 @@ Click to show it in the Layers panel.</source>
             <translation>설정 열기</translation>
         </message>
         <message>
-            <source>Stopped at {n} minutes, the longest one recording can be.</source>
+            <source>Stopped at {n} minutes, the longest a recording can be.</source>
             <translation>한 번에 녹음할 수 있는 최대 길이인 {n}분에서 중지되었습니다.</translation>
         </message>
         <message>
@@ -8763,6 +8771,14 @@ Click to show it in the Layers panel.</source>
             <source>Stop, keep the words</source>
             <translation>중지하고 입력된 내용 유지</translation>
         </message>
+        <message>
+            <source>The microphone did not start. Check that one is plugged in and allowed in your system's privacy settings, then press again.</source>
+            <translation>마이크가 시작되지 않았습니다. 마이크가 연결되어 있고 시스템 개인정보 설정에서 허용되어 있는지 확인한 뒤 다시 누르세요.</translation>
+        </message>
+        <message>
+            <source>macOS is asking to use the microphone for "AI Agent for QGIS". Allow it to start.</source>
+            <translation>macOS에서 "AI Agent for QGIS"의 마이크 사용 권한을 요청하고 있습니다. 시작하려면 허용하세요.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -8810,10 +8826,6 @@ Click to show it in the Layers panel.</source>
             <translation>{layer} 레이어는 {operation}을(를) 통해 {source}에서 {target}(으)로 변환되며, 정확도는 약 {accuracy}입니다.</translation>
         </message>
         <message>
-            <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
-            <translation>{layer} 레이어는 {operation}을(를) 통해 {source}에서 {target}(으)로 변환되며, 정확도는 알 수 없습니다.</translation>
-        </message>
-        <message>
             <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
             <translation>더 정확한 것({accuracy})에는 QGIS에 없는 그리드 파일이 필요합니다.</translation>
         </message>
@@ -8852,6 +8864,34 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Transformations</source>
             <translation>변환</translation>
+        </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks ({grids}).</source>
+            <translation>더 정확한 것({accuracy})에는 QGIS에 없는 그리드 파일({grids})이 필요합니다.</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks ({grids}).</source>
+            <translation>정확한 변환에는 QGIS에 없는 그리드 파일({grids})이 필요합니다.</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks.</source>
+            <translation>정확한 변환에는 QGIS에 없는 그리드 파일이 필요합니다.</translation>
+        </message>
+        <message>
+            <source>Approximate shift</source>
+            <translation>근사 변환</translation>
+        </message>
+        <message>
+            <source>Missing grid</source>
+            <translation>그리드 없음</translation>
+        </message>
+        <message>
+            <source>approximate</source>
+            <translation>근사</translation>
+        </message>
+        <message>
+            <source>{layer} goes from {source} to {target} through {operation}, using an approximate shift of unknown accuracy (positions may be off by 1 to 2 m or more).</source>
+            <translation>{layer} 레이어는 {operation}을(를) 통해 {source}에서 {target}(으)로 변환되며, 정확도를 알 수 없는 근사 변환을 사용합니다(위치가 1~2 m 이상 어긋날 수 있음).</translation>
         </message>
     </context>
     <context>
@@ -9503,7 +9543,7 @@ Click to show it in the Layers panel.</source>
             <translation>포함됨, 바로 사용 가능</translation>
         </message>
         <message>
-            <source>Just ask in chat</source>
+            <source>Ask in chat</source>
             <translation>채팅에서 요청하세요</translation>
         </message>
         <message>
@@ -9535,7 +9575,7 @@ Click to show it in the Layers panel.</source>
             <translation>채팅에서 시도</translation>
         </message>
         <message>
-            <source>Just ask in chat, or type @{name}</source>
+            <source>Ask in chat, or type @{name}</source>
             <translation>채팅에서 요청하거나 @{name}을(를) 입력하세요</translation>
         </message>
     </context>
@@ -9549,22 +9589,6 @@ Click to show it in the Layers panel.</source>
     <context>
         <name>TeamQuestions</name>
         <message>
-            <source>1 to 10</source>
-            <translation>1~10명</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11~50명</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51~250명</translation>
-        </message>
-        <message>
             <source>AI Agent for your team</source>
             <translation>팀을 위한 AI Agent</translation>
         </message>
@@ -9573,24 +9597,8 @@ Click to show it in the Layers panel.</source>
             <translation>이전</translation>
         </message>
         <message>
-            <source>Book a time</source>
-            <translation>시간 예약</translation>
-        </message>
-        <message>
             <source>Engineering firm</source>
             <translation>엔지니어링 회사</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>회사 이름을 입력해 주세요.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>무료 데모 또는 팀 교육, 20분</translation>
-        </message>
-        <message>
-            <source>How many people work at your company?</source>
-            <translation>회사에 몇 명이 근무하나요?</translation>
         </message>
         <message>
             <source>NGO or research</source>
@@ -9609,10 +9617,6 @@ Click to show it in the Layers panel.</source>
             <translation>공공기관</translation>
         </message>
         <message>
-            <source>Request sent</source>
-            <translation>요청을 보냈습니다</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>보내기</translation>
         </message>
@@ -9621,32 +9625,12 @@ Click to show it in the Layers panel.</source>
             <translation>팀 요청을 보내는 중</translation>
         </message>
         <message>
-            <source>This email address is not valid.</source>
-            <translation>올바르지 않은 이메일 주소입니다.</translation>
-        </message>
-        <message>
             <source>We opened our contact form in your browser.</source>
             <translation>브라우저에서 문의 양식을 열었습니다.</translation>
         </message>
         <message>
-            <source>We reply within one working day.</source>
-            <translation>영업일 기준 1일 이내에 답변드립니다.</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>어떤 유형의 조직인가요?</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>Grégoire Bruneau와 함께, 회사에서 관심 있는 모든 분을 위한 시간</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>업무용 이메일 (선택)</translation>
-        </message>
-        <message>
-            <source>Your company</source>
-            <translation>회사 이름</translation>
         </message>
         <message>
             <source>Your request did not go through. Try again.</source>
@@ -9657,8 +9641,100 @@ Click to show it in the Layers panel.</source>
             <translation>{n}/3</translation>
         </message>
         <message>
-            <source>Last step: where can we reach you?</source>
-            <translation>마지막 단계: 어디로 연락드릴까요?</translation>
+            <source>2 to 5</source>
+            <translation>2~5명</translation>
+        </message>
+        <message>
+            <source>6 to 20</source>
+            <translation>6~20명</translation>
+        </message>
+        <message>
+            <source>Choose a time</source>
+            <translation>시간 선택</translation>
+        </message>
+        <message>
+            <source>Choose your slot</source>
+            <translation>시간대를 선택하세요</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>계속</translation>
+        </message>
+        <message>
+            <source>Enter your work email or your organization's website.</source>
+            <translation>업무용 이메일이나 조직의 웹사이트를 입력하세요.</translation>
+        </message>
+        <message>
+            <source>How many people use or could use QGIS at your organization?</source>
+            <translation>조직에서 QGIS를 사용하거나 사용할 수 있는 사람은 몇 명인가요?</translation>
+        </message>
+        <message>
+            <source>Just me</source>
+            <translation>저 혼자</translation>
+        </message>
+        <message>
+            <source>Let's find a time to train your team on AI Agent.</source>
+            <translation>팀에 AI Agent를 교육할 시간을 정해 보세요.</translation>
+        </message>
+        <message>
+            <source>Let's go through security and what happens to your data.</source>
+            <translation>보안과 데이터 처리 방식을 살펴보겠습니다.</translation>
+        </message>
+        <message>
+            <source>Let's set up AI Agent for your team.</source>
+            <translation>팀을 위해 AI Agent를 설정해 보겠습니다.</translation>
+        </message>
+        <message>
+            <source>Let's sort out your quote or invoice together.</source>
+            <translation>견적이나 청구서를 함께 정리해 보겠습니다.</translation>
+        </message>
+        <message>
+            <source>Let's work out how many tasks your team needs.</source>
+            <translation>팀에 필요한 작업 수를 함께 계산해 보겠습니다.</translation>
+        </message>
+        <message>
+            <source>More tasks for the team</source>
+            <translation>팀을 위한 작업 추가</translation>
+        </message>
+        <message>
+            <source>More than 20</source>
+            <translation>21명 이상</translation>
+        </message>
+        <message>
+            <source>Pay by invoice or quote</source>
+            <translation>청구서 또는 견적으로 결제</translation>
+        </message>
+        <message>
+            <source>Pick a time to talk it through on video with someone from our team.</source>
+            <translation>저희 팀 담당자와 화상으로 이야기할 시간을 고르세요.</translation>
+        </message>
+        <message>
+            <source>Security and data use</source>
+            <translation>보안 및 데이터 사용</translation>
+        </message>
+        <message>
+            <source>Train the team</source>
+            <translation>팀 교육</translation>
+        </message>
+        <message>
+            <source>Using AI Agent at work? We set it up with you and your team. What do you need?</source>
+            <translation>업무에 AI Agent를 사용하시나요? 회원님과 팀이 함께 설정하도록 도와드립니다. 무엇이 필요하신가요?</translation>
+        </message>
+        <message>
+            <source>We could not find this work email or website. Check it, or use the address you use at work.</source>
+            <translation>이 업무용 이메일이나 웹사이트를 찾을 수 없습니다. 확인하시거나 업무에서 사용하는 주소를 입력하세요.</translation>
+        </message>
+        <message>
+            <source>Work email or website</source>
+            <translation>업무용 이메일 또는 웹사이트</translation>
+        </message>
+        <message>
+            <source>Your work email or your organization's website, so we know who we are talking to.</source>
+            <translation>어느 분과 이야기하는지 알 수 있도록 업무용 이메일이나 조직의 웹사이트를 입력하세요.</translation>
+        </message>
+        <message>
+            <source>name@company.com or company.com</source>
+            <translation>name@company.com 또는 company.com</translation>
         </message>
     </context>
     <context>
@@ -9714,6 +9790,305 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>All</source>
             <translation>전체</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataOsmGeometry</name>
+        <message>
+            <source>lines</source>
+            <translation>라인</translation>
+        </message>
+        <message>
+            <source>points</source>
+            <translation>포인트</translation>
+        </message>
+        <message>
+            <source>polygons</source>
+            <translation>폴리곤</translation>
+        </message>
+    </context>
+    <context>
+        <name>_MineRow</name>
+        <message>
+            <source>More</source>
+            <translation>더보기</translation>
+        </message>
+    </context>
+    <context>
+        <name>SkillsSettingsPage</name>
+        <message>
+            <source>Add</source>
+            <translation>추가</translation>
+        </message>
+        <message>
+            <source>Commune report, our template</source>
+            <translation>시군구 보고서, 우리 템플릿</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>삭제</translation>
+        </message>
+        <message>
+            <source>Delete this skill?</source>
+            <translation>이 스킬을 삭제할까요?</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>채팅에서 사용</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>편집</translation>
+        </message>
+        <message>
+            <source>Export the skill</source>
+            <translation>스킬 내보내기</translation>
+        </message>
+        <message>
+            <source>Import a skill</source>
+            <translation>스킬 가져오기</translation>
+        </message>
+        <message>
+            <source>Instructions</source>
+            <translation>지침</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>이름</translation>
+        </message>
+        <message>
+            <source>Search skills</source>
+            <translation>스킬 검색</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md)</source>
+            <translation>스킬 파일 (*.md)</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>스킬</translation>
+        </message>
+        <message>
+            <source>When I ask for a commune report</source>
+            <translation>시군구 보고서를 요청할 때</translation>
+        </message>
+        <message>
+            <source>Write a skill</source>
+            <translation>스킬 작성</translation>
+        </message>
+        <message>
+            <source>Your skills</source>
+            <translation>내 스킬</translation>
+        </message>
+        <message>
+            <source>Back to Skills</source>
+            <translation>스킬로 돌아가기</translation>
+        </message>
+        <message>
+            <source>Create with the AI agent</source>
+            <translation>AI 에이전트로 만들기</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>내보내기…</translation>
+        </message>
+        <message>
+            <source>Import a file…</source>
+            <translation>파일 가져오기…</translation>
+        </message>
+        <message>
+            <source>Leave</source>
+            <translation>나가기</translation>
+        </message>
+        <message>
+            <source>Leave without saving?</source>
+            <translation>저장하지 않고 나갈까요?</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>더 보기</translation>
+        </message>
+        <message>
+            <source>More about {name}</source>
+            <translation>{name} 자세히 보기</translation>
+        </message>
+        <message>
+            <source>No skill matches this search.</source>
+            <translation>이 검색과 일치하는 스킬이 없습니다.</translation>
+        </message>
+        <message>
+            <source>No skill yet. Write how you do a task once: the AI agent follows it.</source>
+            <translation>아직 스킬이 없습니다. 작업하는 방법을 한 번 적어 두면 AI 에이전트가 그대로 따릅니다.</translation>
+        </message>
+        <message>
+            <source>QGIS could not read this file.</source>
+            <translation>QGIS에서 이 파일을 읽을 수 없습니다.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save the skill in its profile folder.</source>
+            <translation>QGIS에서 프로필 폴더에 스킬을 저장할 수 없습니다.</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the file. Choose another folder.</source>
+            <translation>QGIS에서 파일을 쓸 수 없습니다. 다른 폴더를 선택하세요.</translation>
+        </message>
+        <message>
+            <source>QGIS could not delete the skill. Close the programs that have its file open.</source>
+            <translation>QGIS에서 스킬을 삭제할 수 없습니다. 파일을 열고 있는 프로그램을 닫으세요.</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>저장</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md *.txt)</source>
+            <translation>스킬 파일 (*.md *.txt)</translation>
+        </message>
+        <message>
+            <source>The AI agent reads {count} skills at a time: the first {count} that are on.</source>
+            <translation>AI 에이전트는 한 번에 스킬 {count}개를 읽습니다. 켜져 있는 처음 {count}개입니다.</translation>
+        </message>
+        <message>
+            <source>This file holds no instructions.</source>
+            <translation>이 파일에는 지침이 없습니다.</translation>
+        </message>
+        <message>
+            <source>This file is too large to be a skill.</source>
+            <translation>이 파일은 스킬로 쓰기에는 너무 큽니다.</translation>
+        </message>
+        <message>
+            <source>Use this skill</source>
+            <translation>이 스킬 사용</translation>
+        </message>
+        <message>
+            <source>When to use</source>
+            <translation>사용 시점</translation>
+        </message>
+        <message>
+            <source>Write the instructions…</source>
+            <translation>지침을 입력하세요…</translation>
+        </message>
+        <message>
+            <source>You lose your changes to this skill.</source>
+            <translation>이 스킬의 변경 내용이 사라집니다.</translation>
+        </message>
+        <message>
+            <source>Your ways of working, which the AI agent follows.</source>
+            <translation>AI 에이전트가 따르는 나만의 작업 방식입니다.</translation>
+        </message>
+        <message>
+            <source>Type / in an empty message to use one.</source>
+            <translation>빈 메시지에 / 를 입력하면 스킬을 사용할 수 있습니다.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DatasetCard</name>
+        <message>
+            <source>Content</source>
+            <translation>내용</translation>
+        </message>
+        <message>
+            <source>Covers</source>
+            <translation>지역</translation>
+        </message>
+        <message>
+            <source>Date</source>
+            <translation>날짜</translation>
+        </message>
+        <message>
+            <source>Licence</source>
+            <translation>라이선스</translation>
+        </message>
+        <message>
+            <source>Lines</source>
+            <translation>선</translation>
+        </message>
+        <message>
+            <source>Map image</source>
+            <translation>지도 이미지</translation>
+        </message>
+        <message>
+            <source>Points</source>
+            <translation>점</translation>
+        </message>
+        <message>
+            <source>Polygons</source>
+            <translation>폴리곤</translation>
+        </message>
+        <message>
+            <source>Publisher's page</source>
+            <translation>제공 기관 페이지</translation>
+        </message>
+        <message>
+            <source>Raster</source>
+            <translation>래스터</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>채팅에서 사용</translation>
+        </message>
+        <message>
+            <source>{n} lines</source>
+            <translation>선 {n}개</translation>
+        </message>
+        <message>
+            <source>{n} points</source>
+            <translation>점 {n}개</translation>
+        </message>
+        <message>
+            <source>{n} polygons</source>
+            <translation>폴리곤 {n}개</translation>
+        </message>
+    </context>
+    <context>
+        <name>SourceFilters</name>
+        <message>
+            <source>Country</source>
+            <translation>국가</translation>
+        </message>
+        <message>
+            <source>Europe</source>
+            <translation>유럽</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>불러오는 중...</translation>
+        </message>
+        <message>
+            <source>Nothing found.</source>
+            <translation>결과가 없습니다.</translation>
+        </message>
+        <message>
+            <source>Publisher</source>
+            <translation>제공 기관</translation>
+        </message>
+        <message>
+            <source>Remove this filter</source>
+            <translation>이 필터 해제</translation>
+        </message>
+        <message>
+            <source>Search a country</source>
+            <translation>국가 검색</translation>
+        </message>
+        <message>
+            <source>Search a publisher</source>
+            <translation>제공 기관 검색</translation>
+        </message>
+        <message>
+            <source>Search a theme</source>
+            <translation>주제 검색</translation>
+        </message>
+        <message>
+            <source>The list could not be loaded. Close it and try again.</source>
+            <translation>목록을 불러오지 못했습니다. 닫고 다시 시도하세요.</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>주제</translation>
+        </message>
+        <message>
+            <source>Worldwide</source>
+            <translation>전 세계</translation>
         </message>
     </context>
 </TS>

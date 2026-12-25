@@ -11,23 +11,23 @@
 
 
 
+
 from __future__ import annotations
 
 import html
 import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from qgis.PyQt.QtCore import Qt, pyqtSignal
-from qgis.PyQt.QtGui import QColor, QIcon
+from qgis.PyQt.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
-from ..api.account import GenericRequestTask, site_url, stored_auth_header
+from ..api.account import GenericRequestTask, auth_key_mark, openable_https, site_url, stored_auth_header
 from ..api.terralab_client import TerraLabClient
 from ..core.host_platform import contact_versions
 from ..core.i18n import contact_language
-from ..core.qt_compat import disconnect_quietly
 from ..core.served_state import CONTACT_URL, get_contact_url
-from .account_avatar import AccountAvatarLoader, cached_avatar_pixmap
+from ..core.task_start import add_task
 from .external_links import open_external_url
 from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
@@ -35,22 +35,19 @@ from .settings_pages import INPUT_QSS
 from .style import (
     _BTN_GHOST,
     _BTN_OFFER_PILL,
+    ACCENT_BORDER,
     BTN_PX,
     FONT_BODY,
     FONT_HINT,
     GLYPH,
-    INK,
     INK_2,
     INK_3,
-    INSET,
-    LINE,
     OFFER_PILL_PX,
-    RADIUS_CONTROL,
+    ON_ACCENT_DISABLED,
     RED,
     SPACE_CARD,
     SPACE_OUTER,
     SPACE_TIGHT,
-    WEIGHT_MEDIUM,
     keyboard_ring,
 )
 
@@ -58,22 +55,86 @@ from .style import (
 
 _FORM_VALUE = re.compile(r"^[\w .()+-]{1,40}$", re.ASCII)
 
-_TEAM_SIZES = ("1-10", "11-50", "51-250", "250+")
+_TEAM_NEEDS = (("training", "lu.book-open"), ("price", "lu.file-text"),
+               ("security", "lu.shield-check"), ("volume", "lu.trending-up"))
+_TEAM_SEATS = ("1", "2-5", "6-20", "20+")
+
 _TEAM_ORGS = (("consulting", "lu.building-2"), ("public", "lu.landmark"),
-              ("company", "lu.briefcase-business"), ("ngo_research", "lu.heart-handshake"))
-_SALES_PHOTO = "https://terra-lab.ai/images/about/team/gregoire-bruneau.webp"
-_PHOTO_PX = 40
+              ("ngo_research", "lu.heart-handshake"), ("company", "lu.briefcase-business"))
+
+
+_HOST_PX = 64
 _NOTE_QSS = f"font-size: {FONT_BODY}px; color: {INK_2};"
 _CAPTION_QSS = f"font-size: {FONT_HINT}px; color: {INK_3};"
 _ERROR_QSS = f"font-size: {FONT_HINT}px; color: {RED};"
 _CHOICE_QSS = _BTN_GHOST + f"QPushButton {{ text-align: left; padding: 0 {SPACE_CARD}px; }}"
+_PILL_WAITS_QSS = f"QPushButton:disabled {{ background: {ACCENT_BORDER}; color: {ON_ACCENT_DISABLED}; }}"
 
 
 _CHOICE_MIN_PX = 64
-_WELL_QSS = (f"QWidget#quotaWell {{ background: {INSET}; border: 1px solid {LINE};"
-             f" border-radius: {RADIUS_CONTROL}px; }}")
-_WELL_TITLE_QSS = f"font-size: {FONT_BODY}px; font-weight: {WEIGHT_MEDIUM}; color: {INK};"
 
+
+def _apple(side: int) -> QPixmap:
+
+
+    ratio = 2
+    out = QPixmap(side * ratio, side * ratio)
+    out.fill(Qt.GlobalColor.transparent)
+    p = QPainter(out)
+    try:
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.scale(side * ratio / 100.0, side * ratio / 100.0)
+        body = QPainterPath()
+        body.moveTo(50, 27)
+        body.cubicTo(40, 17, 10, 19, 10, 52)
+        body.cubicTo(10, 79, 29, 97, 42, 95)
+        body.cubicTo(46, 94, 48, 92, 50, 92)
+        body.cubicTo(52, 92, 54, 94, 58, 95)
+        body.cubicTo(71, 97, 90, 79, 90, 52)
+        body.cubicTo(90, 19, 60, 17, 50, 27)
+        body.closeSubpath()
+        stem = QPen(QColor("#6b4a2b"), 4.2)
+        stem.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(stem)
+        p.drawLine(QPointF(50, 28), QPointF(53, 9))
+        p.setPen(Qt.PenStyle.NoPen)
+        leaf = QPainterPath()
+        leaf.moveTo(53, 17)
+        leaf.cubicTo(58, 6, 72, 4, 78, 9)
+        leaf.cubicTo(73, 19, 60, 22, 53, 17)
+        p.fillPath(leaf, QColor("#4fae4a"))
+        p.fillPath(body, QColor("#c8343b"))
+        p.save()
+        p.setClipPath(body)
+        p.translate(-5, -6)
+        p.fillPath(body, QColor("#e5484d"))
+        p.restore()
+        p.setBrush(QColor("#ff9aa2"))
+        p.setOpacity(0.55)
+        for cx in (27, 73):
+            p.drawEllipse(QPointF(cx, 72), 6.5, 3.6)
+        p.setOpacity(1.0)
+        navy = QColor("#1e487b")
+        for cx in (37, 63):
+            p.setBrush(QColor("#ffffff"))
+            p.drawEllipse(QPointF(cx, 58), 7.6, 9.0)
+            p.setBrush(navy)
+            p.drawEllipse(QPointF(cx + 0.6, 59.2), 4.3, 5.1)
+            p.setBrush(QColor("#ffffff"))
+            p.drawEllipse(QPointF(cx - 0.8, 57.0), 1.7, 1.7)
+        frame = QPen(navy, 2.6)
+        frame.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(frame)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for cx in (37, 63):
+            p.drawEllipse(QPointF(cx, 58), 11.5, 11.5)
+        p.drawArc(QRectF(47, 53, 6, 6), 0, 180 * 16)
+        p.drawLine(QPointF(25.5, 56), QPointF(18, 53))
+        p.drawLine(QPointF(74.5, 56), QPointF(82, 53))
+    finally:
+        p.end()
+    out.setDevicePixelRatio(float(ratio))
+    return out
 
 def contact_form_url(base: str, source: str, topic: str) -> str:
 
@@ -110,7 +171,7 @@ def ghost_choice(parent: QWidget, text: str, glyph: str = "") -> QPushButton:
 
 def pill_button(parent: QWidget, text: str) -> QPushButton:
     button = QPushButton(text, parent)
-    button.setStyleSheet(_BTN_OFFER_PILL)
+    button.setStyleSheet(_BTN_OFFER_PILL + _PILL_WAITS_QSS)
     keyboard_ring(button)
     button.setFixedHeight(scale_px_length(OFFER_PILL_PX))
     button.setMinimumWidth(scale_px_length(_CHOICE_MIN_PX))
@@ -124,6 +185,8 @@ def link_html(href: str, text: str) -> str:
 
 
 class TeamQuestions(QWidget):
+
+
 
 
 
@@ -153,12 +216,14 @@ class TeamQuestions(QWidget):
 
 
         self._team: dict = {}
+        self._account_mark = ""
         self._task = None
         self._size_task = None
         self._gen = 0
         self._counted = False
         self._booking_url = ""
-        self._photo_loader = None
+
+        self._booking_due = False
         col = QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(SPACE_TIGHT)
@@ -173,7 +238,7 @@ class TeamQuestions(QWidget):
         self._error.setStyleSheet(scale_qss_font_px(_ERROR_QSS))
         self._error.hide()
         col.addWidget(self._error)
-        self._send = pill_button(self, self.tr("Send"))
+        self._send = pill_button(self, self.tr("Continue"))
         self._send.clicked.connect(self._on_send)
         self._send.hide()
         col.addWidget(self._send, 0, Qt.AlignmentFlag.AlignLeft)
@@ -189,32 +254,57 @@ class TeamQuestions(QWidget):
 
 
     def title(self) -> str:
-        return self.tr("Request sent") if self.step == "sent" else self.tr("AI Agent for your team")
+        return self.tr("Choose your slot") if self.step == "book" else self.tr("AI Agent for your team")
 
     def question(self) -> str:
-        return {"sent": self.tr("We reply within one working day."),
-                "size": self.tr("How many people work at your company?"),
+        return {"book": self._offer(),
+                "need": self.tr("Using AI Agent at work? We set it up with you and your team. "
+                                "What do you need?"),
+                "seats": self.tr("How many people use or could use QGIS at your organization?"),
                 "org": self.tr("What kind of organization?"),
-                "company": self.tr("Last step: where can we reach you?")}.get(self.step, "")
+                "contact": self.tr("Your work email or your organization's website, so we know who we are "
+                                   "talking to.")}.get(self.step, "")
+
+    def _offer(self) -> str:
+
+
+        return {"training": self.tr("Let's find a time to train your team on AI Agent."),
+                "price": self.tr("Let's sort out your quote or invoice together."),
+                "security": self.tr("Let's go through security and what happens to your data."),
+                "volume": self.tr("Let's work out how many tasks your team needs."),
+                }.get(self._team.get("want"), self.tr("Let's set up AI Agent for your team."))
 
     def step_label(self) -> str:
-        number = {"size": 1, "org": 2, "company": 3}.get(self.step)
+
+        number = {"need": 1, "seats": 2, "org": 3}.get(self.step)
         return self.tr("{n}/3").format(n=number) if number else ""
 
 
 
     def start(self) -> None:
 
-        self._team, self._counted, self._booking_url = {}, False, ""
         self.stop()
-        self._show("size")
+        self._account_mark = auth_key_mark(stored_auth_header())
+        self._show("need")
 
-    def stop(self) -> None:
+    def stop(self, *, going_back: bool = False) -> None:
 
         self._gen += 1
-        self._task = None
+        self._size_task = self._task = None
+        self._booking_due = False
         self._body.setEnabled(True)
         self._send.setEnabled(True)
+        if not going_back:
+            self._team, self._counted, self._booking_url = {}, False, ""
+            self._account_mark = ""
+            for field in self._body.findChildren(QLineEdit):
+                field.clear()
+
+    def _same_account(self, auth: dict) -> bool:
+        if auth_key_mark(auth) == self._account_mark:
+            return True
+        self.start()
+        return False
 
     def _show(self, step: str) -> None:
         self.step = step
@@ -223,15 +313,18 @@ class TeamQuestions(QWidget):
             widget = self._body_col.takeAt(0).widget()
             if widget is not None:
                 widget.hide()
+                widget.setParent(None)
                 widget.deleteLater()
         self._send.hide()
-        back = {"size": ("out", self.first_back), "org": ("back", self.tr("Back")),
-                "company": ("back", self.tr("Back"))}.get(step)
-        if step == "size":
-            self._sizes()
+        back = {"need": ("out", self.first_back), "seats": ("back", self.tr("Back")),
+                "org": ("back", self.tr("Back")), "contact": ("back", self.tr("Back"))}.get(step)
+        if step == "need":
+            self._needs()
+        elif step == "seats":
+            self._seats()
         elif step == "org":
             self._orgs()
-        elif step == "company":
+        elif step == "contact":
             self._fields()
             self._send.show()
         else:
@@ -240,12 +333,20 @@ class TeamQuestions(QWidget):
         self._links.setVisible(bool(back and back[1]) and self.links_shown)
         self.changed.emit()
 
-    def _sizes(self) -> None:
-        names = {"1-10": self.tr("1 to 10"), "11-50": self.tr("11 to 50"),
-                 "51-250": self.tr("51 to 250"), "250+": self.tr("250+")}
-        for size in _TEAM_SIZES:
-            button = ghost_choice(self._body, names[size])
-            button.clicked.connect(lambda _checked=False, size=size: self._on_size(size))
+    def _needs(self) -> None:
+        names = {"training": self.tr("Train the team"), "price": self.tr("Pay by invoice or quote"),
+                 "security": self.tr("Security and data use"), "volume": self.tr("More tasks for the team")}
+        for need, glyph in _TEAM_NEEDS:
+            button = ghost_choice(self._body, names[need], glyph)
+            button.clicked.connect(lambda _checked=False, need=need: self._on_need(need))
+            self._body_col.addWidget(button)
+
+    def _seats(self) -> None:
+        names = {"1": self.tr("Just me"), "2-5": self.tr("2 to 5"), "6-20": self.tr("6 to 20"),
+                 "20+": self.tr("More than 20")}
+        for seats in _TEAM_SEATS:
+            button = ghost_choice(self._body, names[seats])
+            button.clicked.connect(lambda _checked=False, seats=seats: self._on_seats(seats))
             self._body_col.addWidget(button)
 
     def _orgs(self) -> None:
@@ -257,22 +358,21 @@ class TeamQuestions(QWidget):
             self._body_col.addWidget(button)
 
     def _fields(self) -> None:
-        for key, label, kind in (("company", self.tr("Your company"), "company"),
-                                 ("work_email", self.tr("Work email (optional)"), "email")):
-            caption = QLabel(label, self._body)
-            caption.setWordWrap(True)
-            caption.setStyleSheet(scale_qss_font_px(_NOTE_QSS))
-            edit = QLineEdit(self._body)
-            edit.setObjectName(f"team_{key}")
-            edit.setStyleSheet(scale_qss_font_px(INPUT_QSS))
-            edit.setAccessibleName(label)
-            edit.setMaxLength(120)
-            edit.setText(self._team.get(key) or "")
-            if kind == "email":
-                edit.setInputMethodHints(Qt.InputMethodHint.ImhEmailCharactersOnly)
-            edit.returnPressed.connect(self._on_send)
-            self._body_col.addWidget(caption)
-            self._body_col.addWidget(edit)
+        label = self.tr("Work email or website")
+        caption = QLabel(label, self._body)
+        caption.setWordWrap(True)
+        caption.setStyleSheet(scale_qss_font_px(_NOTE_QSS))
+        edit = QLineEdit(self._body)
+        edit.setObjectName("team_contact")
+        edit.setStyleSheet(scale_qss_font_px(INPUT_QSS))
+        edit.setAccessibleName(label)
+        edit.setPlaceholderText(self.tr("name@company.com or company.com"))
+        edit.setMaxLength(120)
+        edit.setText(self._team.get("contact") or "")
+        edit.setInputMethodHints(Qt.InputMethodHint.ImhEmailCharactersOnly)
+        edit.returnPressed.connect(self._on_send)
+        self._body_col.addWidget(caption)
+        self._body_col.addWidget(edit)
 
     def _field(self, key: str):
         return self._body.findChild(QLineEdit, f"team_{key}")
@@ -282,71 +382,70 @@ class TeamQuestions(QWidget):
 
     def _booking(self) -> None:
 
+
         well = QWidget(self._body)
-        well.setObjectName("quotaWell")
-        well.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        well.setStyleSheet(_WELL_QSS)
         col = QVBoxLayout(well)
-        col.setContentsMargins(SPACE_CARD, SPACE_CARD, SPACE_CARD, SPACE_CARD)
+        col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(SPACE_CARD)
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(SPACE_OUTER)
         photo = QLabel(well)
-        side = scale_px_length(_PHOTO_PX)
-        photo.setFixedSize(side, side)
-        photo.hide()
-        row.addWidget(photo, 0, Qt.AlignmentFlag.AlignTop)
+        photo.setPixmap(_apple(scale_px_length(_HOST_PX)))
+        row.addWidget(photo, 0, Qt.AlignmentFlag.AlignVCenter)
         words = QVBoxLayout()
         words.setContentsMargins(0, 0, 0, 0)
         words.setSpacing(SPACE_TIGHT)
-        for text, qss in ((self.tr("Free demo or team training, 20 minutes"), _WELL_TITLE_QSS),
-                          (self.tr("With Grégoire Bruneau, for everyone interested at your company"), _CAPTION_QSS)):
+        for text, qss in ((self.tr("Pick a time to talk it through on video with someone from our team."), _NOTE_QSS),):
             label = QLabel(text, well)
             label.setWordWrap(True)
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setStyleSheet(scale_qss_font_px(qss))
             words.addWidget(label)
-        row.addLayout(words, 1)
-        col.addLayout(row)
-        if self._booking_url:
-            book = pill_button(well, self.tr("Book a time"))
+
+
+        if self._booking_url or self._booking_due:
+            book = pill_button(well, self.tr("Choose a time"))
+            book.setObjectName("team_book")
+            book.setEnabled(bool(self._booking_url))
             book.setToolTip(self.tr("Opens in your browser"))
             book.clicked.connect(self._on_book)
-            col.addWidget(book, 0, Qt.AlignmentFlag.AlignLeft)
-            hint = QLabel(self.tr("Opens in your browser"), well)
-            hint.setWordWrap(True)
-            hint.setStyleSheet(scale_qss_font_px(_CAPTION_QSS))
-            col.addWidget(hint)
+            words.addSpacing(SPACE_TIGHT)
+            words.addWidget(book, 0, Qt.AlignmentFlag.AlignLeft)
+        row.addLayout(words, 1)
+        col.addLayout(row)
         self._body_col.addWidget(well)
-        pixmap = cached_avatar_pixmap(_SALES_PHOTO, side)
-        if pixmap is not None:
-            photo.setPixmap(pixmap)
-            photo.show()
-            return
-        if self._photo_loader is None:
-            self._photo_loader = AccountAvatarLoader(self)
-        disconnect_quietly(self._photo_loader, "loaded")
-
-        self._photo_loader.loaded.connect(lambda pixmap: (photo.setPixmap(pixmap), photo.show()))
-        self._photo_loader.fetch(_SALES_PHOTO, side)
 
 
 
-    def _on_size(self, size: str) -> None:
+    def _on_need(self, need: str) -> None:
 
 
-        self._team["size"] = size
+        self._team["want"] = need
         if not self._counted:
             self._counted = True
             self.answered.emit()
-        self._post("size", wait=False)
-        self._show("org")
+        gen = self._gen
+        self._post("need", wait=False)
+        if gen == self._gen:
+            self._show("seats")
+
+    def _on_seats(self, seats: str) -> None:
+        self._team["seats"] = seats
+        gen = self._gen
+        self._post("seats", wait=False)
+        if gen == self._gen:
+            self._show("org")
 
     def _on_org(self, org: str) -> None:
 
 
+
+        if not self._same_account(stored_auth_header()):
+            return
         self._team["org"] = org
+        self._booking_due = True
+        self._show("book")
         size_task, self._size_task = self._size_task, None
         try:
             pending = size_task is not None and size_task.is_active()
@@ -355,40 +454,40 @@ class TeamQuestions(QWidget):
         if not pending:
             self._post("org")
             return
-        self._body.setEnabled(False)
         gen = self._gen
         go = lambda *_: gen == self._gen and self._post("org")  # noqa: E731
         size_task.succeeded.connect(go)
         size_task.failed.connect(go)
 
     def _on_send(self) -> None:
-        company, email = self._field("company"), self._field("work_email")
-        if company is None or email is None or self._task is not None:
+        contact = self._field("contact")
+        if contact is None or self._task is not None:
             return
-        self._team["company"] = company.text().strip()
-        self._team["work_email"] = email.text().strip()
-        if not self._team["company"]:
-            self._show_error(self.tr("Enter your company's name."))
-            company.setFocus()
+        self._team["contact"] = contact.text().strip()
+        if not self._team["contact"]:
+            self._show_error(self.tr("Enter your work email or your organization's website."))
+            contact.setFocus()
             return
-        self._post("company")
+        self._post("contact")
 
     def _post(self, step: str, wait: bool = True) -> None:
 
 
 
         auth = stored_auth_header()
+        if not self._same_account(auth):
+            return
         if not auth:
             if wait:
                 self._fall_back("signed_out")
             return
-        answers = {"step": step, "size": self._team.get("size")}
-        if step != "size":
+        answers = {"step": step, "want": self._team.get("want")}
+        if step != "need":
+            answers["seats"] = self._team.get("seats")
+        if step in ("org", "contact"):
             answers["org"] = self._team.get("org")
-        if step == "company":
-            answers["company"] = self._team.get("company") or ""
-            if self._team.get("work_email"):
-                answers["work_email"] = self._team["work_email"]
+        if step == "contact":
+            answers["contact"] = self._team.get("contact") or ""
         answers.update(plugin="ai-agent", locale=contact_language(), **contact_versions())
         if self._entry != "team_card":
             answers["entry"] = self._entry
@@ -396,23 +495,23 @@ class TeamQuestions(QWidget):
 
         task = GenericRequestTask(self.tr("Sending your team request"),
                                   lambda: {"answer": client.post_team_request(auth, answers)})
-        from qgis.core import QgsApplication
 
         if not wait:
             self._size_task = task
-            QgsApplication.taskManager().addTask(task)
+            add_task(task)
             return
         gen = self._gen
         task.succeeded.connect(lambda result: self._answered(gen, step, result))
         task.failed.connect(lambda *_: self._answered(gen, step, None))
         self._task = task
-        self._body.setEnabled(False)
+
+        self._body.setEnabled(self.step == "book")
         self._send.setEnabled(False)
         self._error.hide()
-        QgsApplication.taskManager().addTask(task)
+        add_task(task)
 
     def _answered(self, gen: int, step: str, result) -> None:
-        if gen != self._gen:
+        if gen != self._gen or not self._same_account(stored_auth_header()):
             return
         self._task = None
         self._body.setEnabled(True)
@@ -422,12 +521,17 @@ class TeamQuestions(QWidget):
             self._fall_back("network")
             return
         code = answer.get("code") if answer.get("error") else ""
-        if code == "BAD_REQUEST" and step == "company" and answer.get("field") in ("company", "work_email"):
-            self._show_error(self.tr("Enter your company's name.") if answer["field"] == "company"
-                             else self.tr("This email address is not valid."))
+        if code == "BAD_REQUEST" and step == "contact" and answer.get("field") == "contact":
+            self._show_error(self.tr("We could not find this work email or website. Check it, or use the "
+                                     "address you use at work."))
+            field = self._field("contact")
+            if field is not None:
+                field.setFocus()
+                field.selectAll()
             return
         if code == "SEND_FAILED":
 
+            self._leave_booking()
             self._show_error(self.tr("Your request did not go through. Try again."))
             return
         if code or answer.get("ok") is not True:
@@ -435,13 +539,25 @@ class TeamQuestions(QWidget):
             return
         if answer.get("done"):
             url = answer.get("booking_url")
-            self._booking_url = url if isinstance(url, str) and url.startswith("https://") else ""
-            self._show("sent")
+            self._booking_url = url if openable_https(url) else ""
+            self._booking_due = False
+            book = self._body.findChild(QPushButton, "team_book")
+            if self.step == "book" and book is not None and self._booking_url:
+                book.setEnabled(True)
+            else:
+                self._show("book")
             self.sent.emit()
-        elif step == "org" and answer.get("needs_company"):
-            self._show("company")
+        elif step == "org" and answer.get("needs_contact"):
+            self._booking_due = False
+            self._show("contact")
         else:
             self._fall_back("other")
+
+    def _leave_booking(self) -> None:
+
+        if self._booking_due:
+            self._booking_due = False
+            self._show("org")
 
     def _show_error(self, text: str) -> None:
         self._error.setText(text)
@@ -449,17 +565,19 @@ class TeamQuestions(QWidget):
 
     def _fall_back(self, why: str) -> None:
 
-        self._show_error(self.tr("We opened our contact form in your browser."))
-        open_external_url(self._fallback_url(), parent=self.window() or self)
+        self._leave_booking()
+        opened = open_external_url(self._fallback_url(), parent=self.window() or self)
+        self._show_error(self.tr("We opened our contact form in your browser.") if opened else
+                         self.tr("Your request did not go through. Try again."))
         self.fell_back.emit(why)
 
     def _on_book(self) -> None:
+        if not self._booking_url or not self._same_account(stored_auth_header()):
+            return
         self.booked.emit()
-        open_external_url(self._booking_url, parent=self.window() or self)
 
-    def go_back(self) -> None:
+        open_external_url(self._booking_url, parent=self.window() or self, private_query=True)
 
-        self._on_link("out" if self.step == "size" else "back")
 
     def _on_link(self, href: str) -> None:
         if href == "out":
@@ -467,9 +585,8 @@ class TeamQuestions(QWidget):
             self.back_out.emit()
             return
 
-        for key in ("company", "work_email"):
-            edit = self._field(key)
-            if edit is not None:
-                self._team[key] = edit.text().strip()
-        self.stop()
-        self._show({"company": "org"}.get(self.step, "size"))
+        edit = self._field("contact")
+        if edit is not None:
+            self._team["contact"] = edit.text().strip()
+        self.stop(going_back=True)
+        self._show({"contact": "org", "org": "seats"}.get(self.step, "need"))

@@ -25,6 +25,7 @@ from qgis.PyQt.QtWidgets import QApplication, QFrame, QGraphicsOpacityEffect, QH
 
 from ..core.host_platform import prefers_reduced_motion
 from ..core.layer_mime import live_layer_chips
+from ..core.threads import now_iso
 from .bubbles import UserBubble
 from .cards_click import LabelButton
 from .cards_question import QuestionCard
@@ -62,7 +63,7 @@ _MOTION_MS = MOTION_FADE_MS
 _UNDO_MS = 5000
 _QWIDGETSIZE_MAX = 16777215
 _ids = itertools.count(1)
-TRAY_TUCK = 10
+TRAY_TUCK = 12
 TRAY_INSET = 6
 
 
@@ -225,10 +226,6 @@ class _QueueRow(QFrame):
         for button in (self.pencil, self.up, self.gone):
             button.setFixedSize(HIT_PX, HIT_PX)
             button.installEventFilter(self)
-
-            policy = button.sizePolicy()
-            policy.setRetainSizeWhenHidden(True)
-            button.setSizePolicy(policy)
             line.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
         self._paint(False)
 
@@ -247,13 +244,12 @@ class _QueueRow(QFrame):
 
     def _paint(self, active: bool) -> None:
 
-        ink = qcolor(INK_2)
+
+        ink = qcolor(INK_2 if active else INK_3)
         self.pencil.set_icon("lu.pencil", 14, ink)
         self.up.set_icon("lu.arrow-up", 14, ink)
         self.gone.set_icon("lu.x", 14, ink)
-        self.pencil.setVisible(active)
-        self.up.setVisible(active and self._arrow_shown)
-        self.gone.setVisible(active)
+        self.up.setVisible(self._arrow_shown)
         if bool(self.property("hover")) != active:
             self.setProperty("hover", active)
             repolish(self)
@@ -272,10 +268,6 @@ class _QueueRow(QFrame):
 
     def set_arrow(self, shown: bool, enabled: bool, tip: str) -> None:
         self._arrow_shown = bool(shown)
-
-        policy = self.up.sizePolicy()
-        policy.setRetainSizeWhenHidden(self._arrow_shown)
-        self.up.setSizePolicy(policy)
         self.up.setEnabled(bool(enabled))
         self.up.setToolTip(tip)
         self._sync_active()
@@ -385,6 +377,7 @@ class QueueStrip(QFrame):
     send_now = pyqtSignal(int)
     remove = pyqtSignal(int)
     edit = pyqtSignal(int)
+    shown_changed = pyqtSignal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -423,6 +416,10 @@ class QueueStrip(QFrame):
         self._more.hide()
         col.addWidget(self._more)
         self.hide()
+
+    def setVisible(self, visible: bool):  # noqa: N802
+        super().setVisible(visible)
+        self.shown_changed.emit(bool(visible))
 
     def header_text(self) -> str:
         return self._header.text()
@@ -516,6 +513,12 @@ class _ChatPanelQueue:
 
 
 
+    def _tuck_queue(self, shown: bool) -> None:
+
+        host = self._composer_host.layout()
+        host.itemAt(1).spacerItem().changeSize(0, -TRAY_TUCK if shown else 0)
+        host.invalidate()
+
     def _init_queue(self) -> None:
 
 
@@ -574,7 +577,7 @@ class _ChatPanelQueue:
         if self._live_run(run_id) is not None:
             from ..core.qt_compat import qt_deleted
 
-            self._add(UserBubble(text, [], []), animate=False)
+            self._add(UserBubble(text, [], [], sent_at=now_iso()), animate=False)
             QTimer.singleShot(
                 0, lambda: None if qt_deleted(self) else self.message_list.scroll_to_bottom(animate=False))
         self.composer.remember_sent(text, [])

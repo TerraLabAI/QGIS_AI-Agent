@@ -101,11 +101,6 @@ def set_plan_features(raw) -> None:
     _said = said
 
 
-def plan_features() -> dict:
-
-    return dict(_features)
-
-
 def autopilot_allowed() -> bool:
     return bool(_features.get("yolo", True))
 

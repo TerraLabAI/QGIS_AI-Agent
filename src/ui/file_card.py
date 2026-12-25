@@ -51,7 +51,7 @@ from .attach_card import HoverReveal
 from .cards_click import PressSurface
 from .file_links import is_remote_or_device, is_remote_path, suffix_of
 from .icons import theme_pixmap
-from .layer_links import _MoreChip
+from .layer_links import _MoreChip, layer_of_file
 from .shared import event_pos
 from .style import FILE_BADGES, FONT_MICRO, HOVER, INK_2, RADIUS_CHIP, ROW_PX, SPACE_TIGHT
 from .widgets import ElidedLabel, IconButton
@@ -132,6 +132,32 @@ def _loadable(path: str, kind: str) -> bool:
         return True
 
     return suffix_of(path) in _LOADABLE_TABLES
+
+
+def in_layers_panel(entry: dict, layers) -> bool:
+
+
+
+
+
+
+
+
+    path = str(entry.get("path") or "")
+    if not _loadable(path, file_kind(path, str(entry.get("kind") or ""))):
+        return False
+    from qgis.core import QgsProject
+
+    held = QgsProject.instance().mapLayers()
+    source = str(entry.get("copy_of") or "")
+    if source and suffix_of(path) == "gpkg" and any(
+            source in (x.get("name"), x.get("id")) and x.get("id") in held for x in layers if x.get("what") == "added"):
+        return True
+
+    name = os.path.basename(path).casefold()
+    if not any(name in (layer.source() or "").casefold() for layer in held.values()):
+        return False
+    return bool(layer_of_file(path))
 
 
 class _ActionReveal(HoverReveal):

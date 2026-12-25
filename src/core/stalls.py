@@ -199,7 +199,7 @@ class Stall:
 
 
 SAMPLER_THREAD_NAME = "ai-agent-stall-sampler"
-_WAITING_IN = frozenset({"wait", "get", "put", "_wait_for_tstate_lock", "select", "sleep", "recv", "_recv",
+WAITING_IN = frozenset({"wait", "get", "put", "_wait_for_tstate_lock", "select", "sleep", "recv", "_recv",
                          "recv_into", "read", "readinto", "readline", "join", "acquire", "poll",
                          "accept", "connect", "sendall", "send", "settimeout"})
 
@@ -255,7 +255,7 @@ class StallProfiler:
             if self.log_path:
                 try:
                     os.makedirs(os.path.dirname(self.log_path) or ".", exist_ok=True)
-                    self._file = open(self.log_path, "a", encoding="utf-8")  # noqa: SIM115
+                    self._file = open(self.log_path, "a", encoding="utf-8")
                 except OSError as exc:
                     log_warning(f"Stall log not opened: {exc}")
                     self._file = None
@@ -457,7 +457,7 @@ class StallProfiler:
         for ident, frame in frames.items():
             if ident in (self._main_ident, me) or ident in samplers:
                 continue
-            if frame.f_code.co_name in _WAITING_IN:
+            if frame.f_code.co_name in WAITING_IN:
                 continue
             depth = 0
             while frame is not None and depth < MAX_STACK_DEPTH:

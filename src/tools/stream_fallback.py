@@ -86,8 +86,8 @@ def _copy(layer_id: str, name: str, source: str, error: str, box: list) -> None:
 
     window = _read_window(source[len(_STREAMED):], box, name)
     if window.get("_error"):
-        run_on_main_thread(_say, tr("{name} could not be read online, and a local copy of the area on "
-                                          "view failed too: {reason}").format(name=name,
+        run_on_main_thread(_say, tr("{name} could not be read online, and a local copy of the area in view failed "
+                                    "too: {reason}").format(name=name,
                                                                                 reason=window["_error"]),
                            timeout=10)
         return
@@ -123,7 +123,7 @@ def _repoint(layer_id: str, source: str, path: str, error: str, box: list) -> No
         box=", ".join(f"{v:.4f}" for v in box), source=plain_source(source[len(_STREAMED):])))
     layer.setMetadata(metadata)
     layer.triggerRepaint()
-    _say(tr("{name} could not be read online: it now shows a local copy of the area on view.").format(
+    _say(tr("{name} could not be read online: it now shows a local copy of the area in view.").format(
         name=layer.name()), warning=False)
 
 

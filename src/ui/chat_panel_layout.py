@@ -21,7 +21,6 @@ from ..core.privacy_notice import current_notice_version, has_accepted_privacy_n
 from ..core.served_state import (
     LEGACY_FREE_RUNS_MAX,
     build_utm_url,
-    get_dashboard_url,
     get_free_runs,
     set_pro_offer,
 )
@@ -30,10 +29,12 @@ from . import card_base
 from .bubbles import UserBubble
 from .chat_panel_shared import CompactionDivider, _turn_divider
 from .external_links import open_external_url
+from .permission_chip import settings_for_chip
 from .privacy_notice_dialog import PrivacyNoticeDialog
 from .quota_card import trial_promise
 from .selection_line import selection_key
 from .shared import format_reset_date
+from .slash_commands import panel_commands, run_command
 
 
 
@@ -70,7 +71,8 @@ class _ChatPanelLayout:
         a.pairing_cancel_requested.connect(self.pairing_cancel_requested.emit)
         a.pairing_code_submitted.connect(self.pairing_code_submitted.emit)
 
-        self.empty_state.examples_requested.connect(self.open_examples)
+        self.empty_state.examples_requested.connect(
+            lambda: self.composer.open_examples(opened_from="empty_state"))
         self.empty_state.sources_requested.connect(
             lambda: self.composer.open_data_sources("empty_state_sources"))
         self.empty_state.tutorial_requested.connect(lambda: self._on_help("tutorial"))
@@ -91,22 +93,38 @@ class _ChatPanelLayout:
         self.quota_card.welcome_closed.connect(self._close_pro_welcome)
         self.quota_card.start_now_requested.connect(
             lambda: self.start_now_requested.emit(getattr(self, "_start_now_url", "")))
+        self.quota_card.more_tasks_requested.connect(self.more_tasks_requested.emit)
         self.quota_card.pay_requested.connect(lambda: self.pay_requested.emit(self._payfail_surface()))
         self.runs_line.requested.connect(self.plans_requested.emit)
         c = self.composer
+        c._input.height_changed.connect(self._layout_composer, Qt.ConnectionType.QueuedConnection)
         c.send_clicked.connect(self._on_send)
         c.stop_clicked.connect(self._on_stop)
         c.files_dropped.connect(lambda paths: self.files_dropped.emit(list(paths)))
         c.attachments_changed.connect(self._on_attachments_changed)
         c.chip_removed.connect(self.chip_removed.emit)
         c.layer_card_clicked.connect(lambda layer_id: self.layer_action_requested.emit(layer_id, "show"))
-        c.permission_mode_changed.connect(lambda approval: self.mode_changed.emit("", approval))
+        c.permission_mode_changed.connect(lambda choice: self.mode_changed.emit(*settings_for_chip(choice)))
         c.folder_removed.connect(self.folder_removed.emit)
         c.effort_changed.connect(self.effort_changed.emit)
         c.upgrade_requested.connect(self._on_upgrade)
         c.upsell_shown.connect(self._note_upsell)
         c.reconnect_requested.connect(self.reconnect_requested.emit)
         c.example_chosen.connect(self.example_chosen.emit)
+        c.settings_page_requested.connect(self.open_settings_page_requested.emit)
+        c.set_command_provider(lambda: panel_commands(self), self._run_command)
+
+    def _layout_composer(self) -> None:
+
+        self.composer.layout().activate()
+        self._composer_host.layout().activate()
+        self._col.activate()
+
+    @slot_guard("panel_command")
+    def _run_command(self, key: str) -> None:
+
+        telemetry.track(ev.SLASH_COMMAND_USED, {"command": key})
+        run_command(self, key)
 
     def open_examples(self, connector: str = "") -> None:
 
@@ -268,7 +286,6 @@ class _ChatPanelLayout:
         _used, _limit, _period_end, is_subscriber = self._usage
         if is_subscriber:
             self.dashboard_requested.emit()
-            open_external_url(get_dashboard_url(), parent=self)
             return
         self.plans_requested.emit(where)
 
@@ -284,6 +301,8 @@ class _ChatPanelLayout:
     def _set_plan_paid(self, paid: bool) -> None:
         self._plan_known = True
         self._paid_plan = bool(paid)
+        if not self._paid_plan:
+            self._pro_welcome = None
         if self._paid_plan and getattr(self, "_checkout_return", False):
             self._checkout_return = False
             self._apply_quota()
@@ -660,10 +679,6 @@ class _ChatPanelLayout:
         if self._signed_in:
             self.message_list.setVisible(True)
             self.empty_state.setVisible(False)
-            self.header.set_history_available(False)
-            sidebar = getattr(self, "sidebar", None)
-            if sidebar is not None:
-                sidebar.sync_visible(False)
 
     def _add_user(self, bubble: UserBubble) -> None:
 
@@ -701,6 +716,23 @@ class _ChatPanelLayout:
         if layer_id:
             self.layer_action_requested.emit(layer_id, "show")
 
+    def clear_account_view(self) -> None:
+
+        self._checkout_return = self._return_view_pending = False
+        self._low_card_closed = self._low_balance_visible = self._limit_said = False
+        self._pro_welcome = self._payfail = self._keep_pro = None
+        self._start_now_url = ""
+        self._account_cap = self._trial_days = None
+        self._plan_known = self._paid_plan = self._returning = False
+        self._upsell_seen.clear()
+        self._usage = (0, 0, "", True)
+        self.notice_bar.clear()
+        set_pro_offer("none")
+        sidebar = getattr(self, "sidebar", None)
+        if sidebar is not None:
+            sidebar.set_paid(True)
+        self._apply_quota()
+
     def set_connection_state(self, state: str, detail: str = "") -> None:
 
 
@@ -721,17 +753,7 @@ class _ChatPanelLayout:
             if self._signed_in:
                 self.mascot_stage.fire("signout")
             self._signed_in = False
-            self._checkout_return = False
-            self._return_view_pending = False
-            self._low_card_closed = False
-            self._pro_welcome = None
-            self._payfail = None
-            self._start_now_url = ""
-            self._plan_known = False
-            self._keep_pro = None
-            self._returning = False
-            set_pro_offer("trial" if self.trial_offer() else "none")
-            self._sync_pro_pill()
+            self.clear_account_view()
 
 
             self.activation.show_signed_out(detail or "")
@@ -933,6 +955,34 @@ class _ChatPanelLayout:
     def add_context_chip(self, chip: dict) -> None:
 
         self.composer.add_chip(chip)
+
+    def prefill_handoff_prompt(self, text: str) -> bool:
+
+
+
+
+        from ..agent.controller_projects import sanitize_handoff_prompt
+
+        clean = sanitize_handoff_prompt(text)
+        if not clean:
+            return False
+        if self.composer.text().strip():
+            return False
+        self.composer.set_text(clean)
+        hint = getattr(self.composer, "show_hint", None)
+        if callable(hint):
+            hint(self.tr("Prompt loaded from project file. Review and press Enter to run."))
+        return True
+
+    def move_feedback_to_chat(self, text: str) -> None:
+
+        clean = str(text or "").strip()
+        if not clean:
+            return
+        self.composer.add_prompt(clean)
+        focus = getattr(self.composer, "focus_input", None)
+        if callable(focus):
+            focus()
 
     def set_pairing_state(self, waiting: bool, code: str = "", url: str = "") -> None:
 

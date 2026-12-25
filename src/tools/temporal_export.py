@@ -33,7 +33,6 @@ import time
 import uuid
 
 from qgis.core import (
-    QgsApplication,
     QgsExpressionContext,
     QgsExpressionContextUtils,
     QgsMapRendererTask,
@@ -49,9 +48,10 @@ from ..core.host_platform import remove_quietly, retry_file_op
 from ..core.layer_release import PROCESSING_TASKS, sweep_consumed_tasks
 from ..core.logger import log_warning
 from ..core.qt_compat import qt_deleted
+from ..core.task_start import add_task
 from ..core.tool_registry import coded_fact, tool_error
 from .advanced_render import _apply_quality_flags, _prepare_frame_folder, _safe_frame_prefix
-from .processing_run import _POLL_INTERVAL_S
+from .processing_run import _POLL_INTERVAL_S, _after_task
 from .temporal_time import _DAY_MS, _canvas_and_controller, _fmt, _moment, _navigation_mode
 
 TOOL = "export_animation_frames"
@@ -319,7 +319,7 @@ class FrameExport:
 
     def advance(self) -> None:
 
-        if self._advancing:
+        if self._advancing or self.entry.get("between_tasks"):
             return
         self._advancing = True
         try:
@@ -375,7 +375,8 @@ class FrameExport:
             terminated.connect(lambda: self._ended(item, False))
         self.current = item
         self.entry["task"] = task
-        QgsApplication.taskManager().addTask(task)
+        if add_task(task) == 0:
+            self._ended(item, False)
         self.longest_start_ms = max(self.longest_start_ms, 1000 * (time.perf_counter() - started))
 
     def _ended(self, item: dict, ok: bool) -> None:
@@ -390,7 +391,12 @@ class FrameExport:
             return
         try:
             self._settled(item, ok)
-            self.advance()
+            if self.entry["status"] == "running":
+                if self.pending:
+
+                    _after_task(self.task_id, self.advance)
+                else:
+                    self._finish("complete")
         except Exception as exc:  # noqa: BLE001
             log_warning(f"{TOOL}: frame {item['frame']}: {exc}")
             self.error = f"Frame {item['frame']}: {exc}"[:300]

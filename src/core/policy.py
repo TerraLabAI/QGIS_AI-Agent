@@ -19,7 +19,7 @@ import time
 import uuid
 import zipfile
 
-from .host_platform import retry_file_op
+from .host_platform import IS_WINDOWS, retry_file_op
 from .logger import log, log_warning
 
 
@@ -90,12 +90,17 @@ MAX_LIST_CHARS = 8_000
 _ENSURE_LOCK = threading.Lock()
 
 
+
+
+PRIVATE_DIR_MODE = 0o777 if IS_WINDOWS else 0o700
+
+
 def _ensure_dir(path: str) -> None:
     if os.path.isdir(path):
         return
     with _ENSURE_LOCK:
         try:
-            os.makedirs(path, mode=0o700, exist_ok=True)
+            os.makedirs(path, mode=PRIVATE_DIR_MODE, exist_ok=True)
             return
         except FileExistsError:
             if os.path.isdir(path):
@@ -103,6 +108,12 @@ def _ensure_dir(path: str) -> None:
 
 
 
+            if not os.path.lexists(path):
+
+                raise OSError(
+                    f"This Windows account may not open {os.path.dirname(path)}, the AI agent's working folder: it "
+                    "was made while QGIS ran as administrator. Rename that folder in File Explorer, then try again."
+                ) from None
             if os.path.lexists(path) and not os.path.isdir(path):
                 displaced = f"{path}.file-{uuid.uuid4().hex[:8]}"
                 try:
@@ -121,7 +132,7 @@ def _ensure_dir(path: str) -> None:
                             pass
                     else:
                         raise
-            retry_file_op(lambda: os.makedirs(path, mode=0o700, exist_ok=True))
+            retry_file_op(lambda: os.makedirs(path, mode=PRIVATE_DIR_MODE, exist_ok=True))
 
 
 def _managed_directories() -> tuple[str, ...]:
@@ -151,7 +162,7 @@ def ensure_agent_directories():
 def create_managed_temp_dir(prefix: str = "job") -> str:
     ensure_agent_directories()
     directory = os.path.join(AGENT_TMP_DIR, f"{prefix}-{uuid.uuid4().hex[:12]}")
-    os.makedirs(directory, mode=0o700, exist_ok=False)
+    os.makedirs(directory, mode=PRIVATE_DIR_MODE, exist_ok=False)
     return directory
 
 

@@ -73,7 +73,7 @@ _SIMPLE_ROLES = ("user", "tool", "plan", "permission", "error", "summary")
 def _replay_simple(panel, m: dict, role: str, run_id: str, resendable=None) -> None:
     if role == "user":
         bubble = UserBubble(str(m.get("text") or ""), m.get("chips") or [], m.get("attachments") or [],
-                            selection=m.get("selection"))
+                            selection=m.get("selection"), sent_at=str(m.get("ts") or ""))
         bubble.run_id = run_id
         panel._add_user(bubble)
     elif role == "tool":
@@ -201,7 +201,7 @@ def _replay_compaction(panel, run_id: str) -> None:
 
 
 def _replay_steer(panel, steer: dict) -> None:
-    panel._add(UserBubble(str(steer.get("text") or ""), [], []), animate=False)
+    panel._add(UserBubble(str(steer.get("text") or ""), [], [], sent_at=str(steer.get("ts") or "")), animate=False)
 
 
 def _agent_answer(panel, m: dict, run_id: str) -> None:

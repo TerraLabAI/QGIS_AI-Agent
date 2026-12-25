@@ -24,7 +24,6 @@ from __future__ import annotations
 import os
 import re
 import uuid
-from urllib.parse import quote
 
 from qgis.core import (
     Qgis,
@@ -40,8 +39,9 @@ from qgis.core import (
 from qgis.PyQt.QtXml import QDomDocument
 
 from ..core import net, tuning
-from ..core.background import heartbeat, run_on_main_thread
-from ..core.host_platform import release_pooled_handles, remove_quietly, retry_file_op
+from ..core.background import heartbeat, run_in_steps, run_on_main_thread, still_awaited
+from ..core.file_opens import create_geopackage, create_writer
+from ..core.host_platform import IS_WINDOWS, release_pooled_handles, remove_quietly, retry_file_op
 from ..core.layer_order import blocks_write, write_blocked_by
 from ..core.logger import log_warning
 from ..core.output_paths import free_name, safe_file_name
@@ -200,7 +200,7 @@ def _write_table(stage: str, entry: dict, transform, first: bool, cancelled) -> 
     if has_fid and not entry["keep_fid"]:
 
         options.layerOptions = ["FID=pkg_fid"]
-    writer = QgsVectorFileWriter.create(stage, entry["fields"], entry["wkb"], entry["crs"], transform, options)
+    writer = create_writer(stage, entry["fields"], entry["wkb"], entry["crs"], transform, options)
     try:
         if writer.hasError() != QgsVectorFileWriter.WriterError.NoError:
             return writer.errorMessage() or "the table could not be created"
@@ -241,14 +241,17 @@ def _write_raster(stage: str, entry: dict, cancelled) -> str:
 def _copy_beside(entry: dict, beside: str, cancelled, made: list) -> str:
 
     source = entry["path"]
-    target = os.path.join(beside, os.path.basename(source))
+
+
+    target = free_name(os.path.join(beside, os.path.basename(source)))
     _copy(source, target, cancelled, made)
     folder, base = os.path.split(source)
-    stem = os.path.splitext(base)[0]
+    stem, new_stem = os.path.splitext(base)[0], os.path.splitext(target)[0]
     for suffix in _SIDECARS:
-        for sidecar in (source + suffix, os.path.join(folder, stem + suffix)):
-            if os.path.isfile(sidecar) and not os.path.exists(os.path.join(beside, os.path.basename(sidecar))):
-                _copy(sidecar, os.path.join(beside, os.path.basename(sidecar)), cancelled, made)
+        for sidecar, copy in ((source + suffix, target + suffix),
+                              (os.path.join(folder, stem + suffix), new_stem + suffix)):
+            if os.path.isfile(sidecar) and not os.path.exists(copy):
+                _copy(sidecar, copy, cancelled, made)
     return target
 
 
@@ -279,9 +282,7 @@ def write(snap: dict, cancelled) -> dict:
                 written[entry["id"]] = "raster_beside"
         if not os.path.exists(stage):
 
-            from osgeo import ogr
-
-            created = ogr.GetDriverByName("GPKG").CreateDataSource(stage)
+            created = create_geopackage(stage)
             created = None  # noqa: F841
         retry_file_op(os.replace, stage, snap["output"])
     except BaseException:
@@ -290,6 +291,28 @@ def write(snap: dict, cancelled) -> dict:
             remove_quietly(path)
         raise
     return written
+
+
+def _project_uri(output: str, name: str) -> str:
+
+
+
+
+
+
+    from qgis.PyQt.QtCore import QUrl, QUrlQuery
+
+    if output.startswith(("//", "\\\\")):
+        output = output.replace("/", "\\")
+    elif IS_WINDOWS:
+        output = output.replace("\\", "/")
+    url = QUrl()
+    url.setScheme("geopackage")
+    url.setPath(output)
+    query = QUrlQuery()
+    query.addQueryItem("projectName", name)
+    url.setQuery(query)
+    return bytes(url.toEncoded()).decode("utf-8")
 
 
 def _layer_element(layer, entry: dict, output: str):
@@ -396,8 +419,11 @@ def _copy_extras(live, package) -> list:
     return missed
 
 
-def finish(snap: dict, written: dict) -> dict:
+def finish(snap: dict, written: dict):
 
+
+    if not still_awaited():
+        raise InterruptedError("Project packaging was cancelled before its project was written")
     live = QgsProject.instance()
     output = snap["output"]
     package = QgsProject()
@@ -408,6 +434,7 @@ def finish(snap: dict, written: dict) -> dict:
         _copy_project_settings(live, package)
         styles = 0
         for entry in snap["plan"]:
+            yield
             layer = live.mapLayer(entry["id"])
             if layer is None:
                 left_out.append(f"layer {entry['name']} (no longer in the project)")
@@ -434,13 +461,14 @@ def finish(snap: dict, written: dict) -> dict:
                     styles += 1
                 except Exception as exc:  # noqa: BLE001
                     log_warning(f"package_project: style of {layer.name()} not stored: {exc}")
+        yield
         for copied in added:
             copied.resolveReferences(package)
         _copy_tree(live, package)
 
         missed = left_out + _copy_extras(live, package)
         package.setPresetHomePath("")
-        uri = f"geopackage:{output}?projectName={quote(snap['name'])}"
+        uri = _project_uri(output, snap["name"])
         if not package.write(uri):
             return tool_error(f"QGIS could not store the project in {output}: {package.error()}")
     finally:
@@ -492,6 +520,6 @@ def package(args: dict) -> dict:
         written = write(snap, net.current_cancel_check())
         for entry in snap["plan"]:
             entry.pop("source", None)
-        return run_on_main_thread(finish, snap, written, timeout=120)
+        return run_in_steps(finish(snap, written))
     except InterruptedError:
         return cancelled_answer

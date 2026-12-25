@@ -13,6 +13,8 @@ import sys
 from array import array
 from itertools import chain
 
+from qgis.PyQt.QtCore import QCoreApplication
+
 from ..core import limits
 from ..core.background import BREATHE_EVERY, breathe, gc_paused
 from ..core.crs_ref import osr_wgs84
@@ -32,6 +34,16 @@ from .data_outline import _ring_contains, _ring_index, _ring_index_contains
 
 _LIFTED_CHECK_EVERY = 2000
 _LIFTED_FAMILIES = ("points", "lines", "polygons")
+
+
+def tr(text: str) -> str:
+    return QCoreApplication.translate("DataOsmGeometry", text)
+
+
+def family_layer_name(name: str, family: str) -> str:
+
+    word = {"points": tr("points"), "lines": tr("lines"), "polygons": tr("polygons")}.get(family, family)
+    return f"{name} {word}"
 
 
 
@@ -760,12 +772,6 @@ def _member_ref(member: dict):
 
     ref = member.get("ref")
     return None if isinstance(ref, (list, dict)) else ref
-
-
-def _real_point(lon, lat) -> bool:
-
-    return (type(lon) in (int, float) and type(lat) in (int, float)
-            and abs(lon) != _INF and abs(lat) != _INF and lon == lon and lat == lat)
 
 
 def _osm_way_coords(el: dict, nodes: dict) -> list:

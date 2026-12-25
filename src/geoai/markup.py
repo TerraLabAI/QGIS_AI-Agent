@@ -28,6 +28,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.background import run_on_main_thread
+from ..core.i18n import layout_direction
 from ..ui.card_controls import _BTN_GHOST_PILL, _BTN_PRIMARY_PILL, _pill
 from ..ui.font_scale import scale_px_length
 from ..ui.shared import QShortcut, paint_styled_ground, round_popup_corners, show_popped
@@ -575,6 +576,7 @@ class _ColourPopover(QFrame):
 
     def __init__(self, current: str, parent=None):
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.setLayoutDirection(layout_direction())
         round_popup_corners(self)
         self.setObjectName("markupColours")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -651,6 +653,7 @@ class MarkupDialog(QDialog):
 
     def __init__(self, picture: QImage, rings, marks: dict | None = None, parent=None, sources=()):
         super().__init__(parent)
+        self.setLayoutDirection(layout_direction())
         self.setWindowTitle(_tr("Edit before generating"))
         self.setObjectName("imageMarkup")
         self.setStyleSheet(f"QDialog#imageMarkup {{ background: {PAGE}; }}")

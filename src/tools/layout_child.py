@@ -17,6 +17,7 @@
 
 
 
+
 from __future__ import annotations
 
 import json
@@ -36,11 +37,15 @@ from ..core.policy import create_managed_temp_dir
 from ..core.snapshot_project import (
     _paths_absolute,
     _signals_blocked,
+    copy_due,
+    drop_copy,
     project_document,
     put_file_name,
-    write_document,
+    settle,
+    write_soon,
 )
-from .child_python import ended_without_result, python_for_child, start_refused
+from . import rows_file
+from .child_python import SpareChild, ended_without_result, python_for_child, start_refused
 from .child_python import environment as _environment
 
 PHASE_SUFFIX = ".phase"
@@ -49,7 +54,7 @@ _WORKER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 
 
-_PROVIDERS = frozenset({"ogr", "gdal", "delimitedtext", "spatialite", "gpx", "wms", "xyzvectortiles",
+_PROVIDERS = frozenset({"ogr", "gdal", "delimitedtext", "spatialite", "gpx", "wms", "arcgismapserver", "xyzvectortiles",
                         "arcgisvectortileservice", "mbtilesvectortiles", "vtpkvectortiles"})
 _FORMATS = frozenset({"pdf", "svg", "png", "jpg", "tif"})
 
@@ -61,7 +66,7 @@ COPY_FILE = "export.qgs"
 
 def _drawn_layers(layout) -> list | None:
 
-    from qgis.core import QgsLayoutItemMap
+    from qgis.core import QgsLayoutItemAttributeTable, QgsLayoutItemMap
 
     project = QgsProject.instance()
     layers: dict = {}
@@ -85,14 +90,70 @@ def _drawn_layers(layout) -> list | None:
         for layer in found:
             if layer is not None:
                 layers[layer.id()] = layer
+
+    for table in layout.multiFrames():
+        if isinstance(table, QgsLayoutItemAttributeTable):
+            layer = table.vectorLayer()
+            if layer is not None:
+                layers[layer.id()] = layer
     return list(layers.values())
+
+
+
+
+
+_MEMORY: dict[str, dict] = {}
+
+
+_UNDRAWN_MEMORY_ROWS = 200_000
+
+
+def _memory_rows() -> dict:
+
+    from qgis.core import QgsVectorLayer
+
+    return {layer_id: rows_file.of(layer) if rows_file.fits(layer) else None
+            for layer_id, layer in QgsProject.instance().mapLayers().items()
+            if isinstance(layer, QgsVectorLayer) and layer.providerType() == "memory"}
+
+
+def _store_memory(job: dict, stopped) -> str:
+
+
+    held = _MEMORY.get(job["project_path"]) or {}
+    keep = job.get("keep_layers")
+    folder = os.path.dirname(job["project_path"])
+    stored, unwritten = {}, []
+    for number, (layer_id, item) in enumerate(list(held.items())):
+        drawn = keep is None or layer_id in keep
+        if item is None:
+            if drawn and keep is not None:
+                return "a memory layer of the page has no file form"
+            continue
+        if isinstance(item, dict):
+            if not drawn and item["count"] > _UNDRAWN_MEMORY_ROWS:
+                unwritten.append(layer_id)
+                continue
+            path = os.path.join(folder, f"m{number}.gpkg")
+            why = rows_file.write(item, path, stopped)
+            if why:
+                return f"a memory layer could not be written beside the copy: {why[:200]}"
+            held[layer_id] = item = path
+        stored[layer_id] = f"{item}|layername=rows"
+    if stored or unwritten:
+        job["stored"], job["unwritten"] = stored, unwritten
+    return ""
 
 
 def _travels(layer) -> bool:
 
-    from qgis.core import QgsVectorLayer
+    from qgis.core import QgsAnnotationLayer, QgsVectorLayer
 
     try:
+        if isinstance(layer, QgsAnnotationLayer):
+            return True
+        if isinstance(layer, QgsVectorLayer) and layer.providerType() == "memory":
+            return layer.auxiliaryLayer() is None and rows_file.fits(layer)
         if not layer.isValid() or layer.providerType() not in _PROVIDERS:
             return False
         source = str(layer.source() or "")
@@ -124,13 +185,6 @@ def _why_not_common(layout) -> str:
     for layer in layers:
         if not _travels(layer):
             return f"layer {layer.name()}"
-    from qgis.core import QgsLayoutItemAttributeTable
-
-    for item in layout.items():
-        if isinstance(item, QgsLayoutItemAttributeTable):
-            table_layer = item.vectorLayer()
-            if table_layer is not None and not _travels(table_layer):
-                return f"layer {table_layer.name()}"
     gone = write_blocked_by(QgsProject.instance())
     if gone is not None:
         return f"layer {gone.name()} lost its file, so the copy cannot be written"
@@ -197,7 +251,7 @@ def keep_layers(layout) -> list | None:
 
 
 def _needed_layers(layout) -> list | None:
-    from qgis.core import QgsLayoutItemAttributeTable, QgsLayoutItemLegend, QgsVectorLayer
+    from qgis.core import QgsLayoutItemLegend, QgsVectorLayer
 
     from .layout_reads import legend_auto_updates
 
@@ -205,11 +259,7 @@ def _needed_layers(layout) -> list | None:
     if drawn is None:
         return None
     for item in layout.items():
-        if isinstance(item, QgsLayoutItemAttributeTable):
-            table_layer = item.vectorLayer()
-            if table_layer is not None:
-                drawn.append(table_layer)
-        elif isinstance(item, QgsLayoutItemLegend) and legend_auto_updates(item) \
+        if isinstance(item, QgsLayoutItemLegend) and legend_auto_updates(item) \
                 and not item.legendFilterByMapEnabled():
             return None
     atlas_fn = getattr(layout, "atlas", None)
@@ -255,6 +305,7 @@ def write_copy() -> str:
 
 
 
+
     project = QgsProject.instance()
     refusal = write_refusal(project)
     if refusal:
@@ -266,12 +317,13 @@ def write_copy() -> str:
     try:
         with _signals_blocked(project), _paths_absolute(project):
             try:
-                doc = project_document(project, path)
-                if doc is not None:
-                    write_document(doc, path)
+                held = [project_document(project, path)]
+                if held[0] is not None:
+                    write_soon(held, path)
                     ok = True
             except Exception as exc:  # noqa: BLE001
                 log_warning(f"layout copy not taken from document, saved by QGIS instead: {exc}")
+                drop_copy(path)
                 remove_quietly(path + "~")
                 if os.path.isdir(path):
                     try:
@@ -289,6 +341,9 @@ def write_copy() -> str:
     if not ok:
         remove_tree(folder)
         raise OSError(project.error() or "QGIS gave no reason")
+    for old in [copy for copy in _MEMORY if not os.path.exists(copy) and not copy_due(copy)]:
+        del _MEMORY[old]
+    _MEMORY[path] = _memory_rows()
     return path
 
 
@@ -317,9 +372,9 @@ def settings() -> dict:
 
 
 SPARE_IDLE_S = 86_400.0
-_SPARE: list = []
-_SPARE_LOCK = threading.Lock()
+_CHILD = SpareChild("ai-agent-layout-spare")
 _SPARE_OFF = [False]
+
 
 
 
@@ -339,27 +394,26 @@ def _spare_key(python: str) -> str:
     return json.dumps([python, sorted(_environment(python, "<work>").items())])
 
 
-def _start_spare(python: str) -> None:
-
-    if _SPARE_OFF[0]:
-        return
-    with _SPARE_LOCK:
-        if _SPARE:
-            return
+def _start_spare_soon(python: str, generation=None) -> None:
+    def create(ticket):
+        if _SPARE_OFF[0]:
+            return None
+        interpreter = python or python_for_child()
+        if not interpreter or ticket is not _CHILD.generation:
+            return None
+        key = _spare_key(interpreter)
         folder = create_managed_temp_dir("layout-spare-")
         try:
             with open(os.path.join(folder, "worker.log"), "wb") as log_handle:
                 process = subprocess.Popen(  # nosec B603
-                    [python, "-s", _WORKER, "--spare"], cwd=folder, env=_environment(python, folder),
+                    [interpreter, "-s", _WORKER, "--spare"], cwd=folder, env=_environment(interpreter, folder),
                     stdin=subprocess.PIPE, stdout=log_handle, stderr=subprocess.STDOUT, **_spawn_kwargs())
         except OSError:
             remove_tree(folder)
-            return
-        _SPARE.append((process, folder, _spare_key(python), time.monotonic()))
+            return None
+        return process, folder, key, time.monotonic()
 
-
-def _start_spare_soon(python: str) -> None:
-    threading.Thread(target=_start_spare, args=(python,), name="ai-agent-layout-spare", daemon=True).start()
+    _CHILD.start(create, _end, generation=generation)
 
 
 def warm_spare() -> None:
@@ -372,42 +426,55 @@ def warm_spare() -> None:
             return
     except Exception:  # nosec B110
         return
-    with _SPARE_LOCK:
-        if _SPARE:
-            return
-    python = python_for_child()
-    if python:
-        _start_spare_soon(python)
+    _start_spare_soon("")
 
 
-def _end(process, folder: str) -> None:
+def _stop_child(process) -> bool:
 
+    try:
+        process.kill()
+        process.wait(timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return process.poll() is not None
+    return True
+
+
+def _end(process, folder: str, *, wait: bool = True) -> None:
+
+    try:
+        process.stdin.close()
+    except (OSError, ValueError):
+        pass
+    if not wait:
+        return
     if process.poll() is None:
         try:
-            process.stdin.close()
-        except OSError:
-            pass
-        try:
             process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
-    remove_tree(folder)
+        except (OSError, subprocess.TimeoutExpired):
+            if not _stop_child(process):
+                return
+    if process.poll() is not None:
+        remove_tree(folder)
 
 
 def _end_soon(process, folder: str) -> None:
-    threading.Thread(target=_end, args=(process, folder), name="ai-agent-layout-spare-end", daemon=True).start()
+    try:
+        threading.Thread(target=_end, args=(process, folder), name="ai-agent-layout-spare-end", daemon=True).start()
+    except (RuntimeError, OSError):
+
+        _end(process, folder, wait=False)
 
 
-def _take_spare(python: str):
+def _take_spare(python: str, generation=None):
 
-    with _SPARE_LOCK:
-        if not _SPARE:
-            return None
-        process, folder, key, started = _SPARE.pop()
+    spare = _CHILD.take(generation=generation)
+    if spare is None:
+        return None
+    process, folder, key, started = spare
     if process.poll() is not None:
 
         _SPARE_OFF[0] = True
-        remove_tree(folder)
+        _end(process, folder)
         return None
     idle_s = tuning.threshold("layout_spare_idle_s", SPARE_IDLE_S, 0.0, SPARE_IDLE_S)
     if time.monotonic() - started > idle_s or key != _spare_key(python):
@@ -418,28 +485,59 @@ def _take_spare(python: str):
 
 def shutdown() -> None:
 
-    with _SPARE_LOCK:
-        held = list(_SPARE)
-        _SPARE.clear()
-    for process, folder, _key, _started in held:
-        _end_soon(process, folder)
+    spare = _CHILD.take(shutdown=True)
+    if spare is not None:
+        _end_soon(spare[0], spare[1])
+
+
+def _phase_of(status_path: str) -> str:
+
+    try:
+        with open(status_path + PHASE_SUFFIX, encoding="utf-8") as handle:
+            return handle.read().strip() or "start"
+    except OSError:
+        return "start"
+
+
+def _failed_before_page(why: str) -> None:
+
+
+    _FAILED_BEFORE_PAGE[0] += 1
+    if _FAILED_BEFORE_PAGE[0] >= _OFF_AFTER:
+        _SPARE_OFF[0] = True
+        log_warning(f"Pages are drawn in this QGIS from now on: the separate QGIS failed "
+                    f"{_FAILED_BEFORE_PAGE[0]} times before a page ({why[:200]})")
 
 
 def run(job: dict, stopped, budget_s: float) -> dict:
 
 
+    generation = _CHILD.generation
     started = time.monotonic()
     python = python_for_child()
     folder = os.path.dirname(job["project_path"])
-    job_path, status_path, log_path = (os.path.join(folder, name) for name in ("job.json", "status.json",
-                                                                               "worker.log"))
+    settle(job["project_path"])
+    if copy_due(job["project_path"]):
+        drop_copy(job["project_path"])
+        return {"ok": False, "error": "the disk refused the project copy",
+                "wall_s": round(time.monotonic() - started, 2)}
+    why = _store_memory(job, stopped)
+    if why:
+        return {"ok": False, "stopped": bool(stopped is not None and stopped()), "error": why,
+                "wall_s": round(time.monotonic() - started, 2)}
+    rows_s = round(time.monotonic() - started, 2)
+    started = time.monotonic()
+
+
+    request = os.path.join(folder, uuid.uuid4().hex[:12])
+    job_path, status_path, log_path = request + ".job", request + ".json", request + ".log"
 
     held = {key: job["settings"].pop(key) for key in SECRET_SETTINGS if key in job.get("settings", {})}
     job["gdal"] = vsi.child_options()
     with open(job_path, "w", encoding="utf-8") as handle:
         json.dump(job, handle, ensure_ascii=False)
     process, spare_folder = None, ""
-    spare = _take_spare(python)
+    spare = _take_spare(python, generation)
     if spare is not None:
         process, spare_folder = spare
         try:
@@ -450,6 +548,9 @@ def run(job: dict, stopped, budget_s: float) -> dict:
         except OSError:
             _end_soon(process, spare_folder)
             process, spare_folder = None, ""
+        except (ValueError, TypeError):
+            _end_soon(process, spare_folder)
+            raise
     if process is None:
         environment = _environment(python, folder)
         if held:
@@ -463,35 +564,34 @@ def run(job: dict, stopped, budget_s: float) -> dict:
             except OSError as exc:
 
                 return {"ok": False, "error": start_refused(exc), "wall_s": round(time.monotonic() - started, 2)}
-    _start_spare_soon(python)
+    _start_spare_soon(python, generation)
     try:
         while process.poll() is None:
 
 
             if os.path.exists(status_path):
                 break
-            if (stopped is not None and stopped()) or time.monotonic() - started > budget_s:
-                process.kill()
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
+            was_stopped = bool(stopped is not None and stopped())
+            if was_stopped or time.monotonic() - started > budget_s:
+                _stop_child(process)
+                phase = _phase_of(status_path)
+                if not was_stopped and phase != "draw":
 
 
 
-                    pass
-                was_stopped = bool(stopped is not None and stopped())
-                return {"ok": False, "stopped": was_stopped, "timed_out": not was_stopped,
+                    _failed_before_page(f"no page after {budget_s:.0f} s, phase {phase}")
+                return {"ok": False, "stopped": was_stopped, "timed_out": not was_stopped, "phase": phase,
                         "error": "stopped" if was_stopped
                         else f"no page after {budget_s:.0f} s", "wall_s": round(time.monotonic() - started, 2)}
             time.sleep(_POLL_S)
-        try:
-            with open(status_path + PHASE_SUFFIX, encoding="utf-8") as handle:
-                phase = handle.read().strip() or "start"
-        except OSError:
-            phase = "start"
+        phase = _phase_of(status_path)
         try:
             with open(status_path, encoding="utf-8") as handle:
                 report = json.load(handle)
+                if not isinstance(report, dict) or type(report.get("ok")) is not bool:
+                    raise ValueError("Invalid layout worker status")
+                if report["ok"] and not job.get("page_image") and type(report.get("result")) is not int:
+                    raise ValueError("Missing layout export result")
         except (OSError, ValueError):
             rc = process.returncode
 
@@ -504,15 +604,13 @@ def run(job: dict, stopped, budget_s: float) -> dict:
         if report.get("ok"):
             _FAILED_BEFORE_PAGE[0] = 0
         elif ("exit_code" in report and phase != "draw") or ("trace" in report and phase == "start"):
-            _FAILED_BEFORE_PAGE[0] += 1
-            if _FAILED_BEFORE_PAGE[0] >= _OFF_AFTER:
-                _SPARE_OFF[0] = True
-                log_warning(f"Pages are drawn in this QGIS from now on: the separate QGIS failed "
-                            f"{_FAILED_BEFORE_PAGE[0]} times before a page ({str(report.get('error'))[:200]})")
+            _failed_before_page(str(report.get("error")))
     finally:
         if spare_folder:
             _end_soon(process, spare_folder)
     report["wall_s"] = round(time.monotonic() - started, 2)
+    if job.get("stored"):
+        report["rows_s"] = rows_s
     report["spare"] = bool(spare_folder)
     return report
 
@@ -527,21 +625,30 @@ def put_in_place(staged: str, output_path: str) -> str:
     import errno
     import shutil
 
-
-    near = os.path.join(os.path.dirname(output_path) or ".", f".{uuid.uuid4().hex[:8]}.part")
+    near = None
+    moved = False
     try:
         try:
             retry_file_op(os.replace, staged, output_path)
+            moved = True
             return "renamed"
         except OSError as exc:
             if exc.errno != errno.EXDEV and getattr(exc, "winerror", None) != 17:
                 raise
+            import tempfile
+
+
+            fd, near = tempfile.mkstemp(prefix=".", suffix=".part", dir=os.path.dirname(output_path) or ".")
+            os.close(fd)
             shutil.copyfile(staged, near)
             retry_file_op(os.replace, near, output_path)
+            near = None
             return "copied"
     except PermissionError:
         retry_file_op(shutil.copyfile, staged, output_path)
         return "written_in_place"
     finally:
-        remove_quietly(near)
-        remove_quietly(staged)
+        if near is not None:
+            remove_quietly(near)
+        if not moved:
+            remove_quietly(staged)

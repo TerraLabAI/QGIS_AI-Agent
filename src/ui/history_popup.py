@@ -35,12 +35,13 @@ from qgis.PyQt.QtCore import (
     QEvent,
     QLocale,
     QPoint,
+    QPointF,
     QRectF,
     Qt,
     QVariantAnimation,
     pyqtSignal,
 )
-from qgis.PyQt.QtGui import QBrush, QFont, QPainter
+from qgis.PyQt.QtGui import QBrush, QFont, QKeySequence, QMouseEvent, QPainter
 from qgis.PyQt.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -54,16 +55,17 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core import drafts
 from ..core.host_platform import prefers_reduced_motion
-from ..core.i18n import words_locale
+from ..core.i18n import layout_direction, words_locale
 from ..core.numbers import as_float
-from ..core.qt_compat import one_shot
+from ..core.qt_compat import event_global_pos, one_shot
 from ..core.settings import account_tag
+from ..core.thread_search import filter_threads
 from .card_base import on_screen
 from .cards_click import PressSurface
 from .confirm_dialog import ask_confirm
 from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
-from .shared import keep_on_screen, released_on, screen_area_at
+from .shared import SEARCH_HISTORY_KEYS, QShortcut, keep_on_screen, released_on, screen_area_at
 from .style import (
     CARD_PADDING,
     EASE_ENTER,
@@ -270,29 +272,21 @@ def _project_name(path: str) -> str:
     return str(path or "").replace("\\", "/").rstrip("/").split("/")[-1]
 
 
-def filter_threads(items: list, query: str) -> list:
-
-    query = (query or "").strip().lower()
-    if not query:
-        return list(items)
-    return [item for item in items if query in str(item.get("title") or "").lower()]
-
-
 def group_threads(items: list, current_project: str, now=None) -> list:
 
 
 
 
-    mine, others = [], []
+    today = now or datetime.now().astimezone().date()
+    bands = {band: [] for band in (BAND_TODAY, BAND_YESTERDAY, BAND_WEEK, BAND_MONTH, BAND_OLDER)}
+    others = []
     for item in items:
-        path = str(item.get("project_path") or "")
-        (mine if _same_project(path, current_project) else others).append(item)
-    sections = []
-    for band in (BAND_TODAY, BAND_YESTERDAY, BAND_WEEK, BAND_MONTH, BAND_OLDER):
-        rows = [i for i in mine
-                if date_band(str(i.get("updated_at") or i.get("updated_at_iso") or ""), now) == band]
-        if rows:
-            sections.append((band_label(band), rows))
+        if _same_project(str(item.get("project_path") or ""), current_project):
+            stamp = str(item.get("updated_at") or item.get("updated_at_iso") or "")
+            bands[date_band(stamp, today)].append(item)
+        else:
+            others.append(item)
+    sections = [(band_label(band), rows) for band, rows in bands.items() if rows]
     if others:
         sections.append((tr("Other projects"), others))
     return sections
@@ -447,6 +441,7 @@ class HistoryPopup(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
                          | Qt.WindowType.NoDropShadowWindowHint)
+        self.setLayoutDirection(layout_direction())
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setObjectName("historyPopupHost")
         self._threads: list = []
@@ -461,6 +456,7 @@ class HistoryPopup(QWidget):
 
         self._limit = _MAX_ROWS
         self._final = QPoint()
+        self._toggles: list = []
         self._query_timer = one_shot(self, self._rebuild, _QUERY_DEBOUNCE_MS)
 
         outer = QVBoxLayout(self)
@@ -516,7 +512,23 @@ class HistoryPopup(QWidget):
         self._pop.setEasingCurve(EASE_ENTER)
         self._pop.valueChanged.connect(self._on_pop)
         self._rise = _POP_RISE
+        self._search_shortcut = None
+        try:
+            shortcut = QShortcut(QKeySequence(SEARCH_HISTORY_KEYS), self)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(self.focus_search)
+            self._search_shortcut = shortcut
+        except (AttributeError, RuntimeError, TypeError):
+            self._search_shortcut = None
         self._rebuild()
+
+    def focus_search(self) -> None:
+
+        try:
+            self._search.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            self._search.selectAll()
+        except (AttributeError, RuntimeError):
+            pass
 
     def set_threads(self, items, current_project_path: str | None = None) -> None:
         self._threads = [i for i in (items or []) if isinstance(i, dict) and i.get("id")]
@@ -540,6 +552,49 @@ class HistoryPopup(QWidget):
 
     def threads(self) -> list:
         return list(self._threads)
+
+    def set_toggles(self, *widgets: QWidget) -> None:
+
+        self._toggles = [w for w in widgets if w is not None]
+
+    def _on_toggle(self, point: QPoint) -> bool:
+        return any(w.isVisible() and w.rect().contains(w.mapFromGlobal(point)) for w in self._toggles)
+
+    def mousePressEvent(self, event):  # noqa: N802
+
+
+
+
+
+
+
+
+
+
+        if self._frame.geometry().contains(event.pos()):
+            super().mousePressEvent(event)
+            return
+        point = event_global_pos(event)
+        on_toggle = self._on_toggle(point)
+        in_margin = self.rect().contains(event.pos())
+        self.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay, on_toggle)
+        event.accept()
+        self.close()
+        if in_margin and not on_toggle:
+            self._hand_press_on(point, event)
+
+    def _hand_press_on(self, point: QPoint, event) -> None:
+
+
+        window = self.parentWidget().window() if self.parentWidget() is not None else None
+        handle = window.windowHandle() if window is not None else None
+        local = window.mapFromGlobal(point) if window is not None else QPoint()
+        if handle is None or not window.rect().contains(local):
+            return
+        local = QPointF(local)
+        QCoreApplication.sendEvent(handle, QMouseEvent(
+            QEvent.Type.MouseButtonPress, local, local, QPointF(point),
+            event.button(), event.buttons(), event.modifiers()))
 
     def show_over(self, panel: QWidget) -> None:
 
@@ -638,7 +693,8 @@ class HistoryPopup(QWidget):
                      str(t.get("project_path") or ""),
                      str(t.get("updated_at") or t.get("updated_at_iso") or ""))
                      for t in self._threads),
-               self._current_project, self._current_thread, query, self._limit, frozenset(self._drafts))
+               self._current_project, self._current_thread, query, self._limit, frozenset(self._drafts),
+               datetime.now().date())
         if key == self._built_key and self._list.count():
             self._select(0 if query and self._rows else -1)
             return
@@ -737,8 +793,11 @@ class HistoryPopup(QWidget):
             self._selected = -1
             return
         index = max(-1, min(index, len(self._rows) - 1))
-        for i, row in enumerate(self._rows):
-            row.set_selected(i == index)
+        if index != self._selected:
+            if 0 <= self._selected < len(self._rows):
+                self._rows[self._selected].set_selected(False)
+            if index >= 0:
+                self._rows[index].set_selected(True)
         self._selected = index
         if index >= 0:
             self._scroll.ensureWidgetVisible(self._rows[index], 0, 4)
@@ -758,6 +817,10 @@ class HistoryPopup(QWidget):
     def eventFilter(self, watched, event):  # noqa: N802
         if watched is self._search and event.type() == QEvent.Type.KeyPress:
             key = event.key()
+            if self._query_timer.isActive() and key in (
+                    Qt.Key.Key_Down, Qt.Key.Key_Up, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self._query_timer.stop()
+                self._rebuild()
             if key == Qt.Key.Key_Down:
                 self._move(1)
                 return True
@@ -765,13 +828,6 @@ class HistoryPopup(QWidget):
                 self._move(-1)
                 return True
             if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-
-
-
-
-                if self._query_timer.isActive():
-                    self._query_timer.stop()
-                    self._rebuild()
                 self._activate()
                 return True
             if key == Qt.Key.Key_Escape:

@@ -104,6 +104,8 @@ def exists(entry: dict) -> bool:
 
 def bring_back(entry: dict) -> bool:
 
+    if isinstance(entry, dict) and entry.get("kind") == "layout":
+        return bool(layout_show.show(text_of(entry.get("name"))))
     if not exists(entry):
         return False
     iface = qgis_iface()
@@ -112,11 +114,6 @@ def bring_back(entry: dict) -> bool:
     kind, name = entry.get("kind"), text_of(entry.get("name"))
     try:
         project = QgsProject.instance()
-        if kind == "layout":
-            if not layout_show.show(name):
-
-                return iface.openLayoutDesigner(_layout(name)) is not None
-            return True
         if kind == "table":
             iface.showAttributeTable(project.mapLayer(text_of(entry.get("id"))))
             return True

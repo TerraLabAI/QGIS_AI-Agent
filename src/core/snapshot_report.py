@@ -24,7 +24,8 @@ def describe_diff(diff: dict) -> list:
     if not isinstance(diff, dict):
         return []
     lines = []
-    names = lambda items: ", ".join(str(i.get("name") or i.get("id") or "?") for i in items)  # noqa: E731
+    def names(items) -> str:
+        return ", ".join(str(i.get("name") or i.get("id") or "?") for i in items)
     added = diff.get("layers_added") or []
     if added:
         lines.append(f"{len(added)} layer{'s' if len(added) > 1 else ''} added: {names(added)}")
@@ -120,6 +121,7 @@ def _whole(value) -> int | None:
 
 
 def run_change_items(report, touched=None, answer: str = "") -> dict:
+
 
 
 
@@ -270,6 +272,7 @@ def _project_crs_change(entry) -> dict:
 
 _TRANSFORMATION_TEXT = ("layer", "from", "from_name", "to", "to_name", "operation")
 _TRANSFORMATION_NUMBERS = ("accuracy_m", "best_accuracy_m", "candidates")
+_TRANSFORMATION_FLAGS = ("is_ballpark", "missing_grid")
 
 
 def _transformation(entry: dict) -> dict:
@@ -281,6 +284,15 @@ def _transformation(entry: dict) -> dict:
         value = entry.get(key)
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             out[key] = value
+    for key in _TRANSFORMATION_FLAGS:
+        value = entry.get(key)
+        if isinstance(value, bool):
+            out[key] = value
+    grids = entry.get("missing_grids")
+    if isinstance(grids, list):
+        clean_grids = [str(g).strip() for g in grids if isinstance(g, str) and g.strip()]
+        if clean_grids:
+            out["missing_grids"] = clean_grids
     return out
 
 
@@ -298,7 +310,7 @@ def _made_object(entry: dict) -> dict:
     return out
 
 
-_MADE_KEYS = frozenset({"kind", "exists", "size_bytes", "written"})
+_MADE_KEYS = frozenset({"kind", "exists", "size_bytes", "written", "copy_of"})
 
 
 def _made_file(entry: dict) -> dict:

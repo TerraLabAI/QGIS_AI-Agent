@@ -60,7 +60,7 @@ from .settings_pages import (
     Switch,
     nav_qss,
 )
-from .shared import format_reset_date, released_on
+from .shared import format_reset_date, icon_after_words, released_on
 from .style import (
     CARD_PADDING,
     DARK_UI,
@@ -82,7 +82,7 @@ from .style import (
     keyboard_ring,
 )
 from .trace_tools import feature_look, tag_tile
-from .widgets import ElidedLabel, placeholder_ink
+from .widgets import ElidedLabel, placeholder_ink, start_at_reading_edge
 
 T = tokens.DARK if DARK_UI else tokens.LIGHT
 TAGS = tokens.TAGS_DARK if DARK_UI else tokens.TAGS_LIGHT
@@ -97,7 +97,7 @@ _INFO_PAGES = ("general", "usage", "privacy", "account")
 
 _PEEK_ROOM_PX = 34
 _PEEK_PAGES = ("account", "privacy")
-_EXTRAS = ("shortcuts", "learn", "contact", "sources")
+_EXTRAS = ("shortcuts", "learn", "contact", "skills", "sources")
 _NAV = (("general", "personalization", "tools"),
         ("usage", "account", "privacy"), _EXTRAS)
 
@@ -231,9 +231,10 @@ class ShellMixin:
             if block_index:
                 self._add_separator()
             for key in block:
-                if key in ("sources", "contact"):
-                    glyph, label = (("lu.globe", self.tr("Data sources")) if key == "sources"
-                                    else ("lu.message-circle", self.tr("Contact us")))
+                if key in ("skills", "sources", "contact"):
+                    glyph, label = {"skills": ("lu.scroll-text", self.tr("Skills")),
+                                    "sources": ("lu.globe", self.tr("Data sources")),
+                                    "contact": ("lu.message-circle", self.tr("Contact us"))}[key]
                     self._add_action(glyph, label, key)
                     self._nav.item(self._nav.count() - 1).setSizeHint(QSize(0, scale_px_length(_ITEM_H)))
                 elif key in built:
@@ -346,21 +347,13 @@ class ShellMixin:
 
     def _sync_context_upsell(self) -> None:
 
-
         button = getattr(self, "_context_upsell_btn", None)
         from ..core.qt_compat import qt_deleted
 
         if button is None or qt_deleted(button):
             return
-        moment = getattr(self, "_moment", "none")
-        if moment == "payment_failed":
-            from ..core.served_state import get_payment_failed, offer_text
-
-            declined = bool((get_payment_failed() or {}).get("declined"))
-            button.setText(offer_text("declined.button", self.tr("Try another card")) if declined
-                           else offer_text("plan.failed.button", self.tr("Update card")))
-        else:
-            button.setText(self._offer_words(moment))
+        self._shell_apply_plan(self._memory_locked())
+        button.setText(self._offer_words(getattr(self, "_moment", "none")))
 
     def _sync_upgrade_item(self) -> None:
 
@@ -376,7 +369,9 @@ class ShellMixin:
             words = self.tr("Try Pro free") if trial else self._offer_words(moment)
             self._upgrade_words.setText(words)
             item.setAccessibleName(words)
-        item.setVisible(offers and self._current_key() not in ("usage", "general", "account"))
+        key = self._current_key()
+        on_page = key in ("usage", "general", "account") or (key == "personalization" and self._memory_locked())
+        item.setVisible(offers and not on_page)
 
     def _build_shell_sidebar(self) -> QFrame:
         side = QFrame(self)
@@ -414,7 +409,7 @@ class ShellMixin:
         self._upgrade_item.setObjectName("shellUpgrade")
         self._upgrade_item.setStyleSheet(_UPGRADE_ROW_QSS)
         self._upgrade_item.setAccessibleName(self.tr("Upgrade to Pro"))
-        self._upgrade_item.clicked.connect(lambda _checked=False: self._on_upgrade("settings_nav"))
+        self._upgrade_item.clicked.connect(lambda _checked=False: self._on_upgrade("nav"))
         line = QHBoxLayout(self._upgrade_item)
         line.setContentsMargins(SPACE_CARD, SPACE_CARD, SPACE_CARD, SPACE_CARD)
         line.setSpacing(SPACE_CARD)
@@ -642,12 +637,19 @@ class ShellMixin:
         from ..core.served_state import get_payment_failed
 
         return moment(getattr(self, "offer_kind", "none"), plan.is_subscriber, left, limit,
-                      payment_failed=bool(get_payment_failed()), trial_ends_on=plan.trial_ends_on)
+                      payment_failed=not plan.is_subscriber and bool(get_payment_failed()),
+                      trial_ends_on=plan.trial_ends_on)
 
     def _offer_words(self, moment: str) -> str:
 
         from ..core.served_state import offer_text
 
+        if moment == "payment_failed":
+            from ..core.served_state import get_payment_failed
+            from .quota_card import payment_cta
+
+            issue = get_payment_failed() or {}
+            return payment_cta(issue.get("amount", ""), bool(issue.get("declined")))
         if moment == "trial" or (moment == "out" and getattr(self, "trial_offered", False)):
             days = getattr(self, "trial_days", 7)
             if days == 1:
@@ -666,6 +668,11 @@ class ShellMixin:
         excl = bool(price) and get_pro_price_excludes_tax()
         trial = moment == "trial" or (moment == "out" and getattr(self, "trial_offered", False))
         if trial:
+            from ..core.served_state import get_student_offer
+            from .quota_card import trial_reassurance
+
+            if (get_student_offer() or {}).get("applied"):
+                return trial_reassurance()
             if not price:
                 return self.tr("Cancel anytime before it ends.")
             if excl:
@@ -680,14 +687,6 @@ class ShellMixin:
         return ""
 
     def _plan_action(self, plan, parent: QWidget, surface: str, moment: str = "none") -> QPushButton:
-        if moment == "payment_failed":
-            from ..core.served_state import get_payment_failed, offer_text
-
-            declined = bool((get_payment_failed() or {}).get("declined"))
-            words = (offer_text("declined.button", self.tr("Try another card")) if declined
-                     else offer_text("plan.failed.button", self.tr("Update card")))
-
-            return self._btn(words, final.UPGRADE_QSS, lambda: self._on_upgrade(surface), parent)
         if plan.is_subscriber:
             from ..core.served_state import offer_text
 
@@ -738,7 +737,7 @@ class ShellMixin:
                     for spoken in (self.tr("Loading your plan..."), self.tr("Loading your tasks...")):
                         group.add_row(SkeletonRow(group, spoken))
                 else:
-                    retry = self._btn(self.tr("Retry"), GHOST_BTN_QSS, self._on_retry, group)
+                    retry = self._btn(self.tr("Retry"), GHOST_BTN_QSS, self.reload_account, group)
                     group.add_row(SettingRow(self.tr("Could not load your usage"),
                                              self.tr("Your tasks are counted on our side; nothing is lost."),
                                              retry, group))
@@ -753,7 +752,7 @@ class ShellMixin:
         if self._landing_pending:
             self._land("general" if subscriber else "usage")
         used = max(0, int(plan.used)) if plan.used is not None else None
-        limit = max(int(plan.limit), 1) if plan.limit is not None else None
+        limit = plan.limit if plan.limit and plan.limit > 0 else None
         self._usage_card_for(plan, plan_name, used, limit, format_reset_date(plan.reset_iso or ""))
         if upgraded:
             self._celebrate()
@@ -855,10 +854,10 @@ class ShellMixin:
         foot = QWidget(box)
         line = QHBoxLayout(foot)
         line.setContentsMargins(_ROW_PAD[0] + 4, SPACE_TIGHT, 0, 0)
-        details = self._btn(self.tr("Every task, day by day, on terra-lab.ai"), _LINK_BTN_QSS,
+        details = self._btn(self.tr("See usage") + " · terra-lab.ai", _LINK_BTN_QSS,
                             self._open_usage_details, foot)
         details.setIcon(icon_for(self, "lu.external-link", 11, QColor(_INK2)))
-        details.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        icon_after_words(details)
         line.addWidget(details)
         line.addStretch(1)
         self._usage_col.addWidget(foot)
@@ -988,9 +987,12 @@ class ShellMixin:
         mark.react("jump", 1.0)
 
     def _open_usage_details(self) -> None:
-        from ..core.served_state import build_utm_url
+        from ..core.served_state import get_dashboard_url
 
-        open_external_url(build_utm_url("/dashboard", "settings_usage"), parent=self)
+        if self.receivers(self.usage_details_requested):
+            self.usage_details_requested.emit()
+        else:
+            open_external_url(get_dashboard_url(), parent=self)
 
     def _build_tools_page(self):
         from .settings_tools import ToolsPage
@@ -1022,7 +1024,7 @@ class ShellMixin:
             note = plan_name
         else:
             used = max(0, int(plan.used)) if plan.used is not None else None
-            limit = max(int(plan.limit), 1) if plan.limit is not None else None
+            limit = plan.limit if plan.limit and plan.limit > 0 else None
             left = max(0, limit - used) if used is not None and limit is not None else None
             moment = self._plan_moment(plan, left, limit)
             go = self._plan_action(plan, who, "account", moment)
@@ -1328,7 +1330,7 @@ class ShellMixin:
     def _shell_apply_plan(self, locked: bool) -> None:
 
         self._context_group.setVisible(not locked)
-        self._context_upsell.setVisible(locked)
+        self._context_upsell.setVisible(locked and getattr(self, "_shell_subscriber", None) is False)
 
     def _shell_line(self, parent: QWidget, text: str, placeholder: str) -> QLineEdit:
         from ..core.profile import PROFILE_LINE_MAX_CHARS
@@ -1355,6 +1357,7 @@ class ShellMixin:
         edit.setStyleSheet(TEXTAREA_QSS)
         edit.setPlaceholderText(placeholder)
         placeholder_ink(edit)
+        start_at_reading_edge(edit)
         edit.setPlainText(text or "")
         edit.setFixedHeight(scale_px_length(_TEXT_BOX_H))
         edit.setTabChangesFocus(True)

@@ -24,8 +24,8 @@ import zlib
 
 from qgis.core import QgsProject, QgsVectorLayer
 
-from . import background, tuning
-from .host_platform import remove_quietly
+from . import background, file_opens, tuning
+from .host_platform import IS_WINDOWS, release_pooled_handles, remove_quietly, retry_file_op
 from .layer_order import is_web_service
 from .logger import log, log_warning
 from .net import current_cancel_check
@@ -69,6 +69,7 @@ MEMORY_COPY_LAYER = "features"
 MEMORY_COPY_FID = "ai_agent_snapshot_fid"
 MEMORY_COPY_WKB = "ai_agent_snapshot_wkb"
 _COPY_BATCH = 5_000
+_COPY_BATCH_BYTES = 8 * 1024 * 1024
 
 
 
@@ -169,7 +170,8 @@ class _StoredFieldsSource:
         request = QgsFeatureRequest(request) if request is not None else QgsFeatureRequest()
         stored = self._stored
         if request.flags() & enum_member(QgsFeatureRequest, "Flag", "SubsetOfAttributes"):
-            stored = [i for i in request.subsetOfAttributes() if i in set(stored)]
+            available = set(stored)
+            stored = [i for i in request.subsetOfAttributes() if i in available]
         return self._reader.getFeatures(request.setSubsetOfAttributes(stored))
 
 
@@ -193,11 +195,28 @@ def stored_features(layer, reader=None):
     return _StoredFieldsSource(reader, [i for i in range(fields.count()) if i not in virtual])
 
 
+def filtered_in_memory(layer) -> bool:
+
+
+
+    return layer.providerType() == "memory" and bool(layer.subsetString())
+
+
+def feature_source(layer):
+
+    from qgis.core import QgsFeatureRequest
+
+    source = file_opens.feature_source(layer)
+    if filtered_in_memory(layer):
+
+
+        source.getFeatures(QgsFeatureRequest().setNoAttributes().setLimit(1)).close()
+    return source
+
+
 def worker_source(layer):
 
-    from qgis.core import QgsVectorLayerFeatureSource
-
-    return stored_features(layer, QgsVectorLayerFeatureSource(layer))
+    return stored_features(layer, feature_source(layer))
 
 
 def _valid(layer) -> bool:
@@ -236,19 +255,36 @@ def is_copy_table(name) -> bool:
             and all(c in "0123456789abcdef" for c in name[2:]))
 
 
-def _content_digest(fields, features) -> bytes:
-
-    digest = hashlib.blake2b(digest_size=20)
-    for i in range(fields.count()):
-        field = fields.at(i)
-        digest.update(repr((field.name(), field.typeName())).encode("utf-8", "replace"))
-    for feature in features:
-        digest.update(repr((feature.id(), list(feature.attributes()))).encode("utf-8", "replace"))
-        digest.update(bytes(feature.geometry().asWkb()) if feature.hasGeometry() else b"\0")
-    return digest.digest()
+class _CopyDigest:
 
 
-def _compact_copy(base: str, target: str, keep: set) -> None:
+    def __init__(self, fields):
+        self._hash = hashlib.blake2b(digest_size=20)
+        try:
+            for i in range(fields.count()):
+                field = fields.at(i)
+                self._hash.update(repr((field.name(), field.typeName())).encode("utf-8", "replace"))
+        except Exception as exc:  # noqa: BLE001
+            self._disable(exc)
+
+    def _disable(self, exc):
+        self._hash = None
+        log_warning(f"Snapshot layer reuse disabled: {exc}")
+
+    def add(self, feature, wkb):
+        if self._hash is not None:
+            try:
+                self._hash.update(repr((feature.id(), feature.attributes())).encode("utf-8", "replace"))
+                self._hash.update(wkb if wkb is not None else b"\0")
+            except Exception as exc:  # noqa: BLE001
+                self._disable(exc)
+
+    def value(self):
+        return self._hash.digest() if self._hash is not None else None
+
+
+def _compact_copy(base: str, target: str, keep: dict[str, tuple[int, int]]) -> set[str]:
+
 
 
 
@@ -264,8 +300,16 @@ def _compact_copy(base: str, target: str, keep: set) -> None:
     db = sqlite3.connect(target, timeout=5.0)
     try:
         present = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        stale = [row[0] for row in db.execute("SELECT table_name FROM gpkg_contents")
-                 if is_copy_table(row[0]) and row[0] not in keep]
+        copies = {row[0] for row in db.execute("SELECT table_name FROM gpkg_contents") if is_copy_table(row[0])}
+        whole = set()
+        for table in copies.intersection(keep, present):
+            count, width = keep[table]
+            columns = {r[1] for r in db.execute(f'PRAGMA table_info("{table}")')}
+            if MEMORY_COPY_WKB not in columns or any(_copy_field_name(i) not in columns for i in range(width)):
+                continue
+            if db.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0] == count:  # nosec B608
+                whole.add(table)
+        stale = copies - whole
         for table in stale:
 
 
@@ -276,6 +320,7 @@ def _compact_copy(base: str, target: str, keep: set) -> None:
             if "sqlite_sequence" in present:
                 db.execute("DELETE FROM sqlite_sequence WHERE name = ?", (table,))
         db.commit()
+        return whole
     finally:
         db.close()
 
@@ -297,7 +342,23 @@ def _remove_copy(path: str) -> None:
         remove_quietly(path + suffix)
 
 
-def refill_from_copy(layer, path: str, table: str = MEMORY_COPY_LAYER) -> int:
+def _copy_batches(features):
+
+    batch = []
+    size = 0
+    for feature in features:
+        cost = feature.approximateMemoryUsage()
+        if batch and (len(batch) == _COPY_BATCH or size + cost > _COPY_BATCH_BYTES):
+            yield batch
+            batch = []
+            size = 0
+        batch.append(feature)
+        size += cost
+    if batch:
+        yield batch
+
+
+def refill_from_copy(layer, path: str, table: str = MEMORY_COPY_LAYER, *, expected: int | None = None) -> int:
 
 
 
@@ -307,48 +368,86 @@ def refill_from_copy(layer, path: str, table: str = MEMORY_COPY_LAYER) -> int:
 
 
 
-    from qgis.core import QgsFeature, QgsGeometry
+    with open_memory_copy(path, table) as source:
+        return refill_features(layer, source, expected=expected)
+
+
+@contextlib.contextmanager
+def open_memory_copy(path: str, table: str):
 
     source = QgsVectorLayer(f"{path}|layername={table}", "snapshot copy", "ogr")
     if not source.isValid():
         raise OSError(f"copy not readable: {os.path.basename(path)}")
+    try:
+        yield source
+    finally:
+        release_pooled_handles(source)
+
+
+def add_to_memory(provider, features) -> None:
+    answer = provider.addFeatures(features)
+    accepted = answer[0] if isinstance(answer, tuple) else answer
+    if accepted is False:
+        raise OSError("the memory provider refused the features")
+
+
+def refill_features(layer, source, positions=None, *, expected: int | None = None) -> int:
+
+    from qgis.core import QgsFields, QgsGeometry, QgsVariantUtils, QgsVectorLayerUtils
+
     provider = layer.dataProvider()
     fields = provider.fields()
     names = source.fields()
-    index = [names.indexFromName(_copy_field_name(i)) for i in range(fields.count())]
+    if positions is None:
+        positions = range(fields.count())
+    index = [names.indexFromName(_copy_field_name(i)) for i in positions]
+    if len(index) != fields.count() or any(j < 0 for j in index):
+        raise OSError("copy is missing attribute columns")
     wkb = names.indexFromName(MEMORY_COPY_WKB)
     if wkb < 0:
-        raise OSError(f"copy has no geometry column: {os.path.basename(path)}")
+        raise OSError("copy has no geometry column")
+
+
+
+    selected = QgsFields()
+    for j in index:
+        if not selected.append(names.at(j)):
+            raise OSError("copy has duplicate attribute columns")
+
+    def restored():
+        for feature in source.getFeatures():
+            blob = feature.attribute(wkb)
+            QgsVectorLayerUtils.matchAttributesToFields(feature, selected)
+            feature.setFields(fields, False)
+            if not QgsVariantUtils.isNull(blob):
+                geometry = QgsGeometry()
+                geometry.fromWkb(blob)
+                if geometry.isNull():
+                    raise OSError("the recovery copy contains an unreadable geometry")
+                feature.setGeometry(geometry)
+            yield feature
+
+    if not empty_memory_layer(layer):
+        raise OSError("the recovery destination must be an empty memory layer")
+    count = source.featureCount()
+    if count < 0 or (expected is not None and count != expected):
+        raise OSError("the recovery copy has the wrong number of features")
     added = 0
-    batch: list = []
+    try:
+        for batch in _copy_batches(restored()):
+            added += len(batch)
+            add_to_memory(provider, batch)
+            del batch
+        if added != count or held_features(layer) != added:
+            raise OSError("the recovery copy was not restored in full")
+    except Exception as exc:
 
-    def flush() -> None:
-        answer = provider.addFeatures(batch)
-        accepted = answer[0] if isinstance(answer, tuple) else answer
-        if accepted is False:
-            raise OSError("the memory provider refused the features")
-        batch.clear()
 
-    for feature in source.getFeatures():
-        attrs = feature.attributes()
-        out = QgsFeature(fields)
-        blob = attrs[wkb]
-        if blob:
-            geometry = QgsGeometry()
-            geometry.fromWkb(blob)
-            out.setGeometry(geometry)
-        out.setAttributes([attrs[j] if j >= 0 else None for j in index])
-        batch.append(out)
-        if len(batch) >= _COPY_BATCH:
-            size = len(batch)
-            flush()
-            added += size
-    if batch:
-        size = len(batch)
-        flush()
-        added += size
-    del source
-    layer.updateExtents()
+        if added and not provider.truncate():
+            raise OSError("could not roll back an incomplete memory layer") from exc
+        raise
+    finally:
+        layer.updateExtents()
     return added
 
 
@@ -359,7 +458,8 @@ def _subset_of(layer) -> str:
         return ""
 
 
-def _with_subset_lifted(layer, read):
+@contextlib.contextmanager
+def unfiltered_memory_provider(layer):
 
 
 
@@ -371,28 +471,41 @@ def _with_subset_lifted(layer, read):
     provider = layer.dataProvider()
     subset = provider.subsetString()
     if not subset:
-        return read(provider)
+        yield provider
+        return
     blocked = provider.blockSignals(True)
     try:
-        provider.setSubsetString("")
-        return read(provider)
+        if provider.setSubsetString("") is False:
+            raise OSError("the memory provider refused to lift its filter")
+        yield provider
     finally:
-        provider.setSubsetString(subset)
-        provider.blockSignals(blocked)
+        try:
+            if provider.setSubsetString(subset) is False:
+                raise OSError("the memory provider refused to restore its filter")
+        finally:
+            provider.blockSignals(blocked)
 
 
 def _unfiltered_source(layer):
 
-    return _with_subset_lifted(layer, lambda provider: (provider.featureSource(), int(provider.featureCount()),
-                                                        provider.fields()))
+    with unfiltered_memory_provider(layer) as provider:
+        return provider.featureSource(), int(provider.featureCount()), provider.fields()
 
 
 def held_features(layer) -> int:
 
     try:
-        return int(_with_subset_lifted(layer, lambda provider: provider.featureCount()))
+        if not hasattr(layer, "subsetString") and not hasattr(layer.dataProvider(), "subsetString"):
+            return _feature_count(layer)
+        with unfiltered_memory_provider(layer) as provider:
+            return int(provider.featureCount())
     except Exception:  # noqa: BLE001
-        return _feature_count(layer)
+        return -1
+
+
+def empty_memory_layer(layer) -> bool:
+    return (isinstance(layer, QgsVectorLayer) and layer.providerType() == "memory"
+            and not layer.isEditable() and held_features(layer) == 0)
 
 
 class _FeaturePass:
@@ -504,7 +617,7 @@ class _FeaturePass:
         self._files.append(job)
         self.memory_planned[lid] = name
 
-    def _write_copy(self, lid, name, source, fields, count, table, path) -> None:
+    def _write_copy(self, lid, name, source, fields, count, table, path, digest=None) -> None:
 
         from qgis.core import (
             QgsCoordinateReferenceSystem,
@@ -534,41 +647,50 @@ class _FeaturePass:
             options.driverName = "GPKG"
             options.layerName = table
             options.layerOptions = [f"FID={MEMORY_COPY_FID}", "SPATIAL_INDEX=NO"]
+            existing = os.path.exists(path)
             options.actionOnExistingFile = enum_member(
                 QgsVectorFileWriter, "ActionOnExistingFile",
-                "CreateOrOverwriteLayer" if os.path.exists(path) else "CreateOrOverwriteFile")
+                "CreateOrOverwriteLayer" if existing else "CreateOrOverwriteFile")
 
-            writer = QgsVectorFileWriter.create(path, copy_fields, enum_member(QgsWkbTypes, "Type", "NoGeometry"),
-                                                QgsCoordinateReferenceSystem(), QgsCoordinateTransformContext(),
-                                                options)
-            if writer is None or writer.hasError() != enum_member(QgsVectorFileWriter, "WriterError", "NoError"):
-                error = writer.errorMessage() if writer is not None else "no writer"
-            else:
-                batch: list = []
-                width = fields.count()
-                for feature in source.getFeatures():
-                    attrs = list(feature.attributes())[:width]
-                    attrs.extend([None] * (width - len(attrs)))
-                    attrs.append(feature.geometry().asWkb() if feature.hasGeometry() else None)
-                    feature.setAttributes(attrs)
+            def create():
+
+                handle = file_opens.create_writer(
+                    path, copy_fields, enum_member(QgsWkbTypes, "Type", "NoGeometry"),
+                    QgsCoordinateReferenceSystem(), QgsCoordinateTransformContext(), options)
+                ok = enum_member(QgsVectorFileWriter, "WriterError", "NoError")
+                if handle is not None and handle.hasError() == ok:
+                    return handle
+                detail = handle.errorMessage() if handle is not None else ""
+                del handle
+                if IS_WINDOWS and existing:
+
+
+                    with open(path, "r+b"):
+                        pass
+                raise OSError(detail or "no writer")
+
+
+            writer = create() if threading.current_thread() is threading.main_thread() else retry_file_op(create)
+            width = fields.count()
+            for batch in _copy_batches(source.getFeatures()):
+                for feature in batch:
+                    wkb = feature.geometry().asWkb() if feature.hasGeometry() else None
+                    if digest is not None:
+                        digest.add(feature, wkb)
+                    feature.resizeAttributes(width + 1)
+                    if not feature.setAttribute(width, wkb):
+                        raise OSError("could not store the geometry column")
                     feature.clearGeometry()
-                    batch.append(feature)
-                    if len(batch) >= _COPY_BATCH:
-                        if not writer.addFeatures(batch):
-                            error = writer.errorMessage() or "features refused"
-                            break
-                        written += len(batch)
-                        batch = []
-                if not error and batch:
-                    if writer.addFeatures(batch):
-                        written += len(batch)
-                    else:
-                        error = writer.errorMessage() or "features refused"
+                if not writer.addFeatures(batch):
+                    error = writer.errorMessage() or "features refused"
+                    break
+                written += len(batch)
+                del batch
 
 
 
-                if hasattr(writer, "finalize") and writer.finalize() is False and not error:
-                    error = writer.errorMessage() or "file not closed"
+            if hasattr(writer, "finalize") and writer.finalize() is False and not error:
+                error = writer.errorMessage() or "file not closed"
         except Exception as exc:  # noqa: BLE001
             error = str(exc)
         finally:
@@ -595,23 +717,39 @@ class _FeaturePass:
 
 
         path = os.path.join(self._folder, MEMORY_COPY_FILE)
-        digests: dict[str, bytes] = {}
-        for lid, name, source, fields, count, _table in jobs:
-            held = self.memory_features.get(lid)
-            try:
-                digests[lid] = _content_digest(
-                    fields, held if held is not None and len(held) == count else source.getFeatures())
-            except Exception as exc:  # noqa: BLE001
-                log_warning(f"Snapshot digest of memory layer {name} skipped: {exc}")
         with _COPIES_LOCK:
             previous = dict(_LAST_COPIES)
+        digests: dict[str, bytes] = {}
+        for lid, name, source, fields, count, table in jobs:
+            known = previous.get(lid)
+
+            if known is None or known[3] != count or known[2] != table:
+                continue
+            held = self.memory_features.get(lid)
+            try:
+                digest = _CopyDigest(fields)
+                features = held if held is not None and len(held) == count else source.getFeatures()
+                seen = 0
+                for feature in features:
+                    digest.add(feature, feature.geometry().asWkb() if feature.hasGeometry() else None)
+                    seen += 1
+                value = digest.value()
+                if value is not None and seen == count:
+                    digests[lid] = value
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"Snapshot digest of memory layer {name} skipped: {exc}")
         carried = self._carry(jobs, digests, previous, path)
         for lid, name, source, fields, count, table in jobs:
             if lid in carried:
                 self.memory_files[lid] = (path, count, table)
                 self.memory_planned.pop(lid, None)
             else:
-                self._write_copy(lid, name, source, fields, count, table, path)
+                digest = None if lid in digests else _CopyDigest(fields)
+                self._write_copy(lid, name, source, fields, count, table, path, digest)
+                if digest is not None and lid in self.memory_files:
+                    value = digest.value()
+                    if value is not None:
+                        digests[lid] = value
         with _COPIES_LOCK:
             for lid, copy in list(self.memory_files.items()):
                 if lid in digests and len(copy) > 2 and copy[0] == path:
@@ -637,12 +775,14 @@ class _FeaturePass:
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             _remove_copy(path)
-            _compact_copy(base, path, {job[5] for job in jobs})
+            keep = {table: (count, fields.count()) for lid, _, _, fields, count, table in jobs
+                    if same.get(lid) == base}
+            whole = _compact_copy(base, path, keep)
         except (OSError, sqlite3.Error) as exc:
             log_warning(f"Snapshot memory copies not carried over, every layer is written: {exc}")
             _remove_copy(path)
             return set()
-        return {lid for lid, held_in in same.items() if held_in == base}
+        return {lid for lid, _, _, _, _, table in jobs if table in whole}
 
     def _inline(self, lid: str, layer, signed: bool, memory: bool) -> None:
 
@@ -737,14 +877,17 @@ class _FeaturePass:
                     self.signatures[lid] = {f.id(): _signature(f) for f in features}
                     continue
             out: dict = {}
-            iterator = source.getFeatures(request) if request is not None else source.getFeatures()
-            for feature in iterator:
-                out[feature.id()] = _signature(feature)
-                if len(out) % 2000 == 0 and cancelled():
-                    raise InterruptedError("Snapshot cancelled")
-                if len(out) > signature_cap():
-                    out = None
-                    break
+            try:
+                iterator = source.getFeatures(request) if request is not None else source.getFeatures()
+                for feature in iterator:
+                    out[feature.id()] = _signature(feature)
+                    if len(out) % 2000 == 0 and cancelled():
+                        raise InterruptedError("Snapshot cancelled")
+                    if len(out) > signature_cap():
+                        out = None
+                        break
+            except file_opens.FileSaved:
+                continue
             if out is not None and len(out) == count:
                 self.signatures[lid] = out
         self._features_done.set()
@@ -817,6 +960,9 @@ def shutdown() -> None:
 
 
     global _JOBS
+    from .snapshot_project import settle_all
+
+    settle_all()
 
 
     for feature_pass in list(_GC_HOLDS):

@@ -30,20 +30,25 @@ from . import ground, siblings, tuning, zone_of_interest
 from .context_history import _history, _recent_log_problems, _recent_processing  # noqa: F401
 from .context_layers import (
     MAX_CARD_FIELDS,
+    UNREAD_EXTENT,
     _cap,
+    context_extent,
     crs_units,
     duplicate_names,
     geometry_name,
     layer_extent_rect,
     layer_filter,
     layer_record,
+    layout_summaries,
     project_measure,
+    project_relations_count,
     rich_card,
     selected_count,
     transform_ops_key,
     view_area_km2,
     view_bbox_4326,
 )
+from .host_platform import is_remote_path
 from .layer_order import positions as tree_positions
 from .layer_rank import FLOOR_ORDER, fields_named_in, named_in, offset_from_view, rank_layers, view_of
 from .layer_rank import detailed_ids as choose_detailed
@@ -71,7 +76,8 @@ MAX_MORE_LAYER_NAMES = 15
 
 
 
-CHIP_KINDS = ("layer", "selection", "extent", "field", "layout", "file", "source", "plugin")
+
+CHIP_KINDS = ("layer", "selection", "extent", "field", "layout", "file", "source", "plugin", "tool", "skill")
 QMS_FOLDERS = ("quick_map_services",)
 
 
@@ -175,7 +181,8 @@ def clean_chips(chips) -> list[dict]:
         kind = str(chip.get("kind") or "")
         if kind not in CHIP_KINDS:
             continue
-        value = str(chip.get("value") or "")
+
+        value = str(chip.get("label" if kind == "skill" else "value") or "")
         clean = {"kind": kind, "label": str(chip.get("label") or "")[:200],
                  "value": value[:MAX_CHIP_VALUE_CHARS]}
         if len(value) > MAX_CHIP_VALUE_CHARS:
@@ -218,7 +225,7 @@ _subfolders_seen: tuple = ("", 0, [])
 def _project_subfolders(project_dir: str) -> list[str]:
 
     global _subfolders_seen
-    if not project_dir:
+    if not project_dir or is_remote_path(project_dir):
         return []
     try:
         changed = os.stat(project_dir).st_mtime_ns
@@ -299,7 +306,7 @@ def _field_names(layer) -> list[str]:
     if not isinstance(layer, QgsVectorLayer):
         return []
     try:
-        return [f.name() for f in layer.fields()]
+        return layer.fields().names()[:MAX_CARD_FIELDS * 2]
     except Exception:  # noqa: BLE001
         return []
 
@@ -397,7 +404,7 @@ def _canvas_facts(iface, project, ops_key: tuple | None = None) -> tuple:
     return canvas_block, canvas_scale, canvas_crs, extent_rect, active, active_name
 
 
-def _layer_items(all_layers: list, root, ambiguous: set, places: dict, tree_ids: set, canvas_crs, project,
+def _layer_items(all_layers: list, nodes: dict, ambiguous: set, places: dict, tree_ids: set, canvas_crs, project,
                  thread_id: str, omit_selection=frozenset(), ops_key: tuple | None = None) -> list[dict]:
 
 
@@ -406,12 +413,6 @@ def _layer_items(all_layers: list, root, ambiguous: set, places: dict, tree_ids:
 
 
     items = []
-
-
-    try:
-        nodes = {node.layerId(): node for node in root.findLayers()}
-    except Exception:  # noqa: BLE001
-        nodes = {}
     for lid, layer in all_layers:
         try:
 
@@ -444,8 +445,11 @@ def _layer_items(all_layers: list, root, ambiguous: set, places: dict, tree_ids:
                 record["group"] = place["group"]
             if not place["group_visible"]:
                 record["group_visible"] = False
-        rect = layer_extent_rect(layer, canvas_crs, project, provider, ops_key) if layer is not None else None
-        items.append({"id": lid, "layer": layer, "record": record, "extent": rect,
+        native_extent = UNREAD_EXTENT
+        if layer is not None and canvas_crs is not None and canvas_crs.isValid():
+            native_extent = context_extent(layer, provider)
+        rect = layer_extent_rect(layer, canvas_crs, project, ops_key=ops_key, extent=native_extent)
+        items.append({"id": lid, "layer": layer, "record": record, "extent": rect, "native_extent": native_extent,
                       "by_agent": _made_here(layer, thread_id)})
     return items
 
@@ -461,10 +465,11 @@ def _detail_choice(items: list, chips, tree_ids: set, text: str, active_id, exte
     chip_ids = _chip_layer_ids(chips) | tree_ids
     order, generic = _ranking()
     named = named_in(text, [str(it["record"].get("name") or "") for it in items]) if text else set()
+    field_matches: dict[str, bool] = {}
     for index, it in enumerate(items):
         it["named"] = (index in named or it["id"] in chip_ids
-                       or (bool(text) and fields_named_in(text, _field_names(it["layer"])[:MAX_CARD_FIELDS * 2],
-                                                          generic)))
+                       or (bool(text) and generic is not None
+                           and fields_named_in(text, _field_names(it["layer"]), generic, field_matches)))
     ranked = rank_layers(
         [{"id": it["id"], "visible": it["record"].get("visible"),
           "selected_count": it["record"].get("selected_count", 0), "extent": it["extent"],
@@ -494,7 +499,7 @@ def _detailed_records(detailed_ids: list, by_id: dict, rich_ids: set, active, ca
         record = dict(it["record"])
         if lid in rich_ids and it["layer"] is not None:
             is_active = active is not None and lid == active.id()
-            record.update(rich_card(it["layer"], project, is_active, ops_key))
+            record.update(rich_card(it["layer"], project, is_active, ops_key, extent=it["native_extent"]))
         if it["by_agent"]:
             record["by_agent"] = True
         if record.get("source_kind") not in _NO_VIEW_KINDS:
@@ -560,7 +565,7 @@ def hold_selection(snapshot) -> frozenset:
     layer = QgsProject.instance().mapLayer(layer_id)
     if not isinstance(layer, QgsVectorLayer) or not isinstance(ids, list) or not ids:
         return frozenset()
-    if sorted(int(i) for i in layer.selectedFeatureIds()) != ids:
+    if layer.selectedFeatureCount() != len(ids) or sorted(layer.selectedFeatureIds()) != ids:
         try:
             layer.selectByIds(ids)
         except Exception as exc:  # noqa: BLE001
@@ -602,13 +607,14 @@ def build_context(chips: list | None = None, text: str = "", thread_id: str = ""
 
 
 
-    places = tree_positions(root)
+    nodes = {}
+    places = tree_positions(root, nodes_by_id=nodes)
     tree_ids = _tree_selected_ids(iface)
 
 
     all_layers = _capped_layers(all_layers_full, places,
                                 active.id() if active is not None else None)
-    items = _layer_items(all_layers, root, ambiguous, places, tree_ids, canvas_crs, project, thread_id,
+    items = _layer_items(all_layers, nodes, ambiguous, places, tree_ids, canvas_crs, project, thread_id,
                          omit_selection, ops_key)
 
     active_id = active.id() if active is not None else None
@@ -663,6 +669,15 @@ def build_context(chips: list | None = None, text: str = "", thread_id: str = ""
         context["project_measure"] = measure
     if layouts or layouts is None:
         context["layouts"] = layouts
+    summaries = layout_summaries(project, _cap("max_layout_names", MAX_LAYOUT_NAMES))
+    if summaries:
+        context["layout_summaries"] = summaries
+    relations_count = project_relations_count(project)
+    if relations_count:
+        context["relations_count"] = relations_count
+    active_subset = layer_filter(active) if active is not None else ""
+    if active_subset:
+        context["active_layer_filter"] = active_subset
     history = _recent_processing()
     if history:
         context["processing_history"] = history
@@ -699,12 +714,6 @@ def layer_geometry_label(layer) -> str:
 
 def mention_candidates() -> list[dict]:
 
-
-
-
-
-
-
     project = QgsProject.instance()
     out: list[dict] = []
     ordered: list = []
@@ -738,31 +747,8 @@ def mention_candidates() -> list[dict]:
         pass
     seen = {layer.id() for layer in ordered}
     ordered.extend(layer for layer in project.mapLayers().values() if layer.id() not in seen)
-    for layer in ordered[:MAX_LAYERS]:
+    for layer in ordered:
         out.append({"kind": "layer", "label": layer.name(), "value": layer.id(),
                     "detail": layer_geometry_label(layer), "depth": depths.get(layer.id(), 0),
                     "group": groups.get(layer.id(), "")})
-    out.extend(source_candidates())
-    return out
-
-
-def source_candidates() -> list[dict]:
-
-
-
-
-    try:
-        from .served_state import get_connectors
-
-        rows = get_connectors()
-    except Exception:  # noqa: BLE001
-        return []
-    out = []
-    for row in sorted(rows, key=lambda r: str(r.get("name") or "")):
-        key = str(row.get("id") or "")
-        if not key:
-            continue
-        out.append({"kind": "source", "glyph": str(row.get("glyph") or "globe"),
-                    "label": str(row.get("name") or key), "value": key,
-                    "detail": str(row.get("licence") or "")})
     return out

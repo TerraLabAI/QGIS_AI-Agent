@@ -338,9 +338,6 @@ DEFAULT = {
 }
 
 
-
-
-
 def _num(value, lo: float, hi: float) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         raise ValueError("not a number")
@@ -584,9 +581,6 @@ def merged(served) -> dict | None:
         return _checked(table)
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError):
         return None
-
-
-
 
 
 def _hash(n: float) -> float:

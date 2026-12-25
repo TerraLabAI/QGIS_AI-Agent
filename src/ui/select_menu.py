@@ -22,15 +22,19 @@ from qgis.PyQt.QtWidgets import (
     QComboBox,
     QFrame,
     QListView,
+    QStyle,
     QStyledItemDelegate,
+    QStyleOptionComboBox,
+    QStylePainter,
     QVBoxLayout,
     QWidget,
 )
 
+from ..core.qt_compat import event_global_pos
 from .cards_click import RowButtons
 from .font_scale import scale_px_length
 from .icons import pixmap_for
-from .shared import keep_on_screen, screen_area_at, settle_hover, show_popped
+from .shared import OwnReadingDirection, keep_on_screen, screen_area_at, settle_hover, show_popped
 from .style import (
     _SCROLL_AREA_QSS,
     FONT_BODY,
@@ -47,6 +51,7 @@ from .tokens import GLYPH_SMALL, HEIGHT_ROW, MENU_PADDING, SPACE_CARD
 
 _SHADOW = 16
 _GAP = 4
+_ICON_GAP = 8
 _MAX_ROWS = 8
 
 
@@ -76,7 +81,9 @@ class _Rows(QStyledItemDelegate):
             painter.setBrush(QColor(HOVER_ON))
             painter.drawRoundedRect(QRectF(rect), RADIUS_CHIP, RADIUS_CHIP)
         glyph, pad = scale_px_length(GLYPH_SMALL), scale_px_length(SPACE_CARD)
-        text_rect = rect.adjusted(pad, 0, -(2 * pad + glyph), 0)
+
+        painter.setLayoutDirection(option.direction)
+        text_rect = QStyle.visualRect(option.direction, rect, rect.adjusted(pad, 0, -(2 * pad + glyph), 0))
         painter.setFont(_row_font(self._view))
         painter.setPen(QColor(INK if enabled else INK_3))
         text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
@@ -84,7 +91,8 @@ class _Rows(QStyledItemDelegate):
         painter.drawText(text_rect, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), text)
         if index.row() == self._box.currentIndex():
             mark = pixmap_for(self._view, "lu.check", glyph, QColor(INK))
-            painter.drawPixmap(rect.right() - pad - glyph + 1, rect.top() + (rect.height() - glyph) // 2, mark)
+            at = QRect(rect.right() - pad - glyph + 1, rect.top() + (rect.height() - glyph) // 2, glyph, glyph)
+            painter.drawPixmap(QStyle.visualRect(option.direction, rect, at).topLeft(), mark)
         painter.restore()
 
 
@@ -97,6 +105,7 @@ class _Menu(QWidget):
         super().__init__(box, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
                          | Qt.WindowType.NoDropShadowWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setLayoutDirection(box.layoutDirection())
         self._box = box
         outer = QVBoxLayout(self)
         outer.setContentsMargins(_SHADOW, _SHADOW, _SHADOW, _SHADOW)
@@ -187,7 +196,7 @@ class _Menu(QWidget):
     def mousePressEvent(self, event):  # noqa: N802
 
 
-        at = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+        at = event_global_pos(event)
 
         self.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay, self._box.rect().contains(self._box.mapFromGlobal(at)))
         super().mousePressEvent(event)
@@ -201,13 +210,28 @@ class _Menu(QWidget):
         self._box.menu_closed()
 
 
-class SelectBox(QComboBox):
+class SelectBox(OwnReadingDirection, QComboBox):
 
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._menu: _Menu | None = None
         self._by_key = False
+
+    def paintEvent(self, event):  # noqa: N802
+
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        style = self.style()
+        room = style.subControlRect(
+            QStyle.ComplexControl.CC_ComboBox, option, QStyle.SubControl.SC_ComboBoxEditField, self).width()
+        if not option.currentIcon.isNull():
+            room -= option.iconSize.width() + _ICON_GAP
+        option.currentText = option.fontMetrics.elidedText(
+            option.currentText, Qt.TextElideMode.ElideRight, max(0, room))
+        painter = QStylePainter(self)
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
+        painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
 
     def keyPressEvent(self, event):  # noqa: N802
         self._by_key = True

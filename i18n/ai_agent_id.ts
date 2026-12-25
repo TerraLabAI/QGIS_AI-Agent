@@ -400,10 +400,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Tambahkan layer ArcGIS[ {name}]</translation>
         </message>
         <message>
-            <source>Add the Earth Engine dataset[ {name}]</source>
-            <translation>Tambahkan dataset Earth Engine[ {name}]</translation>
-        </message>
-        <message>
             <source>Add the WFS layer[ {name}]</source>
             <translation>Tambahkan layer WFS[ {name}]</translation>
         </message>
@@ -494,10 +490,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Compute a route</source>
             <translation>Hitung rute</translation>
-        </message>
-        <message>
-            <source>Compute an index with Earth Engine</source>
-            <translation>Hitung indeks dengan Earth Engine</translation>
         </message>
         <message>
             <source>Compute relief images[ of {dem}]</source>
@@ -604,10 +596,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Temukan {query} di peta</translation>
         </message>
         <message>
-            <source>Flow lines from {origin_field} to {destination_field} of {table_layer}</source>
-            <translation>Garis alir dari {origin_field} ke {destination_field} pada {table_layer}</translation>
-        </message>
-        <message>
             <source>Georeference {raster}</source>
             <translation>Georeferensikan {raster}</translation>
         </message>
@@ -626,6 +614,10 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Import {layer_name} into PostGIS[ table {table}]</source>
             <translation>Impor {layer_name} ke PostGIS[ tabel {table}]</translation>
+        </message>
+        <message>
+            <source>Replace PostGIS table[ {table}][ in schema {schema}] with {layer_name}</source>
+            <translation>Ganti tabel PostGIS[ {table}][ di skema {schema}] dengan {layer_name}</translation>
         </message>
         <message>
             <source>Inspect {layer_name}</source>
@@ -760,10 +752,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Baca pohon layer</translation>
         </message>
         <message>
-            <source>Read the map scale</source>
-            <translation>Baca skala peta</translation>
-        </message>
-        <message>
             <source>Read the map view</source>
             <translation>Baca tampilan peta</translation>
         </message>
@@ -816,10 +804,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Ambil sampel {layer_name} pada titik</translation>
         </message>
         <message>
-            <source>Save the custom CRS {name}</source>
-            <translation>Simpan CRS kustom {name}</translation>
-        </message>
-        <message>
             <source>Save the layout as a template</source>
             <translation>Simpan layout sebagai templat</translation>
         </message>
@@ -866,10 +850,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Set NoData on {layer_name}</source>
             <translation>Atur NoData pada {layer_name}</translation>
-        </message>
-        <message>
-            <source>Set legend image for {layer_name}</source>
-            <translation>Atur gambar legenda untuk {layer_name}</translation>
         </message>
         <message>
             <source>Set the CRS of {layer_name} to {crs}</source>
@@ -1606,10 +1586,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>kedaluwarsa</translation>
         </message>
         <message>
-            <source>Flow lines: {}</source>
-            <translation>Garis alir: {}</translation>
-        </message>
-        <message>
             <source>Voice dictation</source>
             <translation>Dikte suara</translation>
         </message>
@@ -1811,8 +1787,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Bukan tautan halaman web, jadi tidak dibuka.</translation>
         </message>
         <message>
-            <source>Real tasks done from one sentence.</source>
-            <translation>Tugas nyata selesai dari satu kalimat.</translation>
+            <source>Pick one: its sentence goes into your chat.</source>
+            <translation>Pilih satu: kalimatnya masuk ke obrolan Anda.</translation>
         </message>
         <message>
             <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
@@ -2086,6 +2062,67 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <source>Map notes</source>
             <translation>Catatan peta</translation>
         </message>
+        <message>
+            <source>{n} features read</source>
+            <translation>{n} fitur dibaca</translation>
+        </message>
+        <message>
+            <source>QGIS stopped responding during a step and was closed. Your saved work is safe.</source>
+            <translation>QGIS berhenti merespons saat satu langkah berjalan lalu ditutup. Pekerjaan Anda yang sudah disimpan aman.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may freeze QGIS again: try a smaller area or fewer layers.</source>
+            <translation>Langkah itu tidak selesai. File yang sudah ditulis tetap ada di disk; layer yang belum disimpan dan layer sementara hilang. QGIS bisa berhenti merespons lagi: coba area yang lebih kecil atau layer lebih sedikit.</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Skill</translation>
+        </message>
+        <message>
+            <location filename="src/ui/library/parts.py" />
+            <source>Back</source>
+            <translation>Kembali</translation>
+        </message>
+        <message>
+            <source>Save as skill</source>
+            <translation>Simpan sebagai skill</translation>
+        </message>
+        <message>
+            <source>On your layers</source>
+            <translation>Pada layer Anda</translation>
+        </message>
+        <message>
+            <source>Run on</source>
+            <translation>Jalankan pada</translation>
+        </message>
+        <message>
+            <source>The example's data</source>
+            <translation>Data contoh</translation>
+        </message>
+        <message>
+            <source>Your project</source>
+            <translation>Proyek Anda</translation>
+        </message>
+        <message>
+            <source>First in an empty message</source>
+            <translation>Ketik pertama di pesan kosong</translation>
+        </message>
+        <message>
+            <source>Move to chat</source>
+            <translation>Pindah ke chat</translation>
+        </message>
+        <message>
+            <source>Open skills and commands</source>
+            <translation>Buka skill dan perintah</translation>
+        </message>
+        <message>
+            <source>Search chats</source>
+            <translation>Cari chat</translation>
+        </message>
+        <message>
+            <source>This looks like a map task for AI Agent, not a bug report.</source>
+            <translation>Ini tampaknya tugas peta untuk AI Agent, bukan laporan bug.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentDock</name>
@@ -2241,6 +2278,10 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <source>{name} is hidden in the Layers panel.</source>
             <translation>{name} disembunyikan di panel Layer.</translation>
         </message>
+        <message>
+            <source>QGIS could not load SQLite. Restart QGIS. If the problem persists, repair your QGIS installation.</source>
+            <translation>QGIS tidak dapat memuat SQLite. Mulai ulang QGIS. Jika masalah berlanjut, perbaiki instalasi QGIS.</translation>
+        </message>
     </context>
     <context>
         <name>Account</name>
@@ -2334,7 +2375,7 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Tidak dapat memuat penggunaan akun.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>Respons tak terduga dari server. Coba lagi.</translation>
         </message>
         <message>
@@ -2728,6 +2769,14 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <source>Yes</source>
             <translation>Ya</translation>
         </message>
+        <message>
+            <source>Copied</source>
+            <translation>Disalin</translation>
+        </message>
+        <message>
+            <source>Copy answer</source>
+            <translation>Salin jawaban</translation>
+        </message>
     </context>
     <context>
         <name>AgentController</name>
@@ -2833,7 +2882,7 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         </message>
         <message>
             <location filename="src/core/controller.py" />
-            <source>You have used every task of this period.</source>
+            <source>You have used all your tasks for this period.</source>
             <translation>Anda telah menggunakan semua tugas untuk periode ini.</translation>
         </message>
         <message>
@@ -3000,8 +3049,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>lapisan sementara</translation>
         </message>
         <message>
-            <source>{n} more files are in the same case.</source>
-            <translation>{n} file lain berada dalam kasus yang sama.</translation>
+            <source>{n} more files have the same problem.</source>
+            <translation>{n} file lain mengalami masalah yang sama.</translation>
         </message>
         <message>
             <source>Stopped: AI Agent was updated or turned off during this run.</source>
@@ -3036,8 +3085,8 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Pesan tidak terkirim: koneksi ke TerraLab terputus.</translation>
         </message>
         <message>
-            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
-            <translation>Tidak terhubung ke TerraLab, tidak ada yang terkirim. Menyambung ulang; Coba lagi mengirim pesan Anda yang tersimpan setelah tersambung.</translation>
+            <source>Not connected to TerraLab, so nothing was sent. Reconnecting; once back, Retry sends your message.</source>
+            <translation>Tidak terhubung ke TerraLab, jadi tidak ada yang terkirim. Menyambung ulang; setelah tersambung, Coba lagi akan mengirim pesan Anda.</translation>
         </message>
         <message>
             <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
@@ -3102,6 +3151,10 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>Markdown (*.md)</source>
             <translation>Markdown (*.md)</translation>
+        </message>
+        <message>
+            <source>Mode changed. It applies from your next message.</source>
+            <translation>Mode berubah. Berlaku mulai pesan Anda berikutnya.</translation>
         </message>
     </context>
     <context>
@@ -3515,6 +3568,10 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <source>Working</source>
             <translation>Bekerja</translation>
         </message>
+        <message>
+            <source>Prompt loaded from project file. Review and press Enter to run.</source>
+            <translation>Prompt dimuat dari file proyek. Periksa lalu tekan Enter untuk menjalankan.</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3532,11 +3589,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <location filename="src/ui/sidebar.py" />
             <source>Expand the sidebar</source>
             <translation>Perluas bilah sisi</translation>
-        </message>
-        <message>
-            <location filename="src/ui/sidebar.py" />
-            <source>Home</source>
-            <translation>Beranda</translation>
         </message>
         <message>
             <location filename="src/ui/sidebar.py" />
@@ -3843,10 +3895,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>{n} layer</translation>
         </message>
         <message>
-            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
-            <translation>Tambahkan file atau layer. Seret layer dari panel Layer; Ctrl+V menempel gambar.</translation>
-        </message>
-        <message>
             <source>Attachments too large for one message. Remove {name} or another.</source>
             <translation>Lampiran terlalu besar untuk satu pesan. Hapus {name} atau yang lain.</translation>
         </message>
@@ -3886,6 +3934,10 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <source>Stop dictation and send</source>
             <translation>Hentikan dikte dan kirim</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; {keys} pastes a picture.</source>
+            <translation>Tambahkan file atau layer. Seret layer dari panel Layer; {keys} menempel gambar.</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -3912,8 +3964,16 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Tool</translation>
         </message>
         <message>
-            <source>Type to search layers, tools, data sources and plugins</source>
-            <translation>Ketik untuk mencari layer, tool, sumber data, dan plugin</translation>
+            <source>Type to find more</source>
+            <translation>Ketik untuk menemukan lebih banyak</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Skill</translation>
+        </message>
+        <message>
+            <source>Commands</source>
+            <translation>Perintah</translation>
         </message>
     </context>
     <context>
@@ -4035,10 +4095,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Akses</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>Klik dataset mana pun untuk memuatnya di chat</translation>
-        </message>
-        <message>
             <source>Datasets ({shown} of {total})</source>
             <translation>Dataset ({shown} dari {total})</translation>
         </message>
@@ -4093,6 +4149,106 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
         <message>
             <source>{n} datasets</source>
             <translation>{n} dataset</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Agriculture</source>
+            <translation>Pertanian</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Basemaps</source>
+            <translation>Peta dasar</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Boundaries</source>
+            <translation>Batas wilayah</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Buildings</source>
+            <translation>Bangunan</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Cadastre &amp; planning</source>
+            <translation>Kadaster dan tata ruang</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Climate &amp; weather</source>
+            <translation>Iklim dan cuaca</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Economy</source>
+            <translation>Ekonomi</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Elevation</source>
+            <translation>Ketinggian</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Energy &amp; utilities</source>
+            <translation>Energi dan utilitas</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Geology &amp; soil</source>
+            <translation>Geologi dan tanah</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Hazards</source>
+            <translation>Bahaya</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Health</source>
+            <translation>Kesehatan</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Imagery</source>
+            <translation>Citra</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Land cover</source>
+            <translation>Tutupan lahan</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Nature</source>
+            <translation>Alam</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Other</source>
+            <translation>Lainnya</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Places &amp; addresses</source>
+            <translation>Tempat dan alamat</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Population</source>
+            <translation>Penduduk</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Transport</source>
+            <translation>Transportasi</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Water</source>
+            <translation>Air</translation>
         </message>
     </context>
     <context>
@@ -4195,10 +4351,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Menurut negara</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>Klik dataset mana pun untuk memuatnya di chat</translation>
-        </message>
-        <message>
             <source>Elevation &amp; terrain</source>
             <translation>Elevasi &amp; medan</translation>
         </message>
@@ -4219,10 +4371,6 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Tidak ada sumber yang cocok. AI Agent mungkin tetap menemukan datanya.</translation>
         </message>
         <message>
-            <source>Nothing to connect or configure. Just ask for what you need in chat.</source>
-            <translation>Tidak perlu menghubungkan atau mengatur apa pun. Cukup minta yang Anda butuhkan di chat.</translation>
-        </message>
-        <message>
             <source>Open catalogs</source>
             <translation>Katalog terbuka</translation>
         </message>
@@ -4235,20 +4383,24 @@ Setelah masa tenggang berakhir, penghapusan tidak dapat dibatalkan. Sebelum itu,
             <translation>Satelit &amp; citra</translation>
         </message>
         <message>
-            <source>Search {n} datasets, sources or a country</source>
-            <translation>Cari {n} dataset, sumber, atau negara</translation>
-        </message>
-        <message>
-            <source>See all (%n)</source>
-            <translation>Lihat semua (%n)</translation>
-        </message>
-        <message>
             <source>Worldwide</source>
             <translation>Seluruh dunia</translation>
         </message>
         <message>
             <source>{n} datasets</source>
             <translation>{n} dataset</translation>
+        </message>
+        <message>
+            <source>Publishers</source>
+            <translation>Penerbit</translation>
+        </message>
+        <message>
+            <source>Show more</source>
+            <translation>Tampilkan lebih banyak</translation>
+        </message>
+        <message>
+            <source>{publishers} publishers, {datasets} datasets</source>
+            <translation>{publishers} penerbit, {datasets} dataset</translation>
         </message>
     </context>
     <context>
@@ -4729,6 +4881,10 @@ Klik untuk membuka halamannya.</translation>
             <translation>Tool AI Agent</translation>
         </message>
         <message>
+            <source>Skill</source>
+            <translation>Skill</translation>
+        </message>
+        <message>
             <source>QGIS plugin</source>
             <translation>Plugin QGIS</translation>
         </message>
@@ -4840,7 +4996,7 @@ Klik untuk membuka halamannya.</translation>
         </message>
         <message>
             <location filename="src/api/pairing_poll_task.py" />
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>Respons tak terduga dari server. Coba lagi.</translation>
         </message>
         <message>
@@ -5187,6 +5343,26 @@ Klik untuk membuka halamannya.</translation>
             <source>{n} s</source>
             <translation>{n} dtk</translation>
         </message>
+        <message>
+            <source>Allow: later steps of this kind in this answer will not ask.</source>
+            <translation>Izinkan: langkah sejenis berikutnya dalam jawaban ini tidak akan bertanya.</translation>
+        </message>
+        <message>
+            <source>For this chat</source>
+            <translation>Untuk obrolan ini</translation>
+        </message>
+        <message>
+            <source>For this chat: later scripts that save files or layer edits will not ask. Deleting still asks.</source>
+            <translation>Untuk obrolan ini: skrip berikutnya yang menyimpan file atau suntingan layer tidak akan bertanya. Penghapusan tetap ditanyakan.</translation>
+        </message>
+        <message>
+            <source>For this chat: later steps of this kind will not ask. Deleting still asks.</source>
+            <translation>Untuk obrolan ini: langkah sejenis berikutnya tidak akan bertanya. Penghapusan tetap ditanyakan.</translation>
+        </message>
+        <message>
+            <source>Undo cannot bring back the file this replaces</source>
+            <translation>Urungkan tidak bisa mengembalikan file yang diganti ini</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5240,10 +5416,6 @@ Klik untuk membuka halamannya.</translation>
             <translation>Aktifkan Autopilot?</translation>
         </message>
         <message>
-            <source>Asks before deleting, overwriting, installing or reaching an unknown site.</source>
-            <translation>Bertanya sebelum menghapus, menimpa, menginstal, atau mengakses situs yang tidak dikenal.</translation>
-        </message>
-        <message>
             <source>Get Pro</source>
             <translation>Dapatkan Pro</translation>
         </message>
@@ -5254,10 +5426,6 @@ Klik untuk membuka halamannya.</translation>
         <message>
             <source>Pro · {price}</source>
             <translation>Pro · {price}</translation>
-        </message>
-        <message>
-            <source>Works on its own. Asks only about credits, installs, other plugins and unknown sites.</source>
-            <translation>Bekerja sendiri. Hanya bertanya tentang kredit, instalasi, plugin lain, dan situs yang tidak dikenal.</translation>
         </message>
         <message>
             <source>{mode}: what AI Agent may do without asking</source>
@@ -5276,14 +5444,6 @@ Klik untuk membuka halamannya.</translation>
             <translation>Bertanya hanya sebelum perubahan berisiko.</translation>
         </message>
         <message>
-            <source>It brings your project back. Files on disk are not covered.</source>
-            <translation>Ini mengembalikan proyek Anda. File di disk tidak tercakup.</translation>
-        </message>
-        <message>
-            <source>Spending credits or reaching an unknown site.</source>
-            <translation>Memakai kredit atau mengakses situs yang tidak dikenal.</translation>
-        </message>
-        <message>
             <source>Still asks for what matters</source>
             <translation>Tetap bertanya untuk hal penting</translation>
         </message>
@@ -5296,12 +5456,40 @@ Klik untuk membuka halamannya.</translation>
             <translation>Bekerja sendiri</translation>
         </message>
         <message>
-            <source>Works on its own and rarely asks.</source>
-            <translation>Bekerja sendiri dan jarang bertanya.</translation>
+            <source>Asks before deleting, unbacked overwrites, outside folders, remote edits, installs or unknown sites.</source>
+            <translation>Bertanya sebelum menghapus, menimpa tanpa cadangan, mengakses folder luar, menyunting data jarak jauh, menginstal, atau membuka situs tidak dikenal.</translation>
         </message>
         <message>
-            <source>Every step runs without asking, even deleting a layer or running code.</source>
-            <translation>Setiap langkah berjalan tanpa bertanya, bahkan menghapus layer atau menjalankan kode.</translation>
+            <source>Credits, installs, other plugins, unknown sites, folders outside your project, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>Kredit, instalasi, plugin lain, situs tidak dikenal, folder di luar proyek, suntingan database jarak jauh, penyimpanan proyek tanpa cadangan, dan pemeriksaan kode yang diwajibkan organisasi.</translation>
+        </message>
+        <message>
+            <source>Inspects layers and answers questions without changing your project or files.</source>
+            <translation>Memeriksa layer dan menjawab pertanyaan tanpa mengubah proyek atau file Anda.</translation>
+        </message>
+        <message>
+            <source>It brings your project and backed-up local files back. Large files, network shares and remote databases are not covered.</source>
+            <translation>Ini mengembalikan proyek dan file lokal yang dicadangkan. File besar, folder jaringan, dan database jarak jauh tidak tercakup.</translation>
+        </message>
+        <message>
+            <source>Project edits, deletes and allowed local writes run without asking.</source>
+            <translation>Suntingan proyek, penghapusan, dan penulisan lokal yang diizinkan berjalan tanpa bertanya.</translation>
+        </message>
+        <message>
+            <source>Read-only</source>
+            <translation>Hanya baca</translation>
+        </message>
+        <message>
+            <source>Reads and answers only; changes nothing.</source>
+            <translation>Hanya membaca dan menjawab; tidak mengubah apa pun.</translation>
+        </message>
+        <message>
+            <source>Works on its own and asks only on hard limits.</source>
+            <translation>Bekerja sendiri dan hanya bertanya pada batas tegas.</translation>
+        </message>
+        <message>
+            <source>Works on its own. Still asks about credits, installs, other plugins, unknown sites, outside folders, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>Bekerja sendiri. Tetap bertanya soal kredit, instalasi, plugin lain, situs tidak dikenal, folder luar, suntingan database jarak jauh, penyimpanan proyek tanpa cadangan, dan pemeriksaan kode wajib dari organisasi.</translation>
         </message>
     </context>
     <context>
@@ -5574,26 +5762,6 @@ Klik untuk membuka halamannya.</translation>
             <translation>AI Agent untuk tim Anda</translation>
         </message>
         <message>
-            <source>How many people work at your company?</source>
-            <translation>Berapa orang yang bekerja di perusahaan Anda?</translation>
-        </message>
-        <message>
-            <source>1 to 10</source>
-            <translation>1 sampai 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11 sampai 50</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51 sampai 250</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>Jenis organisasi apa?</translation>
         </message>
@@ -5618,44 +5786,8 @@ Klik untuk membuka halamannya.</translation>
             <translation>Kembali</translation>
         </message>
         <message>
-            <source>Your company</source>
-            <translation>Perusahaan Anda</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>Email kerja (opsional)</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Kirim</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>Masukkan nama perusahaan Anda.</translation>
-        </message>
-        <message>
-            <source>This email address is not valid.</source>
-            <translation>Alamat email ini tidak valid.</translation>
-        </message>
-        <message>
-            <source>Request sent</source>
-            <translation>Permintaan terkirim</translation>
-        </message>
-        <message>
-            <source>We reply within one working day.</source>
-            <translation>Kami membalas dalam satu hari kerja.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>Demo gratis atau pelatihan tim, 20 menit</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>Bersama Grégoire Bruneau, untuk semua yang berminat di perusahaan Anda</translation>
-        </message>
-        <message>
-            <source>Book a time</source>
-            <translation>Pilih jadwal</translation>
         </message>
         <message>
             <source>Opens in your browser</source>
@@ -6190,10 +6322,6 @@ Klik untuk membuka halamannya.</translation>
             <translation>Tidak dapat memuat penggunaan Anda</translation>
         </message>
         <message>
-            <source>Every task, day by day, on terra-lab.ai</source>
-            <translation>Setiap tugas, hari demi hari, di terra-lab.ai</translation>
-        </message>
-        <message>
             <source>Everything else here works without an account.</source>
             <translation>Semua yang lain di sini berfungsi tanpa akun.</translation>
         </message>
@@ -6324,10 +6452,6 @@ Klik untuk membuka halamannya.</translation>
         <message>
             <source>Try another card</source>
             <translation>Coba kartu lain</translation>
-        </message>
-        <message>
-            <source>Update card</source>
-            <translation>Perbarui kartu</translation>
         </message>
         <message>
             <source>You're out of tasks this month</source>
@@ -6592,6 +6716,14 @@ Klik untuk membuka halamannya.</translation>
         <message>
             <source>Reset settings?</source>
             <translation>Reset pengaturan?</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Skill</translation>
+        </message>
+        <message>
+            <source>Write a skill for </source>
+            <translation>Tulis skill untuk </translation>
         </message>
     </context>
     <context>
@@ -6920,10 +7052,6 @@ Klik untuk membuka halamannya.</translation>
             <translation>menyimpan suntingan ke {files}, yang ditulis oleh percakapan ini</translation>
         </message>
         <message>
-            <source>ran with unsaved edits open on {layers}, so nothing was put back</source>
-            <translation>berjalan saat {layers} masih memiliki edit yang belum disimpan, jadi tidak ada yang dikembalikan</translation>
-        </message>
-        <message>
             <source>Run Python code ({what}).</source>
             <translation>Jalankan kode Python ({what}).</translation>
         </message>
@@ -6968,10 +7096,6 @@ Klik untuk membuka halamannya.</translation>
             <translation>Sudah masuk</translation>
         </message>
         <message>
-            <source>could not be put back, so what it changed is still in the project</source>
-            <translation>tidak dapat dikembalikan, jadi perubahan yang dibuatnya masih ada di proyek</translation>
-        </message>
-        <message>
             <source>Stopped after this step had finished: its changes are in the project.</source>
             <translation>Dihentikan setelah langkah ini selesai: perubahannya sudah ada di proyek.</translation>
         </message>
@@ -7002,6 +7126,10 @@ Klik untuk membuka halamannya.</translation>
         <message>
             <source>saves the edit to '{layer}' on its server ({provider})</source>
             <translation>menyimpan suntingan ke '{layer}' di servernya ({provider})</translation>
+        </message>
+        <message>
+            <source>{name}: the download that was still running did not finish; nothing was added.</source>
+            <translation>{name}: unduhan yang masih berjalan tidak selesai; tidak ada yang ditambahkan.</translation>
         </message>
     </context>
     <context>
@@ -7947,7 +8075,7 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>{day} UTC, sumber online berhenti menjawab ({error}); lapisan kini membaca salinan lokal {box} (EPSG:4326) yang diambil dari {source}</translation>
         </message>
         <message>
-            <source>{name} could not be read online, and a local copy of the area on view failed too: {reason}</source>
+            <source>{name} could not be read online, and a local copy of the area in view failed too: {reason}</source>
             <translation>{name} tidak bisa dibaca secara online, dan salinan lokal area yang sedang tampil juga gagal: {reason}</translation>
         </message>
         <message>
@@ -7955,15 +8083,8 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>{name} tidak bisa dibaca secara online, dan salinan lokalnya tidak terbuka.</translation>
         </message>
         <message>
-            <source>{name} could not be read online: it now shows a local copy of the area on view.</source>
+            <source>{name} could not be read online: it now shows a local copy of the area in view.</source>
             <translation>{name} tidak bisa dibaca secara online: kini menampilkan salinan lokal area yang sedang tampil.</translation>
-        </message>
-    </context>
-    <context>
-        <name>LibraryRail</name>
-        <message>
-            <source>Home</source>
-            <translation>Beranda</translation>
         </message>
     </context>
     <context>
@@ -7998,10 +8119,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>Menaruh permintaan ini di kotak obrolan, siap diubah.</translation>
-        </message>
-        <message>
-            <source>Click to load this dataset with AI Agent.</source>
-            <translation>Klik untuk memuat dataset ini dengan AI Agent.</translation>
         </message>
     </context>
     <context>
@@ -8039,6 +8156,18 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Posisi label tidak tersimpan</translation>
         </message>
         <message>
+            <source>Project not saved</source>
+            <translation>Proyek tidak tersimpan</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the whole file: the disk may be full. The file you saved before is back. Free some space, then save again.</source>
+            <translation>QGIS tidak dapat menulis seluruh berkas: disk mungkin penuh. Berkas yang Anda simpan sebelumnya sudah dikembalikan. Kosongkan ruang, lalu simpan lagi.</translation>
+        </message>
+        <message>
+            <source>The project's file is damaged or gone. What is left of the last save is in {folder}</source>
+            <translation>Berkas proyek rusak atau hilang. Sisa simpanan terakhir ada di {folder}</translation>
+        </message>
+        <message>
             <source>AI Agent is still saving layers</source>
             <translation>AI Agent masih menyimpan layer</translation>
         </message>
@@ -8057,6 +8186,10 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
             <translation>{n} layer sementara ({names}) tidak ada di disk: hilang saat proyek ditutup.</translation>
+        </message>
+        <message>
+            <source>Finish editing the layers you want to keep, then try again.</source>
+            <translation>Selesaikan pengeditan layer yang ingin disimpan, lalu coba lagi.</translation>
         </message>
     </context>
     <context>
@@ -8769,136 +8902,32 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
     <context>
         <name>EarthEngineConnect</name>
         <message>
-            <source>A non-commercial Earth Engine project is not for commercial work.</source>
-            <translation>Proyek Earth Engine nonkomersial tidak untuk pekerjaan komersial.</translation>
-        </message>
-        <message>
             <source>Cancel</source>
             <translation>Batal</translation>
-        </message>
-        <message>
-            <source>Change project</source>
-            <translation>Ganti proyek</translation>
-        </message>
-        <message>
-            <source>Choose project</source>
-            <translation>Pilih proyek</translation>
-        </message>
-        <message>
-            <source>Choose your Earth Engine project</source>
-            <translation>Pilih proyek Earth Engine Anda</translation>
         </message>
         <message>
             <source>Connect</source>
             <translation>Hubungkan</translation>
         </message>
         <message>
-            <source>Connect Earth Engine</source>
-            <translation>Hubungkan Earth Engine</translation>
-        </message>
-        <message>
             <source>Connected</source>
             <translation>Terhubung</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused your project {project}.</source>
-            <translation>Earth Engine menolak proyek Anda {project}.</translation>
-        </message>
-        <message>
-            <source>Earth Engine runs on one of your Google Cloud projects.</source>
-            <translation>Earth Engine berjalan di salah satu proyek Google Cloud Anda.</translation>
-        </message>
-        <message>
-            <source>Finish signing in to Google in your browser.</source>
-            <translation>Selesaikan proses masuk ke Google di browser Anda.</translation>
-        </message>
-        <message>
-            <source>Google refused the sign-in ({error}).</source>
-            <translation>Google menolak proses masuk ({error}).</translation>
-        </message>
-        <message>
-            <source>Google refused your saved sign-in.</source>
-            <translation>Google menolak data masuk Anda yang tersimpan.</translation>
         </message>
         <message>
             <source>Install</source>
             <translation>Pasang</translation>
         </message>
         <message>
-            <source>Installing earthengine-api...</source>
-            <translation>Memasang earthengine-api...</translation>
-        </message>
-        <message>
-            <source>Open the sign-in page again</source>
-            <translation>Buka lagi halaman masuk</translation>
-        </message>
-        <message>
-            <source>Project refused</source>
-            <translation>Proyek ditolak</translation>
-        </message>
-        <message>
-            <source>Register a project</source>
-            <translation>Daftarkan proyek</translation>
-        </message>
-        <message>
             <source>Sign in again</source>
             <translation>Masuk lagi</translation>
-        </message>
-        <message>
-            <source>Sign in with Google</source>
-            <translation>Masuk dengan Google</translation>
-        </message>
-        <message>
-            <source>Sign in with Google and pick your own Cloud project.</source>
-            <translation>Masuk dengan Google dan pilih proyek Cloud Anda sendiri.</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish ({error}).</source>
-            <translation>Proses masuk tidak selesai ({error}).</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish within 5 minutes.</source>
-            <translation>Proses masuk tidak selesai dalam 5 menit.</translation>
         </message>
         <message>
             <source>Sign-in expired</source>
             <translation>Sesi masuk kedaluwarsa</translation>
         </message>
         <message>
-            <source>The Earth Engine API is off in your project {project}.</source>
-            <translation>API Earth Engine nonaktif di proyek Anda {project}.</translation>
-        </message>
-        <message>
             <source>Try again</source>
             <translation>Coba lagi</translation>
-        </message>
-        <message>
-            <source>Turn on the Earth Engine API</source>
-            <translation>Aktifkan API Earth Engine</translation>
-        </message>
-        <message>
-            <source>Use this project</source>
-            <translation>Gunakan proyek ini</translation>
-        </message>
-        <message>
-            <source>Your Earth Engine sign-in expired.</source>
-            <translation>Sesi masuk Earth Engine Anda telah kedaluwarsa.</translation>
-        </message>
-        <message>
-            <source>Your project {project} is not registered for Earth Engine.</source>
-            <translation>Proyek Anda {project} belum terdaftar untuk Earth Engine.</translation>
-        </message>
-        <message>
-            <source>earthengine-api did not install: {error}</source>
-            <translation>earthengine-api gagal terpasang: {error}</translation>
-        </message>
-        <message>
-            <source>Cloud project ID</source>
-            <translation>ID proyek Cloud</translation>
-        </message>
-        <message>
-            <source>Open the Cloud console</source>
-            <translation>Buka Cloud console</translation>
         </message>
         <message>
             <source>You're signed in</source>
@@ -8909,10 +8938,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Anda bisa menutup tab ini dan kembali ke QGIS.</translation>
         </message>
         <message>
-            <source>In QGIS, pick the Cloud project Earth Engine runs on.</source>
-            <translation>Di QGIS, pilih proyek Cloud tempat Earth Engine berjalan.</translation>
-        </message>
-        <message>
             <source>Sign-in didn't finish</source>
             <translation>Proses masuk belum selesai</translation>
         </message>
@@ -8921,44 +8946,8 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Tutup tab ini dan coba lagi dari QGIS.</translation>
         </message>
         <message>
-            <source>Checking {project} with Earth Engine...</source>
-            <translation>Memeriksa {project} dengan Earth Engine...</translation>
-        </message>
-        <message>
-            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
-            <translation>Earth Engine butuh earthengine-api dari Google. Terpasang dalam sekitar semenit, lalu Anda masuk dengan Google.</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
-            <translation>Earth Engine menolak {project} ({error}). Periksa ID dan peran Anda.</translation>
-        </message>
-        <message>
-            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
-            <translation>Earth Engine tidak terjangkau ({error}). Periksa koneksi Anda atau proxy QGIS (Pengaturan &gt; Opsi &gt; Jaringan).</translation>
-        </message>
-        <message>
-            <source>Next to the project name at the top of console.cloud.google.com.</source>
-            <translation>Di samping nama proyek di bagian atas console.cloud.google.com.</translation>
-        </message>
-        <message>
-            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
-            <translation>Tidak tersimpan: brankas QGIS tetap terkunci. Sambungkan lagi dan atur kata sandi utama.</translation>
-        </message>
-        <message>
             <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
             <translation>QGIS meminta kata sandi utama. Ia mengunci semua data masuk tersimpan dan tidak bisa dipulihkan: simpan baik-baik.</translation>
-        </message>
-        <message>
-            <source>The Google Cloud project ID Earth Engine runs on.</source>
-            <translation>ID proyek Google Cloud tempat Earth Engine berjalan.</translation>
-        </message>
-        <message>
-            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
-            <translation>Data masuk Google Anda tetap terenkripsi di QGIS. Tidak pernah dikirim ke TerraLab atau agen AI.</translation>
-        </message>
-        <message>
-            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
-            <translation>Browser Anda membuka halaman masuk Google. Earth Engine lalu berjalan di proyek Google Cloud Anda sendiri, sesuai ketentuannya.</translation>
         </message>
     </context>
     <context>
@@ -9416,6 +9405,20 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         </message>
     </context>
     <context>
+        <name>CodeLibraryCalls</name>
+        <message>
+            <source>the image save</source>
+            <translation>penyimpanan gambar</translation>
+        </message>
+    </context>
+    <context>
+        <name>CodeVectorWrite</name>
+        <message>
+            <source>the layer export</source>
+            <translation>ekspor layer</translation>
+        </message>
+    </context>
+    <context>
         <name>ComposerDictation</name>
         <message>
             <source>Cancel (Esc)</source>
@@ -9458,7 +9461,7 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Buka pengaturan</translation>
         </message>
         <message>
-            <source>Stopped at {n} minutes, the longest one recording can be.</source>
+            <source>Stopped at {n} minutes, the longest a recording can be.</source>
             <translation>Dihentikan pada {n} menit, durasi terpanjang untuk satu rekaman.</translation>
         </message>
         <message>
@@ -9525,6 +9528,14 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <source>Stop, keep the words</source>
             <translation>Berhenti, simpan teks</translation>
         </message>
+        <message>
+            <source>The microphone did not start. Check that one is plugged in and allowed in your system's privacy settings, then press again.</source>
+            <translation>Mikrofon tidak aktif. Pastikan mikrofon terpasang dan diizinkan di pengaturan privasi sistem Anda, lalu tekan lagi.</translation>
+        </message>
+        <message>
+            <source>macOS is asking to use the microphone for "AI Agent for QGIS". Allow it to start.</source>
+            <translation>macOS meminta izin menggunakan mikrofon untuk "AI Agent for QGIS". Izinkan agar dapat mulai.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -9572,10 +9583,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>{layer} berubah dari {source} ke {target} melalui {operation}, dengan akurasi sekitar {accuracy}.</translation>
         </message>
         <message>
-            <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
-            <translation>{layer} berubah dari {source} ke {target} melalui {operation}, dengan akurasi yang tidak diketahui.</translation>
-        </message>
-        <message>
             <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
             <translation>Yang lebih akurat ({accuracy}) butuh file grid yang tidak dimiliki QGIS.</translation>
         </message>
@@ -9614,6 +9621,34 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>Transformations</source>
             <translation>Transformasi</translation>
+        </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks ({grids}).</source>
+            <translation>Yang lebih akurat ({accuracy}) butuh file grid yang tidak dimiliki QGIS ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks ({grids}).</source>
+            <translation>Pergeseran yang akurat butuh file grid yang tidak dimiliki QGIS ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks.</source>
+            <translation>Pergeseran yang akurat butuh file grid yang tidak dimiliki QGIS.</translation>
+        </message>
+        <message>
+            <source>Approximate shift</source>
+            <translation>Pergeseran perkiraan</translation>
+        </message>
+        <message>
+            <source>Missing grid</source>
+            <translation>Grid tidak ada</translation>
+        </message>
+        <message>
+            <source>approximate</source>
+            <translation>perkiraan</translation>
+        </message>
+        <message>
+            <source>{layer} goes from {source} to {target} through {operation}, using an approximate shift of unknown accuracy (positions may be off by 1 to 2 m or more).</source>
+            <translation>{layer} berubah dari {source} ke {target} melalui {operation}, memakai pergeseran perkiraan dengan akurasi yang tidak diketahui (posisi bisa meleset 1 sampai 2 m atau lebih).</translation>
         </message>
     </context>
     <context>
@@ -10288,8 +10323,8 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Sudah termasuk, siap dipakai</translation>
         </message>
         <message>
-            <source>Just ask in chat</source>
-            <translation>Cukup minta di chat</translation>
+            <source>Ask in chat</source>
+            <translation>Minta di chat</translation>
         </message>
         <message>
             <source>Output</source>
@@ -10320,8 +10355,8 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Coba di chat</translation>
         </message>
         <message>
-            <source>Just ask in chat, or type @{name}</source>
-            <translation>Cukup minta di chat, atau ketik @{name}</translation>
+            <source>Ask in chat, or type @{name}</source>
+            <translation>Minta di chat, atau ketik @{name}</translation>
         </message>
     </context>
     <context>
@@ -10334,22 +10369,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
     <context>
         <name>TeamQuestions</name>
         <message>
-            <source>1 to 10</source>
-            <translation>1 sampai 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11 sampai 50</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51 sampai 250</translation>
-        </message>
-        <message>
             <source>AI Agent for your team</source>
             <translation>AI Agent untuk tim Anda</translation>
         </message>
@@ -10358,24 +10377,8 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Kembali</translation>
         </message>
         <message>
-            <source>Book a time</source>
-            <translation>Pilih jadwal</translation>
-        </message>
-        <message>
             <source>Engineering firm</source>
             <translation>Firma teknik</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>Masukkan nama perusahaan Anda.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>Demo gratis atau pelatihan tim, 20 menit</translation>
-        </message>
-        <message>
-            <source>How many people work at your company?</source>
-            <translation>Berapa orang yang bekerja di perusahaan Anda?</translation>
         </message>
         <message>
             <source>NGO or research</source>
@@ -10394,10 +10397,6 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Instansi publik</translation>
         </message>
         <message>
-            <source>Request sent</source>
-            <translation>Permintaan terkirim</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Kirim</translation>
         </message>
@@ -10406,32 +10405,12 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>Mengirim permintaan tim Anda</translation>
         </message>
         <message>
-            <source>This email address is not valid.</source>
-            <translation>Alamat email ini tidak valid.</translation>
-        </message>
-        <message>
             <source>We opened our contact form in your browser.</source>
             <translation>Kami membuka formulir kontak kami di browser Anda.</translation>
         </message>
         <message>
-            <source>We reply within one working day.</source>
-            <translation>Kami membalas dalam satu hari kerja.</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>Jenis organisasi apa?</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>Bersama Grégoire Bruneau, untuk semua yang berminat di perusahaan Anda</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>Email kerja (opsional)</translation>
-        </message>
-        <message>
-            <source>Your company</source>
-            <translation>Perusahaan Anda</translation>
         </message>
         <message>
             <source>Your request did not go through. Try again.</source>
@@ -10442,8 +10421,100 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
             <translation>{n}/3</translation>
         </message>
         <message>
-            <source>Last step: where can we reach you?</source>
-            <translation>Langkah terakhir: bagaimana kami menghubungi Anda?</translation>
+            <source>2 to 5</source>
+            <translation>2 sampai 5</translation>
+        </message>
+        <message>
+            <source>6 to 20</source>
+            <translation>6 sampai 20</translation>
+        </message>
+        <message>
+            <source>Choose a time</source>
+            <translation>Pilih waktu</translation>
+        </message>
+        <message>
+            <source>Choose your slot</source>
+            <translation>Pilih jadwal Anda</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>Lanjutkan</translation>
+        </message>
+        <message>
+            <source>Enter your work email or your organization's website.</source>
+            <translation>Masukkan email kerja atau situs web organisasi Anda.</translation>
+        </message>
+        <message>
+            <source>How many people use or could use QGIS at your organization?</source>
+            <translation>Berapa orang yang memakai atau bisa memakai QGIS di organisasi Anda?</translation>
+        </message>
+        <message>
+            <source>Just me</source>
+            <translation>Hanya saya</translation>
+        </message>
+        <message>
+            <source>Let's find a time to train your team on AI Agent.</source>
+            <translation>Mari cari waktu untuk melatih tim Anda memakai AI Agent.</translation>
+        </message>
+        <message>
+            <source>Let's go through security and what happens to your data.</source>
+            <translation>Mari bahas keamanan dan apa yang terjadi pada data Anda.</translation>
+        </message>
+        <message>
+            <source>Let's set up AI Agent for your team.</source>
+            <translation>Mari siapkan AI Agent untuk tim Anda.</translation>
+        </message>
+        <message>
+            <source>Let's sort out your quote or invoice together.</source>
+            <translation>Mari urus penawaran atau faktur Anda bersama.</translation>
+        </message>
+        <message>
+            <source>Let's work out how many tasks your team needs.</source>
+            <translation>Mari hitung berapa tugas yang dibutuhkan tim Anda.</translation>
+        </message>
+        <message>
+            <source>More tasks for the team</source>
+            <translation>Lebih banyak tugas untuk tim</translation>
+        </message>
+        <message>
+            <source>More than 20</source>
+            <translation>Lebih dari 20</translation>
+        </message>
+        <message>
+            <source>Pay by invoice or quote</source>
+            <translation>Bayar lewat faktur atau penawaran</translation>
+        </message>
+        <message>
+            <source>Pick a time to talk it through on video with someone from our team.</source>
+            <translation>Pilih waktu untuk membahasnya lewat video dengan anggota tim kami.</translation>
+        </message>
+        <message>
+            <source>Security and data use</source>
+            <translation>Keamanan dan penggunaan data</translation>
+        </message>
+        <message>
+            <source>Train the team</source>
+            <translation>Latih tim</translation>
+        </message>
+        <message>
+            <source>Using AI Agent at work? We set it up with you and your team. What do you need?</source>
+            <translation>Memakai AI Agent untuk kerja? Kami menyiapkannya bersama Anda dan tim. Apa yang Anda butuhkan?</translation>
+        </message>
+        <message>
+            <source>We could not find this work email or website. Check it, or use the address you use at work.</source>
+            <translation>Email kerja atau situs web ini tidak ditemukan. Periksa lagi, atau gunakan alamat yang Anda pakai di tempat kerja.</translation>
+        </message>
+        <message>
+            <source>Work email or website</source>
+            <translation>Email kerja atau situs web</translation>
+        </message>
+        <message>
+            <source>Your work email or your organization's website, so we know who we are talking to.</source>
+            <translation>Email kerja atau situs web organisasi Anda, agar kami tahu dengan siapa kami berbicara.</translation>
+        </message>
+        <message>
+            <source>name@company.com or company.com</source>
+            <translation>name@company.com atau company.com</translation>
         </message>
     </context>
     <context>
@@ -10499,6 +10570,305 @@ File ini tidak lagi berada di tempat proses menuliskannya.</translation>
         <message>
             <source>All</source>
             <translation>Semua</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataOsmGeometry</name>
+        <message>
+            <source>lines</source>
+            <translation>garis</translation>
+        </message>
+        <message>
+            <source>points</source>
+            <translation>titik</translation>
+        </message>
+        <message>
+            <source>polygons</source>
+            <translation>poligon</translation>
+        </message>
+    </context>
+    <context>
+        <name>_MineRow</name>
+        <message>
+            <source>More</source>
+            <translation>Lainnya</translation>
+        </message>
+    </context>
+    <context>
+        <name>SkillsSettingsPage</name>
+        <message>
+            <source>Add</source>
+            <translation>Tambah</translation>
+        </message>
+        <message>
+            <source>Commune report, our template</source>
+            <translation>Laporan kecamatan, template kami</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>Hapus</translation>
+        </message>
+        <message>
+            <source>Delete this skill?</source>
+            <translation>Hapus skill ini?</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>Gunakan di chat</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>Edit</translation>
+        </message>
+        <message>
+            <source>Export the skill</source>
+            <translation>Ekspor skill</translation>
+        </message>
+        <message>
+            <source>Import a skill</source>
+            <translation>Impor skill</translation>
+        </message>
+        <message>
+            <source>Instructions</source>
+            <translation>Instruksi</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>Nama</translation>
+        </message>
+        <message>
+            <source>Search skills</source>
+            <translation>Cari skill</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md)</source>
+            <translation>File skill (*.md)</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Skill</translation>
+        </message>
+        <message>
+            <source>When I ask for a commune report</source>
+            <translation>Saat saya meminta laporan kecamatan</translation>
+        </message>
+        <message>
+            <source>Write a skill</source>
+            <translation>Tulis skill</translation>
+        </message>
+        <message>
+            <source>Your skills</source>
+            <translation>Skill Anda</translation>
+        </message>
+        <message>
+            <source>Back to Skills</source>
+            <translation>Kembali ke Skill</translation>
+        </message>
+        <message>
+            <source>Create with the AI agent</source>
+            <translation>Buat dengan agen AI</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>Ekspor…</translation>
+        </message>
+        <message>
+            <source>Import a file…</source>
+            <translation>Impor file…</translation>
+        </message>
+        <message>
+            <source>Leave</source>
+            <translation>Keluar</translation>
+        </message>
+        <message>
+            <source>Leave without saving?</source>
+            <translation>Keluar tanpa menyimpan?</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Lainnya</translation>
+        </message>
+        <message>
+            <source>More about {name}</source>
+            <translation>Selengkapnya tentang {name}</translation>
+        </message>
+        <message>
+            <source>No skill matches this search.</source>
+            <translation>Tidak ada skill yang cocok dengan pencarian ini.</translation>
+        </message>
+        <message>
+            <source>No skill yet. Write how you do a task once: the AI agent follows it.</source>
+            <translation>Belum ada skill. Tulis sekali cara Anda mengerjakan tugas: agen AI akan mengikutinya.</translation>
+        </message>
+        <message>
+            <source>QGIS could not read this file.</source>
+            <translation>QGIS tidak dapat membaca file ini.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save the skill in its profile folder.</source>
+            <translation>QGIS tidak dapat menyimpan skill di folder profilnya.</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the file. Choose another folder.</source>
+            <translation>QGIS tidak dapat menulis file. Pilih folder lain.</translation>
+        </message>
+        <message>
+            <source>QGIS could not delete the skill. Close the programs that have its file open.</source>
+            <translation>QGIS tidak dapat menghapus skill. Tutup program yang sedang membuka filenya.</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Simpan</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md *.txt)</source>
+            <translation>File skill (*.md *.txt)</translation>
+        </message>
+        <message>
+            <source>The AI agent reads {count} skills at a time: the first {count} that are on.</source>
+            <translation>Agen AI membaca {count} skill sekaligus: {count} pertama yang aktif.</translation>
+        </message>
+        <message>
+            <source>This file holds no instructions.</source>
+            <translation>File ini tidak berisi instruksi.</translation>
+        </message>
+        <message>
+            <source>This file is too large to be a skill.</source>
+            <translation>File ini terlalu besar untuk menjadi skill.</translation>
+        </message>
+        <message>
+            <source>Use this skill</source>
+            <translation>Gunakan skill ini</translation>
+        </message>
+        <message>
+            <source>When to use</source>
+            <translation>Kapan digunakan</translation>
+        </message>
+        <message>
+            <source>Write the instructions…</source>
+            <translation>Tulis instruksinya…</translation>
+        </message>
+        <message>
+            <source>You lose your changes to this skill.</source>
+            <translation>Perubahan Anda pada skill ini akan hilang.</translation>
+        </message>
+        <message>
+            <source>Your ways of working, which the AI agent follows.</source>
+            <translation>Cara kerja Anda, yang diikuti agen AI.</translation>
+        </message>
+        <message>
+            <source>Type / in an empty message to use one.</source>
+            <translation>Ketik / di pesan kosong untuk menggunakan salah satunya.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DatasetCard</name>
+        <message>
+            <source>Content</source>
+            <translation>Isi</translation>
+        </message>
+        <message>
+            <source>Covers</source>
+            <translation>Cakupan</translation>
+        </message>
+        <message>
+            <source>Date</source>
+            <translation>Tanggal</translation>
+        </message>
+        <message>
+            <source>Licence</source>
+            <translation>Lisensi</translation>
+        </message>
+        <message>
+            <source>Lines</source>
+            <translation>Garis</translation>
+        </message>
+        <message>
+            <source>Map image</source>
+            <translation>Gambar peta</translation>
+        </message>
+        <message>
+            <source>Points</source>
+            <translation>Titik</translation>
+        </message>
+        <message>
+            <source>Polygons</source>
+            <translation>Poligon</translation>
+        </message>
+        <message>
+            <source>Publisher's page</source>
+            <translation>Halaman penerbit</translation>
+        </message>
+        <message>
+            <source>Raster</source>
+            <translation>Raster</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>Gunakan di chat</translation>
+        </message>
+        <message>
+            <source>{n} lines</source>
+            <translation>{n} garis</translation>
+        </message>
+        <message>
+            <source>{n} points</source>
+            <translation>{n} titik</translation>
+        </message>
+        <message>
+            <source>{n} polygons</source>
+            <translation>{n} poligon</translation>
+        </message>
+    </context>
+    <context>
+        <name>SourceFilters</name>
+        <message>
+            <source>Country</source>
+            <translation>Negara</translation>
+        </message>
+        <message>
+            <source>Europe</source>
+            <translation>Eropa</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>Memuat...</translation>
+        </message>
+        <message>
+            <source>Nothing found.</source>
+            <translation>Tidak ditemukan.</translation>
+        </message>
+        <message>
+            <source>Publisher</source>
+            <translation>Penerbit</translation>
+        </message>
+        <message>
+            <source>Remove this filter</source>
+            <translation>Hapus filter ini</translation>
+        </message>
+        <message>
+            <source>Search a country</source>
+            <translation>Cari negara</translation>
+        </message>
+        <message>
+            <source>Search a publisher</source>
+            <translation>Cari penerbit</translation>
+        </message>
+        <message>
+            <source>Search a theme</source>
+            <translation>Cari tema</translation>
+        </message>
+        <message>
+            <source>The list could not be loaded. Close it and try again.</source>
+            <translation>Daftar tidak dapat dimuat. Tutup lalu coba lagi.</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>Tema</translation>
+        </message>
+        <message>
+            <source>Worldwide</source>
+            <translation>Seluruh dunia</translation>
         </message>
     </context>
 </TS>

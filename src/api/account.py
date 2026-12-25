@@ -29,23 +29,36 @@ from qgis.PyQt.QtCore import (
     QUrl,
     pyqtSignal,
 )
-from qgis.PyQt.QtGui import QDesktopServices, QGuiApplication
+from qgis.PyQt.QtGui import QGuiApplication
 
 from ..core import sibling_sign_in, telemetry
 from ..core import telemetry_events as ev
 from ..core.logger import log, log_warning
-from ..core.qt_compat import disconnect_quietly, one_shot, task_flags
-from ..core.served_state import get_dashboard_url as served_dashboard_url
-from ..core.served_state import get_payment_failed, get_upgrade_url, set_payment_failed
+from ..core.qt_compat import disconnect_quietly, one_shot, task_flags, try_desktop_open
+from ..core.served_state import (
+    DASHBOARD_URL,
+    PRICING_URL,
+    build_utm_url,
+    get_dashboard_url,
+    get_payment_failed,
+    get_pricing_url,
+    set_more_tasks_offer,
+    set_payment_failed,
+    set_pro_offer,
+    set_student_offer,
+    set_team_card,
+    set_yearly_offer,
+)
 from ..core.served_state import get_trial_checkout_url as served_trial_checkout_url
 from ..core.settings import KEY_RE, Settings, key_prefix, reset_account_tag_cache
+from ..core.task_start import add_task
+from ..core.telemetry_errors import report_exception
 from . import account_state
 from .pairing_poll_task import PairingPollTask
 from .pairing_v2 import PairingV2
 from .terralab_client import HARD_CONNECTIVITY_CODES, PRODUCT_ID, TerraLabClient
 
 _UTM = f"utm_source=qgis&utm_medium=plugin&utm_campaign={PRODUCT_ID}"
-PLANS_URL_FALLBACK = "https://terra-lab.ai/pricing"
 _REVALIDATE_EVERY_S = 900.0
 
 
@@ -69,7 +82,7 @@ def tr(text: str) -> str:
     return QCoreApplication.translate("Account", text)
 
 
-def _openable_https(url: object) -> bool:
+def openable_https(url: object) -> bool:
 
 
 
@@ -95,7 +108,7 @@ def _mark(key: str) -> str:
     return hashlib.sha256(key.encode("utf-8")).hexdigest() if key else ""
 
 
-def _asked_with(auth: dict) -> str:
+def auth_key_mark(auth: dict) -> str:
     return _mark(str(auth.get("Authorization") or "").removeprefix("Bearer "))
 
 
@@ -154,7 +167,7 @@ def usage_to_runs(payload: dict) -> dict:
 
 def site_url(url: object) -> str:
 
-    if not _openable_https(url):
+    if not openable_https(url):
         return ""
     from urllib.parse import urlsplit
 
@@ -203,14 +216,9 @@ def get_trial_checkout_url() -> str:
     return served_trial_checkout_url()
 
 
-def get_dashboard_url() -> str:
-    return served_dashboard_url()
-
-
 def get_plans_page_url(cta_source: str = "plugin") -> str:
     source = "".join(ch for ch in str(cta_source or "") if ch.isalnum() or ch == "_") or "plugin"
-    served = get_upgrade_url()
-    return _with_cta_source(served, source) if served else f"{PLANS_URL_FALLBACK}?{_UTM}&utm_content={source}"
+    return _with_cta_source(site_url(get_pricing_url()) or PRICING_URL, source)
 
 
 def get_device_platform() -> str:
@@ -291,6 +299,8 @@ class GenericRequestTask(QgsTask):
         try:
             result = self._request_fn()
         except Exception as exc:  # noqa: BLE001
+
+            report_exception(exc, "account_request", __name__)
             self._failure = (str(exc)[:300], "CLIENT_ERROR")
             return False
         if isinstance(result, dict) and "error" in result:
@@ -334,6 +344,7 @@ class Account(QObject):
     account_loaded = pyqtSignal(object)
     account_failed = pyqtSignal(str, str)
     notice = pyqtSignal(str, str)
+    browser_unavailable = pyqtSignal(str)
     checkout_not_finished = pyqtSignal()
     checkout_return_paid = pyqtSignal()
 
@@ -350,6 +361,7 @@ class Account(QObject):
         self._delete_task: GenericRequestTask | None = None
         self._login_link_task: GenericRequestTask | None = None
         self._link_opened_at = float("-inf")
+        self._link_target = ""
         self._pending_code = ""
         self._pairing_url = ""
 
@@ -378,6 +390,8 @@ class Account(QObject):
 
         self._revalidate_asked = ""
         self._account_asked = ""
+        self._balance_frame = 0
+        self._account_frame = self._revalidate_frame = 0
 
 
 
@@ -420,6 +434,8 @@ class Account(QObject):
         if stored in (account_state.KEY, account_state.KEY_LOCKED):
             self._key_seen, self._refused = True, False
             return True
+        if self._told and event != account_state.SIGN_OUT:
+            self._forget_plan()
         self._told = ""
         if self._key_seen and after in (self.SIGNED_OUT, self.EXPIRED):
             self._key_seen = False
@@ -496,7 +512,7 @@ class Account(QObject):
         self._pending_code = v2.code
         self._pairing_url = url
         self._start_pairing_poll(v2.code, float(expires_in))
-        if not QDesktopServices.openUrl(QUrl(url)):
+        if not try_desktop_open(QUrl(url)):
             self._show_pairing_address(url)
 
     def _on_v2_legacy(self, _reason: str) -> None:
@@ -523,8 +539,9 @@ class Account(QObject):
 
         if self._v2 is not None:
             if self._pairing_url:
-                QDesktopServices.openUrl(QUrl(self._pairing_url))
-                if self._copy_to_clipboard(self._pairing_url):
+                if not try_desktop_open(QUrl(self._pairing_url)):
+                    self._show_pairing_address(self._pairing_url)
+                elif self._copy_to_clipboard(self._pairing_url):
                     self.pairing_address.emit(tr("Link copied: paste it in your browser."), "info")
             return
         if self._pending_code:
@@ -553,7 +570,7 @@ class Account(QObject):
         self._pairing_url = url
         self._move(account_state.PAIR_START, tr("Waiting for the sign-in page in your browser..."))
         self.pairing_started.emit(url)
-        if not QDesktopServices.openUrl(QUrl(url)):
+        if not try_desktop_open(QUrl(url)):
             self._show_pairing_address(url)
 
     def _start_pairing_poll(self, code: str, total_timeout_s: float | None = None) -> None:
@@ -582,7 +599,7 @@ class Account(QObject):
         worker.pairing_browser_seen.connect(self.pairing_browser_seen)
         worker.pairing_link_back.connect(self.pairing_link_back)
         self._pairing_worker = worker
-        QgsApplication.taskManager().addTask(worker)
+        add_task(worker)
         log("Pairing started")
 
     def _show_pairing_address(self, url: str) -> None:
@@ -596,7 +613,7 @@ class Account(QObject):
 
     def _on_pairing_succeeded(self, key: str) -> None:
         if not self.is_valid_key(key):
-            self._on_pairing_failed(tr("Unexpected response from the server. Please try again."),
+            self._on_pairing_failed(tr("Unexpected server response. Try again."),
                                     "BAD_KEY")
             return
         self._end_v2()
@@ -615,7 +632,10 @@ class Account(QObject):
         log("Pairing successful")
 
     def _say_paired(self, key: str) -> None:
-        self._told = _mark(key)
+        current = _mark(key)
+        if current != self._told:
+            self._forget_plan()
+        self._told = current
         self.paired.emit(key_prefix(key))
 
     def try_sibling_sign_in(self) -> None:
@@ -702,11 +722,23 @@ class Account(QObject):
             client = self._client
             self._pairing_cancel_task = QgsTask.fromFunction(
                 tr("Cancelling sign-in"), lambda task, c=code: client.cancel_pairing(c))
-            QgsApplication.taskManager().addTask(self._pairing_cancel_task)
+            add_task(self._pairing_cancel_task)
         if self._state == self.PAIRING:
             self._move(account_state.PAIR_END)
             self._ask_after_sign_in()
         log("Pairing cancelled")
+
+    @staticmethod
+    def _read_in_progress(task: GenericRequestTask | None) -> bool:
+        if task is None:
+            return False
+        if task.is_active():
+            return True
+
+
+        disconnect_quietly(task, "succeeded")
+        disconnect_quietly(task, "failed")
+        return False
 
     def refresh_activation_async(self, force: bool = False) -> None:
 
@@ -724,7 +756,7 @@ class Account(QObject):
 
         if not force and (time.monotonic() - self._last_key_validation_at) < _REVALIDATE_EVERY_S:
             return
-        if self._revalidate_task is not None and self._revalidate_task.is_active():
+        if self._read_in_progress(self._revalidate_task):
             return
         auth = self.get_auth_header()
         client = self._client
@@ -734,8 +766,13 @@ class Account(QObject):
         task.succeeded.connect(self._on_key_revalidate_ok)
         task.failed.connect(self._on_key_revalidate_failed)
         self._revalidate_task = task
-        self._revalidate_asked = _asked_with(auth)
-        QgsApplication.taskManager().addTask(task)
+        self._revalidate_asked = auth_key_mark(auth)
+        self._revalidate_frame = self._balance_frame
+        add_task(task)
+
+    def note_usage_frame(self) -> None:
+
+        self._balance_frame += 1
 
     def note_session_accepted(self) -> None:
 
@@ -773,8 +810,7 @@ class Account(QObject):
         if not self.has_activation_key:
             self.account_failed.emit(tr("Sign in to see your account."), "SIGNED_OUT")
             return
-        task = self._account_task
-        if task is not None and task.is_active():
+        if self._read_in_progress(self._account_task):
             return
         auth = self.get_auth_header()
         client = self._client
@@ -803,8 +839,9 @@ class Account(QObject):
         task.succeeded.connect(self._on_account_ok)
         task.failed.connect(self._on_account_failed)
         self._account_task = task
-        self._account_asked = _asked_with(auth)
-        QgsApplication.taskManager().addTask(task)
+        self._account_asked = auth_key_mark(auth)
+        self._account_frame = self._balance_frame
+        add_task(task)
 
     def _about_another_key(self, asked: str) -> bool:
 
@@ -813,7 +850,7 @@ class Account(QObject):
     def _on_account_ok(self, account: object) -> None:
         self._account_task = None
         asked, self._account_asked = self._account_asked, ""
-        if self._about_another_key(asked):
+        if self._about_another_key(asked) or self._account_frame != self._balance_frame:
             self.fetch_account_async()
             return
         account = dict(account) if isinstance(account, dict) else {}
@@ -862,12 +899,12 @@ class Account(QObject):
                 answer.update(result)
             return result
 
-        asked = _asked_with(auth)
+        asked = auth_key_mark(auth)
         task = GenericRequestTask(tr("Deleting your TerraLab account"), _call)
         task.succeeded.connect(lambda payload: self._on_delete_ok(payload, asked))
         task.failed.connect(lambda message, code: self._on_delete_failed(message, code, dict(answer), asked))
         self._delete_task = task
-        QgsApplication.taskManager().addTask(task)
+        add_task(task)
 
     def _another_account_now(self, asked: str) -> bool:
 
@@ -950,24 +987,26 @@ class Account(QObject):
         self._revalidate_task = None
         if self._dropped_stale_answer():
             return
-        if isinstance(usage, dict) and usage.get("is_subscriber") is True:
-            self.stop_upgrade_watch()
-            self._reset_return_check()
+        if self._revalidate_frame != self._balance_frame:
+            self.refresh_activation_async(force=True)
+            return
         self._last_key_validation_at = time.monotonic()
         self._move(account_state.KEY_OK)
         if self._state == self.ACTIVATED and self._told != _mark(self.activation_key):
             self._say_paired(self.activation_key)
         self.usage_refreshed.emit(usage if isinstance(usage, dict) else {})
+        paid = usage.get("is_subscriber") if isinstance(usage, dict) and "error" not in usage else None
+        if paid is True:
+            returned = self._return_armed and (self._return_check_pending or self._return_confirming)
+            self.stop_upgrade_watch()
+            self._reset_return_check()
+            if returned:
+                self.checkout_return_paid.emit()
+            return
         if not self._return_check_pending:
             return
         self._return_check_pending = False
-        if not self._return_armed or not isinstance(usage, dict) or "error" in usage:
-            self._reset_return_check()
-            return
-        if usage.get("is_subscriber") is not False:
-
-            if usage.get("is_subscriber") is True:
-                self.checkout_return_paid.emit()
+        if not self._return_armed or paid is not False:
             self._reset_return_check()
             return
         if not self._return_confirming:
@@ -1039,6 +1078,20 @@ class Account(QObject):
         self._last_key_validation_at = float("-inf")
         self._move(account_state.KEY_DEAD, tr("Session expired. Sign in again to continue."))
 
+    def _forget_plan(self) -> None:
+
+        self._reset_return_check()
+        self.stop_upgrade_watch()
+        self._upgrade_checked_at = self._link_opened_at = float("-inf")
+        self.note_balance(0, 0, "")
+        self._billing_warning_shown = False
+        set_payment_failed(None)
+        set_pro_offer("none")
+        set_student_offer(None)
+        set_yearly_offer(None)
+        set_more_tasks_offer(None)
+        set_team_card(None)
+
     def _clear_local_session(self) -> None:
 
 
@@ -1048,15 +1101,11 @@ class Account(QObject):
 
         self._key_seen = False
         self.cancel_pairing()
-        self._reset_return_check()
-        self.note_balance(0, 0, "")
+        self._forget_plan()
         self._drop_requests()
         self._settings.clear_activation_key()
         self._refused = False
         self._last_key_validation_at = float("-inf")
-        self._billing_warning_shown = False
-        set_payment_failed(None)
-        self.stop_upgrade_watch()
         self._key_seen = True
         if not self._move(account_state.SIGN_OUT):
             self.signed_out.emit()
@@ -1103,6 +1152,8 @@ class Account(QObject):
 
         if not self.has_activation_key:
             return
+        if not self._upgrade_watch_since:
+            self._upgrade_checked_at = float("-inf")
         self._upgrade_watch_since = time.monotonic()
         self.watch_focus()
 
@@ -1134,11 +1185,8 @@ class Account(QObject):
         for attr in ("_revalidate_task", "_account_task", "_delete_task", "_login_link_task"):
             task = getattr(self, attr, None)
             if task is not None:
-                try:
-                    task.succeeded.disconnect()
-                    task.failed.disconnect()
-                except (TypeError, RuntimeError, AttributeError):
-                    pass
+                disconnect_quietly(task, "succeeded")
+                disconnect_quietly(task, "failed")
                 if getattr(task, "is_active", lambda: False)():
                     try:
                         task.cancel()
@@ -1177,8 +1225,12 @@ class Account(QObject):
             self._return_check_pending = not self._return_confirming
         self.refresh_activation_async(force=True)
 
+    def open_dashboard(self, source: str) -> None:
+
+        self.open_website(f"/dashboard/{PRODUCT_ID}", source, site_url(get_dashboard_url()) or DASHBOARD_URL)
+
     def open_website(self, target: str, cta_source: str, fallback_url: str,
-                     on_outcome=None) -> None:
+                     on_outcome=None, *, offer: bool = False) -> None:
 
 
 
@@ -1186,17 +1238,33 @@ class Account(QObject):
 
         auth = self.get_auth_header()
         fallback_url = str(fallback_url or "")
-        if not _openable_https(fallback_url):
+        if not openable_https(fallback_url):
             return
 
+        asked = auth_key_mark(auth)
+
         def _go(url: str, checkout_link: str) -> None:
+            if self._about_another_key(asked):
+                return
+            opened = try_desktop_open(QUrl(url))
+            if offer:
+
+                self.watch_for_upgrade()
+                self._reset_return_check()
+                self._return_armed = opened and self.has_activation_key
+            if opened:
+                self._link_opened_at = time.monotonic()
+                self._link_target = target
+            else:
+
+                self.browser_unavailable.emit(fallback_url)
+                if self._about_another_key(asked):
+                    return
             if on_outcome is not None:
                 try:
-                    on_outcome(checkout_link)
+                    on_outcome(checkout_link if opened else "fallback")
                 except Exception:  # nosec B110
                     pass
-            self._link_opened_at = time.monotonic()
-            QDesktopServices.openUrl(QUrl(url))
 
         if not auth:
             _go(fallback_url, "fallback")
@@ -1206,7 +1274,7 @@ class Account(QObject):
 
         if self._login_link_task is not None and self._login_link_task.is_active():
             return
-        if time.monotonic() - self._link_opened_at < _LINK_REPRESS_S:
+        if target == self._link_target and time.monotonic() - self._link_opened_at < _LINK_REPRESS_S:
             log("Pro page already opening in the browser: second press ignored")
             return
         client = self._client
@@ -1214,11 +1282,8 @@ class Account(QObject):
 
         def _open(result):
 
-
-
-
             url = result.get("url") if isinstance(result, dict) else None
-            if _openable_https(url):
+            if site_url(url):
                 _go(url, "direct")
             else:
                 _go(fallback_url, "fallback")
@@ -1233,7 +1298,7 @@ class Account(QObject):
         task.succeeded.connect(_done)
         task.failed.connect(_done)
         self._login_link_task = task
-        QgsApplication.taskManager().addTask(task)
+        add_task(task)
 
     def open_plans(self, cta_source: str = "plugin_quota", on_outcome=None, trial_surface: str = "") -> None:
 
@@ -1248,36 +1313,37 @@ class Account(QObject):
 
         if get_payment_failed():
 
+            opened = self.open_payment(cta_source.removeprefix("plugin_"))
             if on_outcome is not None:
                 try:
-                    on_outcome("direct")
+                    on_outcome("direct" if opened else "fallback")
                 except Exception:  # nosec B110
                     pass
-            self.open_payment(cta_source[7:] if cta_source.startswith("plugin_") else cta_source)
             return
-        self.watch_for_upgrade()
 
-        self._reset_return_check()
-        self._return_armed = self.has_activation_key
         if trial_surface:
             source = f"plugin_trial_button_{trial_surface}"
             served = site_url(_with_cta_source(get_trial_checkout_url(), source))
-            self.open_website("checkout", source, served or get_plans_page_url(cta_source), on_outcome)
+            self.open_website("checkout", source, served or get_plans_page_url(source), on_outcome, offer=True)
             return
-        self.open_website("/pricing", cta_source, get_plans_page_url(cta_source), on_outcome)
+        self.open_website("/pricing", cta_source, get_plans_page_url(cta_source), on_outcome, offer=True)
 
-    def open_payment(self, surface: str) -> None:
+    def open_payment(self, surface: str) -> bool:
 
         info = get_payment_failed()
         if not info:
-            return
+            return False
 
         telemetry.track(ev.PAYMENT_FAILED_CARD_CLICKED,
                         {"surface": str(surface or "")[:32], "amount_shown": bool(info["amount"]),
                          **({"reason": "trial_card_declined"} if info.get("declined") else {})})
 
+        self._reset_return_check()
         self.watch_for_upgrade()
-        QDesktopServices.openUrl(QUrl(info["url"]))
+        if try_desktop_open(QUrl(info["url"])):
+            return True
+        self.browser_unavailable.emit(build_utm_url("/dashboard/settings", "plugin_payment", "plan"))
+        return False
 
     def is_valid_key(self, key: str) -> bool:
         return bool(KEY_RE.match((key or "").strip()))

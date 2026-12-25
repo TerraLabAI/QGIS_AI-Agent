@@ -31,16 +31,17 @@ _CONNECTED = False
 _HAS_3D = False
 
 
-def _open_views() -> list:
+def open_views() -> list | None:
+
     if not _HAS_3D:
-        return []
+        return None
     try:
         from qgis.utils import iface
 
         getter = getattr(iface, "mapCanvases3D", None)
-        return list(getter()) if getter is not None else []
+        return list(getter()) if getter is not None else None
     except Exception:  # nosec B110
-        return []
+        return None
 
 
 def _layer_id(item) -> str:
@@ -62,7 +63,7 @@ def release_from_3d_views(removed) -> int:
     if not gone:
         return 0
     changed = 0
-    for canvas in _open_views():
+    for canvas in open_views() or ():
         try:
             settings = canvas.mapSettings()
             if settings is None:

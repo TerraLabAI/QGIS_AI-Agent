@@ -33,7 +33,7 @@ from ..core import background, limits
 from ..core.host_platform import remove_tree
 from ..core.logger import log
 from ..core.qt_compat import enum_member
-from . import code_clock, code_processing, layout_child
+from . import code_clock, code_processing, layout_child, layout_scenes
 from .code_tripwire import AS_WRITTEN
 
 _POLL_MS = 100
@@ -68,14 +68,20 @@ def drawn_apart(method: str, args: tuple, kwargs: dict):
         plan = _plan(method, args, kwargs)
     except Exception as exc:  # noqa: BLE001
         log(f"layout export from code stays in QGIS: {exc}")
-        return AS_WRITTEN
+        plan = None
     if plan is None:
-        return AS_WRITTEN
+        return drawn_here(args, kwargs)
     job, target, context = plan
     try:
         return _drawn_by_child(job, target, context)
     finally:
         remove_tree(os.path.dirname(job["project_path"]))
+
+
+def drawn_here(args: tuple, kwargs: dict):
+
+    layout_scenes.load_for_code(args, kwargs)
+    return AS_WRITTEN
 
 
 def _drawn_by_child(job: dict, target: str, context):
@@ -102,6 +108,8 @@ def _drawn_by_child(job: dict, target: str, context):
     finally:
         timer.stop()
     report = child.report or {}
+    if child.stop.is_set() or report.get("stopped"):
+        return enum_member(QgsLayoutExporter, "ExportResult", "Canceled")
     success = enum_member(QgsLayoutExporter, "ExportResult", "Success")
     staged = job["output_path"]
     if not (report.get("ok") and report.get("result") == int(getattr(success, "value", success))

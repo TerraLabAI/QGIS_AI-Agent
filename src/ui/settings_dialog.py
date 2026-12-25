@@ -31,7 +31,7 @@
 
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QSize, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import QCoreApplication, QSize, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics
 from qgis.PyQt.QtWidgets import (
     QDialog,
@@ -53,7 +53,7 @@ from .external_links import open_external_url
 from .font_scale import apply_font_scale_to_tree, scale_px_length
 from .icons import icon_for
 from .learn_page import LearnPage
-from .library.dialog import HOME_KEY, SOURCES_KEY, ExamplesDialog
+from .library.dialog import HOME_KEY, SKILLS_KEY, SOURCES_KEY, ExamplesDialog
 from .settings_account import AccountPageMixin
 from .settings_pages import HAIRLINE, MUTED, SAVED_HINT_QSS, Page
 from .settings_personalisation import PersonalisationPageMixin
@@ -82,6 +82,7 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
     telemetry_toggled = pyqtSignal(bool)
     improve_toggled = pyqtSignal(bool)
     upgrade_requested = pyqtSignal()
+    usage_details_requested = pyqtSignal()
     help_requested = pyqtSignal(str)
     prompt_chosen = pyqtSignal(str, object)
     example_chosen = pyqtSignal(str)
@@ -194,8 +195,10 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
         item = QListWidgetItem(icon_for(self, glyph, 16, QColor(MUTED)), label)
         item.setSizeHint(QSize(0, scale_px_length(32)))
         item.setData(Qt.ItemDataRole.UserRole, f"action:{kind}")
-        opens = (self.tr("Opens in your browser") if kind == "contact"
-                 else self.tr("Browse public data sources the agent can load directly"))
+        opens = {"contact": self.tr("Opens in your browser"),
+                 "skills": QCoreApplication.translate(
+                     "SkillsSettingsPage", "Your ways of working, which the AI agent follows.")}.get(
+            kind, self.tr("Browse public data sources the agent can load directly"))
         item.setToolTip(opens)
         item.setData(Qt.ItemDataRole.AccessibleDescriptionRole, opens)
         self._nav.addItem(item)
@@ -207,8 +210,9 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
         if isinstance(data, str) and data.startswith("action:"):
             QTimer.singleShot(0, lambda: None if qt_deleted(self) else self._restore_page_row())
             kind = data[len("action:"):]
-            if kind == "sources":
-                QTimer.singleShot(0, lambda: None if qt_deleted(self) else self._open_sources())
+            if kind in ("sources", "skills"):
+                place = SOURCES_KEY if kind == "sources" else SKILLS_KEY
+                QTimer.singleShot(0, lambda: None if qt_deleted(self) else self._open_library(place))
             else:
                 self._on_help(kind)
             return
@@ -277,9 +281,6 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
         page.siblings.opened.connect(self._on_sibling_opened)
         return page
 
-    def _open_sources(self) -> None:
-        self._open_library(SOURCES_KEY)
-
     def _open_example_case(self, case) -> None:
 
         self._open_library(HOME_KEY, case)
@@ -321,7 +322,7 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
     def _build_shortcuts(self) -> Page:
         from .shortcuts_page import build_shortcuts_page
 
-        return build_shortcuts_page(self)
+        return build_shortcuts_page(self, modifier=self._values["send_shortcut"] == "modifier")
 
     def _on_help(self, kind: str) -> None:
 
@@ -339,7 +340,7 @@ class SettingsDialog(ShellMixin, PersonalisationPageMixin, AccountPageMixin, QDi
 
 
         try:
-            self._shell_apply_plan(self._memory_locked())
+            self._sync_upgrade_item()
         except RuntimeError:
             pass
 

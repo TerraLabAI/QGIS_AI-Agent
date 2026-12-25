@@ -34,6 +34,35 @@ def _value_label(setting: str, value: str) -> str:
             "human": tr("Readable"), "snake_case": tr("snake_case")}.get(value, value)
 
 
+def _choice_text(item) -> str:
+
+    if isinstance(item, dict):
+        for key in ("label", "text", "pill", "title", "name", "value"):
+            val = item.get(key)
+            if val is not None and str(val).strip():
+                return str(val).strip()
+        return ""
+    return str(item or "").strip()
+
+
+def _normalize_diff_cell(cell):
+
+    if isinstance(cell, dict):
+        pill = cell.get("pill")
+        if pill is None:
+            pill = cell.get("label") if cell.get("label") is not None else cell.get("text")
+        if pill is not None:
+            colour = cell.get("colour") if cell.get("colour") is not None else cell.get("color")
+            out = {"pill": str(pill)}
+            if colour is not None and str(colour).strip():
+                out["colour"] = str(colour).strip()
+            return out
+        return _choice_text(cell)
+    if cell is None:
+        return ""
+    return str(cell)
+
+
 def _has_change(rows) -> bool:
 
     return isinstance(rows, list) and any(
@@ -50,6 +79,9 @@ class _ControllerOffers:
         name = str(call.get("name") or "")
         args = call.get("args") if isinstance(call.get("args"), dict) else {}
         if tool_call_id in self._proposals:
+
+
+            self._session.send_permission_response(tool_call_id, run_id, Decision.PENDING)
             return
         slot = _CARD_SLOTS.get(name, _DIFF_TABLE)
         if _CARD_SLOTS.get(name) == _DIFF_TABLE and not _has_change(args.get("rows")):
@@ -59,9 +91,9 @@ class _ControllerOffers:
                        "message": "propose_edits has no row to apply: every row is unchanged or has no kind.",
                        "suggestion": "A row applies with kind added for a new value (removed for a "
                                      "deletion), and cells as text, one per column."}
-            self._session.send_tool_error(tool_call_id, run_id, refused["code"], refused["message"],
-                                          refused["suggestion"])
-            self._remember_proposal_answer(tool_call_id, None, refused)
+            sent = self._session.send_tool_error(tool_call_id, run_id, refused["code"], refused["message"],
+                                                 refused["suggestion"])
+            self._remember_proposal_answer(tool_call_id, None, refused, run_id=run_id, sent=sent)
             self._close_call(tool_call_id)
             return
         self._proposals[tool_call_id] = call
@@ -76,21 +108,28 @@ class _ControllerOffers:
                 "danger": "read", "sentence": title, "ok": None})
         if slot != _DIFF_TABLE:
             raw = args.get("alternatives") if isinstance(args.get("alternatives"), list) else []
-            alternatives = [str(a).strip() for a in raw if str(a or "").strip()][:3]
+            alternatives = [text for text in (_choice_text(a) for a in raw) if text][:3]
             confidence = args.get("confidence") if args.get("confidence") in ("high", "medium", "low") else "medium"
             self._panel_call("ask_recommendation", tool_call_id, run_id, title,
                              str(args.get("proposal") or ""), str(args.get("entity") or ""),
                              str(args.get("value") or ""), confidence, alternatives)
             return
         raw_columns = args.get("columns") if isinstance(args.get("columns"), list) else []
-        columns = [str(c) for c in raw_columns]
+        columns = [_choice_text(c) if isinstance(c, dict) else str(c) for c in raw_columns]
         rows = []
         for row in (args.get("rows") if isinstance(args.get("rows"), list) else [])[:PROPOSAL_MAX_ROWS]:
             if not isinstance(row, dict):
                 continue
             kind = row.get("kind") if row.get("kind") in ("added", "removed", "unchanged") else "unchanged"
             cells = row.get("cells") if isinstance(row.get("cells"), list) else []
-            rows.append({"id": str(row.get("id") or ""), "kind": kind, "cells": [str(c) for c in cells]})
+            entry = {
+                "id": str(row.get("id") or ""),
+                "kind": kind,
+                "cells": [_normalize_diff_cell(c) for c in cells],
+            }
+            if "changed" in row:
+                entry["changed"] = row["changed"]
+            rows.append(entry)
         self._panel_call("show_diff_table", run_id, title, columns, rows)
 
     def _answer_proposal(self, tool_call_id: str, result: dict | None, summary: str) -> None:
@@ -102,11 +141,11 @@ class _ControllerOffers:
         if result is None:
             dismissed = {"code": ClientErrorCode.CANCELLED, "message": tr("The user dismissed the proposal."),
                          "suggestion": "The user dismissed it."}
-            self._session.send_tool_error(tool_call_id, run_id, dismissed["code"], dismissed["message"],
-                                          dismissed["suggestion"])
+            sent = self._session.send_tool_error(tool_call_id, run_id, dismissed["code"], dismissed["message"],
+                                                 dismissed["suggestion"])
         else:
-            self._session.send_tool_result(tool_call_id, run_id, result)
-        self._remember_proposal_answer(tool_call_id, result, dismissed)
+            sent = self._session.send_tool_result(tool_call_id, run_id, result)
+        self._remember_proposal_answer(tool_call_id, result, dismissed, run_id=run_id, sent=sent)
         self._close_call(tool_call_id)
         self._touch_watchdog()
         log(f"PROPOSAL {tool_call_id}: {summary[:80]}")
@@ -114,7 +153,8 @@ class _ControllerOffers:
             self._store.append_tool_call(self._thread_id, run_id, {
                 "tool_call_id": tool_call_id, "ok": result is not None, "summary": summary, "duration_s": 0.0})
 
-    def _remember_proposal_answer(self, tool_call_id: str, result: dict | None, error: dict | None) -> None:
+    def _remember_proposal_answer(self, tool_call_id: str, result: dict | None, error: dict | None,
+                                  run_id: str = "", sent=None) -> None:
 
 
 
@@ -125,7 +165,10 @@ class _ControllerOffers:
         if not callable(remember):
             return
         try:
-            remember(tool_call_id, result, error)
+            if run_id:
+                remember(tool_call_id, result, error, run_id=run_id, sent=sent)
+            else:
+                remember(tool_call_id, result, error)
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Proposal answer not kept for a replay: {exc}")
 

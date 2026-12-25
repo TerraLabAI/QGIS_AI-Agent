@@ -19,8 +19,18 @@ from __future__ import annotations
 from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QFrame, QVBoxLayout, QWidget
 
+from ..core import skills
+from ..core.i18n import layout_direction
 from .popover_rows import _POPOVER_QSS, _Row
-from .shared import keep_on_screen, paint_styled_ground, place_by_box, round_popup_corners, screen_area_at, show_popped
+from .shared import (
+    keep_on_screen,
+    paint_styled_ground,
+    place_by_box,
+    round_popup_corners,
+    screen_area_at,
+    show_popped,
+    tr,
+)
 from .style import INK_3, LINE_STRONG, RADIUS_PANEL, SPACE_CARD, SPACE_TIGHT, SURFACE
 
 SHEET_WIDTH = 260
@@ -63,15 +73,26 @@ def place_below(popover: QWidget, anchor: QWidget, panel: QWidget | None, width:
     popover.move(QPoint(*keep_on_screen(x, y, width, popover.height(), area)))
 
 
+def next_enabled(enabled: list, current: int, key) -> int:
+
+    step = 1 if key == Qt.Key.Key_Down else -1
+    if current not in enabled:
+        return enabled[0 if step == 1 else -1]
+    return enabled[(enabled.index(current) + step) % len(enabled)]
+
+
 class AttachPopover(QFrame):
 
 
     add_files_requested = pyqtSignal()
     add_layer_requested = pyqtSignal()
+    examples_requested = pyqtSignal()
     sources_requested = pyqtSignal()
+    skills_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.setLayoutDirection(layout_direction())
         round_popup_corners(self)
         self.setObjectName("attachPopover")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -102,10 +123,13 @@ class AttachPopover(QFrame):
         holder.setContentsMargins(SPACE_CARD, SPACE_TIGHT, SPACE_CARD, SPACE_TIGHT)
         holder.addWidget(rule)
         self._col.addLayout(holder)
-
-        self._add_row(
-            _Row("lu.database", "", self.tr("Data sources"), "", "", self, bare=True),
-            self.sources_requested)
+        for glyph, title, signal in (
+            ("lu.image", tr("Examples"), self.examples_requested),
+            ("lu.globe", self.tr("Data sources"), self.sources_requested),
+            ("lu.scroll-text", tr("Skills"), self.skills_requested),
+        ):
+            self._add_row(_Row(glyph, "", title, "", "", self, bare=True), signal)
+        self._skills_row = self._rows[-1]
 
     def set_layers_available(self, available: bool) -> None:
 
@@ -134,12 +158,15 @@ class AttachPopover(QFrame):
     def show_by(self, box: QWidget, panel: QWidget | None = None) -> None:
 
         panel = panel or box.window()
-        width = SHEET_WIDTH
-        if panel is not None:
-            width = max(_MIN_WIDTH, min(SHEET_WIDTH, panel.width() - 8))
-        self._set_focus(-1)
-        self.setFixedWidth(width)
+
+        self._skills_row.setVisible(bool(skills.mine()))
         self.ensurePolished()
+        natural = max(row.natural_width() for row in self._rows) + 2 * (SPACE_CARD + self.frameWidth())
+        width = min(max(SHEET_WIDTH, natural), max(_MIN_WIDTH, box.width()))
+        self._set_focus(-1)
+        if panel is not None:
+            width = min(width, panel.width() - 8)
+        self.setFixedWidth(max(1, width))
         for row in self._rows:
             row._elide()
         self._col.activate()
@@ -166,13 +193,11 @@ class AttachPopover(QFrame):
         if key == Qt.Key.Key_Escape:
             self.hide()
             return
-        enabled = [i for i, row in enumerate(self._rows) if row.isEnabled()]
+        enabled = [i for i, row in enumerate(self._rows) if row.isEnabled() and not row.isHidden()]
         if key in (Qt.Key.Key_Down, Qt.Key.Key_Up) and enabled:
-            step = 1 if key == Qt.Key.Key_Down else -1
-            at = enabled.index(self._focus) if self._focus in enabled else -1
-            self._set_focus(enabled[(at + step) % len(enabled)])
+            self._set_focus(next_enabled(enabled, self._focus, key))
             return
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space) and self._focus in enabled:
-            self._rows[self._focus].clicked.emit()
+            self._rows[self._focus].click()
             return
         super().keyPressEvent(event)

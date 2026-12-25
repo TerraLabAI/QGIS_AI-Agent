@@ -10,15 +10,16 @@ from __future__ import annotations
 
 import contextlib
 import io
+import itertools
 import math
 import os
 import sqlite3
 import uuid
 import zipfile
+from bisect import bisect_left, bisect_right
 from urllib.parse import quote, unquote
 
 from qgis.core import (
-    QgsApplication,
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
     QgsExpression,
@@ -38,7 +39,7 @@ from qgis.core import (
     QgsWkbTypes,
 )
 
-from ..core import geodata_rules, layer_order, limits, net, tuning
+from ..core import file_opens, geodata_rules, layer_order, limits, net, tuning
 from ..core.attribute_tables import tables_closed
 from ..core.background import heartbeat, run_on_main_thread
 from ..core.context_layers import source_kind
@@ -50,10 +51,11 @@ from ..core.policy import create_managed_temp_dir
 from ..core.qt_compat import enum_member, field_type
 from ..core.security import fits_path, refused_share, validate_path
 from ..core.snapshot_files import _sqlite_copy as _snapshot_sqlite_copy
+from ..core.task_start import add_task
 from ..core.text_encoding import ansi_encoding
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
 from . import facade
-from ._layers import layer_not_found, resolve_layer, source_gone_error
+from ._layers import invalid_layer_error, layer_not_found, resolve_layer, source_gone_error
 from .data_geocoding import _geocode_addresses_batch, _geocode_addresses_fallback
 from .layer_io_tools import _add_raster_layer
 from .layer_lookup import require_raster
@@ -640,11 +642,12 @@ def _package_project(args: dict) -> dict:
     cancelled = net.current_cancel_check()
     completed = False
 
-    def write_file(archive, path: str, arcname: str) -> None:
+    def write_file(archive, path: str, arcname: str, check) -> None:
         info = zipfile.ZipInfo.from_file(path, arcname)
         info.compress_type = zipfile.ZIP_DEFLATED
         with archive.open(info, "w", force_zip64=True) as target, open(path, "rb") as source:
             while True:
+                check()
                 if cancelled is not None and cancelled():
                     raise InterruptedError("Project packaging was cancelled")
                 chunk = source.read(1024 * 1024)
@@ -652,6 +655,7 @@ def _package_project(args: dict) -> dict:
                     break
                 target.write(chunk)
                 heartbeat()
+        check()
 
     try:
         with zipfile.ZipFile(stage, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -659,16 +663,20 @@ def _package_project(args: dict) -> dict:
             info = zipfile.ZipInfo.from_file(project_path, os.path.basename(project_path))
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, project_bytes)
-            for path, arcname in snapshot["places"]:
-                if not path.lower().endswith(_SQLITE_FILES):
-                    write_file(archive, path, arcname)
-                    continue
-                copy = _sqlite_copy(path, stage + ".sqlite")
-                try:
-                    write_file(archive, copy, arcname)
-                finally:
-                    if copy != path:
-                        os.unlink(copy)
+            for _stem, places in itertools.groupby(snapshot["places"], lambda place: os.path.splitext(place[0])[0]):
+                parts = list(places)
+                with file_opens.reading([path for path, _name in parts
+                                         if not path.lower().endswith(_SQLITE_FILES)]) as check:
+                    for path, arcname in parts:
+                        if not path.lower().endswith(_SQLITE_FILES):
+                            write_file(archive, path, arcname, check)
+                            continue
+                        copy = _sqlite_copy(path, stage + ".sqlite")
+                        try:
+                            write_file(archive, copy, arcname, check)
+                        finally:
+                            if copy != path:
+                                os.unlink(copy)
 
 
 
@@ -680,6 +688,9 @@ def _package_project(args: dict) -> dict:
             "CANCELLED",
             hint="package_cancelled",
         )
+    except file_opens.FileSaved:
+        return tool_error("A layer was saved while its file was packed. No archive was written: run it again.",
+                          "EXECUTION_FAILED")
     finally:
         if not completed:
             try:
@@ -806,6 +817,38 @@ def _pieces(graph) -> list:
     return [root(vertex) for vertex in range(len(parent))]
 
 
+def _reach_points(graph, cost, radii):
+
+    vertices = [[] for _ in radii]
+    ends = [[] for _ in radii]
+    for i, distance in enumerate(cost):
+        if not 0 <= distance <= radii[-1]:
+            continue
+        vertex = graph.vertex(i)
+        a = vertex.point()
+        vertices[bisect_left(radii, distance)].append(a)
+        first = bisect_right(radii, distance)
+        if first == len(radii):
+            continue
+        for edge_id in vertex.outgoingEdges():
+            edge = graph.edge(edge_id)
+            other = edge.toVertex()
+
+            if cost[other] <= radii[first]:
+                continue
+            b = graph.vertex(other).point()
+            length = edge.cost(0)
+            for j in range(first, bisect_left(radii, cost[other])):
+                fraction = (radii[j] - distance) / length
+                ends[j].append(QgsPointXY(a.x() + fraction * (b.x() - a.x()),
+                                         a.y() + fraction * (b.y() - a.y())))
+    reached = [point for bucket in vertices for point in bucket]
+    for j in reversed(range(len(radii))):
+        yield reached + ends[j], len(reached)
+        if vertices[j]:
+            del reached[-len(vertices[j]):]
+
+
 def _get_isochrone(args: dict) -> dict:
 
 
@@ -857,44 +900,39 @@ def _get_isochrone(args: dict) -> dict:
         return tool_error(
             f"{len(points)} start points; get_isochrone takes {max_starts} per call.", "INVALID_ARGS",
             hint="isochrone_too_many_starts", points=len(points), max_starts=max_starts)
-    starts = QgsVectorLayer("Point?crs=EPSG:4326&field=start:integer", "isochrone_starts", "memory")
-    features = []
-    for index, point in enumerate(points):
-        feature = QgsFeature(starts.fields())
-        feature.setAttribute("start", index + 1)
-        feature.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(float(point["lon"]), float(point["lat"]))))
-        features.append(feature)
-    starts.dataProvider().addFeatures(features)
-    starts.updateExtents()
+
+
+    metric = QgsCoordinateReferenceSystem(_utm_authid(float(points[0]["lon"]), float(points[0]["lat"])))
+    wgs84 = QgsCoordinateReferenceSystem("EPSG:4326")
+    project = QgsProject.instance()
+    if not roads.crs().isValid():
+        return tool_error(f"{roads.name()} needs a known CRS for travel distances.", "INVALID_ARGS")
+    try:
+        to_metric = QgsCoordinateTransform(wgs84, metric, project)
+        origins = [to_metric.transform(QgsPointXY(float(p["lon"]), float(p["lat"]))) for p in points]
+        starts = QgsGeometry.fromMultiPointXY(origins).boundingBox()
+        margin = (reach_m + _iso("fringe_m")) * 1.2
+
+
+        search = starts.buffered(max(margin, reach_m + _iso("snap_m")))
+        to_roads = QgsCoordinateTransform(metric, roads.crs(), project)
+        coverage = to_roads.transformBoundingBox(starts.buffered(margin))
+        window = to_roads.transformBoundingBox(search)
+        needed = QgsCoordinateTransform(metric, wgs84, project).transformBoundingBox(search)
+    except Exception as exc:
+        return tool_error(f"Projecting the road search area failed: {exc}", "INVALID_ARGS")
 
 
 
 
-
-    margin_deg = (reach_m + _iso("fringe_m")) / 111_320.0 * 1.2
-    lons = [float(p["lon"]) for p in points]
-    lats = [float(p["lat"]) for p in points]
-    needed = QgsRectangle(min(lons) - margin_deg, min(lats) - margin_deg,
-                          max(lons) + margin_deg, max(lats) + margin_deg)
-    window = QgsRectangle(needed)
-    if roads.crs().isValid() and roads.crs().authid() != "EPSG:4326":
-        try:
-            window = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"), roads.crs(),
-                                            QgsProject.instance()).transformBoundingBox(window)
-        except Exception:  # nosec B110
-            window = None
-
-
-
-
-    if window is not None and not _covers(roads.extent(), window):
+    if not _covers(roads.extent(), coverage):
         return tool_error(
             f"{roads.name()} does not reach {minutes:.0f} minutes from every start, so the polygon would be "
             "the shape of the download box.", "INVALID_ARGS",
             hint="isochrone_roads_short", crs="EPSG:4326",
             bbox=f"{needed.xMinimum():.4f},{needed.yMinimum():.4f},{needed.xMaximum():.4f},{needed.yMaximum():.4f}")
     network = roads
-    if window is not None and not window.contains(roads.extent()):
+    if not window.contains(roads.extent()):
         try:
             network = processing.run("native:extractbyextent", {"INPUT": roads, "EXTENT": window, "CLIP": False,
                                                                 "OUTPUT": "memory:"})["OUTPUT"]
@@ -932,14 +970,13 @@ def _get_isochrone(args: dict) -> dict:
 
     from qgis.analysis import QgsGraphAnalyzer, QgsGraphBuilder, QgsNetworkDistanceStrategy, QgsVectorLayerDirector
 
-    metric = QgsCoordinateReferenceSystem(_utm_authid(float(points[0]["lon"]), float(points[0]["lat"])))
-    to_metric = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"), metric, QgsProject.instance())
-    origins = [to_metric.transform(QgsPointXY(float(p["lon"]), float(p["lat"]))) for p in points]
     try:
         both = enum_member(QgsVectorLayerDirector, "Direction", "DirectionBoth")
         director = QgsVectorLayerDirector(network, -1, "", "", "", both)
         director.addStrategy(QgsNetworkDistanceStrategy())
-        builder = QgsGraphBuilder(metric, True, 0.0)
+
+
+        builder = QgsGraphBuilder(metric, True, 1e-6)
         tied = director.makeGraph(builder, origins)
         graph = builder.graph()
     except Exception as exc:
@@ -960,6 +997,7 @@ def _get_isochrone(args: dict) -> dict:
     for label in labels:
         sizes[label] = sizes.get(label, 0) + 1
     largest = max(sizes, key=sizes.get)
+    radii = [speed * 1000.0 * ring / 60.0 for ring in rings]
     for index, origin in enumerate(origins):
         start_vertex = graph.findVertex(tied[index])
         if start_vertex < 0 or origin.distance(tied[index]) > _iso("snap_m"):
@@ -973,19 +1011,17 @@ def _get_isochrone(args: dict) -> dict:
         _tree, cost = QgsGraphAnalyzer.dijkstra(graph, start_vertex, 0)
         reached_any = False
 
-        for ring in reversed(rings):
-            ring_m = speed * 1000.0 * ring / 60.0
-            reached = [graph.vertex(i).point() for i, c in enumerate(cost) if 0 <= c <= ring_m]
-            if len(reached) < 3:
+        for ring, (reached, vertex_count) in zip(reversed(rings), _reach_points(graph, cost, radii)):
+            if len(reached) < 2:
                 continue
             hull = _reach_hull(QgsGeometry.fromMultiPointXY(reached)).buffer(_iso("fringe_m"), 5)
             if hull.isNull() or hull.isEmpty():
                 continue
             polygon = QgsFeature(areas.fields())
-            polygon.setAttributes([index + 1, ring, mode, len(reached)])
+            polygon.setAttributes([index + 1, ring, mode, vertex_count])
             polygon.setGeometry(hull)
             polygons.append(polygon)
-            vertices_total += len(reached)
+            vertices_total += vertex_count
             reached_any = True
         starts_reached += int(reached_any)
     if not polygons:
@@ -1001,7 +1037,7 @@ def _get_isochrone(args: dict) -> dict:
         "polygons": len(polygons),
         "starts": len(points),
         "starts_unreached": max(0, len(points) - starts_reached),
-        "starts_unreached_why": ("farther than 500 m from any road, or fewer than 3 vertices reached"
+        "starts_unreached_why": (f"farther than {_iso('snap_m'):g} m from any road, or no usable road segment reached"
                                  if starts_reached < len(points) else ""),
         **({"starts_moved": starts_moved, "starts_moved_hint": "isochrone_starts_moved"} if starts_moved else {}),
         "minutes": rings if len(rings) > 1 else minutes,
@@ -1243,6 +1279,9 @@ def _check_topology(args: dict) -> dict:
     layer = resolve_layer(args["layer"])
     if layer is None:
         return layer_not_found(args["layer"])
+    invalid = invalid_layer_error(layer)
+    if invalid is not None:
+        return invalid
     kind = _topology_kind(layer) if isinstance(layer, QgsVectorLayer) else None
     if kind is None:
         return tool_error(f"{layer.name()!r} has no point, line or polygon geometry, so there is no topology "
@@ -1976,7 +2015,7 @@ def _geocode_layer(args: dict) -> dict:
         _GEOCODE_LAYER_TASKS[task_id]["encoding_warning"] = encoding_warning
     task = _GeocodeLayerTask(task_id, addresses, QgsFields(layer.fields()), rows_by_address, encoding_fixed)
     _GEOCODE_LAYER_ALIVE[task_id] = task
-    if not QgsApplication.taskManager().addTask(task):
+    if not add_task(task):
         _GEOCODE_LAYER_ALIVE.pop(task_id, None)
         _GEOCODE_LAYER_TASKS.pop(task_id, None)
         return tool_error("The task manager refused the geocoding task.", "QGIS_ERROR",

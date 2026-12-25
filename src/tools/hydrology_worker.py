@@ -149,8 +149,7 @@ def _delineate(args: dict, checkpoint) -> dict:
 
     dataset = _open_dem(gdal, facts["source"])
     if dataset is None:
-        return tool_error(f"GDAL could not open {facts['name']} ({facts['source'][:80]}).", "EXECUTION_FAILED",
-                          hint="hydrology_gdal_cannot_open", dem=facts["name"])
+        return _dem_unopened(facts)
     transform = dataset.GetGeoTransform()
     x0, dx, _, y0, _, dy = transform
     if dx == 0 or dy == 0:
@@ -373,8 +372,7 @@ def _extract_streams(args: dict, checkpoint) -> dict:
         return facts
     dataset = _open_dem(gdal, facts["source"])
     if dataset is None:
-        return tool_error(f"GDAL could not open {facts['name']} ({facts['source'][:80]}).", "EXECUTION_FAILED",
-                          hint="hydrology_gdal_cannot_open", variant="streams", dem=facts["name"])
+        return _dem_unopened(facts, variant="streams")
     x0, dx, _, y0, _, dy = dataset.GetGeoTransform()
     if dx == 0 or dy == 0:
         return tool_error("The DEM has no usable geotransform.", "EXECUTION_FAILED",
@@ -890,6 +888,13 @@ def _clock_refusal(progress: dict, elapsed: float, budget: float) -> dict:
     return tool_error(message, "INVALID_ARGS", hint="hydrology_clock_exceeded", variant="box", bbox=json.dumps(box))
 
 
+def _dem_unopened(facts: dict, **variant) -> dict:
+
+
+    return tool_error(f"GDAL could not open {facts['name']}.", "EXECUTION_FAILED",
+                      hint="hydrology_gdal_cannot_open", dem=facts["name"], **variant)
+
+
 def _open_dem(gdal, source: str):
 
 
@@ -938,8 +943,7 @@ def _drainage(args, progress, checkpoint, stop_reason, np, gdal, ogr, osr) -> di
             dem_style = run_on_main_thread(_style_dem, facts["layer_id"], stretch) or dem_style
     dataset = _open_dem(gdal, facts["source"])
     if dataset is None:
-        return tool_error(f"GDAL could not open {facts['name']} ({facts['source'][:80]}).", "EXECUTION_FAILED",
-                          hint="hydrology_gdal_cannot_open", variant="chain", dem=facts["name"])
+        return _dem_unopened(facts, variant="chain")
     x0, dx, _, y0, _, dy = dataset.GetGeoTransform()
     if dx == 0 or dy == 0:
         return tool_error("The DEM has no usable geotransform.", "EXECUTION_FAILED",

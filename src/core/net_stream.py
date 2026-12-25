@@ -4,9 +4,11 @@
 
 from __future__ import annotations
 
+import io
 import shutil
 import zlib
 
+from . import tuning
 from .logger import log_warning
 from .net_failure import FetchTooLarge, FetchTruncated
 
@@ -17,7 +19,10 @@ from .net_failure import FetchTooLarge, FetchTruncated
 
 
 
+
+
 STREAM_KEEP_FREE_BYTES = 1024 * 1024 * 1024
+STREAM_KEEP_FREE_FLOOR = 64 * 1024 * 1024
 
 
 STREAM_INFLATE_PIECE = 1024 * 1024
@@ -44,6 +49,34 @@ def free_disk_bytes(directory: str) -> int | None:
         return None
 
 
+def _keep_free(free: int) -> int:
+    floor = tuning.threshold("stream_keep_free_floor_bytes", STREAM_KEEP_FREE_FLOOR,
+                             16 * 1024 * 1024, STREAM_KEEP_FREE_BYTES)
+    return min(STREAM_KEEP_FREE_BYTES, max(free // 2, floor))
+
+
+def room_to_write(directory: str) -> int | None:
+
+
+    free = free_disk_bytes(directory)
+    return None if free is None else free - _keep_free(free)
+
+
+def keep_free_bytes(directory: str) -> int | None:
+
+
+
+    free = free_disk_bytes(directory)
+    return None if free is None else _keep_free(free)
+
+
+def disk_full_sentence(directory: str) -> str:
+
+    free = max(free_disk_bytes(directory) or 0, 0)
+    return (f"The disk holding the plugin's temporary folder has {free / (1024 ** 2):,.0f} MB free, too "
+            "little for this load and what the system needs. Freeing space on that disk allows it.")
+
+
 class _StreamInflater:
 
 
@@ -55,9 +88,11 @@ class _StreamInflater:
 
 
 
-    def __init__(self, encoding: str, max_bytes: int):
+    def __init__(self, encoding: str, max_bytes: int, past_cap: str = ""):
         self._kind = (encoding or "").strip().lower().split(",")[0].strip()
         self.max_bytes = max_bytes
+
+        self._past_cap = past_cap
         self.written = 0
         self.inflated = self._kind in ("gzip", "x-gzip", "deflate")
         self._gzip = "gzip" in self._kind
@@ -67,6 +102,7 @@ class _StreamInflater:
         self._fresh = True
         self._first = True
         self._head = b""
+        self._signature = b""
         self._ignoring = False
         self._fed = 0
 
@@ -76,8 +112,9 @@ class _StreamInflater:
         self.written += len(data)
         if self.written > self.max_bytes:
             if self.inflated:
-                raise FetchTooLarge(f"The answer expands to more than {self.max_bytes} bytes.")
-            raise FetchTooLarge(f"The answer is larger than the {self.max_bytes} bytes this load may write.")
+                raise FetchTooLarge(f"The answer expands to more than {self.max_bytes} bytes.{self._past_cap}")
+            raise FetchTooLarge(f"The answer is larger than the {self.max_bytes} bytes this load may write."
+                                f"{self._past_cap}")
         handle.write(data)
 
     def write(self, block: bytes, handle) -> None:
@@ -97,10 +134,12 @@ class _StreamInflater:
 
                 self._worker = zlib.decompressobj(self._options[0])
                 self._fresh = True
+            if self._gzip and len(self._signature) < 2:
+                self._signature += data[:2 - len(self._signature)]
             try:
                 out = self._worker.decompress(data, STREAM_INFLATE_PIECE)
             except zlib.error:
-                if not self._fresh:
+                if not self._fresh or self._signature == b"\x1f\x8b":
                     raise FetchTruncated("The compressed answer is damaged partway through, so the file is "
                                          "incomplete.") from None
                 if self._first:
@@ -121,6 +160,7 @@ class _StreamInflater:
                 if not self._gzip:
                     self._ignoring = True
                     return
+                self._signature = b""
                 data = self._worker.unused_data
                 self._worker = None
             else:
@@ -149,3 +189,15 @@ class _StreamInflater:
                 raise FetchTruncated(
                     "The compressed answer ended before its own end marker, so the file is "
                     "incomplete. The connection dropped.")
+
+
+def _inflate(body: bytes, encoding: str, max_bytes: int) -> bytes:
+
+    decoder = _StreamInflater(encoding, max_bytes)
+    if not body or not decoder.inflated:
+        return body
+    with io.BytesIO() as output:
+        for offset in range(0, len(body), 65536):
+            decoder.write(body[offset:offset + 65536], output)
+        decoder.close(output)
+        return output.getvalue() if decoder.inflated else body

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import html
 
-from qgis.core import QgsApplication, QgsTask
+from qgis.core import QgsTask
 from qgis.PyQt.QtCore import QEvent, Qt
 from qgis.PyQt.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
@@ -29,7 +29,9 @@ from ..core.host_platform import prefers_reduced_motion, report_versions
 from ..core.log_scrub import scrub_secrets, scrub_user_paths
 from ..core.logger import log_warning, recent_logs
 from ..core.privacy_notice import has_accepted_privacy_notice
+from ..core.prompt_intent import looks_like_gis_prompt
 from ..core.served_state import PRODUCT_ID, get_contact_url
+from ..core.task_start import add_task
 from .dock.about import CONTACT_QSS
 from .font_scale import apply_font_scale_to_tree, scale_px_length, scale_qss_font_px
 from .mascot import GAZE, LIVE, Mascot
@@ -40,11 +42,14 @@ from .style import (
     _BTN_PRIMARY,
     ACCENT,
     BTN_PILL_PX,
+    BTN_SMALL_PX,
     CARD_PADDING,
     DIALOG_PADDING,
     FONT_BASE,
     FONT_HINT,
     INK,
+    INSET,
+    LINE,
     LINE_INPUT,
     RADIUS_CONTROL,
     RED,
@@ -57,12 +62,15 @@ from .style import (
     with_platform_font,
 )
 from .transcript import redact_signed_urls
-from .widgets import placeholder_ink
+from .widgets import placeholder_ink, start_at_reading_edge
 
 _BOX_QSS = scale_qss_font_px(
     f"QPlainTextEdit#fbBox {{ font-size: {FONT_BASE}px; color: {INK}; background: {SURFACE};"
     f" border: 1px solid {LINE_INPUT}; border-radius: {RADIUS_CONTROL}px; padding: 8px 8px; }}"
-    f"QPlainTextEdit#fbBox:focus {{ border-color: {ACCENT}; }}")
+    f"QPlainTextEdit#fbBox:focus {{ border-color: {ACCENT}; }}"
+    f"QFrame#fbPromptBar {{ background: {INSET}; border: 1px solid {LINE};"
+    f" border-radius: {RADIUS_CONTROL}px; }}"
+    f"QLabel#fbPromptHint {{ font-size: {FONT_HINT}px; color: {INK}; background: transparent; }}")
 
 
 def _form_link() -> str:
@@ -179,7 +187,7 @@ class FeedbackDialog(QDialog):
 
 
     def __init__(self, error_message: str = "", run_id: str = "", parent=None, report_provider=None,
-                 auth_provider=None, entry: str = "panel"):
+                 auth_provider=None, entry: str = "panel", move_to_chat=None):
         super().__init__(parent)
         with_platform_font(self)
         self.setWindowTitle(tr("Report a problem"))
@@ -192,9 +200,11 @@ class FeedbackDialog(QDialog):
 
         self._provider = report_provider
         self._auth_provider = auth_provider
+        self._move_to_chat = move_to_chat
         self._export: dict | None = None
         self._task = None
         self.sent = False
+        self.moved_to_chat = False
 
         self.setObjectName("feedbackDialog")
         self.setStyleSheet(CONTACT_QSS + _BOX_QSS)
@@ -233,11 +243,33 @@ class FeedbackDialog(QDialog):
         self._text.setPlaceholderText(tr("What happened, and what did you expect? E.g. the buffer came out in degrees, "
                                          "not metres."))
         placeholder_ink(self._text)
+        start_at_reading_edge(self._text)
         self._text.setTabChangesFocus(True)
         self._text.installEventFilter(self)
         self._text.setFixedHeight(scale_px_length(132))
         self._text.textChanged.connect(self._sync_send)
         inner.addWidget(self._text)
+
+
+        self._prompt_bar = QFrame(card)
+        self._prompt_bar.setObjectName("fbPromptBar")
+        prompt_row = QHBoxLayout(self._prompt_bar)
+        prompt_row.setContentsMargins(SPACE_CARD, SPACE_TIGHT, SPACE_CARD, SPACE_TIGHT)
+        prompt_row.setSpacing(SPACE_CARD)
+        self._prompt_hint = QLabel(tr("This looks like a map task for AI Agent, not a bug report."), self._prompt_bar)
+        self._prompt_hint.setObjectName("fbPromptHint")
+        self._prompt_hint.setWordWrap(True)
+        prompt_row.addWidget(self._prompt_hint, 1)
+        self._move_btn = QPushButton(tr("Move to chat"), self._prompt_bar)
+        self._move_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._move_btn.setStyleSheet(_BTN_GHOST)
+        keyboard_ring(self._move_btn)
+        self._move_btn.setFixedHeight(scale_px_length(BTN_SMALL_PX))
+        self._move_btn.setAutoDefault(False)
+        self._move_btn.clicked.connect(self._on_move_to_chat)
+        prompt_row.addWidget(self._move_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._prompt_bar.hide()
+        inner.addWidget(self._prompt_bar)
         self._note = QLabel(self._note_text(), card)
         self._note.setObjectName("ctNote")
         self._note.setWordWrap(True)
@@ -323,8 +355,19 @@ class FeedbackDialog(QDialog):
         return super().eventFilter(obj, event)
 
     def _sync_send(self) -> None:
-        self._send.setEnabled(bool(self._text.toPlainText().strip()) and self._task is None
+        raw = self._text.toPlainText()
+        self._send.setEnabled(bool(raw.strip()) and self._task is None
                               and bool(self._auth()))
+        show_prompt_bar = callable(self._move_to_chat) and self._task is None and looks_like_gis_prompt(raw)
+        self._prompt_bar.setVisible(show_prompt_bar)
+
+    def _on_move_to_chat(self) -> None:
+        text = self._text.toPlainText().strip()
+        if not text or not callable(self._move_to_chat) or self._task is not None:
+            return
+        self._move_to_chat(text)
+        self.moved_to_chat = True
+        self.reject()
 
     def report(self) -> dict | None:
 
@@ -362,7 +405,7 @@ class FeedbackDialog(QDialog):
         task.taskCompleted.connect(lambda t=task: _IN_FLIGHT.discard(t))
         task.taskTerminated.connect(lambda t=task: _IN_FLIGHT.discard(t))
         self._sync_send()
-        if not QgsApplication.taskManager().addTask(task):
+        if not add_task(task):
             _IN_FLIGHT.discard(task)
             self._on_answer(False, {"code": "CLIENT_ERROR"})
 
@@ -434,7 +477,8 @@ def show_feedback(parent=None, error_message: str = "", run_id: str = "", entry:
 
 
     dialog = FeedbackDialog(error_message, run_id, _owner_window(parent), _near(parent, "diagnostics_provider"),
-                            _near(parent, "auth_header_provider"), entry)
+                            _near(parent, "auth_header_provider"), entry,
+                            move_to_chat=_near(parent, "move_feedback_to_chat"))
     from ..core.qt_compat import qt_deleted
 
     _IN_FLIGHT.add(dialog)
@@ -478,7 +522,7 @@ def send_answer_words(widget, run_id: str, rating: str, text: str, done) -> bool
     _IN_FLIGHT.add(task)
     task.taskCompleted.connect(lambda: _IN_FLIGHT.discard(task))
     task.taskTerminated.connect(lambda: _IN_FLIGHT.discard(task))
-    if not QgsApplication.taskManager().addTask(task):
+    if not add_task(task):
         _IN_FLIGHT.discard(task)
         return False
     return True

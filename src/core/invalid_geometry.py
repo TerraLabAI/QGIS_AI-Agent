@@ -51,20 +51,33 @@ def first_invalid(parameters) -> dict:
     from qgis.core import QgsFeatureRequest
 
     from . import limits
+    from .bounded_read import read_rows
     from .layer_order import is_remote_vector
 
-    deadline = time.monotonic() + float(limits.current("GEOMETRY_CHECK_SECONDS"))
+    seconds = float(limits.current("GEOMETRY_CHECK_SECONDS"))
+    deadline = time.monotonic() + seconds
     read = 0
+
+    def look(features) -> tuple:
+
+        nonlocal read
+        for feature in features:
+            read += 1
+            if read > SCAN_LIMIT or time.monotonic() > deadline:
+                return None, False
+            geometry = feature.geometry()
+            if not geometry.isNull() and not geometry.isGeosValid():
+                return feature.id(), False
+        return None, True
+
     for layer in _input_layers(parameters):
         if is_remote_vector(layer):
             continue
-        for feature in layer.getFeatures(QgsFeatureRequest().setNoAttributes()):
-            read += 1
-            if read > SCAN_LIMIT or time.monotonic() > deadline:
-                return {}
-            geometry = feature.geometry()
-            if not geometry.isNull() and not geometry.isGeosValid():
-                return {"fid": feature.id(), "layer": layer.name()}
+        fid, go_on = read_rows(layer, QgsFeatureRequest().setNoAttributes(), look) or (None, False)
+        if fid is not None:
+            return {"fid": fid, "layer": layer.name()}
+        if not go_on:
+            return {}
     return {}
 
 

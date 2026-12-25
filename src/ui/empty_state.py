@@ -4,14 +4,6 @@
 
 
 
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 from qgis.PyQt.QtCore import QSize, Qt, pyqtSignal
@@ -33,16 +25,17 @@ from .style import (
     ACCENT_TINT_ON,
     FONT_BODY,
     FONT_HINT,
-    FONT_TITLE,
     HIT_PX,
     INK,
+    INK_2,
+    LINE,
     MUTED,
     RADIUS_CHIP,
     RADIUS_SHEET,
+    SPACE_CARD,
     SPACE_OUTER,
     SPACE_STAGE,
     SPACE_TIGHT,
-    WEIGHT_MEDIUM,
     _focus_ring,
     keyboard_ring,
 )
@@ -58,19 +51,18 @@ _DISCLOSURE_QSS = scale_qss_font_px(
 
 
 
+_QUESTION_PX = 24
 _QUESTION_QSS = scale_qss_font_px(
-    f"font-size: {FONT_TITLE}px; font-weight: {WEIGHT_MEDIUM}; color: {INK};"
+    f"font-size: {_QUESTION_PX}px; font-weight: 400; color: {INK};"
     " background: transparent; border: none;")
-
-
 _ROW_QSS = scale_qss_font_px(
-    f"QPushButton {{ background: transparent; color: {MUTED}; border: none;"
-    f" border-radius: {RADIUS_SHEET}px; padding: 8px 12px; font-size: {FONT_BODY}px; text-align: left; }}"
+    f"QPushButton {{ background: transparent; color: {INK_2}; border: 1px solid {LINE};"
+    f" border-radius: {RADIUS_SHEET}px; padding: 7px 10px; font-size: {FONT_BODY}px; text-align: left; }}"
     f"QPushButton:hover {{ background: {ACCENT_TINT}; color: {INK}; }}"
     f"QPushButton:pressed {{ background: {ACCENT_TINT_ON}; }}"
-    + _focus_ring(ACCENT_INK, "6px 10px")
+    + _focus_ring(ACCENT_INK, "6px 9px")
 )
-_ROW_GLYPH = 18
+_ROW_GLYPH = 16
 
 _MARK_PX = 40
 _MARK_GAP = 14
@@ -91,7 +83,7 @@ def _row(parent: QWidget, glyph: str, text: str) -> QPushButton:
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     button.setAutoDefault(False)
     keyboard_ring(button)
-    button.setIcon(icon_for(button, glyph, _ROW_GLYPH, QColor(MUTED)))
+    button.setIcon(icon_for(button, glyph, _ROW_GLYPH, QColor(INK_2)))
     button.setIconSize(QSize(_ROW_GLYPH, _ROW_GLYPH))
     return button
 
@@ -126,6 +118,26 @@ def feedback_foot(parent: QWidget) -> QWidget:
     disclosure.setWordWrap(True)
     line.addWidget(disclosure, 1)
     return foot
+
+
+class _ShortcutLayout(FlowLayout):
+
+
+    def _slots(self, area):
+        slots, bottom = super()._slots(area)
+        if len(slots) != 4 or slots[0][1].top() == slots[3][1].top():
+            return slots, bottom
+        widths = [max(slots[i][1].width(), slots[i + 2][1].width()) for i in (0, 1)]
+        total = sum(widths) + self._h
+        if total > area.width():
+            return slots, bottom
+        height = max(rect.height() for _, rect in slots)
+        left = area.left() + (area.width() - total) // 2
+        for index, (_, rect) in enumerate(slots):
+            row, col = divmod(index, 2)
+            rect.setRect(left + col * (widths[0] + self._h), area.top() + row * (height + self._v),
+                         widths[col], height)
+        return slots, area.top() + 2 * height + self._v
 
 
 class EmptyState(QWidget):
@@ -179,28 +191,21 @@ class EmptyState(QWidget):
 
 
 
-
         rows = QWidget(self)
         rows.setObjectName("emptyRows")
         rows_outer = QVBoxLayout(rows)
         rows_outer.setContentsMargins(0, 0, 0, 0)
         rows_outer.setSpacing(SPACE_TIGHT)
         pills = QWidget(rows)
-        rows_col = FlowLayout(pills, h_spacing=SPACE_TIGHT, v_spacing=SPACE_TIGHT,
-                              centred=True)
-
-
-
-
-
-        self._examples_row = _row(pills, "book", self.tr("Examples"))
+        rows_col = _ShortcutLayout(pills, h_spacing=SPACE_CARD, v_spacing=SPACE_CARD, centred=True)
+        self._examples_row = _row(pills, "lu.image", self.tr("Examples"))
         self._examples_row.clicked.connect(self.examples_requested.emit)
         rows_col.addWidget(self._examples_row)
 
         self._tutorial_row = _row(pills, "play", self.tr("Tutorial"))
         self._tutorial_row.clicked.connect(self.tutorial_requested.emit)
         rows_col.addWidget(self._tutorial_row)
-        self._sources_row = _row(pills, "lu.database", self.tr("Data"))
+        self._sources_row = _row(pills, "lu.globe", tr("Data sources"))
         self._sources_row.clicked.connect(self.sources_requested.emit)
         rows_col.addWidget(self._sources_row)
         rows_outer.addWidget(pills)

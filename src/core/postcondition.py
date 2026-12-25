@@ -33,7 +33,9 @@
 from __future__ import annotations
 
 from . import tuning
-from .layer_order import canvas_view, extent_known, feature_count_of, in_view, switched_on
+from .context_layers import count_at_hand, extent_at_hand
+from .host_platform import is_remote_path
+from .layer_order import canvas_view, in_view, switched_on
 from .tool_registry import spec
 
 
@@ -189,7 +191,7 @@ def _placement(layer, project, view) -> dict:
         out["visible"] = shown
     if view is not None:
         try:
-            extent = extent_known(layer)
+            extent = extent_at_hand(layer)
         except Exception:  # noqa: BLE001
             extent = None
         seen = in_view(layer, extent, view)
@@ -200,7 +202,7 @@ def _placement(layer, project, view) -> dict:
 
 def _extent(layer) -> list[float] | None:
     try:
-        rect = extent_known(layer)
+        rect = extent_at_hand(layer)
 
 
         if rect is None or rect.isNull():
@@ -244,6 +246,7 @@ def _sample(layer, index: int) -> tuple[int | None, int]:
     try:
         from qgis.core import QgsFeatureRequest
 
+        from .bounded_read import read_rows
         from .qt_compat import enum_member
 
         request = QgsFeatureRequest()
@@ -252,15 +255,19 @@ def _sample(layer, index: int) -> tuple[int | None, int]:
         no_geometry = enum_member(QgsFeatureRequest, "Flag", "NoGeometry", None)
         if no_geometry is not None:
             request.setFlags(request.flags() | no_geometry)
-        sampled = filled = 0
-        for feature in layer.getFeatures(request):
-            sampled += 1
-            value = feature.attribute(index)
-            if value is not None and str(value) not in ("", "NULL"):
-                filled += 1
-            if sampled >= _FIELD_SAMPLE:
-                break
-        return sampled, filled
+
+        def count(features):
+            sampled = filled = 0
+            for feature in features:
+                sampled += 1
+                value = feature.attribute(index)
+                if value is not None and str(value) not in ("", "NULL"):
+                    filled += 1
+                if sampled >= _FIELD_SAMPLE:
+                    break
+            return sampled, filled
+
+        return read_rows(layer, request, count) or (None, 0)
     except Exception:  # noqa: BLE001
         return None, 0
 
@@ -356,7 +363,7 @@ def _local_gdal_file(layer) -> str:
     if not hasattr(layer, "bandCount") or layer.providerType() != "gdal":
         return ""
     path = str(layer.source()).split("|", 1)[0]
-    if not os.path.isfile(path):
+    if not path or is_remote_path(path) or path.lower().endswith(".vrt") or not os.path.isfile(path):
         return ""
     from osgeo import gdal
 
@@ -382,8 +389,8 @@ def _band_range(layer) -> dict:
     if not tuning.flag("results", "layer_facts", False):
         return {}
     read = _READ_AHEAD.get(layer.id()) if hasattr(layer, "id") else None
-    if read is not None:
-        return dict(read)
+    if read is not None and read[0] == layer.source():
+        return dict(read[1])
     try:
         import warnings as _warnings
 
@@ -420,27 +427,31 @@ _READ_AHEAD: dict = {}
 _READ_AHEAD_KEPT = 64
 
 
-def read_ahead(layer) -> None:
+def read_ahead(layer) -> dict | None:
 
 
 
 
 
     if not tuning.flag("results", "layer_facts", False):
-        return
+        return None
     try:
         if layer.width() * layer.height() > _RANGE_EXACT_PIXELS:
-            return
+            return None
         path = _local_gdal_file(layer)
         if not path:
-            return
-        facts = _whole_band_range(path)
+            return None
+        return _whole_band_range(path)
     except Exception:  # noqa: BLE001
-        return
+        return None
+
+
+def keep_band_range(layer, facts: dict | None) -> None:
+
     if facts is not None:
-        _READ_AHEAD[layer.id()] = facts
+        _READ_AHEAD[layer.id()] = (layer.source(), facts)
         while len(_READ_AHEAD) > _READ_AHEAD_KEPT:
-            _READ_AHEAD.pop(next(iter(_READ_AHEAD)))
+            _READ_AHEAD.pop(next(iter(_READ_AHEAD)), None)
 
 
 def _whole_band_range(path: str) -> dict | None:
@@ -524,7 +535,7 @@ def describe(result, placed: bool = True) -> None:
                 crs = _crs(layer)
                 if crs:
                     entry["crs"] = crs
-                count = feature_count_of(layer)
+                count = count_at_hand(layer)
                 if count is not None:
                     entry["features"] = count
             for key, value in facts.items():
@@ -572,7 +583,7 @@ def _verify(shape: str, args: dict, result: dict) -> dict | None:
     crs = _crs(layer)
     if crs:
         out["crs"] = crs
-    count = feature_count_of(layer)
+    count = count_at_hand(layer)
     if count is not None:
         out["features"] = count
         out["empty"] = count == 0

@@ -14,15 +14,17 @@ import functools
 from qgis.core import (
     QgsCoordinateTransform,
     QgsMapRendererParallelJob,
+    QgsPointXY,
     QgsProject,
     QgsRasterLayer,
 )
 from qgis.gui import QgsMapCanvasItem
-from qgis.PyQt.QtCore import QCoreApplication, QPointF, QRectF, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QCoreApplication, QPointF, QRectF, QSizeF, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
 from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from qgis.utils import iface
 
+from ..core.render_jobs import retire_render_job
 from ..ui import lucide
 from ..ui.cards_click import LabelButton
 from ..ui.shared import format_reset_date
@@ -102,41 +104,12 @@ def _thumbnail(path: str, dim: bool = False) -> QPixmap:
     return pixmap
 
 
-_DYING_CURTAIN_JOBS: set = set()
-
-
-def _retire_render_job(job) -> None:
-
-    if job is None:
-        return
-    try:
-        job.setParent(None)
-    except RuntimeError:
-        return
-    _DYING_CURTAIN_JOBS.add(job)
-
-    def _done(j=job):
-        _DYING_CURTAIN_JOBS.discard(j)
-        try:
-            j.deleteLater()
-        except RuntimeError:
-            pass
-
-    try:
-        job.finished.disconnect()
-    except (TypeError, RuntimeError):
-        pass
-    try:
-        job.finished.connect(_done)
-        if job.isActive():
-            job.cancelWithoutBlocking()
-        else:
-            _done()
-    except RuntimeError:
-        _DYING_CURTAIN_JOBS.discard(job)
-
-
 class _Curtain(QgsMapCanvasItem):
+
+
+
+
+
 
 
 
@@ -193,6 +166,7 @@ class _Curtain(QgsMapCanvasItem):
         self._again = False
         settings = self._canvas.mapSettings()
         settings.setLayers([layer for layer in self._canvas.layers() if layer.id() != self._layer_id])
+        self._job_extent = settings.visibleExtent()
         self._job = QgsMapRendererParallelJob(settings)
         self._job.finished.connect(self._rendered)
         self._job.start()
@@ -203,24 +177,43 @@ class _Curtain(QgsMapCanvasItem):
         if job is None:
             return
         if qt_deleted(self) or qt_deleted(self._canvas):
-            _retire_render_job(job)
+            retire_render_job(job)
             return
         self._before = job.renderedImage()
         job.deleteLater()
         if self._again:
             self._render_before()
             return
-        self.setRect(self._canvas.extent())
+        self.setRect(self._job_extent)
         self.update()
+
+    def boundingRect(self):  # noqa: N802
+        size = self._canvas.viewport().size()
+        return QRectF(-self.pos(), QSizeF(size.width(), size.height()))
+
+    def updatePosition(self):  # noqa: N802
+        self.prepareGeometryChange()
+        super().updatePosition()
+
+    def _before_target(self, width: float, height: float) -> QRectF:
+
+        rect = self.rect()
+        if rect is None or rect.isEmpty() or self._canvas.rotation() != 0:
+            return QRectF(0, 0, width, height)
+        top_left = self.toCanvasCoordinates(QgsPointXY(rect.xMinimum(), rect.yMaximum()))
+        bottom_right = self.toCanvasCoordinates(QgsPointXY(rect.xMaximum(), rect.yMinimum()))
+        target = QRectF(top_left, bottom_right).normalized()
+        return target if target.isValid() else QRectF(0, 0, width, height)
 
     def paint(self, painter, *_args):
         if self._before.isNull():
             return
         width, height = self._canvas.viewport().width(), self._canvas.viewport().height()
         x = self._split * width
+        painter.translate(-self.pos())
         painter.save()
         painter.setClipRect(QRectF(0, 0, x, height))
-        painter.drawImage(QRectF(0, 0, width, height), self._before)
+        painter.drawImage(self._before_target(width, height), self._before, QRectF(self._before.rect()))
         painter.restore()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(QPen(QColor("white"), 2))
@@ -242,7 +235,7 @@ class _Curtain(QgsMapCanvasItem):
         from ..core.qt_compat import qt_deleted
         job, self._job = self._job, None
         if job is not None:
-            _retire_render_job(job)
+            retire_render_job(job)
         if qt_deleted(self._canvas):
             return
         try:

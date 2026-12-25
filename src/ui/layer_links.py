@@ -47,7 +47,7 @@ import re
 
 from qgis.PyQt.QtCore import QPoint, QRectF, QSize, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QPainter, QPainterPath, QPen
-from qgis.PyQt.QtWidgets import QMenu, QSizePolicy, QWidget
+from qgis.PyQt.QtWidgets import QSizePolicy, QWidget
 
 from ..core.host_platform import resolved
 from ..core.licence import source_details, source_line
@@ -61,7 +61,7 @@ from .font_scale import scale_point_size, scale_px_length
 from .icons import icon_for, pixmap_for
 from .layer_icons import follows_layers, layer_name, resolve_layer
 from .markdown_view import GONE_SCHEME
-from .shared import popup_menu, released_on, tr
+from .shared import PanelMenu, popup_menu, released_on, tr
 from .style import (
     ACCENT,
     ACCENT_BORDER,
@@ -364,8 +364,10 @@ class _LayerChip(_Chip):
         self.what = str(item.get("what") or "")
         self.item_visible = bool(item.get("visible", True))
         features = item.get("features")
+
+
         self.features = (features if isinstance(features, int) and not isinstance(features, bool)
-                         and self.glyph != "raster" else None)
+                         and 0 <= features < 2**31 and self.glyph != "raster" else None)
         self.added, self.removed, self.changed = _counts(item)
         self.delta = self.added - self.removed
         self.in_project = False
@@ -577,7 +579,7 @@ class _LayerChip(_Chip):
         event.accept()
 
     def _open_menu(self) -> None:
-        menu = QMenu(self)
+        menu = PanelMenu(self)
 
 
 

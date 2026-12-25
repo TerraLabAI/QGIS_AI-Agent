@@ -43,6 +43,7 @@ import json
 import platform
 import sys
 import time
+from datetime import datetime
 
 from ..core.log_scrub import scrub_result, scrub_secrets, scrub_user_paths
 from ..core.threads import now_iso
@@ -383,6 +384,15 @@ def _call_line(call: dict) -> str:
     return said or call.get("sentence") or call.get("tool.name", "")
 
 
+def _sent_at(iso: str) -> str:
+
+    try:
+        stamp = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    return stamp.astimezone().strftime("%Y-%m-%d %H:%M")
+
+
 def render_chat(title: str, runs: list) -> str:
 
     from .shared import tr
@@ -391,7 +401,8 @@ def render_chat(title: str, runs: list) -> str:
              tr("Exported from AI Agent for QGIS on {date}.").format(date=time.strftime("%Y-%m-%d %H:%M")), ""]
     for number, run in enumerate(runs, 1):
         user = run.get("user") or {}
-        lines += [f"## {tr('Request {n}').format(n=number)}", ""]
+        when = _sent_at(user.get("ts") or run.get("ts") or "")
+        lines += [f"## {tr('Request {n}').format(n=number)}" + (f" ({when})" if when else ""), ""]
         if user.get("text"):
             lines += ["> " + "\n> ".join(str(user["text"]).splitlines()), ""]
         if run.get("plan"):

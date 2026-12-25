@@ -37,7 +37,8 @@ except ImportError:
     _safe_parse = ET.parse
 
 from qgis.core import QgsApplication, QgsSettings
-from qgis.PyQt.QtCore import QCoreApplication, QLocale, QTranslator
+from qgis.PyQt.QtCore import QCoreApplication, QLocale, Qt, QTranslator
+from qgis.PyQt.QtGui import QGuiApplication
 
 
 
@@ -214,6 +215,38 @@ def words_locale() -> QLocale:
 
     name = current_locale()
     return QLocale(name) if name else QLocale()
+
+
+
+RTL_LETTER = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")
+_LTR_LETTER = re.compile("[A-Za-z\u00c0-\u024f\u0370-\u03ff\u0400-\u04ff]")
+
+
+def reads_right_to_left(text: str) -> bool:
+
+    if not RTL_LETTER.search(text):
+        return False
+    return len(RTL_LETTER.findall(text)) > len(_LTR_LETTER.findall(text))
+
+
+def speaks_right_to_left() -> bool:
+
+    shipped = {code for code, _native in UI_LANGUAGES}
+    spoken = next((name for name in locale_variants(current_locale()) if name in shipped), "")
+    return bool(spoken) and QLocale(spoken).textDirection() == Qt.LayoutDirection.RightToLeft
+
+
+def layout_direction():
+
+
+
+
+
+
+
+    if speaks_right_to_left():
+        return Qt.LayoutDirection.RightToLeft
+    return QGuiApplication.layoutDirection()
 
 
 def day_pattern(year: bool = True, short_month: bool = False) -> str:
@@ -396,8 +429,6 @@ def _elf_hash(data: bytes) -> int:
             h ^= g >> 24
         h &= ~g & 0xFFFFFFFF
     return h or 1
-
-
 
 
 

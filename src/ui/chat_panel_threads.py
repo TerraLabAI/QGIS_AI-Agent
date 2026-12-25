@@ -17,19 +17,25 @@ from qgis.PyQt.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
     QPlainTextEdit,
-    QShortcut,
     QTextEdit,
     QWidget,
 )
 
 from ..core import trace
 from ..core.background import gc_paused, run_sliced
-from ..core.qt_compat import one_shot
+from ..core.qt_compat import one_shot, qt_deleted
 from . import memory_mascot
 from .bubbles import AgentBubble, MemoryButton, UserBubble
 from .chat_panel_shared import RestoreDivider
 from .checkpoint_sheet import changes_tooltip, history_rows, long_reason, losses, not_restored_line, row_target, usable
-from .shared import CHECKPOINTS_KEYS, STEP_BACK_KEYS, STEP_FORWARD_KEYS, TURN_DIVIDER_OBJECT
+from .shared import (
+    CHECKPOINTS_KEYS,
+    SEARCH_HISTORY_KEYS,
+    STEP_BACK_KEYS,
+    STEP_FORWARD_KEYS,
+    TURN_DIVIDER_OBJECT,
+    QShortcut,
+)
 from .style import SPACE_TIGHT
 from .thread_replay import replay_steps
 
@@ -107,7 +113,7 @@ class _ChatPanelThreads:
         self._feedback_foot.setVisible(signed_in and empty and not gated)
         self._composer_host.setVisible(self._composer_shown())
         self.notice_bar.setVisible(not gated and bool(self.notice_bar.notice_id()))
-        self.header.set_history_available(signed_in and empty and not gated)
+        self.header.set_history_available(signed_in and not gated)
         self._sync_new_chat()
         stage = getattr(self, "mascot_stage", None)
         if stage is not None:
@@ -140,7 +146,7 @@ class _ChatPanelThreads:
             sidebar.upgrade_shown.connect(lambda: self._note_upsell("sidebar"))
             self.mascot_stage.watch(sidebar._upgrade_row, "plan.hover")
             self.header.set_sidebar(sidebar)
-        sidebar.sync_visible(signed_in and empty)
+        sidebar.sync_visible(signed_in)
 
 
         self._thread_host.setVisible(signed_in)
@@ -167,6 +173,7 @@ class _ChatPanelThreads:
         self._history_shortcuts = []
         for keys, slot in ((STEP_BACK_KEYS, self.step_back), (STEP_FORWARD_KEYS, self.step_forward),
                            (CHECKPOINTS_KEYS, self.open_checkpoints),
+                           (SEARCH_HISTORY_KEYS, self.open_history_search),
                            ("Esc", self._stop_if_running)):
             shortcut = QShortcut(QKeySequence(keys), self)
             shortcut.setContext(context)
@@ -175,6 +182,9 @@ class _ChatPanelThreads:
 
                 shortcut.setAutoRepeat(False)
                 self._escape_shortcut = shortcut
+            elif keys == SEARCH_HISTORY_KEYS:
+
+                self._search_shortcut = shortcut
             else:
                 self._history_shortcuts.append(shortcut)
 
@@ -291,6 +301,29 @@ class _ChatPanelThreads:
         cid = self._history_neighbour(1)
         if cid:
             self.restore_requested.emit(cid, False)
+
+    def open_history_search(self) -> None:
+
+        if qt_deleted(self):
+            return
+        header = getattr(self, "header", None)
+        if header is None or qt_deleted(header):
+            return
+        menu_fn = getattr(header, "history_menu", None)
+        if not callable(menu_fn):
+            return
+        popup = menu_fn()
+        if popup is None or qt_deleted(popup):
+            return
+        try:
+            if popup.isVisible():
+                focus_fn = getattr(popup, "focus_search", None)
+                if callable(focus_fn):
+                    focus_fn()
+            else:
+                popup.show_over(self)
+        except (AttributeError, RuntimeError):
+            pass
 
     def set_threads(self, items, current_project_path: str | None = None) -> None:
         self.header.set_threads([item for item in list(items or [])[:200]
@@ -552,10 +585,9 @@ class _ChatPanelThreads:
     def _memory_entry(self, sentence: str, key: str, undone: str) -> None:
 
         run = str(key or "").rpartition(":")[0]
-        answers = [w for w in self.message_list.widgets()
-                   if isinstance(w, AgentBubble) and w.run_id and w.is_finished()]
-        bubble = next((b for b in reversed(answers) if b.run_id == run), None) if run else (
-            answers[-1] if answers else None)
+        bubble = next((w for w in self.message_list.reverse_widgets()
+                       if isinstance(w, AgentBubble) and w.run_id and (not run or w.run_id == run)
+                       and w.is_finished()), None)
         follow = self.message_list.at_bottom()
         if bubble is not None:
             button = bubble.memory()
@@ -632,9 +664,13 @@ class _ChatPanelThreads:
         self.message_list.add_widget(self._replay_boundary, animate=False)
         steps = replay_steps(self, messages)
         generation = self._replay_generation
-        run_sliced(steps, REPLAY_SLICE_MS,
-                   still_wanted=lambda: generation == self._replay_generation,
-                   around=self._replay_quiet, on_done=self._replay_done)
+
+        def wanted():
+            return (generation == self._replay_generation and not qt_deleted(self)
+                    and not qt_deleted(self.message_list))
+
+        run_sliced(steps, REPLAY_SLICE_MS, still_wanted=wanted, around=self._replay_quiet,
+                   on_done=lambda: self._replay_done() if wanted() else None)
 
     @contextlib.contextmanager
     def _replay_quiet(self):
@@ -649,7 +685,8 @@ class _ChatPanelThreads:
                 yield
         finally:
             self._status = status
-            self.message_list.setUpdatesEnabled(True)
+            if not qt_deleted(self.message_list):
+                self.message_list.setUpdatesEnabled(True)
 
     def _replay_done(self) -> None:
 

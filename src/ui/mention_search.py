@@ -32,9 +32,9 @@ import unicodedata
 from functools import lru_cache
 from itertools import islice
 
-__all__ = ["FILES", "LAYER", "PLUGIN", "SOURCE", "TOOL", "layer_rows",
+__all__ = ["FILES", "LAYER", "PLUGIN", "SKILL", "SOURCE", "TOOL", "layer_rows",
            "live_mentions", "plugin_rows", "rank_mentions", "score_mention",
-           "sheet_rows", "short_detail", "source_rows", "tool_rows"]
+           "sheet_rows", "short_detail", "skill_rows", "source_rows", "tool_rows"]
 
 
 
@@ -123,7 +123,7 @@ def rank_mentions(query: str, items) -> list[dict]:
 
     scored = []
     try:
-        candidates = list(islice(items or (), 1000))
+        candidates = items if isinstance(items, (list, tuple)) else islice(items or (), 1000)
     except TypeError:
         candidates = []
     for index, item in enumerate(candidates):
@@ -146,6 +146,8 @@ SOURCE = "source"
 PLUGIN = "plugin"
 LAYER = "layer"
 TOOL = "tool"
+SKILL = "skill"
+SKILL_GLYPH = "lu.scroll-text"
 
 
 
@@ -262,7 +264,7 @@ _TOOL_SHORTCUTS = {
 }
 _TOOL_ALIASES = {
     "images": "image generation retouch aerial satellite picture",
-    "objects": "segmentation object detection buildings trees cars polygons sam",
+    "objects": "segmentation object detection buildings trees cars polygons",
 }
 
 
@@ -307,6 +309,14 @@ def tool_rows(capabilities) -> list[dict]:
     return rows
 
 
+def skill_rows(skills) -> list[dict]:
+
+
+    return [{"kind": SKILL, "glyph": SKILL_GLYPH, "tone": "success", "label": str(s.get("name") or "")[:160],
+             "value": str(s.get("id") or ""), "group": str(s.get("when") or "")[:600]}
+            for s in skills or [] if isinstance(s, dict) and s.get("enabled") and s.get("id")]
+
+
 def _rank(value) -> int:
     try:
         return int(value or 0)
@@ -344,7 +354,7 @@ def layer_rows(word: str, layers, visible_ids=()) -> list[dict]:
 
 
 
-    rows = [dict(i, depth=0) for i in layers or []
+    rows = [i if i.get("depth") == 0 else dict(i, depth=0) for i in layers or []
             if isinstance(i, dict) and i.get("kind") == LAYER]
     if word:
         return rank_mentions(word, rows)
@@ -367,8 +377,9 @@ def sheet_rows(word: str, items, connectors=None, plugins=None, labels=None, vis
 
 
 
+
     try:
-        provided = [i for i in list(items or [])[:1000] if isinstance(i, dict)]
+        provided = [i for i in items or [] if isinstance(i, dict)]
     except TypeError:
         provided = []
     labels = labels or {}
@@ -377,6 +388,7 @@ def sheet_rows(word: str, items, connectors=None, plugins=None, labels=None, vis
                else [i for i in provided if i.get("kind") == SOURCE])
     built_tools = (tool_rows(tools) if tools is not None
                    else [i for i in provided if i.get("kind") == TOOL])
+    own_skills = [i for i in provided if i.get("kind") == SKILL]
 
     def _emit_sections(pairs, per_group_map=None) -> list[dict]:
         out: list[dict] = []
@@ -398,8 +410,8 @@ def sheet_rows(word: str, items, connectors=None, plugins=None, labels=None, vis
         top_sources = (local[:1] + popular)[:_EMPTY_SOURCES] or sources[:_EMPTY_SOURCES]
         hint = str(labels.get("hint") or "")
         out = _emit_sections(
-            [("layers", on_map), ("tools", built_tools), ("sources", top_sources)],
-            {"layers": _EMPTY_LAYERS, "tools": _EMPTY_TOOLS, "sources": _EMPTY_SOURCES},
+            [("layers", on_map), ("skills", own_skills), ("tools", built_tools), ("sources", top_sources)],
+            {"layers": _EMPTY_LAYERS, "skills": _EMPTY_SKILLS, "tools": _EMPTY_TOOLS, "sources": _EMPTY_SOURCES},
         )
         if hint:
             out.append({"kind": "footer", "label": hint})
@@ -409,6 +421,7 @@ def sheet_rows(word: str, items, connectors=None, plugins=None, labels=None, vis
                  else [i for i in provided if i.get("kind") == PLUGIN])
     sections = [
         ("layers", layers),
+        ("skills", rank_mentions(word, own_skills)),
         ("tools", rank_mentions(word, built_tools)),
         ("sources", rank_mentions(word, sources)),
         ("plugins", rank_mentions(word, installed)),
@@ -431,6 +444,7 @@ def sheet_rows(word: str, items, connectors=None, plugins=None, labels=None, vis
 
 _PER_GROUP = 5
 _EMPTY_LAYERS = 3
+_EMPTY_SKILLS = 3
 _EMPTY_TOOLS = 4
 _EMPTY_SOURCES = 4
 

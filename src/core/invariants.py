@@ -237,6 +237,7 @@ def unit_factor(layer, field_name: str) -> dict | None:
     try:
         from qgis.core import QgsFeatureRequest
 
+        from .bounded_read import read_rows
         from .geometry_budget import VertexBudget
 
         tolerance = _rules().get("unit_tolerance")
@@ -258,18 +259,25 @@ def unit_factor(layer, field_name: str) -> dict | None:
         request.setSubsetOfAttributes([index])
 
         ratios: tuple[list[float], list[float]] = ([], [])
-        read = 0
-        for feature in layer.getFeatures(request):
-            if budget.exhausted():
-                break
-            read += 1
-            value = as_finite(feature.attribute(index))
-            geometry = feature.geometry()
-            if not value or value < 0 or geometry is None or geometry.isNull() or budget.oversize(geometry):
-                continue
-            for kept, measured in zip(ratios, _measures(geometry, measure, ellipsoid, planar)):
-                if measured:
-                    kept.append(value * per_unit / measured)
+
+        def compare(features) -> int:
+            read = 0
+            for feature in features:
+                if budget.exhausted():
+                    break
+                read += 1
+                value = as_finite(feature.attribute(index))
+                geometry = feature.geometry()
+                if not value or value < 0 or geometry is None or geometry.isNull() or budget.oversize(geometry):
+                    continue
+                for kept, measured in zip(ratios, _measures(geometry, measure, ellipsoid, planar)):
+                    if measured:
+                        kept.append(value * per_unit / measured)
+            return read
+
+        read = read_rows(layer, request, compare)
+        if read is None:
+            return None
     except Exception:  # noqa: BLE001
         return None
     sampled = max(len(ratios[0]), len(ratios[1]))
@@ -515,25 +523,31 @@ def _area_sum(layer, limit: int, budget) -> float | None:
     try:
         from qgis.core import QgsFeatureRequest
 
+        from .bounded_read import read_rows
+
         count = int(layer.featureCount())
         if count < 0 or count > limit or not _geometry_kind(layer).lower().startswith("polygon"):
             return None
         measure = _ellipsoid(layer)
         if measure is None:
             return None
-        total = 0.0
-        for feature in layer.getFeatures(QgsFeatureRequest().setNoAttributes()):
-            if budget.exhausted():
-                return None
-            geometry = feature.geometry()
-            if geometry is None or geometry.isNull():
-                continue
-            if budget.oversize(geometry):
-                return None
-            total += float(measure.measureArea(geometry))
+
+        def add(features) -> float | None:
+            total = 0.0
+            for feature in features:
+                if budget.exhausted():
+                    return None
+                geometry = feature.geometry()
+                if geometry is None or geometry.isNull():
+                    continue
+                if budget.oversize(geometry):
+                    return None
+                total += float(measure.measureArea(geometry))
+            return total if math.isfinite(total) else None
+
+        return read_rows(layer, QgsFeatureRequest().setNoAttributes(), add)
     except Exception:  # noqa: BLE001
         return None
-    return total if math.isfinite(total) else None
 
 
 def overlay_area(algorithm_id: str, output_layer, overlay_layer) -> dict | None:

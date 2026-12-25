@@ -30,6 +30,8 @@ TIFF_MAGIC = (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")
 _PIECE_SIDE = 4096
 _PIECE_BYTES = 32 * 1024 * 1024
 
+_PIECE_HEADER_BYTES = 1024 * 1024
+
 
 
 _TRIES = 3
@@ -124,9 +126,9 @@ def read_in_pieces(base: str, coverage: str, fmt: str, ext: str, cell_bytes: int
 
     grid_bytes = nx * ny * cell_bytes
     folder = create_managed_temp_dir("wcs")
-    free = net.free_disk_bytes(folder)
+    on_disk = net.room_to_write(folder)
     room = min(limits.current("MAX_STREAM_BYTES"),
-               (free - net.STREAM_KEEP_FREE_BYTES) // 2 if free is not None else limits.current("MAX_STREAM_BYTES"))
+               on_disk // 2 if on_disk is not None else limits.current("MAX_STREAM_BYTES"))
     if grid_bytes > room:
         remove_tree(folder)
         return tool_error(f"{coverage!r} over that box is {nx:,} x {ny:,} cells, about {grid_bytes // 2**20:,} MB "
@@ -161,15 +163,19 @@ def read_in_pieces(base: str, coverage: str, fmt: str, ext: str, cell_bytes: int
                       "CRS": crs, "RESPONSE_CRS": crs, "BBOX": ",".join(repr(v) for v in box),
                       "WIDTH": cw, "HEIGHT": ch, "FORMAT": fmt}
             body = b""
+
+
+
+            piece_cap = min(ceiling, cw * ch * max(32, 2 * cell_bytes) + _PIECE_HEADER_BYTES)
             for _attempt in range(_TRIES):
                 try:
                     answer = net.fetch(urllib.request.Request(ogc_inspect.with_query(base, params)),
-                                       timeout=30, max_bytes=ceiling, total_timeout=180, progress=progress)
+                                       timeout=30, max_bytes=piece_cap, total_timeout=180, progress=progress)
                 except net.FetchCancelled:
                     raise
                 except (urllib.error.URLError, OSError) as exc:
                     reason = str(exc)[:300]
-                    if isinstance(exc, urllib.error.HTTPError):
+                    if isinstance(exc, (urllib.error.HTTPError, net.FetchTooLarge)):
                         break
                     continue
                 body = answer.body or b""
@@ -184,6 +190,13 @@ def read_in_pieces(base: str, coverage: str, fmt: str, ext: str, cell_bytes: int
                 if not written and len(unread) >= 2:
                     break
                 continue
+            if heard[0] + len(body) > room:
+
+
+                remove_tree(folder)
+                return tool_error(f"The pieces of {coverage!r} came back larger than the "
+                                  f"{max(room, 0) // 2**20:,} MB this disk takes for one load.",
+                                  limits.CEILING_CODE, hint="ogc_wcs_box_cells")
             heard[0] += len(body)
             path = os.path.join(folder, f"p{index}.tif")
             try:

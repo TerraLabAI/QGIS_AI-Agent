@@ -29,6 +29,7 @@ from qgis.PyQt.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen
 from qgis.PyQt.QtWidgets import QApplication, QWidget
 
 from ..core import mascot as table_of
+from ..core.qt_compat import event_global_pos
 from . import tool_describe
 
 BOX_W, BOX_H = 796.0, 1024.0
@@ -103,10 +104,6 @@ def _clamp(v: float, lo: float, hi: float) -> float:
 def _smooth(t: float) -> float:
     x = _clamp(t, 0.0, 1.0)
     return x * x * (3.0 - 2.0 * x)
-
-
-def _global(event):
-    return event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
 
 
 class Mascot(QWidget):
@@ -678,7 +675,7 @@ class Mascot(QWidget):
         self._clicks = [t for t in self._clicks if now - t < 2.0] + [now]
         self._still = False
         self._turns, self._way = [], None
-        point = _global(event)
+        point = event_global_pos(event)
         self._held = [point, (self._away[0], self._away[1]), point, 0.0, now, (0.0, 0.0),
                       event.pos().y() < self._frac[1] + self._size * (PAD_TOP + 0.2)]
         self.setCursor(Qt.CursorShape.ClosedHandCursor)
@@ -689,7 +686,7 @@ class Mascot(QWidget):
         held = self._held
         if held is None:
             return
-        point, now = _global(event), time.perf_counter()
+        point, now = event_global_pos(event), time.perf_counter()
         dx, dy = point.x() - held[2].x(), point.y() - held[2].y()
         held[3] += abs(dx) + abs(dy)
         if abs(dx) > 3 and (dx > 0) != self._way:

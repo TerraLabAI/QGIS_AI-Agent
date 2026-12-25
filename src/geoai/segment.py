@@ -40,12 +40,12 @@ from ..core.logger import log_warning
 from ..core.net_failure import FetchCancelled
 from ..core.net_state import is_cancelled
 from ..core.output_paths import file_stem
-from ..core.tool_registry import Tool, ToolRegistry, tool_error
+from ..core.tool_registry import ServedValueMissing, Tool, ToolRegistry, tool_error
 from ..tools import code_runtime
 from ..tools._layers import layer_not_found, resolve_layer
 from ..tools.zone_facts import _canvas_crs, _to_canvas_crs
 from . import masks, place, seg_job, seg_shapes
-from .tool import _outline
+from .tool import _misses, _outline
 
 ACTIONS = ("zone", "segmentation_status", "cancel", "refine")
 _POLL_S = 3
@@ -56,17 +56,22 @@ _LAST_TASK: dict = {}
 _ATTEMPTS: dict = {}
 
 
-def _geoai_num(key: str, default: float) -> float:
+def _geoai_num(key: str, default: float | None = None) -> float:
+
     val = tool_rules.section("geoai").get(key)
-    return float(val) if isinstance(val, (int, float)) and not isinstance(val, bool) else default
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return float(val)
+    if default is None:
+        raise ServedValueMissing(f"tool_rules.geoai.{key}")
+    return default
 
 
 def _overlap() -> float:
-    return _geoai_num("overlap", 0.2)
+    return _geoai_num("overlap")
 
 
 def _oversample() -> float:
-    return _geoai_num("oversample", 4.0)
+    return _geoai_num("oversample")
 
 
 def _max_detail_limit() -> int:
@@ -121,7 +126,7 @@ def _segment_objects(args: dict) -> dict:
     if action == "segmentation_status":
         return _status(args)
     if action == "cancel":
-        return _cancel(args)
+        return _status(args, cancel=True)
     if action == "zone":
         from ..core import switches
 
@@ -148,6 +153,9 @@ def _plan(args: dict) -> dict:
     if isinstance(outline, dict):
         return outline
     canvas = _canvas_crs()
+    if not canvas.isValid():
+
+        return tool_error("The zone could not be measured: the project has no coordinate system.", "INVALID_ARGS")
     zone_layer = zone_of_interest.zone_layer()
     source_layer = None
     if args.get("source"):
@@ -183,8 +191,7 @@ def _plan(args: dict) -> dict:
     if outline.boundingBox().isEmpty():
         return tool_error("The zone has no area.", "INVALID_ARGS", hint="seg_bad_bbox")
 
-    grounds = {layer.id(): _to_canvas_crs(QgsGeometry.fromRect(layer.extent()), layer.crs()) for layer in layers}
-    layers = [layer for layer in layers if grounds[layer.id()] is None or grounds[layer.id()].intersects(outline)]
+    layers = [layer for layer in layers if not _misses(layer, outline.boundingBox())]
     if not layers:
         return tool_error("No imagery layer covers the zone.", "INVALID_ARGS", hint="seg_nothing_to_render")
     if canvas.isGeographic():
@@ -192,6 +199,9 @@ def _plan(args: dict) -> dict:
 
         canvas, outline = _metric_work(canvas, outline)
     box = outline.boundingBox()
+    if not box.isFinite():
+        return tool_error("The zone, or the map view it was read from, reaches past the edge of the Earth.",
+                          "INVALID_ARGS", hint="seg_bad_bbox")
     if box.isEmpty() or box.width() <= 0 or box.height() <= 0:
         return tool_error("The zone has no area.", "INVALID_ARGS", hint="seg_bad_bbox")
     measure = _measure(canvas, QgsProject.instance().transformContext())
@@ -199,7 +209,8 @@ def _plan(args: dict) -> dict:
     metres = measure.measureLine(QgsPointXY(box.xMinimum(), mid), QgsPointXY(box.xMaximum(), mid))
     tall = measure.measureLine(QgsPointXY(centre, box.yMinimum()), QgsPointXY(centre, box.yMaximum()))
     area_m2 = measure.measureArea(outline)
-    if not metres or not area_m2:
+
+    if not all(math.isfinite(value) and value > 0 for value in (metres, tall, area_m2)):
         return tool_error("The zone could not be measured.", "INVALID_ARGS", hint="seg_bad_bbox")
     from_ai = source_layer is not None and bool(source_layer.customProperty(place.AI_MARK))
     drawn_ai = any(layer.customProperty(place.AI_MARK) for layer in layers)
@@ -352,7 +363,7 @@ def _layout(args: dict, facts: dict, report) -> dict:
         return failure
     ceiling = int(_served_number(served, "max_crops_zone", 0)) or int(min(
         _served_number(served, "max_crops_per_run", _geoai_num("max_crops", 5000)),
-        max(_served_number(served, "max_crops_floor", _geoai_num("crops_floor", 16)),
+        max(_served_number(served, "max_crops_floor", _geoai_num("crops_floor")),
             _served_number(served, "max_crops_per_km2", _geoai_num("crops_per_km2", 250)) * km2)))
     auto = int(_served_number(served, "auto_detail", 0)) or _auto_detail(plan["long_side_m"], crop_px, target_mupp)
     if plan["native_mupp"]:
@@ -547,7 +558,11 @@ def card_ground(args: dict) -> dict:
     plan = _plan(args)
     if plan.get("_error"):
         return plan
-    return {"outline": plan["zone"], "area_km2": plan["area_m2"] / 1e6, "label": plan["label"]}
+
+    outline, canvas = QgsGeometry(plan["zone"]), _canvas_crs()
+    if plan["crs"] != canvas:
+        outline.transform(QgsCoordinateTransform(plan["crs"], canvas, plan["context"]))
+    return {"outline": outline, "area_km2": plan["area_m2"] / 1e6, "label": plan["label"]}
 
 
 def _seg_grid(extent: tuple, margin: float, units_per_px: float, crop_px: int) -> list:
@@ -705,7 +720,7 @@ def _task_id(args: dict) -> str:
     return str(args.get("task_id") or _LAST_TASK.get(context.chat or context.run_id, ""))
 
 
-def _status(args: dict) -> dict:
+def _status(args: dict, *, cancel: bool = False) -> dict:
     task_id = _task_id(args)
     sync_with_qgis(task_id)
     entry = PROCESSING_TASKS.get(task_id)
@@ -713,6 +728,11 @@ def _status(args: dict) -> dict:
         return tool_error(f"No detection {task_id}.", "INVALID_ARGS", hint="seg_unknown_task", task_id=task_id)
     status = entry.get("status")
     if status == "running":
+        task = entry.get("task")
+        if cancel and task is not None:
+            entry["status"] = "canceled"
+            task.cancel()
+            return {"status": "canceled", "task_id": task_id}
         return _running(task_id, entry)
     entry["_consumed"], entry["_consumed_at"] = True, time.time()
     if status == "complete":
@@ -721,15 +741,3 @@ def _status(args: dict) -> dict:
         return {"status": "canceled", "task_id": task_id}
     failure = entry.get("failure") or tool_error(str(entry.get("error") or "The detection failed."), "SEG_FAILED")
     return {"status": "error", "task_id": task_id, **failure, "hint": failure.get("hint") or "seg_failed"}
-
-
-def _cancel(args: dict) -> dict:
-    task_id = _task_id(args)
-    entry = PROCESSING_TASKS.get(task_id)
-    if entry is None or entry.get("algorithm") != "segment_objects":
-        return tool_error(f"No detection {task_id}.", "INVALID_ARGS", hint="seg_unknown_task", task_id=task_id)
-    task = entry.get("task")
-    if task is not None and entry.get("status") == "running":
-        entry["status"] = "canceled"
-        task.cancel()
-    return {"status": "canceled", "task_id": task_id}

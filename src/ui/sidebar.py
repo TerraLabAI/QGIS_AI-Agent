@@ -207,6 +207,8 @@ class _Row(PressSurface):
         self._sync_delete()
 
     def set_draft(self, on: bool) -> None:
+        if self._draft_on == bool(on):
+            return
         self._draft_on = bool(on)
         self._draft.setVisible(self._draft_on and self._copy_visible and not (
             self._delete is not None and self._delete.isVisibleTo(self)))
@@ -218,13 +220,17 @@ class _Row(PressSurface):
 
     def set_on(self, on: bool) -> None:
 
+        if self._on == bool(on):
+            return
         self._on = bool(on)
         self._describe()
-        self._text.setProperty("on", self._on)
+        self._text.setProperty("on", self._on or self._hover)
         repolish(self._text)
         self.update()
 
     def set_text(self, text: str) -> None:
+        if self.accessibleName() == text:
+            return
         self._text.setText(text)
         self.setToolTip(plain_tip(text))
         self.setAccessibleName(text)
@@ -329,6 +335,9 @@ class _GlideHost(QWidget):
 
     def leaveEvent(self, event):  # noqa: N802
         super().leaveEvent(event)
+        self.clear_hover()
+
+    def clear_hover(self) -> None:
         self._anim.stop()
         self._glide.hide()
 
@@ -410,7 +419,7 @@ class ChatSidebar(QWidget):
         self._rows.setContentsMargins(0, 0, 0, 0)
         self._rows.setSpacing(SPACE_TIGHT)
         self._nav_row("new_chat", self.tr("New chat"), self.new_thread_requested)
-        self._nav_row("search", self.tr("Search chats"), self.search_requested)
+        self._search_row = self._nav_row("search", self.tr("Search chats"), self.search_requested)
         self._rows.addSpacing(_PAD)
         self._recents_label = QLabel(self.tr("Recents"), self._host)
         self._recents_label.setObjectName("sidebarMicro")
@@ -472,38 +481,17 @@ class ChatSidebar(QWidget):
         threads = [i for i in (items or []) if isinstance(i, dict) and i.get("id")]
         if current_project_path is not None:
             self.set_project(current_project_path)
+        self._threads = threads[:MAX_RECENT_ROWS]
+        sections = group_threads(self._threads, self._current_project)
 
-
-
-        threads = threads[:MAX_RECENT_ROWS]
-        sections = group_threads(threads, self._current_project)
-        ordered = [item for _label, rows in sections for item in rows]
-        shown = [(
-            str(i.get("id") or ""),
-            str(i.get("title") or ""),
-            str(i.get("updated_at") or i.get("updated_at_iso") or ""),
-            str(i.get("project_path") or ""),
-        ) for i in ordered]
-        if shown == self._shown_threads and len(self._recent_rows) == len(shown):
-            self._threads = threads
-            self._ordered_threads = ordered
-            self.set_current_thread(self._current_thread)
-            return
-        self._threads = threads
-        self._ordered_threads = ordered
-        same_layout = (
-            [(i[0], i[2], i[3]) for i in shown] == [(i[0], i[2], i[3]) for i in self._shown_threads]
-            and len(self._recent_rows) == len(shown)
-        )
-        self._shown_threads = shown
-        if same_layout:
-
-
-            for row, item in zip(self._recent_rows, ordered):
-                row.set_text(str(item.get("title") or self.tr("Untitled chat")).strip())
-            self.set_current_thread(self._current_thread)
-            return
-        self._rebuild(sections)
+        shown = [(str(item["id"]), label) for label, rows in sections for item in rows]
+        if shown != self._shown_threads:
+            self._rebuild(sections)
+            self._shown_threads = shown
+        self._ordered_threads = [item for _label, rows in sections for item in rows]
+        for row, item in zip(self._recent_rows, self._ordered_threads):
+            row.set_text(str(item.get("title") or self.tr("Untitled chat")).strip())
+        self.set_current_thread(self._current_thread)
 
     def set_current_thread(self, thread_id: str) -> None:
         self._current_thread = str(thread_id or "")
@@ -531,17 +519,20 @@ class ChatSidebar(QWidget):
     def threads(self) -> list:
         return list(self._threads)
 
-    def _rebuild(self, sections: list | None = None) -> None:
-        for widget in (*self._recent_rows, *self._section_labels):
+    def _rebuild(self, sections: list) -> None:
+
+        self._host.clear_hover()
+        previous = {thread: row for (thread, _), row in zip(self._shown_threads, self._recent_rows)}
+        old = self._recent_rows
+        for widget in old:
             self._rows.removeWidget(widget)
-            widget.hide()
-            widget.setParent(None)
-            widget.deleteLater()
+        for head in self._section_labels:
+            self._rows.removeWidget(head)
+            head.hide()
+            head.deleteLater()
         self._recent_rows = []
         self._section_labels = []
-        if sections is None:
-            sections = group_threads(self._threads, self._current_project)
-        self._ordered_threads = [item for _label, rows in sections for item in rows]
+        tab = self._search_row
         at = self._recents_at
         for label, items in sections:
             head = QLabel(label, self._host)
@@ -552,18 +543,24 @@ class ChatSidebar(QWidget):
             at += 1
             for item in items:
                 thread_id = str(item.get("id") or "")
-                title = str(item.get("title") or self.tr("Untitled chat")).strip()
-                row = _Row("", title, "sidebarRecent", self._host, deletable=True)
-                row.clicked.connect(lambda _c=False, t=thread_id: self.thread_selected.emit(t))
-                row.delete_clicked.connect(lambda t=thread_id: self._on_delete(t))
-                row.hovered.connect(self._host.glide_to)
-                row.set_on(thread_id == self._current_thread)
+                row = previous.pop(thread_id, None)
+                if row is None:
+                    title = str(item.get("title") or self.tr("Untitled chat")).strip()
+                    row = _Row("", title, "sidebarRecent", self._host, deletable=True)
+                    row.clicked.connect(lambda _c=False, t=thread_id: self.thread_selected.emit(t))
+                    row.delete_clicked.connect(lambda t=thread_id: self._on_delete(t))
+                    row.hovered.connect(self._host.glide_to)
+                QWidget.setTabOrder(tab, row)
+                tab = row
                 row.set_copy_visible(not self._collapsed)
                 row.setVisible(not self._collapsed)
                 self._rows.insertWidget(at, row)
                 self._recent_rows.append(row)
                 at += 1
-        self.set_current_thread(self._current_thread)
+        QWidget.setTabOrder(tab, self._upgrade_row)
+        for removed in set(old).difference(self._recent_rows):
+            removed.hide()
+            removed.deleteLater()
         self._recents_label.setVisible(False)
 
     def _on_delete(self, thread_id: str) -> None:
@@ -584,15 +581,7 @@ class ChatSidebar(QWidget):
             danger=True,
         ):
             return
-        self._threads = [t for t in self._threads if str(t.get("id") or "") != thread_id]
-        sections = group_threads(self._threads, self._current_project)
-        self._shown_threads = [(
-            str(i.get("id") or ""),
-            str(i.get("title") or ""),
-            str(i.get("updated_at") or i.get("updated_at_iso") or ""),
-            str(i.get("project_path") or ""),
-        ) for _label, rows in sections for i in rows]
-        self._rebuild(sections)
+        self.set_threads([t for t in self._threads if str(t.get("id") or "") != thread_id])
         self.thread_delete_requested.emit(thread_id)
 
     def host_is_wide(self) -> bool:

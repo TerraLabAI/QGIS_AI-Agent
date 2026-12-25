@@ -39,7 +39,7 @@ from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 from ..core import limits, net, output_paths, security, tuning
 from ..core.background import run_on_main_thread
 from ..core.context_layers import crs_units
-from ..core.host_platform import remove_quietly
+from ..core.host_platform import remove_quietly, resolved
 from ..core.logger import log_warning
 from ..core.numbers import as_finite, as_float
 from ..core.qt_compat import enum_member
@@ -295,7 +295,7 @@ def _same_file(path: str, source: str) -> bool:
     try:
         return os.path.samefile(path, source)
     except OSError:
-        return os.path.realpath(path) == os.path.realpath(source)
+        return os.path.normcase(resolved(path)) == os.path.normcase(resolved(source))
 
 
 def _output_target(args: dict, facts: dict):

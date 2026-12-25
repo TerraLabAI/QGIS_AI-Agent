@@ -18,7 +18,7 @@ from ..core.context import build_context, hold_selection, shown_selection
 from ..core.logger import log_warning
 from ..core.profile import driven_session, profile_context
 from ..core.project_identity import open_project_file
-from ..core.protocol import CANCEL_SERVER_SILENT, CANCEL_STOP, FEEDBACK_ASK_REASONS, Approval, Mode, RunStatus
+from ..core.protocol import CANCEL_SERVER_SILENT, CANCEL_STOP, FEEDBACK_ASK_REASONS, Approval, RunStatus
 from ..core.security import (
     allow_attached_paths,
     grant_folder,
@@ -81,8 +81,13 @@ class _ControllerRuns:
         send(*args)
         return self._run is not None and self._run.get("run_id") != before
 
+    def _on_built_send(self, text: str) -> None:
+
+        self._on_send(text, "", "", [], [], None, typed=False)
+
     def _on_send(self, text: str, mode: str, approval: str, chips, attachments, selection=None,
-                 reuse_layers: bool = False, replaces: str | None = None) -> None:
+                 reuse_layers: bool = False, replaces: str | None = None, typed: bool = True) -> None:
+
 
 
         text = (text or "").strip()
@@ -96,7 +101,7 @@ class _ControllerRuns:
 
 
 
-            self._held_send = (text, mode, approval, chips, attachments, selection, reuse_layers, replaces)
+            self._held_send = (text, mode, approval, chips, attachments, selection, reuse_layers, replaces, typed)
             self._held_send_timer.start()
             return
         from ..ui.plugin_self_update import updated_on_disk_note
@@ -116,6 +121,7 @@ class _ControllerRuns:
 
 
 
+            self._session.note_user_waiting()
             if self._session.state != "connecting":
                 self._panel_call("set_connection_state", "connecting", "")
                 self._session.connect_to_server()
@@ -127,16 +133,16 @@ class _ControllerRuns:
                 "run_id": "", "text": text, "mode": mode, "approval": approval,
                 "chips": [c for c in (chips or []) if isinstance(c, dict)],
                 "attachments": [a for a in (attachments or []) if isinstance(a, dict)],
-                "selection": selection})
+                "selection": selection, **({} if typed else {"typed": False})})
             self._panel_call("show_error", None, "OFFLINE",
-                             tr("Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message "
-                                "once back."),
+                             tr("Not connected to TerraLab, so nothing was sent. Reconnecting; once back, Retry "
+                                "sends your message."),
                              True, "", key)
             return
         if self._folder_card_first(text, (text, mode, approval, chips, attachments, selection,
-                                          reuse_layers, replaces)):
+                                          reuse_layers, replaces, typed), offered=not typed):
             return
-        mode = mode if mode in (Mode.ASK, Mode.AGENT) else self._settings.mode
+        mode = self._mode(mode)
         approval = approval if approval in Approval.ALL else self._settings.approval
 
 
@@ -154,14 +160,10 @@ class _ControllerRuns:
         attachments = [a for a in (attachments or []) if isinstance(a, dict)]
         sent_attachments = [dict(a) for a in attachments]
 
-
-        remember_user_text(text)
         allow_attached_paths([a.get("path") for a in attachments if a.get("path")])
 
 
         asked_chips = [dict(c) for c in chips]
-        chips += (self._load_file_attachments(attachments, reuse=True) if reuse_layers
-                  else self._load_file_attachments(attachments))
         new_thread = not self._thread_id
         isolated_code.start_spare_ahead()
         if not self._thread_id:
@@ -174,8 +176,15 @@ class _ControllerRuns:
         vouched_for_thread(thread_id, self._store.layer_roots(thread_id, project),
                            lambda roots: self._store.set_layer_roots(thread_id, roots, project),
                            project)
+        if typed:
+            remember_user_text(text)
+
+        chips += (self._load_file_attachments(attachments, reuse=True) if reuse_layers
+                  else self._load_file_attachments(attachments))
         run_id = uuid.uuid4().hex
         record = user_message_record(run_id, text, chips, attachments, mode=mode, approval=approval)
+        if not typed:
+            record["typed"] = False
         shown = shown_selection(selection)
         if shown:
             record["selection"] = shown
@@ -215,7 +224,7 @@ class _ControllerRuns:
                 log_warning(f"Context build failed: {exc}")
                 context = {"error": str(exc)[:200], "layers": [], "chips": chips}
             try:
-                user = profile_context(self._settings, open_project_file())
+                user = profile_context(self._settings, open_project_file(), chips)
             except Exception as exc:  # noqa: BLE001
                 log_warning(f"Profile context failed: {exc}")
                 user = {}
@@ -308,12 +317,14 @@ class _ControllerRuns:
 
 
 
+
         slug, self._example_pick = getattr(self, "_example_pick", ""), ""
         if not slug:
             return ""
+        from ..ui.library.own_layers import is_sent
         from ..ui.use_cases import use_cases
-        prompt = next((case.prompt for case in use_cases() if case.slug == slug), "")
-        return slug if prompt and prompt in text else ""
+        case = next((case for case in use_cases() if case.slug == slug), None)
+        return slug if case is not None and is_sent(case, text) else ""
 
     def _fail_unsent_run(self, run_id: str, exc: Exception, began: bool, record: dict) -> None:
 
@@ -386,17 +397,16 @@ class _ControllerRuns:
             "via": "undo_retry" if replaces else "retry", "prior_status": status or None,
             "prior_stop_code": stop_code or None,
             "waited_s": int(time.monotonic() - ended_at) if ended_at else None})
-        mode = asked.get("mode") if asked.get("mode") in (Mode.ASK, Mode.AGENT) else self._settings.mode
         approval = self._settings.approval
         if asked.get("approval") in Approval.ALL and approval in Approval.ALL:
 
             approval = min(asked["approval"], approval, key=Approval.ALL.index)
         attachments = asked.get("attachments") or []
-        self._on_send(str(asked.get("text") or ""), mode, approval,
+        self._on_send(str(asked.get("text") or ""), str(asked.get("mode") or ""), approval,
                       [dict(c) for c in asked.get("chips") or [] if isinstance(c, dict)],
                       [dict(a) for a in attachments if isinstance(a, dict)],
                       selection=asked.get("selection") if isinstance(asked.get("selection"), dict) else None,
-                      reuse_layers=True, replaces=str(replaces or ""))
+                      reuse_layers=True, replaces=str(replaces or ""), typed=asked.get("typed") is not False)
 
     def _on_undo_retry(self, run_id: str) -> None:
 
@@ -440,11 +450,10 @@ class _ControllerRuns:
 
 
         asked = self._retry_input(run_id) or self._last_run or {}
-        mode = asked.get("mode") if asked.get("mode") in (Mode.ASK, Mode.AGENT) else self._settings.mode
         approval = self._settings.approval
         if asked.get("approval") in Approval.ALL and approval in Approval.ALL:
             approval = min(asked["approval"], approval, key=Approval.ALL.index)
-        self._on_send(CONTINUE_TEXT, mode, approval, [], [], replaces="")
+        self._on_send(CONTINUE_TEXT, str(asked.get("mode") or ""), approval, [], [], replaces="")
 
     def _on_answer_rated(self, run_id: str, rating: str) -> None:
 
@@ -769,8 +778,8 @@ class _ControllerRuns:
                                                    self._earlier_turns(run["thread_id"], run["run_id"],
                                                                        run.get("replaces", "")))
         except Exception as exc:  # noqa: BLE001
-            self._fail_unsent_run(run["run_id"], exc, True, self._runs.record(run["run_id"]) or dict(  # noqa: C408
-                text=run["text"], mode=run["mode"], approval=run["approval"], chips=[], attachments=[]))
+            self._fail_unsent_run(run["run_id"], exc, True, self._runs.record(run["run_id"]) or {
+                "text": run["text"], "mode": run["mode"], "approval": run["approval"], "chips": [], "attachments": []})
             return
         if sent:
             self._panel_call("set_status_line", run["run_id"], tr("Thinking..."))
@@ -808,6 +817,13 @@ class _ControllerRuns:
         if first and run.get("sent_at") is not None:
 
             run.setdefault("first_event_ms", int((time.perf_counter() - run["sent_at"]) * 1000))
+
+    def _note_drawn(self, run_id) -> None:
+
+
+        run = self._run
+        if run is not None and run["run_id"] == run_id and run.get("sent_at") is not None:
+            run.setdefault("first_drawn_ms", int((time.perf_counter() - run["sent_at"]) * 1000))
 
     def _pause_watchdog(self) -> None:
 

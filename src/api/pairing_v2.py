@@ -30,13 +30,14 @@ import secrets
 import time
 from typing import Any, Callable
 
-from qgis.core import QgsApplication, QgsTask
+from qgis.core import QgsTask
 from qgis.PyQt.QtCore import QCoreApplication, QObject, pyqtSignal
 
 from ..core.logger import log, log_warning
 from ..core.numbers import as_float, as_int
 from ..core.qt_compat import one_shot, task_flags
 from ..core.settings import KEY_RE
+from ..core.task_start import add_task
 from .terralab_client import PRODUCT_ID
 
 CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"  # pragma: allowlist secret
@@ -404,7 +405,7 @@ class PairingV2(QObject):
         self._tasks = [t for t in self._tasks if _alive(t)]
         self._tasks.append(task)
         task.done.connect(slot)
-        QgsApplication.taskManager().addTask(task)
+        add_task(task)
 
 
 def _call_back_to_qgis() -> None:

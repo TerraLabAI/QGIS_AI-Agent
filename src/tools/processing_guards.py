@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import os
 import re
@@ -33,17 +34,27 @@ from qgis.core import (
 )
 
 from ..core import ground, limits, tool_rules, tuning, vsi
+from ..core.bounded_read import read_rows
+from ..core.host_platform import is_remote_path
 from ..core.layer_order import extent_known, source_gone
 from ..core.logger import log_debug
 from ..core.numbers import as_float, as_int
 from ..core.policy import create_managed_temp_dir
+from ..core.processing_inputs import parameter_sources
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import tool_error
-from ._layers import resolve_layer, source_gone_error
+from ._layers import _by_source_file, resolve_layer, source_gone_error
 from .elevation_style import RELIEF_PROPERTY
 from .processing_crs_checks import _TERRAIN_BY_CELL, is_metric
 from .processing_decisions import _type_name, nodata_sentinel
-from .processing_destinations import _is_optional
+from .processing_destinations import (
+    _LAYER_LIST_TYPES,
+    _definitions,
+    _is_optional,
+    _required_input,
+    _type_of,
+    layer_input_types,
+)
 from .project_tools import _is_remote_vector
 
 
@@ -689,7 +700,6 @@ def _window_sanity(parameters: dict) -> dict | None:
     return None
 
 
-_INPUT_KEYS = ("INPUT", "INPUT_LAYER", "LAYER", "SOURCE", "INPUT_VECTOR")
 
 
 
@@ -709,31 +719,15 @@ def _resolve_layer_inputs(parameters: dict, alg=None) -> tuple[dict, list[str]]:
 
     resolved = dict(parameters)
     rewritten: list[str] = []
-    for key in _INPUT_KEYS:
-        source = parameters.get(key)
-        if not isinstance(source, str) or not source.strip() or not _takes_a_layer(alg, key):
+    for key, kind in layer_input_types(alg).items():
+        value = parameters.get(key)
+        if kind in _LAYER_LIST_TYPES and isinstance(value, list):
+            swapped = [_layer_id_for(item) for item in value]
+        elif isinstance(value, str):
+            swapped = _layer_id_for(value)
+        else:
             continue
-        value = source.strip()
-        if value in _OUTPUT_SENTINELS or any(mark in value for mark in _NOT_A_LAYER_NAME):
-            continue
-        if os.path.exists(value):
-            continue
-        layer = resolve_layer(value)
-        if layer is None:
-            continue
-        try:
-            identifier = layer.id()
-        except (AttributeError, RuntimeError):
-            continue
-        if identifier and identifier != value:
-            resolved[key] = identifier
-            rewritten.append(key)
-    for key in sorted(_layer_list_keys(alg)):
-        items = parameters.get(key)
-        if not isinstance(items, list):
-            continue
-        swapped = [_layer_id_for(item) for item in items]
-        if swapped != items:
+        if swapped != value:
             resolved[key] = swapped
             rewritten.append(key)
     return resolved, rewritten
@@ -767,22 +761,6 @@ def _layer_id_for(item):
         return layer.id() if layer is not None and layer.id() else item
     except (AttributeError, RuntimeError):
         return item
-
-
-def _layer_list_keys(alg) -> set:
-
-    keys = set()
-    try:
-        definitions = alg.parameterDefinitions() if alg is not None else []
-    except Exception:  # noqa: BLE001
-        return keys
-    for definition in definitions:
-        try:
-            if definition.type() in ("multilayer", "dxflayers"):
-                keys.add(definition.name())
-        except Exception:  # nosec B112
-            continue
-    return keys
 
 
 def _takes_rasters(definition) -> bool:
@@ -870,21 +848,6 @@ def streamed_raster_addresses(alg, parameters: dict, opened=()) -> tuple[dict, l
 
 
 
-_LAYER_PARAMETER_TYPES = frozenset({"source", "vector", "raster", "layer", "mesh", "pointcloud", "annotation"})
-
-
-def _takes_a_layer(alg, key: str) -> bool:
-
-    try:
-        definition = alg.parameterDefinition(key) if alg is not None else None
-        return definition is None or definition.type() in _LAYER_PARAMETER_TYPES
-    except Exception:  # noqa: BLE001
-        return True
-
-
-
-
-
 
 
 _SOURCE_KEYS = ("source", "layer", "layer_name")
@@ -935,14 +898,22 @@ def selected_sources(alg, parameters: dict) -> tuple[dict, dict, dict | None]:
                 f"{key} of {algorithm} is a {kind or 'non-vector'} input, and only a vector feature "
                 f"source reads a selection or an expression (QGIS's 'Selected features only' box). "
                 f"Nothing was run.", "INVALID_ARGS", hint="processing_subset_not_vector", parameter=key)
-        layer = None if any(mark in source for mark in _NOT_A_LAYER_NAME) else resolve_layer(source.strip())
+        if any(mark in source for mark in _NOT_A_LAYER_NAME):
+
+            layer = (_by_source_file(list(QgsProject.instance().mapLayers().values()), os.path.expanduser(source))
+                     if only_selected else file_layer(source.strip()))
+        else:
+            layer = resolve_layer(source.strip())
         if layer is None or not hasattr(layer, "selectedFeatureCount"):
             if layer is None and not any(mark in source for mark in _NOT_A_LAYER_NAME):
                 return plain, selected, _no_such_layers(alg, key, [source.strip()])
             return plain, selected, tool_error(
-                f"{key} names {source.strip()!r}, which is not a vector layer of this project, and "
-                f"only a project layer holds a selection or takes an expression here. Nothing was run.",
-                "INVALID_ARGS", hint="processing_subset_not_project_layer")
+                f"{key} names {source.strip()!r}, which is not a vector layer of this project"
+                + (", and only a project layer holds a selection." if only_selected
+                   else ", nor a vector file on this computer that opens here (a GeoPackage, FlatGeobuf or "
+                        "Shapefile of any size, another format up to 32 MB).")
+                + " Nothing was run.", "INVALID_ARGS", hint="processing_subset_not_project_layer")
+        reference = layer.id() if QgsProject.instance().mapLayer(layer.id()) is not None else layer.source()
         try:
             total = -1 if _is_remote_vector(layer) else int(layer.featureCount())
         except (AttributeError, RuntimeError, TypeError, ValueError):
@@ -950,9 +921,33 @@ def selected_sources(alg, parameters: dict) -> tuple[dict, dict, dict | None]:
         count, refused = _subset_count(layer, key, only_selected, expression)
         if refused:
             return plain, selected, refused
-        plain[key] = layer.id()
-        selected[key] = (layer.id(), count, total, layer.name(), only_selected, expression)
+        plain[key] = reference
+        selected[key] = (reference, count, total, layer.name(), only_selected, expression)
     return plain, selected, None
+
+
+
+
+_INDEXED_FILES = (".gpkg", ".fgb", ".shp")
+_READ_THROUGH_MAX_BYTES = 32 * 1024 * 1024
+
+
+def file_layer(source: str):
+
+    path = os.path.expanduser(source)
+    file = path.split("|", 1)[0]
+
+    if "://" in path or is_remote_path(file) or not os.path.isfile(file):
+        return None
+    if not file.lower().endswith(_INDEXED_FILES) and os.path.getsize(file) > _READ_THROUGH_MAX_BYTES:
+        return None
+    layer = QgsVectorLayer(path, os.path.splitext(os.path.basename(file))[0], "ogr")
+    return layer if layer.isValid() else None
+
+
+
+
+_ASYNC_FEATURES = 1_000
 
 
 def _subset_count(layer, key: str, only_selected: bool, expression: str) -> tuple[int, dict | None]:
@@ -984,16 +979,23 @@ def _subset_count(layer, key: str, only_selected: bool, expression: str) -> tupl
     if _is_remote_vector(layer):
 
         return -1, None
+    candidates = selection if only_selected else layer.featureCount()
+    if not 0 <= candidates <= _ASYNC_FEATURES:
+        return -1, None
     context = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
     request = QgsFeatureRequest(parsed, context)
     if not parsed.needsGeometry():
         request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
+
+
     if only_selected:
-        request.setFilterFids(layer.selectedFeatureIds())
-
-
-    request.setLimit(1)
-    if next(iter(layer.getFeatures(request)), None) is None:
+        selected = QgsFeatureRequest().setFilterFids(layer.selectedFeatureIds())
+        selected.setFlags(request.flags())
+        found = any(request.acceptFeature(feature) for feature in layer.getFeatures(selected))
+    else:
+        request.setLimit(1)
+        found = next(iter(layer.getFeatures(request)), None) is not None
+    if not found:
         return 0, tool_error(
             f"No feature of '{layer.name()}'" + (" selected" if only_selected else "")
             + f" matches {expression}, so {key} would read nothing. Nothing was run.",
@@ -1001,7 +1003,7 @@ def _subset_count(layer, key: str, only_selected: bool, expression: str) -> tupl
     return -1, None
 
 
-def source_definition(layer_id: str, only_selected: bool, expression: str):
+def source_definition(reference: str, only_selected: bool, expression: str):
 
 
 
@@ -1009,16 +1011,17 @@ def source_definition(layer_id: str, only_selected: bool, expression: str):
 
 
 
-    definition = QgsProcessingFeatureSourceDefinition(layer_id, bool(only_selected))
+    definition = QgsProcessingFeatureSourceDefinition(reference, bool(only_selected))
     if not expression:
         return definition
     if hasattr(definition, "filterExpression"):
         definition.filterExpression = expression
         return definition
-    layer = QgsProject.instance().mapLayer(layer_id)
-    request = QgsFeatureRequest().setFilterExpression(expression)
+    layer = QgsProject.instance().mapLayer(reference) or file_layer(reference)
+    context = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
+    request = QgsFeatureRequest(QgsExpression(expression), context)
     if only_selected:
-        request.setFilterFids(layer.selectedFeatureIds())
+        request.combineFilterExpression("is_selected()")
     return layer.materialize(request)
 
 
@@ -1037,22 +1040,13 @@ def _unresolved_input_check(alg, parameters: dict) -> dict | None:
 
 
 
-    for key in _INPUT_KEYS:
-        source = parameters.get(key)
-        if not isinstance(source, str) or not source.strip() or not _takes_a_layer(alg, key):
-            continue
-        value = source.strip()
-        if value in _OUTPUT_SENTINELS or any(mark in value for mark in _NOT_A_LAYER_NAME):
-            continue
-        if os.path.exists(value) or resolve_layer(value) is not None:
-            continue
-        return _no_such_layers(alg, key, [value])
-
-
-
-    for key in sorted(_layer_list_keys(alg)):
+    for key, kind in layer_input_types(alg).items():
         items = parameters.get(key)
-        if not isinstance(items, list):
+        if isinstance(items, str):
+            if _names_a_layer(items) and resolve_layer(items.strip()) is None:
+                return _no_such_layers(alg, key, [items.strip()])
+            continue
+        if kind not in _LAYER_LIST_TYPES or not isinstance(items, list):
             continue
         names = [_list_entry_name(item).strip() for item in items if _names_a_layer(_list_entry_name(item))]
         found = {name: resolve_layer(name) for name in names}
@@ -1098,20 +1092,6 @@ _NUMERIC_TYPES = frozenset({"number", "distance", "area", "volume", "duration", 
 _SKIPPED_TYPES = frozenset({"matrix", "range", "aggregates", "fieldmapping", "tininputlayers",
                             "vectortilewriterlayers", "dxflayers", "meshdatasetgroups",
                             "meshdatasettime", "alignrasterlayers", "rasterdemparameters"})
-
-
-def _definitions(alg):
-    try:
-        return list(alg.parameterDefinitions()) if alg is not None else []
-    except Exception:  # noqa: BLE001
-        return []
-
-
-def _type_of(definition) -> str:
-    try:
-        return str(definition.type() or "").casefold()
-    except Exception:  # noqa: BLE001
-        return ""
 
 
 def _static_enum_repair(alg, parameters: dict) -> list[str]:
@@ -1184,7 +1164,70 @@ def _gdal_calc_formula_repair(alg, parameters: dict) -> list[str]:
             "is a redirect or a pipe"]
 
 
+_RASTER_CALCULATORS = frozenset({"native:rastercalc", "native:modelerrastercalc", "qgis:rastercalculator"})
+
+
+def _raster_formula_check(alg, parameters: dict) -> dict | None:
+
+
+
+
+
+
+    formula = parameters.get("EXPRESSION")
+    try:
+        if alg is None or alg.id() not in _RASTER_CALCULATORS or not isinstance(formula, str) or not formula.strip():
+            return None
+        from qgis.analysis import QgsRasterCalcNode
+
+        def reads(text: str) -> bool:
+            node = QgsRasterCalcNode.parseRasterCalcString(text, "")
+            return (node[0] if isinstance(node, tuple) else node) is not None
+
+        if reads(formula):
+            return None
+    except (AttributeError, ImportError, RuntimeError, TypeError):
+        return None
+    bare = re.sub(r'"[^"]*"', " 1 ", formula)
+    unknown, takes = [], []
+    for word in dict.fromkeys(re.findall(r"(?<![\w.@])[^\W\d]\w*(?!\w*@)", bare)):
+        count = next((n for n in (1, 2, 3) if reads(f"{word}({', '.join('1' * n)})")), 0)
+        if count:
+            takes.append(f"{word} takes {count}")
+        elif not reads(f"1 {word} 1"):
+            unknown.append(word)
+    unknown += [sign for sign in dict.fromkeys(re.findall(r"[^\w\s().,@]+", bare)) if not reads(f"1 {sign} 1")]
+    missing = bare.count("(") - bare.count(")")
+    facts = []
+    if unknown:
+        facts.append(f"it does not know {', '.join(unknown[:8])}")
+    if missing:
+        facts.append(f"{abs(missing)} {'closing' if missing > 0 else 'opening'} bracket"
+                     f"{'s are' if abs(missing) > 1 else ' is'} missing")
+    if not facts and takes:
+        facts.append(f"number of values: {', '.join(takes)}")
+    grammar = (' It reads "layer@band", + - * / ^, = != < > <= >=, AND, OR, abs, min, max, sqrt, ln, log10, '
+               "sin, cos, tan, asin, acos, atan and if(condition, then, else)." if unknown or not facts else "")
+    return tool_error(f"QGIS's raster calculator cannot read this EXPRESSION{': ' + '; '.join(facts) if facts else ''}."
+                      f"{grammar} Nothing was run.", "INVALID_ARGS", hint="raster_formula_unreadable")
+
+
+def _target_in_other_units(parameters: dict) -> bool:
+
+    value, target = parameters.get("INPUT"), parameters.get("TARGET_CRS")
+    layer = QgsProject.instance().mapLayer(value) if isinstance(value, str) else value
+    if isinstance(layer, str) or layer is None:
+        layer = QgsRasterLayer(value, "", "gdal") if isinstance(value, str) and os.path.isfile(value) else None
+    if not isinstance(layer, QgsRasterLayer) or not layer.isValid() or not target:
+        return False
+    crs = target if isinstance(target, QgsCoordinateReferenceSystem) else QgsCoordinateReferenceSystem(str(target))
+    return crs.isValid() and layer.crs().isValid() and crs.mapUnits() != layer.crs().mapUnits()
+
+
 def _clip_tap_repair(alg, parameters: dict) -> list[str]:
+
+
+
 
 
 
@@ -1207,6 +1250,11 @@ def _clip_tap_repair(alg, parameters: dict) -> list[str]:
         parameters["KEEP_RESOLUTION"] = False
         notes.append("KEEP_RESOLUTION sent as false: SET_RESOLUTION gives the resolution, and the two each "
                      "write -tr and -tap, which gdalwarp refuses twice")
+    if on("KEEP_RESOLUTION") and _target_in_other_units(parameters):
+        parameters["KEEP_RESOLUTION"] = False
+        notes.append("KEEP_RESOLUTION sent as false: it copies the input's pixel size as a bare number, and "
+                     "TARGET_CRS counts in another unit (0.0003 degree would become 0.0003 metre). gdalwarp "
+                     "computed the matching pixel size")
     extra = parameters.get("EXTRA")
     if (on("KEEP_RESOLUTION") or on("SET_RESOLUTION")) and isinstance(extra, str) and "-tap" in extra.split():
         kept = " ".join(flag for flag in extra.split() if flag != "-tap")
@@ -1291,6 +1339,23 @@ def _linear_cutline(alg, parameters: dict) -> list[str]:
             "MultiPolygon only"]
 
 
+def _enum_labels_read(definition, value):
+
+    try:
+        if definition.usesStaticStrings():
+            return value
+        labels = [str(option).casefold() for option in definition.options()]
+    except (AttributeError, TypeError, RuntimeError):
+        return value
+
+    def read(item):
+
+        text = item.strip().casefold() if isinstance(item, str) else "0"
+        return labels.index(text) if text in labels and not text.lstrip("-").isdigit() else item
+
+    return [read(item) for item in value] if isinstance(value, (list, tuple)) else read(value)
+
+
 def _enum_problem(definition, value) -> str:
 
     try:
@@ -1324,12 +1389,6 @@ def _enum_problem(definition, value) -> str:
         if isinstance(item, bool) or item is None:
             continue
         if isinstance(item, str) and not item.strip().lstrip("-").isdigit():
-            wanted = item.strip().casefold()
-            match = next((index for index, option in enumerate(options)
-                          if str(option).casefold() == wanted), None)
-            if match is not None:
-                return (f"is the label '{item}', and an enum takes the integer beside it: send {match}. "
-                        f"Choices: {listed}")
             return f"is '{item}', which is not one of its choices. Choices: {listed}"
         index = as_int(item)
         if index is None:
@@ -1417,13 +1476,207 @@ def _no_layers(definition, value) -> bool:
     return _type_of(definition) == "multilayer" and isinstance(value, (list, tuple)) and not value
 
 
+
+
+
+_TABLE, _POINT, _LINE, _POLYGON = "NullGeometry", "PointGeometry", "LineGeometry", "PolygonGeometry"
+_DIES_ON_TYPE = {
+    "native:angletonearest": (_TABLE,), "native:categorizeusingstyle": (_TABLE,),
+    "native:nearestneighbouranalysis": (_TABLE,),
+    "native:concavehull": (_LINE, _POLYGON), "native:delaunaytriangulation": (_LINE, _POLYGON),
+    "native:rastersampling": (_LINE, _POLYGON), "native:voronoipolygons": (_LINE, _POLYGON),
+    "native:transect": (_POINT, _POLYGON), "native:transectfixeddistance": (_POINT, _POLYGON),
+    "native:fixgeometryduplicatenodes": (_POINT,), "native:pointstopath": (_LINE, _POLYGON),
+}
+
+_DIES_ON_EMPTY = {
+    "native:extractwithindistance": "REFERENCE", "native:selectwithindistance": "REFERENCE",
+    "native:fixgeometryduplicatenodes": "INPUT", "native:fixgeometrymissingvertex": "INPUT",
+    "native:fixgeometrymultipart": "INPUT", "native:converttocurves": "INPUT",
+    "native:densifygeometries": "INPUT", "native:densifygeometriesgivenaninterval": "INPUT",
+    "native:generatepointspixelcentroidsinsidepolygons": "INPUT_VECTOR", "native:orthogonalize": "INPUT",
+    "native:linestopolygons": "INPUT", "qgis:linestopolygons": "INPUT",
+}
+_NOT_EMPTY = "coalesce(is_empty($geometry), 0) = 0"
+
+_READS_A_PART = ("native:fixgeometryduplicatenodes", "native:fixgeometrymissingvertex")
+
+
+def _input_layer(value):
+
+    source = getattr(value, "source", None)
+    if source is not None and hasattr(source, "staticValue"):
+        value = source.staticValue()
+    if isinstance(value, str):
+        value = (QgsProject.instance().mapLayer(value)
+                 or next(iter(QgsProject.instance().mapLayersByName(value)), None) or file_layer(value))
+    return value if isinstance(value, QgsVectorLayer) and value.isValid() else None
+
+
+def _missing_part(layer, parameters: dict) -> str:
+
+
+    errors = _input_layer(parameters.get("ERRORS"))
+    unique = str(parameters.get("UNIQUE_ID") or "id")
+    part = str(parameters.get("PART_IDX") or "gc_partidx")
+    if errors is None or errors.fields().lookupField(part) < 0 or min(
+            errors.fields().lookupField(unique), layer.fields().lookupField(unique)) < 0:
+        return ""
+    no_shape = QgsFeatureRequest().setSubsetOfAttributes([unique, part], errors.fields())
+
+    def parts_named(rows) -> dict:
+        named: dict = {}
+        for row in rows:
+            number = as_float(row[part])
+            if number is not None and number > 0:
+                named[str(row[unique])] = max(number, named.get(str(row[unique]), 0))
+        return named
+
+    def first_gone(features) -> tuple | None:
+        for feature in features:
+            number = named.get(str(feature[unique]))
+            geometry = feature.geometry()
+            if number is None or geometry.isNull() or not geometry.isMultipart():
+                continue
+            if number >= geometry.constGet().numGeometries():
+                return number, feature[unique], geometry.constGet().numGeometries()
+        return None
+
+    named = read_rows(errors, no_shape.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry")), parts_named)
+    gone = named and read_rows(layer, QgsFeatureRequest().setSubsetOfAttributes([unique], layer.fields()), first_gone)
+    if not gone:
+        return ""
+    return (f"'{errors.name()}' names part {gone[0]:g} of the shape {unique} {gone[1]}, which has {gone[2]} part(s) "
+            f"counted from 0. Run the geometry check again on '{layer.name()}' as it is now.")
+
+
+def wrong_geometry_refusal(alg, parameters: dict) -> str:
+
+    from qgis.core import QgsWkbTypes
+
+    algorithm = alg.id() if alg is not None else ""
+    deadly = _DIES_ON_TYPE.get(algorithm, ())
+    layer = _input_layer(parameters.get("INPUT")) if deadly or algorithm in _READS_A_PART else None
+    if layer is None:
+        return ""
+    held = f"'{layer.name()}' holds {QgsWkbTypes.displayString(layer.wkbType())}"
+    if algorithm in _READS_A_PART:
+        gone = _missing_part(layer, parameters)
+        if gone:
+            return f"{algorithm} would crash QGIS: {gone}"
+    if algorithm == "native:transect" and Qgis.QGIS_VERSION_INT < 40400 and QgsWkbTypes.isCurvedType(layer.wkbType()):
+
+        return (f"{algorithm} crashes this QGIS on curves, and {held}: run native:segmentizebymaxangle on it "
+                f"first, then {algorithm} on the result.")
+    extent = extent_known(layer) if algorithm == "native:nearestneighbouranalysis" else None
+    if (extent is not None and extent.isNull() and Qgis.QGIS_VERSION_INT >= 40000
+            and layer.isSpatial() and layer.featureCount()):
+        return f"{algorithm} crashes this QGIS when no feature has a geometry, and '{layer.name()}' has none."
+    if layer.geometryType() not in [enum_member(QgsWkbTypes, "GeometryType", name) for name in deadly]:
+        return ""
+    if _TABLE in deadly:
+        return f"{algorithm} crashes QGIS on a table, and '{layer.name()}' has no geometry."
+    if _LINE in deadly:
+        return (f"{algorithm} reads points only and crashes QGIS on anything else, and {held}. native:centroids "
+                f"gives one point per feature, native:extractvertices one per vertex.")
+    if _POLYGON in deadly:
+        return f"{algorithm} reads lines only and crashes QGIS on anything else, and {held}."
+    return f"{algorithm} crashes QGIS on points, and {held}."
+
+
+
+
+_STEP_ALONG = {"native:densifygeometriesgivenaninterval": "INTERVAL", "native:pointsalonglines": "DISTANCE",
+               "native:splitlinesbylength": "LENGTH"}
+_CURVE_STEP = {"native:segmentizebymaxangle": ("ANGLE", 0.001), "native:segmentizebymaxdistance": ("DISTANCE", 0.0)}
+
+_MOST_POINTS_PER_LINE, _MOST_POINTS = 20_000_000, 200_000_000
+_LINES_MEASURED = 500
+
+
+def fine_step_refusal(alg, parameters: dict) -> str:
+
+    algorithm = alg.id() if alg is not None else ""
+    if algorithm in _CURVE_STEP:
+        key, least = _CURVE_STEP[algorithm]
+        step = as_float(parameters.get(key))
+        if step is None or step > least:
+            return ""
+        return f"{key} {step:g} would cut each curve into pieces without end: it must be above {least:g}."
+    key = _STEP_ALONG.get(algorithm)
+    step = as_float(parameters.get(key)) if key else None
+    if step is None:
+        return ""
+    if step <= 0:
+        return f"{key} {step:g} never ends on a line: it must be above 0." if algorithm.endswith("bylength") else ""
+    layer = _input_layer(parameters.get("INPUT"))
+    if layer is None or _is_remote_vector(layer):
+        return ""
+    lengths = read_rows(layer, QgsFeatureRequest().setNoAttributes().setLimit(_LINES_MEASURED),
+                        lambda features: [feature.geometry().length() for feature in features])
+    lengths = [length for length in lengths or () if math.isfinite(length)]
+    if not lengths:
+        return ""
+    points = sum(lengths) / len(lengths) * max(len(lengths), layer.featureCount()) / step
+    if points <= _MOST_POINTS and max(lengths) / step <= _MOST_POINTS_PER_LINE:
+        return ""
+    return (f"{key} {step:g} {_units_word(layer.crs())} would write about {points:,.0f} points on '{layer.name()}', "
+            "which can fill the memory. The step is in the layer's own units.")
+
+
+def empty_geometry_note(algorithm: str, parameters: dict) -> list:
+
+    key = _DIES_ON_EMPTY.get(algorithm)
+    return [f"rows of {key} whose geometry is empty are left out: QGIS crashes on them"] if key in parameters else []
+
+
+def without_empty_geometries(algorithm: str, parameters: dict) -> dict:
+
+
+    key = _DIES_ON_EMPTY.get(algorithm)
+    value = parameters.get(key) if key else None
+
+    if value is None or not hasattr(QgsProcessingFeatureSourceDefinition(), "filterExpression"):
+        return parameters
+    if isinstance(value, QgsProcessingFeatureSourceDefinition):
+        definition = QgsProcessingFeatureSourceDefinition(value)
+    elif isinstance(value, QgsVectorLayer):
+        if QgsProject.instance().mapLayer(value.id()) is None:
+
+            return {**parameters, key: value.materialize(QgsFeatureRequest(QgsExpression(_NOT_EMPTY)))}
+        definition = QgsProcessingFeatureSourceDefinition(value.id())
+    elif isinstance(value, str):
+        definition = QgsProcessingFeatureSourceDefinition(value)
+    else:
+        return parameters
+    given = definition.filterExpression
+    definition.filterExpression = f"({given}) and {_NOT_EMPTY}" if given else _NOT_EMPTY
+    return {**parameters, key: definition}
+
+
 def crash_refusal(alg, parameters: dict) -> str:
+
 
 
 
     gone = _gone_input_check(parameters)
     if gone:
         return str(gone.get("_error") or "")
+
+
+
+    overlay = parameters.get("OVERLAY")
+    if (isinstance(overlay, QgsProcessingFeatureSourceDefinition)
+            and getattr(overlay, "filterExpression", "")
+            and alg.id() in ("native:intersection", "native:union")):
+        return (f"{alg.id()} cannot safely use a filtered OVERLAY. Extract matching features "
+                "with native:extractbyexpression first, then pass the extracted layer as OVERLAY.")
+    wrong = wrong_geometry_refusal(alg, parameters)
+    if wrong:
+        return wrong
+    fine = fine_step_refusal(alg, parameters)
+    if fine:
+        return fine
     empty = [d.name() for d in _definitions(alg)
              if d.name() in parameters and _no_layers(d, parameters[d.name()]) and not _is_optional(d)]
     return f"{', '.join(empty)} lists no layer: {alg.id()} needs at least one." if empty else ""
@@ -1474,7 +1727,7 @@ def _parameter_sanity(alg, parameters: dict) -> dict | None:
         if getattr(definition, "isDestination", lambda: False)():
             continue
         try:
-            if _is_optional(definition) or definition.defaultValue() is not None:
+            if not _required_input(definition):
                 continue
         except Exception as exc:  # noqa: BLE001
             log_debug(f"required parameter check: {name!r} could not say if it is optional: {exc}")
@@ -1497,6 +1750,7 @@ def _parameter_sanity(alg, parameters: dict) -> dict | None:
         if kind in _SKIPPED_TYPES:
             continue
         if kind == "enum":
+            value = parameters[name] = _enum_labels_read(definition, value)
             problem = _enum_problem(definition, value)
             if problem:
                 return tool_error(f"{PARAMETER_MARK} {algorithm} parameter '{name}' {problem}. Nothing was run.",
@@ -1540,17 +1794,25 @@ def _gone_input_check(parameters: dict) -> dict | None:
 
 
     project = QgsProject.instance()
-    for value in parameters.values():
-        for item in value if isinstance(value, (list, tuple)) else (value,):
-            source = getattr(item, "source", None)
-            if source is not None and hasattr(source, "staticValue"):
-                item = source.staticValue()
-            if not isinstance(item, str) or not item:
-                layer = item if hasattr(item, "dataProvider") else None
-            else:
-                layer = project.mapLayer(item) or next(iter(project.mapLayersByName(item)), None)
-            if layer is not None and source_gone(layer):
-                return source_gone_error(layer)
+    lookup = None
+    for item in parameter_sources(parameters):
+        source = getattr(item, "source", None)
+        if source is not None and hasattr(source, "staticValue"):
+            item = source.staticValue()
+        if not isinstance(item, str) or not item:
+            layer = item if hasattr(item, "dataProvider") else None
+        elif "INTERPOLATION_DATA" in parameters:
+            from qgis.core import QgsProcessingContext, QgsProcessingUtils
+
+            if lookup is None:
+                lookup = QgsProcessingContext()
+                lookup.setProject(project)
+
+            layer = QgsProcessingUtils.mapLayerFromString(item, lookup, False)
+        else:
+            layer = project.mapLayer(item) or next(iter(project.mapLayersByName(item)), None)
+        if layer is not None and source_gone(layer):
+            return source_gone_error(layer)
     return None
 
 
@@ -1711,3 +1973,124 @@ def _hillshade_input_check(algorithm_id: str, parameters: dict) -> dict | None:
     source = parameters.get("INPUT")
     layer = source if hasattr(source, "crs") else (resolve_layer(source) if isinstance(source, str) else None)
     return hillshade_of_hillshade(layer, algorithm_id)
+
+
+
+
+SPATIAL_INDEX_MIN_FEATURES = 5000
+_SPATIAL_INDEX_ALGORITHMS = frozenset({
+    "joinattributesbylocation",
+    "joinbylocationsummary",
+    "joinbynearest",
+    "intersection",
+    "clip",
+    "clipvectorbypolygon",
+    "clipvectorbyextent",
+    "difference",
+    "symmetricaldifference",
+    "union",
+    "selectbylocation",
+    "extractbylocation",
+    "countpointsinpolygon",
+    "overlap",
+    "calculatevectoroverlaps",
+    "lineintersections",
+    "splitwithlines",
+    "distancetonearesthubpoints",
+    "distancetonearesthublinetohub",
+    "nearestneighbouranalysis",
+    "spatialjoin",
+})
+
+
+def _is_spatial_overlay_algorithm(algorithm_id: str) -> bool:
+    short = str(algorithm_id or "").rsplit(":", 1)[-1].strip().lower()
+    if not short:
+        return False
+    if short in _SPATIAL_INDEX_ALGORITHMS:
+        return True
+    return any(tok in short for tok in ("bylocation", "joinbynearest", "intersection", "overlap"))
+
+
+def _spatial_index_not_present(layer) -> bool:
+
+    try:
+        presence = layer.hasSpatialIndex()
+    except Exception:  # noqa: BLE001
+        return False
+    from qgis.core import QgsFeatureSource
+
+    not_present = []
+    for owner, scope, member in (
+        (Qgis, "SpatialIndexPresence", "NotPresent"),
+        (QgsFeatureSource, "SpatialIndexPresence", "SpatialIndexNotPresent"),
+    ):
+        val = enum_member(owner, scope, member, None)
+        if val is not None:
+            not_present.append(val)
+    if presence in not_present:
+        return True
+    name = str(getattr(presence, "name", "") or "")
+    return name in ("NotPresent", "SpatialIndexNotPresent")
+
+
+def spatial_index_preflight(alg, algorithm_id: str, parameters: dict) -> list[str]:
+
+
+
+
+
+
+    if not _is_spatial_overlay_algorithm(algorithm_id) or not isinstance(parameters, dict):
+        return []
+    dest_names = set()
+    if alg is not None:
+        try:
+            dest_names = {
+                d.name() for d in alg.parameterDefinitions()
+                if getattr(d, "isDestination", lambda: False)()
+            }
+        except Exception:  # noqa: BLE001
+            dest_names = set()
+    project = QgsProject.instance()
+    notes: list[str] = []
+    seen_ids: set[str] = set()
+    for key, value in parameters.items():
+        if key in dest_names:
+            continue
+        items = list(value) if isinstance(value, (list, tuple)) else [value]
+        for item in items:
+            layer = None
+            if isinstance(item, QgsVectorLayer):
+                layer = item
+            elif isinstance(item, str) and item.strip():
+                layer = project.mapLayer(item) or resolve_layer(item)
+            elif hasattr(item, "source") and isinstance(getattr(item, "source", None), str):
+                src_ref = item.source
+                layer = project.mapLayer(src_ref) or resolve_layer(src_ref)
+            if layer is None or not isinstance(layer, QgsVectorLayer):
+                continue
+            lid = None
+            with contextlib.suppress(Exception):
+                lid = str(layer.id() or layer.name() or "")
+            if lid is None or lid in seen_ids:
+                continue
+            seen_ids.add(lid)
+            count = 0
+            with contextlib.suppress(Exception):
+                provider = str(layer.providerType() or "").lower()
+                if provider == "memory" or _is_remote_vector(layer):
+                    continue
+                src = str(layer.source() or "").split("|", 1)[0]
+                if src and is_remote_path(src):
+                    continue
+                count = int(layer.featureCount())
+            if count < SPATIAL_INDEX_MIN_FEATURES:
+                continue
+            if not _spatial_index_not_present(layer):
+                continue
+            notes.append(
+                f"Input '{layer.name()}' ({count:,} features) has no spatial index; "
+                "run 'native:createspatialindex' on it to speed up spatial overlays and joins."
+            )
+    return notes

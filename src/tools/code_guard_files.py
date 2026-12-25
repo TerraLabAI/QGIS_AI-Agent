@@ -294,13 +294,30 @@ def _zip_member(real, name, mode="r", pwd=None) -> ZipMember:
     return member
 
 
+def _landing(target: str, name: str) -> str:
+
+
+    arcname = name.replace("/", os.path.sep)
+    if os.path.altsep:
+        arcname = arcname.replace(os.path.altsep, os.path.sep)
+    arcname = os.path.splitdrive(arcname)[1]
+    arcname = os.path.sep.join(part for part in arcname.split(os.path.sep)
+                               if part not in ("", os.path.curdir, os.path.pardir))
+    sanitize = getattr(_zipfile.ZipFile, "_sanitize_windows_name", None)
+    if os.path.sep == "\\" and sanitize is not None:
+        arcname = sanitize(arcname, os.path.sep)
+    return os.path.join(target, arcname)
+
+
 def _zip_file(file, mode="r", compression=_zipfile.ZIP_STORED, allowZip64=True, compresslevel=None):  # noqa: N803
     if mode not in ("r", "w", "a", "x"):
         raise ValueError("ZipFile mode is 'r', 'w', 'a' or 'x'")
     if not isinstance(file, (str, os.PathLike)):
         raise PermissionError("execute_code opens a zip archive by its path.")
     writing = mode != "r"
-    path = _check(file, write=writing, overwrite=False if mode in ("w", "x") else None)
+
+
+    path = _check(file, write=writing, overwrite=False if writing else None)
     real = _zipfile.ZipFile(path, mode, compression, allowZip64, compresslevel)
     archive = ZipArchive()
     archive.filename = path
@@ -316,9 +333,10 @@ def _zip_file(file, mode="r", compression=_zipfile.ZIP_STORED, allowZip64=True, 
     def _members_land(target, members) -> None:
 
 
+
         for member in members:
             name = member.filename if isinstance(member, _zipfile.ZipInfo) else str(member)
-            _check(os.path.join(target, name), write=True)
+            _check(_landing(target, name), write=True, overwrite=False)
 
     def extract(member, path=None, pwd=None):
         target = _check(path or "", write=True)

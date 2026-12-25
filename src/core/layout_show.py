@@ -12,6 +12,7 @@ from __future__ import annotations
 from qgis.core import QgsProject
 
 from .logger import log_warning
+from .qt_compat import qgis_iface, qt_deleted
 from .tool_registry import spec
 
 
@@ -25,14 +26,6 @@ def built_layout(name: str, args) -> str:
     return _layout_named(args, getattr(spec(name), "builds_layout_at", ""))
 
 
-def _master_name(designer) -> str:
-    try:
-        master = designer.masterLayout()
-        return master.name() if master is not None else ""
-    except Exception:  # noqa: BLE001
-        return ""
-
-
 def show(layout_name: str) -> str:
 
 
@@ -40,28 +33,25 @@ def show(layout_name: str) -> str:
 
     if not layout_name:
         return ""
-    try:
-        from qgis.utils import iface
-    except ImportError:
-        return ""
+    iface = qgis_iface()
     if iface is None:
         return ""
     try:
-        layout = QgsProject.instance().layoutManager().layoutByName(layout_name)
+        from .designer_guard import open_layouts
 
-        if layout is None or getattr(layout, "pageCollection", None) is None:
+        layout = QgsProject.instance().layoutManager().layoutByName(layout_name)
+        if qt_deleted(layout):
             return ""
 
-
-        already = any(_master_name(designer) == layout.name()
-                      for designer in (iface.openLayoutDesigners() or ()))
+        has_page = getattr(layout, "pageCollection", None) is not None
+        already = layout_name in open_layouts()
         designer = iface.openLayoutDesigner(layout)
-        if designer is None:
+        if qt_deleted(designer):
             return ""
         if already:
             return "raised"
-        view = designer.view() if hasattr(designer, "view") else None
-        if view is not None:
+        view = designer.view() if has_page and hasattr(designer, "view") else None
+        if not qt_deleted(view):
             view.zoomFull()
         return "opened"
     except Exception as exc:  # noqa: BLE001

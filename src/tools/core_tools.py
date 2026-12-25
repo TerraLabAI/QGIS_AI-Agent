@@ -50,6 +50,7 @@ _list_tasks = _lazy("processing_run", "_list_tasks")
 _run_processing = _lazy("processing_run", "_run_processing")
 prepare_inputs = _lazy("processing_run", "prepare_inputs")
 _get_layer_info = _lazy("project_tools", "_get_layer_info")
+_info_apart = _lazy("whole_file", "info_apart")
 _get_project_context = _lazy("project_tools", "_get_project_context")
 _get_project_info = _lazy("project_tools", "_get_project_info")
 _list_layers = _lazy("project_tools", "_list_layers")
@@ -67,7 +68,6 @@ _raster_sample = _lazy("query_tools", "_raster_sample")
 _samples_in_worker = _lazy("query_tools", "_samples_in_worker")
 _flash_features = _lazy("style_tools", "_flash_features")
 _set_layer_labels = _lazy("style_tools", "_set_layer_labels")
-_set_layer_legend_image = _lazy("style_tools", "_set_layer_legend_image")
 _set_layer_style = _lazy("style_tools", "_set_layer_style")
 _style_reads_rows = _lazy("style_tools", "_style_reads_rows")
 _prepare_layer_style = _lazy("raster_overviews", "prepare_layer_style")
@@ -110,6 +110,10 @@ def _plain_formula(formula: object) -> bool:
                 and (numpy is None or hasattr(numpy, name)))
 
     for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and not isinstance(node.value, (int, float, complex, bool)):
+
+
+            return False
         if isinstance(node, (ast.Expression, ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare, ast.IfExp,
                              ast.Constant, ast.Load, ast.operator, ast.unaryop, ast.boolop, ast.cmpop,
                              ast.Tuple, ast.List, ast.Subscript, ast.Slice, ast.keyword)):
@@ -136,13 +140,33 @@ def _plain_formula(formula: object) -> bool:
     return True
 
 
-def _formula_is_code(args: dict) -> bool:
-    if str(args.get("algorithm_id") or "").strip().lower() != "gdal:rastercalculator":
+def _gdal_command_line_is_code(args: dict) -> bool:
+
+
+
+
+
+
+
+
+
+    algorithm = str(args.get("algorithm_id") or "").strip().lower()
+    if not algorithm.startswith("gdal:"):
         return False
     params = args.get("parameters") if isinstance(args.get("parameters"), dict) else {}
-    upper = {str(k).upper(): v for k, v in params.items()}
-    extra = str(upper.get("EXTRA") or "")
-    return not _plain_formula(upper.get("FORMULA")) or "calc" in extra.lower()
+    folded = [str(key).upper() for key in params]
+    if len(set(folded)) != len(folded):
+        return True
+    for key, value in params.items():
+        name = str(key).upper()
+        if name == "EXTRA" and str(value or "").strip():
+            return True
+        if name == "FORMULA" and algorithm == "gdal:rastercalculator" and not _plain_formula(value):
+            return True
+        for text in (value if isinstance(value, (list, tuple)) else [value]):
+            if isinstance(text, str) and any(mark in text for mark in '"%`$\n\r'):
+                return True
+    return False
 
 
 def _runs_a_script(args: dict) -> bool:
@@ -159,7 +183,7 @@ def _runs_a_script(args: dict) -> bool:
     return (algorithm.startswith(("script:", "model:", "project:")) or algorithm in _PYTHON_ALGORITHMS
             or (":" in algorithm and algorithm.split(":", 1)[0] not in QGIS_PROVIDERS)
             or algorithm.endswith(("postgisexecutesql", "spatialiteexecutesql", "postgisexecuteandloadsql"))
-            or _formula_is_code(args))
+            or _gdal_command_line_is_code(args))
 
 
 def _processing_plan(args: dict) -> tuple[str, list]:
@@ -246,6 +270,7 @@ def register_core_tools(registry: ToolRegistry):
             "required": ["layer_name"],
         },
         handler=_get_layer_info,
+        background=_info_apart,
     ))
 
     registry.register(Tool(
@@ -576,6 +601,7 @@ def register_core_tools(registry: ToolRegistry):
             },
         },
         handler=_check_geometry_validity,
+        background=True,
     ))
 
     registry.register(Tool(
@@ -672,16 +698,6 @@ def register_core_tools(registry: ToolRegistry):
 
 
         prepare=_prepare_layer_style,
-    ))
-
-    registry.register(Tool(
-        name="set_layer_legend_image",
-        danger="write",
-        label=QT_TRANSLATE_NOOP("AIAgent", "Set legend image for {layer_name}"),
-        input_schema={"type": "object", "properties": {
-            "layer_name": {"type": "string"}, "legend_image": {"type": "string"}},
-            "required": ["layer_name", "legend_image"], "additionalProperties": False},
-        handler=lambda args: _set_layer_legend_image(resolve_layer(args.get("layer_name")), args),
     ))
 
     registry.register(Tool(

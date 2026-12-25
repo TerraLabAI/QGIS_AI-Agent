@@ -20,7 +20,13 @@ from ..core.project_identity import open_project_file
 from ..core.protocol import Decision, RunStatus, ServerErrorCode
 from ..core.run_state import AWAIT_OUTCOME, AWAIT_RESUME, RESEND
 from ..core.security_urls import vouch_for_urls
-from ..core.served_state import set_payment_failed, set_student_offer, set_yearly_offer
+from ..core.served_state import (
+    set_more_tasks_offer,
+    set_payment_failed,
+    set_student_offer,
+    set_team_card,
+    set_yearly_offer,
+)
 from ..core.session import HELD_KEY_REFUSED
 from ..core.settings import PANEL_RETURN_DAYS, account_tag
 from ..core.snapshot import changed_layer_items, describe_diff
@@ -38,6 +44,7 @@ from .controller_shared import (
     RUN_PROJECTS_KEPT,
     RUN_SILENCE_S,
     later,
+    permission_mode_for,
     tr,
 )
 from .executor_calls import _options_joined
@@ -152,7 +159,7 @@ class _ControllerFrames:
         self._session_error_shown = None
 
         self._panel.mascot_stage.apply_served(session.get("mascot"))
-        self._note_crashed_chat()
+        self._note_crashed_chat(session.get("crash_froze") is True)
         self._offer_crash_comment(session.get("crash_reported"))
         resumed = bool(session.get("resumed"))
         action = self._runs.session_started(session.get("resumed"))
@@ -207,7 +214,7 @@ class _ControllerFrames:
 
 
         self._panel_call("show_notice", session.get("notice") if isinstance(session.get("notice"), dict) else {})
-        self._panel_call("set_permission_mode", self._approval())
+        self._panel_call("set_permission_mode", permission_mode_for(self._settings.mode, self._approval()))
 
 
         rows = session.get("connectors")
@@ -274,19 +281,24 @@ class _ControllerFrames:
                 log_warning(f"Hidden plugin list refused: {exc}")
         quota = session.get("quota") if isinstance(session.get("quota"), dict) else None
         if quota:
-            self._on_usage(quota)
+            self._on_usage(quota, live=False)
             self._account.note_session_accepted()
         log(f"Session {str(session.get('session_id') or '')[:8]} online, model {session.get('model_label')}")
 
-    def _on_usage(self, usage: dict) -> None:
+    def _on_usage(self, usage: dict, *, live: bool = True) -> None:
         if not isinstance(usage, dict):
             return
-
-        self._panel_call("set_trial_offer", usage.get("trial_days_available"), usage.get("trial_ends_on"))
+        if live and (usage.get("runs_used") is None or usage.get("runs_limit") is None):
+            return
         try:
             used, limit = int(usage.get("runs_used") or 0), int(usage.get("runs_limit") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return
+
+
+        if live:
+            self._account.note_usage_frame()
+        self._panel_call("set_trial_offer", usage.get("trial_days_available"), usage.get("trial_ends_on"))
         period_end = str(usage.get("period_end") or "")
         self._panel_call("set_usage", used, limit, period_end, usage.get("is_subscriber"))
         self._account.note_balance(used, limit, period_end)
@@ -302,7 +314,9 @@ class _ControllerFrames:
 
         set_student_offer(payload.get("student_offer"))
         set_yearly_offer(payload.get("yearly_offer"))
-        payfail = payment_failed(payload.get("billing_issue"))
+        set_more_tasks_offer(payload.get("more_tasks_offer"))
+        set_team_card(payload.get("team_card"))
+        payfail = None if payload.get("is_subscriber") is True else payment_failed(payload.get("billing_issue"))
         set_payment_failed(payfail)
         self._panel_call("set_payment_failed", payfail)
         usage = usage_to_runs(payload)
@@ -311,7 +325,7 @@ class _ControllerFrames:
         self._panel_call("set_returning", usage.get("offer_kind") == "return")
         self._panel_call("set_keep_pro", usage.get("keep_url") or "",
                          str(usage.get("plan_trial_ends_on") or usage.get("keep_ends_on") or ""))
-        self._on_usage(usage)
+        self._on_usage(usage, live=False)
         paid = usage.get("is_subscriber")
         if isinstance(paid, bool):
 
@@ -338,9 +352,8 @@ class _ControllerFrames:
             telemetry.track(ev.PLAN_CHANGED, {
                 "from_plan": before, "to_plan": "pro" if paid else "free",
                 "trial": bool(usage.get("plan_trial_ends_on")), **telemetry.upsell_context()})
-        if usage is not None and paid and before == "free":
-            self._panel_call("show_pro_welcome", usage.get("runs_limit"), usage.get("plan_trial_ends_on"))
-
+            if paid:
+                self._panel_call("show_pro_welcome", usage.get("runs_limit"), usage.get("plan_trial_ends_on"))
 
             self._plan_resync = True
             self._resync_sibling_tools_when_idle()
@@ -404,8 +417,8 @@ class _ControllerFrames:
 
     def _on_tool_call(self, call: dict) -> None:
 
-        call.pop("card_allowed", None)
-        call.pop("tripped", None)
+
+        self._executor.take_frame(call)
         tool_call_id = str(call.get("tool_call_id") or "")
         run_id = str(call.get("run_id") or "")
         if run_id and not self._runs.owns(run_id):
@@ -555,6 +568,12 @@ class _ControllerFrames:
             elif result.get("stage") and isinstance(result.get("progress"), int):
 
                 self._panel_later("set_call_progress", row_id, result["progress"], 100, str(result["stage"]))
+            elif isinstance(result.get("features_written"), int):
+
+
+                share = int(result.get("progress") or 0)
+                stage = f"read:{result['features_written']}:{int(result.get('eta_s') or 0)}"
+                self._panel_later("set_call_progress", row_id, share or None, 100 if share else None, stage)
             elif result.get("received_bytes"):
                 self._panel_later("set_call_progress", row_id, result["received_bytes"], result.get("total_bytes"))
             elif result.get("source"):
@@ -610,7 +629,9 @@ class _ControllerFrames:
 
 
         offers = (["answer"] if self._executor.covers_answer(tool_call_id) else []) + (
-            ["server"] if self._executor.writes_server(tool_call_id) else [])
+            ["server"] if self._executor.writes_server(tool_call_id) else []) + (
+            ["chat"] if self._executor.offers_chat(tool_call_id) else []) + (
+            ["noundo"] if self._executor.undo_lacks(tool_call_id) else [])
         folder = self._executor.write_folder_for(tool_call_id)
         if folder:
             offers = ["folder"] + [o for o in offers if o != "answer"]
@@ -701,9 +722,14 @@ class _ControllerFrames:
 
         name, danger = self._call_names.get(tool_call_id, ("", "read"))
         edited = bool(isinstance(edits, dict) and edits)
+
+        answer = Decision.ALLOW if decision == Decision.ALLOW_CHAT else decision
         telemetry.track(ev.AGENT_PERMISSION_DECIDED, {
             "run_id": self._call_runs.get(tool_call_id, ""), "tool": name, "danger": danger,
-            "decision": decision, "edited": edited, "waited_ms": self._card_waited(tool_call_id)[2],
+            "decision": answer, "edited": edited, "waited_ms": self._card_waited(tool_call_id)[2],
+            "scope": "chat" if decision == Decision.ALLOW_CHAT else "once",
+            "chat_offered": self._chat_shown(tool_call_id),
+            "after_chat_yes": self._executor.came_back(tool_call_id),
             "via": "unseen" if edits is False else "card"})
         self._runs.user_answered(tool_call_id)
         self._approval_pending(tool_call_id, False)
@@ -713,8 +739,15 @@ class _ControllerFrames:
 
 
 
-        self._panel_call("resolve_permission", tool_call_id, decision)
+        self._panel_call("resolve_permission", tool_call_id, answer)
         self._executor.on_permission_decided(tool_call_id, decision, edits if edited else None)
+
+    def _chat_shown(self, tool_call_id: str) -> bool:
+
+        if not self._executor.offers_chat(tool_call_id):
+            return False
+        card = getattr(getattr(self._panel, "message_list", None), "permission_card", lambda _id: None)(tool_call_id)
+        return getattr(card, "_chat_offered", True) is not False
 
     def _card_shown_at(self, tool_call_id: str, run_id: str = "", options=None) -> None:
 
@@ -972,7 +1005,8 @@ class _ControllerFrames:
 
 
             if self._quota_tracked_run != run_id:
-                self._panel_call("show_quota_pause", run_id, summary or tr("You have used every task of this period."))
+                self._panel_call("show_quota_pause", run_id, summary or tr("You have used all your tasks for this "
+                                                                           "period."))
                 telemetry.track(ev.QUOTA_EXHAUSTED, {"run_id": run_id, "source": "run_end"})
             self._quota_tracked_run = None
         started = (self._run or {}).get("started") if self._run and self._run["run_id"] == run_id else None
@@ -991,6 +1025,7 @@ class _ControllerFrames:
             "run_id": run_id, "status": status, "steps": usage.get("steps"),
             "duration_ms": int((time.monotonic() - started) * 1000) if started else None,
             "first_event_ms": first_event_ms, "had_first_event": first_event_ms is not None,
+            "first_drawn_ms": open_run.get("first_drawn_ms"),
             "first_text_ms": int((drawn[3] - sent_at) * 1000) if drawn and sent_at is not None else None,
             "stream_renders": drawn[0] if drawn else None,
             "stream_slow_renders": drawn[1] if drawn else None,

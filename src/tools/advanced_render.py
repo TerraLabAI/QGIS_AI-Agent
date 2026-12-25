@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import math
 import os
 import re
 import time
@@ -27,7 +28,7 @@ from qgis.PyQt.QtCore import QSize, Qt
 from qgis.utils import iface
 
 from ..core import layer_order
-from ..core.background import on_main_thread, run_on_main_thread
+from ..core.background import on_main_thread, run_cleanup_on_main_thread, run_on_main_thread
 from ..core.host_platform import remove_tree
 from ..core.qt_compat import enum_member
 from ..core.security import MAX_PATH, long_paths_ok, validate_path
@@ -299,7 +300,9 @@ def _tile_hosts(layers) -> dict:
     return hosts
 
 
-def _render_pass_async(settings, budget: float = _RENDER_PASS_SECONDS, timing: list | None = None):
+def _render_pass_async(settings, budget: float = _RENDER_PASS_SECONDS, timing: list | None = None,
+                       unfinished: list | None = None):
+
 
 
 
@@ -365,25 +368,27 @@ def _render_pass_async(settings, budget: float = _RENDER_PASS_SECONDS, timing: l
 
 
 
-            finish_on_main(job, _RENDER_PASS_SECONDS)
+            holder["expired"] = not finish_on_main(job, budget)
 
     inline = on_main_thread()
-    run_on_main_thread(start, timeout=30)
     budget = max(_RENDER_PASS_FLOOR_S, min(float(budget), _RENDER_PASS_SECONDS))
-    stopped = wait_or_stop(done, budget)
+    run_on_main_thread(start, timeout=30)
+    stopped = stop_requested() if inline else wait_or_stop(done, budget)
     if timing is not None:
         timing.append({key: round(value, 2) for key, value in (
             ("queued_s", holder.get("queued_s")), ("layers_s", holder.get("layers_s")),
             ("s", time.monotonic() - began)) if value is not None})
-    if stopped or not done.is_set():
+    if stopped or holder.get("expired") or not done.is_set():
         def cancel():
             try:
                 job = _JOBS_ALIVE.get(holder.get("key"))
-                if job is not None:
+                if job is not None and not done.is_set():
+                    if unfinished is not None and not stopped:
+                        unfinished.append(job.renderedImage())
                     job.cancelWithoutBlocking()
             except Exception:  # nosec B110
                 pass
-        run_on_main_thread(cancel, timeout=10)
+        run_cleanup_on_main_thread(cancel, timeout=10)
         if stopped:
             return None, [{"layer_id": "", "message": _STOPPED}], None
 
@@ -783,6 +788,9 @@ def _layer_stamp(layer) -> str:
 
     parts = []
     try:
+
+        if isinstance(layer, QgsVectorLayer) and (layer.isEditable() or layer_order.is_remote_vector(layer)):
+            return ""
         parts.append(str(layer.id()))
         parts.append(f"{float(layer.opacity()):.4f}")
 
@@ -807,13 +815,6 @@ def _layer_stamp(layer) -> str:
         return ""
     if isinstance(layer, QgsVectorLayer):
         try:
-            if layer.isEditable():
-                return ""
-            if str(layer.providerType() or "").lower() in _REMOTE_PROVIDERS:
-
-
-
-                return ""
             parts.append(str(layer.featureCount()))
             parts.append(str(layer.subsetString() or ""))
             parts.append(str(layer.undoStack().index()))
@@ -859,38 +860,36 @@ def _render_fingerprint(settings, layers, args) -> str:
     return hashlib.sha256("|".join(parts).encode("utf-8", "replace")).hexdigest()
 
 
-def _current_run_token():
-    try:
-        from ..core import layer_order
+def _render_slot(settings, layers, args) -> dict | None:
 
-        return layer_order.current_run()
-    except Exception:  # noqa: BLE001
+
+
+
+
+
+    run = layer_order.current_run()
+    if run is None:
         return None
-
-
-def _cached_render(fingerprint: str):
-
+    fingerprint = _render_fingerprint(settings, layers, args)
     if not fingerprint:
         return None
-    entry = _RENDER_CACHE.get(fingerprint)
-    if entry is None:
-        return None
-    if time.monotonic() - entry["at"] > _RENDER_CACHE_TTL_S or entry["run"] != _current_run_token():
-        _RENDER_CACHE.pop(fingerprint, None)
-        return None
-    return entry
+    key = run, fingerprint
+    now = time.monotonic()
+    if key in _RENDER_CACHE:
+        at, marker, slot = _RENDER_CACHE[key]
+        if now - at <= _RENDER_CACHE_TTL_S and marker.hasCacheImage("map"):
+            return slot
+        del _RENDER_CACHE[key]
+    from qgis.core import QgsMapRendererCache
+    from qgis.PyQt.QtGui import QImage
 
-
-def _keep_render(fingerprint: str, image, plan: dict, passes: int) -> None:
-    if not fingerprint or image is None:
-        return
+    marker = QgsMapRendererCache()
+    marker.setCacheImage("map", QImage(), layers)
     while len(_RENDER_CACHE) >= _RENDER_CACHE_MAX:
-        _RENDER_CACHE.pop(next(iter(_RENDER_CACHE)), None)
-    _RENDER_CACHE[fingerprint] = {
-        "at": time.monotonic(), "run": _current_run_token(), "image": image, "passes": passes,
-        "layers_rendered": plan["layers_rendered"], "width": plan["width"], "height": plan["height"],
-        "labels": plan.get("labels"),
-    }
+        _RENDER_CACHE.pop(next(iter(_RENDER_CACHE)))
+    slot = {}
+    _RENDER_CACHE[key] = now, marker, slot
+    return slot
 
 
 def _shrink_for_fallback(settings, width, height) -> tuple:
@@ -903,7 +902,8 @@ def _shrink_for_fallback(settings, width, height) -> tuple:
     return small_w, small_h
 
 
-def _render_once_async(settings, tiles: bool, timing: list | None = None, invalid: frozenset = frozenset()):
+def _render_once_async(settings, tiles: bool, timing: list | None = None, invalid: frozenset = frozenset(),
+                       unfinished: list | None = None):
 
 
 
@@ -929,7 +929,7 @@ def _render_once_async(settings, tiles: bool, timing: list | None = None, invali
 
 
     deadline = time.monotonic() + _RENDER_TOTAL_SECONDS
-    image, errors, labels = _render_pass_async(settings, _RENDER_TOTAL_SECONDS, timing)
+    image, errors, labels = _render_pass_async(settings, _RENDER_TOTAL_SECONDS, timing, unfinished)
     if image is None:
         return None, 1, False, errors, None
     if not ([e for e in errors if e.get("layer_id") not in invalid] or (tiles and _image_is_uniform(image))):
@@ -1049,7 +1049,7 @@ def _render_answer(args: dict, image, planned: dict, passes: int, stable: bool, 
         return result
     result.update(_blank_note(image, planned))
     keys = ["extent_note", "frame_advice", "size_note", "order_note", "order_advice", "layout_note",
-            "left_out", "canvas_unchanged", "labels"]
+            "left_out", "canvas_unchanged", "labels", "still_drawing"]
     if planned.get("off_extent"):
 
 
@@ -1181,21 +1181,20 @@ def _render_map(args: dict) -> dict:
 
 
 
-    fingerprint = planned.get("fingerprint") or ""
-    cached = _cached_render(fingerprint)
+    slot = planned.get("cache_slot")
+    cached = slot.get("result") if slot is not None else None
     if cached is not None:
-        kept = dict(planned)
-        kept.update(width=cached["width"], height=cached["height"],
-                    layers_rendered=cached["layers_rendered"], labels=cached.get("labels"))
-        result = _render_answer(args, cached["image"], kept, cached["passes"], True, [])
+        image, passes, labels = cached
+        result = _render_answer(args, image, dict(planned, labels=labels), passes, True, [])
         if "_error" not in result:
             result["unchanged"] = True
             result["note"] = coded_fact(hint="render_unchanged")
         return result
 
     began = time.monotonic()
+    unfinished: list = []
     image, passes, stable, render_errors, labels = _render_once_async(settings, planned["tiles"], timing["passes"],
-                                                                      planned["invalid"])
+                                                                      planned["invalid"], unfinished)
     full_errors = list(render_errors)
     if image is None and any(e.get("message") == _STOPPED for e in render_errors):
         return tool_error("The render was stopped.", "CANCELLED")
@@ -1211,6 +1210,10 @@ def _render_map(args: dict) -> dict:
         reduced = small
     if image is None and any(e.get("message") == _STOPPED for e in render_errors):
         return tool_error("The render was stopped.", "CANCELLED")
+    if image is None and unfinished and not unfinished[0].isNull() and not _image_is_uniform(unfinished[0]):
+
+        image, reduced, render_errors = unfinished[0], None, full_errors
+        planned = dict(planned, still_drawing=planned.get("slow_layers"))
     if image is None:
         slow = planned.get("slow_layers") or []
         elapsed = time.monotonic() - began
@@ -1237,8 +1240,8 @@ def _render_map(args: dict) -> dict:
         result["reduced_from"] = {"width": width, "height": height}
         result["reduced_note"] = coded_fact(hint="render_reduced", width=width, height=height,
                                             new_width=reduced[0], new_height=reduced[1])
-    elif stable and not result.get("blank") and not render_errors:
-        _keep_render(fingerprint, image, planned, passes)
+    elif slot is not None and stable and not result.get("blank") and not render_errors:
+        slot["result"] = image, passes, planned.get("labels")
     return result
 
 
@@ -1373,10 +1376,13 @@ def _plan_render(args: dict) -> dict:
             placed, framed, written_in = 0, False, {}
             for layer in layers:
                 try:
-                    if layer_order.source_gone(layer):
+                    if _is_tiled_raster(layer) or layer_order.source_gone(layer):
                         continue
-                    own, source = QgsRectangle(layer.extent()), layer.crs()
-                    if _is_tiled_raster(layer) or own.isNull():
+                    source = layer.crs()
+                    own = _edited_extent(layer)
+                    if own is None:
+                        own = QgsRectangle(layer.extent())
+                    if own.isNull():
                         continue
                     placed += 1
                     here = own if not source.isValid() or source == destination else QgsCoordinateTransform(
@@ -1404,9 +1410,21 @@ def _plan_render(args: dict) -> dict:
                                     "draws in.")
                 except Exception:  # noqa: BLE001
                     degrees_note = ""
+
+        if not (math.isfinite(rectangle.width()) and math.isfinite(rectangle.height())):
+            return tool_error("The extent has no finite width or height, so no picture can be drawn of it.",
+                              "INVALID_ARGS")
         settings.setExtent(rectangle)
     else:
-        settings.setExtent(iface.mapCanvas().extent())
+        rectangle = iface.mapCanvas().extent()
+        destination = settings.destinationCrs()
+        if canvas_crs is not None and canvas_crs.isValid() and canvas_crs != destination:
+            try:
+                rectangle = QgsCoordinateTransform(
+                    canvas_crs, destination, QgsProject.instance()).transformBoundingBox(rectangle)
+            except Exception:  # noqa: BLE001
+                return tool_error(f"Cannot transform the canvas extent to {crs_id}.", "INVALID_ARGS")
+        settings.setExtent(rectangle)
 
     settings.setLayers(layers)
 
@@ -1466,6 +1484,6 @@ def _plan_render(args: dict) -> dict:
     if data_rect is not None:
         plan["data_extent"] = _bbox_of(data_rect)
     plan["extent"] = _drawn_extent(settings)
-    plan["fingerprint"] = _render_fingerprint(settings, layers, args)
+    plan["cache_slot"] = _render_slot(settings, layers, args)
     return plan
 

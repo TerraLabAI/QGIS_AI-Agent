@@ -45,7 +45,6 @@ _PAGES = {
 _PLACES = {
     "set_layer_style": "symbology", "set_layer_symbology": "symbology", "apply_style_qml": "symbology",
     "set_raster_style": "symbology", "set_raster_class_style": "symbology",
-    "set_layer_legend_image": "legend",
     "set_layer_labels": "labels",
     "add_field": "fields", "delete_field": "fields", "rename_field": "fields", "set_field_aliases": "fields",
     "configure_attribute_form": "form",

@@ -103,44 +103,6 @@ def _spread32(value: int) -> int:
     )
 
 
-def _geohash_from_packed(packed: int, precision: int) -> str:
-
-    total = _GEOHASH_CHAR_BITS * precision
-    pair_count = precision // 2
-    parts = [_GEOHASH_2CHAR[(packed >> (total - 10 * (i + 1))) & 1023] for i in range(pair_count)]
-    if precision & 1:
-        parts.append(GEOHASH_ALPHABET[packed & 31])
-    return "".join(parts)
-
-
-def geohash_encode(latitude: float, longitude: float, precision: int = 9) -> str:
-
-    if precision < 1:
-        raise ValueError("geohash precision must be at least 1")
-    lon_lo, lon_hi = -180.0, 180.0
-    lat_lo, lat_hi = -90.0, 90.0
-    packed = 0
-    total = _GEOHASH_CHAR_BITS * precision
-    for position in range(total):
-        if position & 1:
-            mid = (lat_lo + lat_hi) * 0.5
-            if latitude > mid:
-                lat_lo = mid
-                packed = (packed << 1) | 1
-            else:
-                lat_hi = mid
-                packed <<= 1
-        else:
-            mid = (lon_lo + lon_hi) * 0.5
-            if longitude > mid:
-                lon_lo = mid
-                packed = (packed << 1) | 1
-            else:
-                lon_hi = mid
-                packed <<= 1
-    return _geohash_from_packed(packed, precision)
-
-
 def geohash_divisions(precision: int) -> tuple:
 
     total_bits = 5 * precision
@@ -187,61 +149,6 @@ _OLC_GRID_WEIGHTS = tuple(
     (_OLC_GRID_ROWS ** (_OLC_GRID_DIGITS - 1 - digit), _OLC_GRID_COLUMNS ** (_OLC_GRID_DIGITS - 1 - digit))
     for digit in range(_OLC_GRID_DIGITS)
 )
-
-
-def _normalize_longitude(longitude: float) -> float:
-    while longitude < -180:
-        longitude += 360
-    while longitude >= 180:
-        longitude -= 360
-    return longitude
-
-
-def _olc_digits(lat_steps: int, lon_steps: int, code_length: int = _OLC_MAX_DIGITS) -> str:
-
-    lat_pairs, lat_grid = divmod(lat_steps, _OLC_GRID_ROWS ** _OLC_GRID_DIGITS)
-    lon_pairs, lon_grid = divmod(lon_steps, _OLC_GRID_COLUMNS ** _OLC_GRID_DIGITS)
-    pair_count = min(code_length, _OLC_PAIR_LENGTH) // 2
-    digits = []
-    for weight in _OLC_PAIR_WEIGHTS[:pair_count]:
-        digits.append(OLC_ALPHABET[(lat_pairs // weight) % _OLC_BASE])
-        digits.append(OLC_ALPHABET[(lon_pairs // weight) % _OLC_BASE])
-    extra = code_length - _OLC_PAIR_LENGTH
-    if extra > 0:
-        for row_weight, column_weight in _OLC_GRID_WEIGHTS[:extra]:
-            row = (lat_grid // row_weight) % _OLC_GRID_ROWS
-            column = (lon_grid // column_weight) % _OLC_GRID_COLUMNS
-            digits.append(OLC_ALPHABET[row * _OLC_GRID_COLUMNS + column])
-    return "".join(digits)
-
-
-def olc_encode(latitude: float, longitude: float, code_length: int = 10) -> str:
-
-    if code_length < 2 or (code_length < _OLC_PAIR_LENGTH and code_length % 2 == 1):
-        raise ValueError(f"invalid Open Location Code length: {code_length}")
-    code_length = min(code_length, _OLC_MAX_DIGITS)
-    latitude = min(90.0, max(-90.0, latitude))
-    longitude = _normalize_longitude(longitude)
-
-
-    if latitude == 90:
-        latitude -= olc_cell_size(code_length)[0]
-
-
-
-    lat_steps = int(round((latitude + 90) * _OLC_LAT_STEPS, 6))
-    lon_steps = int(round((longitude + 180) * _OLC_LON_STEPS, 6))
-    body = _olc_digits(lat_steps, lon_steps, code_length)
-
-    if code_length < OLC_SEPARATOR_POSITION:
-        return body + OLC_PADDING * (OLC_SEPARATOR_POSITION - code_length) + OLC_SEPARATOR
-    return body[:OLC_SEPARATOR_POSITION] + OLC_SEPARATOR + body[OLC_SEPARATOR_POSITION:]
-
-
-def olc_cell_size(code_length: int) -> tuple:
-
-    lat_cells, lon_cells = olc_divisions(code_length)
-    return 180.0 / lat_cells, 360.0 / lon_cells
 
 
 def olc_divisions(code_length: int) -> tuple:
@@ -374,22 +281,6 @@ def _suggest_resolution(system: str, area_km2: float, target: int, module=None) 
     return candidates[0]
 
 
-def _rect_wkt(south: float, west: float, north: float, east: float) -> str:
-    return (
-        f"POLYGON(({west:.10f} {south:.10f}, {east:.10f} {south:.10f}, "
-        f"{east:.10f} {north:.10f}, {west:.10f} {north:.10f}, {west:.10f} {south:.10f}))"
-    )
-
-
-def _ring_wkt(points: list) -> str:
-
-    ring = list(points)
-    if ring[0] != ring[-1]:
-        ring.append(ring[0])
-    coordinates = ", ".join(f"{lon:.10f} {lat:.10f}" for lon, lat in ring)
-    return f"POLYGON(({coordinates}))"
-
-
 def _estimate_cells(system: str, bbox: tuple, resolution: int, module=None) -> float:
 
     west, south, east, north = bbox
@@ -403,7 +294,16 @@ def _estimate_cells(system: str, bbox: tuple, resolution: int, module=None) -> f
     cell_area = _average_cell_area_km2(system, resolution, module)
     if cell_area <= 0:
         return float("inf")
-    return bbox_area_km2(bbox) / cell_area
+    estimate = bbox_area_km2(bbox) / cell_area
+    if system == "s2":
+
+
+        edge = math.sqrt(cell_area)
+        height = (north - south) * 111.32
+        nearest = 0.0 if south <= 0.0 <= north else min(abs(south), abs(north))
+        width = (east - west) * 111.32 * math.cos(math.radians(nearest))
+        estimate = max(estimate, (width / edge + 2) * (height / edge + 2))
+    return estimate
 
 
 class _RectGrid:
@@ -920,7 +820,12 @@ def _create_grid_layer(args: dict) -> dict:
     limit = max(1, min(limit, HARD_MAX_CELLS))
 
     if args.get("resolution") is None:
-        resolution = _suggest_resolution(system, bbox_area_km2(bbox), min(limit, AUTO_TARGET_CELLS), module)
+        target = min(limit, AUTO_TARGET_CELLS)
+        resolution = _suggest_resolution(system, bbox_area_km2(bbox), target, module)
+        levels = _resolutions(system)
+
+        while system == "s2" and resolution > levels[0] and _estimate_cells(system, bbox, resolution) > target:
+            resolution -= 1
     else:
         resolution, error = _validate_resolution(system, args["resolution"])
         if error:

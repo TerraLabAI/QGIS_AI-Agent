@@ -40,6 +40,7 @@ from ..core.qt_compat import disconnect_quietly
 from ..core.quota_view import WARN_AT_RUNS_LEFT
 from ..core.served_state import (
     get_contact_url,
+    get_more_tasks_offer,
     get_pro_offer,
     get_pro_price,
     get_pro_price_excludes_tax,
@@ -225,6 +226,16 @@ def pro_price_per_month() -> str:
     return offer_text("price.month", QCoreApplication.translate("QuotaCard", "{amount}/month"), amount=price)
 
 
+def payment_cta(amount: str, declined: bool) -> str:
+
+    if declined:
+        return offer_text("declined.button", QCoreApplication.translate("QuotaCard", "Try another card"))
+    if amount:
+        return offer_text("payment.button.amount", QCoreApplication.translate("QuotaCard", "Pay {amount} now"),
+                          amount=amount.replace("&", "&&"))
+    return offer_text("payment.button", QCoreApplication.translate("QuotaCard", "Pay now"))
+
+
 def trial_cta(_days: int = 7) -> str:
 
     return offer_text("trial.button", QCoreApplication.translate("QuotaCard", "Start free trial"))
@@ -309,6 +320,8 @@ class QuotaCard(QWidget):
     low_closed = pyqtSignal()
     welcome_closed = pyqtSignal()
     start_now_requested = pyqtSignal()
+
+    more_tasks_requested = pyqtSignal(str)
     pay_requested = pyqtSignal()
 
     moment_changed = pyqtSignal(str)
@@ -366,6 +379,7 @@ class QuotaCard(QWidget):
         self._note = QLabel(self._card)
         self._note.setTextFormat(Qt.TextFormat.RichText)
         self._note.setStyleSheet(scale_qss_font_px(_NOTE_QSS))
+        self._note.setContentsMargins(0, 0, 0, SPACE_CARD)
         self._note.linkActivated.connect(self._on_link)
         col.addWidget(self._note)
 
@@ -460,6 +474,7 @@ class QuotaCard(QWidget):
 
 
 
+
         if is_subscriber:
             self.state = "paid_out"
             if limit and reset_text:
@@ -471,9 +486,16 @@ class QuotaCard(QWidget):
                 note = offer_text("spent.note.used", self.tr("You used all {n} tasks this month."),
                                   n=group_number(limit)) if limit else ""
             self._set(offer_text("spent.title", self.tr("You used all your tasks this month")), note)
+            more = None if start_now else get_more_tasks_offer()
             if start_now:
                 self._button_says(offer_text("spent.start", self.tr("Start Pro now")))
                 self._route_button(self.start_now_requested.emit)
+            elif more:
+
+                self._button_says(more["cta"])
+                self._route_button(lambda: self.more_tasks_requested.emit(more["url"]))
+                self._caption.setText(more["label"])
+                self._caption.show()
             else:
                 self._button.hide()
             self._links.setText(_link("write", offer_text("spent.write", self.tr("Contact us for more tasks"))))
@@ -512,17 +534,11 @@ class QuotaCard(QWidget):
         if declined:
             self._set(offer_text("declined.title", self.tr("Card declined")),
                       offer_text("declined.note", self.tr("Your trial did not start. You were not charged.")))
-            self._button_says(offer_text("declined.button", self.tr("Try another card")))
-            self._route_button(self.pay_requested.emit)
-            self._links.hide()
-            self._moment("payment")
-            return
-        self._set(offer_text("payment.title.amount", self.tr("Payment of {amount} failed"), amount=amount)
-                  if amount else offer_text("payment.title", self.tr("Your Pro payment failed")),
-                  offer_text("payment.note", self.tr("Pro is paused until payment goes through.")))
-        self._button_says(offer_text("payment.button.amount", self.tr("Pay {amount} now"),
-                                     amount=amount.replace("&", "&&")) if amount
-                          else offer_text("payment.button", self.tr("Pay now")))
+        else:
+            self._set(offer_text("payment.title.amount", self.tr("Payment of {amount} failed"), amount=amount)
+                      if amount else offer_text("payment.title", self.tr("Your Pro payment failed")),
+                      offer_text("payment.note", self.tr("Pro is paused until payment goes through.")))
+        self._button_says(payment_cta(amount, declined))
         self._route_button(self.pay_requested.emit)
         self._links.hide()
         self._moment("payment")
@@ -579,11 +595,13 @@ class QuotaCard(QWidget):
 
     def _team_changed(self) -> None:
 
+
+
         team = self._team_q
-        self._title.setText(team.title())
-        note = team.question()
-        self._note.setText(_note_html(note))
-        self._note.setVisible(bool(note))
+        self._title.setWordWrap(True)
+        self._title.setText(team.question() or team.title())
+        self._note.clear()
+        self._note.hide()
         self._close.setVisible(True)
         step = team.step_label()
         self._step.setText(step)

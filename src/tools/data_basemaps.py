@@ -9,13 +9,14 @@ import json
 import os
 import posixpath
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from qgis.core import QgsProject, QgsRasterLayer, QgsVectorLayer
 
-from ..core import catalog, datum_choice, geodata_rules, limits, net, security_urls
+from ..core import catalog, datum_choice, geodata_rules, limits, net, security_urls, vector_tile_scale
 from ..core.background import on_main_thread, run_on_main_thread, take
 from ..core.context import quickmapservices_started
 from ..core.follow import view_kept
@@ -25,7 +26,7 @@ from ..core.layer_release import remove_layers
 from ..core.logger import log_warning
 from ..core.output_paths import file_stem
 from ..core.policy import create_managed_temp_dir
-from ..core.provider_uri import encode_uri_url
+from ..core.provider_uri import encode_tile_url
 from ..core.tool_registry import ServedValueMissing, coded_fact, tool_error
 from .data_common import _canvas_viewbox_4326, _http_get, _viewbox_bounds, built_here, worker_options
 
@@ -717,17 +718,122 @@ def _oapif_box(url: str, bbox) -> list | None:
 
     if bbox:
         return [float(v) for v in bbox[:4]]
-    query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
-    crs = str(query.get("bbox-crs") or "").lower()
+    query = {key.lower(): value for key, value in
+             urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query, keep_blank_values=True)}
+    if "bbox" not in query:
+        return None
+    crs = query.get("bbox-crs", "").lower()
     if crs and not crs.endswith(("crs84", "/4326", ":4326")):
-        return None
-    try:
-        values = [float(v) for v in str(query.get("bbox") or "").split(",")]
-    except ValueError:
-        return None
+        raise ValueError("This collection needs a bbox in longitude and latitude.")
 
+    values = query["bbox"].split(",")
     box = values[:2] + values[3:5] if len(values) == 6 else values
-    return box if len(box) == 4 and box[0] < box[2] and box[1] < box[3] else None
+    from .stac_tools import _parse_bbox
+
+    parsed = _parse_bbox(box)
+    if parsed is None:
+        raise ValueError("That bbox is not a usable box.")
+    return parsed
+
+
+
+_OAPIF_OWN_KEYS = frozenset({"f", "limit", "offset", "startindex", "bbox", "bbox-crs", "crs"})
+_OAPIF_PAGE = 1000
+_OAPIF_READ_S = 200.0
+
+
+def _oapif_filters(url: str) -> list:
+
+    return [(key, value) for key, value in
+            urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query, keep_blank_values=True)
+            if key.lower() not in _OAPIF_OWN_KEYS]
+
+
+def _oapif_filtered_copy(url: str, collection: str, name: str, box: list | None) -> dict:
+
+
+
+
+
+
+    from osgeo import gdal
+
+    from .data_common import close_dataset
+    from .data_inspect import http_refusal
+
+    asked = {key.lower(): value for key, value in
+             urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query, keep_blank_values=True)}
+    ceiling = int(limits.current("MAX_FEATURES_MATERIALISED"))
+    cut = f"the first {ceiling} features, the most one layer takes"
+    page = int(asked["limit"]) if asked.get("limit", "").isdigit() and int(asked["limit"]) else 0
+    if page and "sortby" in asked and page < ceiling:
+
+        ceiling, cut = page, f"the first {page} features in the order the address asks for"
+    query = [*_oapif_filters(url), ("limit", str(page or _OAPIF_PAGE))]
+    if "json" in asked.get("f", ""):
+        query.append(("f", asked["f"]))
+    if box:
+        query.append(("bbox", ",".join(repr(v) for v in box)))
+    query = urllib.parse.urlencode(query, safe=":,/")
+    cancel = net.current_cancel_check()
+    folder = create_managed_temp_dir("extract")
+    pages = os.path.join(folder, "pages.geojson")
+    path = os.path.join(folder, f"{file_stem(name, 'extract')}.gpkg")
+    started = time.monotonic()
+    count, seen, short = 0, set(), ""
+    while query and query not in seen and count < ceiling:
+        if count and time.monotonic() - started > _OAPIF_READ_S:
+            short = f"the first {count} features: the service was still sending after {int(_OAPIF_READ_S)} s"
+            break
+        seen.add(query)
+        address = f"{collection}/items?{query}"
+        try:
+            answer = net.fetch(urllib.request.Request(address, headers={
+                "Accept": "application/geo+json, application/json;q=0.9"}),
+                timeout=60, max_bytes=limits.current("MAX_DOWNLOAD_BYTES"), total_timeout=120)
+            document = json.loads(answer.body)
+            found = list(document["features"])
+        except net.FetchCancelled:
+            return tool_error("The run was stopped while the collection was being read.", "CANCELLED")
+        except (OSError, net.FetchTooLarge, net.FetchDeadline, ValueError, KeyError, TypeError) as exc:
+            if count:
+                short = f"the first {count} features: the service stopped answering ({net.failure_text(exc)})"
+                break
+            if isinstance(exc, (ValueError, KeyError, TypeError)):
+                return tool_error(f"{address} did not answer GeoJSON features.", "EXECUTION_FAILED",
+                                  hint="oapif_collection_not_loaded", collection=collection)
+            return http_refusal(address, exc) or tool_error(
+                f"Could not fetch {address}: {net.failure_text(exc)}", "NETWORK_ERROR")
+        if cancel is not None and cancel():
+            return tool_error("The run was stopped while the collection was being read.", "CANCELLED")
+
+        with open(pages, "a", encoding="utf-8") as sink:
+            if not count and found:
+                crs = document.get("crs")
+                sink.write('{"type": "FeatureCollection", ' + (f'"crs": {json.dumps(crs)}, ' if crs else "")
+                           + '"features": [')
+            for feature in found[:ceiling - count]:
+                sink.write(("," if count else "") + json.dumps(feature))
+                count += 1
+
+
+        query = next((urllib.parse.urlsplit(str(link.get("href") or "")).query for link in document.get("links") or []
+                      if isinstance(link, dict) and link.get("rel") == "next"), "") if found else ""
+    if not count:
+        return tool_error(f"No feature of {collection} matches the filter in the address.", "INVALID_ARGS",
+                          hint="no_records", records=0)
+    if count >= ceiling:
+        short = cut
+    with open(pages, "a", encoding="utf-8") as sink:
+        sink.write("]}")
+    written = gdal.VectorTranslate(path, pages, format="GPKG")
+    try:
+        copied = written.GetLayer(0).GetFeatureCount() if written is not None and written.GetLayerCount() else 0
+    finally:
+        close_dataset(written)
+        written = None
+    remove_quietly(pages)
+    return {"path": path, "feature_count": int(copied), "cut": short}
 
 
 def _oapif_local_copy(collection: str, name: str, box: list | None = None) -> dict | None:
@@ -817,11 +923,19 @@ def _add_oapif_layer(args: dict) -> dict:
         return tool_error(f"{url} is not an OGC API - Features items endpoint.", "INVALID_ARGS",
                           hint="oapif_url_shape")
     name = args.get("name") or collection.rsplit("/", 1)[-1]
-    box = _oapif_box(url, args.get("bbox"))
-    local = _oapif_local_copy(collection, name, box)
+    try:
+        box = _oapif_box(url, args.get("bbox"))
+    except ValueError as exc:
+        return tool_error(str(exc), "INVALID_ARGS", hint="bbox_not_usable")
+    filtered = bool(_oapif_filters(url))
+    local = (_oapif_filtered_copy(url, collection, name, box) if filtered
+             else _oapif_local_copy(collection, name, box))
+    if filtered and "path" not in local:
+        return local
     if local is not None and local.get("cancelled"):
         return tool_error("The run was stopped while the collection was being read.", "CANCELLED")
     if local is not None:
+        cut = local.get("cut", "")
         built = built_here(lambda: QgsVectorLayer(local["path"], name, "ogr", worker_options()))
 
         def _create_local():
@@ -832,16 +946,20 @@ def _add_oapif_layer(args: dict) -> dict:
                 return {"_invalid": True}
             QgsProject.instance().addMapLayer(layer)
             return {"layer_name": layer.name(), "layer_id": layer.id(),
-                    "feature_count": local["feature_count"], "url": collection,
+                    "feature_count": local["feature_count"], "url": url if filtered else collection,
                     "provider": "OGC API - Features, local copy",
-                    "all_pages_loaded": True, "coverage": "complete",
-                    "_note": ("Complete layer loaded for this area (all service pages merged); "
-                              "do not fetch additional pages."),
+                    "all_pages_loaded": not cut, "coverage": "partial" if cut else "complete",
+                    "_note": f"The layer holds {cut}." if cut else (
+                        "Complete layer loaded for this area (all service pages merged); "
+                        "do not fetch additional pages."),
                     **({"bbox": box} if box else {})}
 
         out = run_on_main_thread(_create_local, timeout=60)
         if not out.get("_invalid"):
             return out
+        if filtered:
+            return tool_error(f"The features of {collection} would not load.", "EXECUTION_FAILED",
+                              hint="oapif_collection_not_loaded", collection=str(collection))
 
 
 
@@ -930,7 +1048,7 @@ def _add_vector_tile_layer(args: dict) -> dict:
     if style_url:
         style, style_note = _fetch_gl_style(style_url)
 
-    uri = f"type=xyz&url={encode_uri_url(url)}&zmin={zmin}&zmax={zmax}"
+    uri = f"type=xyz&url={encode_tile_url(url)}&zmin={zmin}&zmax={zmax}"
 
     def _create():
         from qgis.core import QgsVectorTileLayer
@@ -959,6 +1077,9 @@ def _add_vector_tile_layer(args: dict) -> dict:
 
 
             out.update(coded_fact(hint="vector_tiles_no_style"))
+        widest = vector_tile_scale.watch(layer)
+        if widest:
+            out["hidden_beyond_scale"] = f"1:{widest}"
         with view_kept(), _keep_existing_crs():
             QgsProject.instance().addMapLayer(layer)
         out.update(_stacked(layer))
@@ -983,10 +1104,6 @@ def _looks_like_xyz_url(source: str) -> bool:
     return "{z}" in source and "{x}" in source and ("{y}" in source or "{-y}" in source)
 
 
-
-
-
-
 def _raw_zmax(url: str, asked=None) -> int:
 
     try:
@@ -994,6 +1111,9 @@ def _raw_zmax(url: str, asked=None) -> int:
             return int(asked)
     except (TypeError, ValueError):
         pass
+    for preset in catalog.basemaps().values():
+        if preset.get("kind", "xyz") == "xyz" and preset["url"] == url:
+            return preset["max_zoom"]
     prefix = re.escape(geodata_rules.rule("basemaps", "gibs_matrix_prefix"))
     found = re.search(prefix + r"(\d{1,2})\b", str(url or ""))
     return int(found.group(1)) if found else geodata_rules.rule("basemaps", "default_max_zoom")
@@ -1019,7 +1139,7 @@ def _coverage_text(bbox) -> str:
 
 def _build_raw_xyz(url: str, name: str, zmax, zmin, source_label: str, attribution: str = "",
                    bbox=None) -> dict:
-    uri = f"type=xyz&url={encode_uri_url(url)}&zmax={zmax}&zmin={zmin}"
+    uri = f"type=xyz&url={encode_tile_url(url)}&zmax={zmax}&zmin={zmin}"
     layer = QgsRasterLayer(uri, name, "wms")
     if not layer.isValid():
         return tool_error(f"Failed to create XYZ layer from: {source_label}")

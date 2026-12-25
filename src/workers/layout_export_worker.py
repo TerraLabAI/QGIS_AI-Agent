@@ -263,7 +263,18 @@ _PANEL_SECTIONS = frozenset({"layer-tree-group", "layerorder", "legend", "visibi
                              "snapping-settings", "ProjectGpsSettings", "projectlayers"})
 
 
-def _prune(path: str, keep: list) -> int:
+def _prune(path: str, keep: list | None, layout_name: str | None, stored: dict | None = None,
+           unwritten: list | None = None) -> tuple:
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -272,52 +283,79 @@ def _prune(path: str, keep: list) -> int:
 
 
     import xml.etree.ElementTree as ET  # nosec B405
-    from xml.sax.saxutils import escape, quoteattr  # nosec B406
 
     tree = ET.parse(path)  # nosec B314
     root = tree.getroot()
+    layouts = root.find("Layouts")
+    other_layouts = [] if layouts is None else [
+        element for element in layouts if layout_name is None or element.get("name") != layout_name]
+    if layouts is not None and layout_name is not None and len(other_layouts) == len(layouts):
+        other_layouts = []
+    for element in other_layouts:
+        layouts.remove(element)
+    dropped = _unneeded_layers(root, keep) if keep else set()
+    if dropped:
+        layers = root.find("projectlayers")
+        for element in list(layers.findall("maplayer")):
+            if (element.findtext("id") or "").strip() in dropped:
+                layers.remove(element)
+        top_tree = root.find("layer-tree-group")
+        for group in [top_tree, *top_tree.iter("layer-tree-group")]:
+            for node in list(group.findall("layer-tree-layer")):
+                if node.get("id") in dropped:
+                    group.remove(node)
+    moved = 0
+    if unwritten and not dropped.issuperset(unwritten):
+        raise LookupError("the page names a memory layer too large to write for it")
+    for element in root.iterfind("projectlayers/maplayer") if stored else ():
+        uri = stored.get((element.findtext("id") or "").strip())
+        source, provider = element.find("datasource"), element.find("provider")
+        if uri and source is not None and provider is not None and provider.text == "memory":
+            source.text, provider.text = uri, "ogr"
+            moved += 1
+    if not dropped and not other_layouts and not moved:
+        return 0, 0
+
+    tree.write(path + ".pruned", encoding="utf-8", xml_declaration=True)
+    _replace_retry(path + ".pruned", path)
+    return len(dropped), len(other_layouts)
+
+
+def _unneeded_layers(root, keep: list) -> set:
+
+    import xml.etree.ElementTree as ET  # nosec B405
+    from xml.sax.saxutils import escape, quoteattr  # nosec B406
+
     layers = root.find("projectlayers")
     top_tree = root.find("layer-tree-group")
     if layers is None or top_tree is None or any(node.get("embedded") for node in top_tree.iter()):
-        return 0
+        return set()
     elements = {}
     for element in layers.findall("maplayer"):
         layer_id = (element.findtext("id") or "").strip()
         if layer_id:
             elements[layer_id] = element
     kept = {layer_id for layer_id in keep if layer_id in elements}
-    elsewhere = "".join(ET.tostring(child, encoding="unicode") for child in root
-                        if child.tag not in _PANEL_SECTIONS)
-    text = elsewhere + "".join(ET.tostring(elements[layer_id], encoding="unicode") for layer_id in kept)
-    while True:
-        named = set()
-        for layer_id, element in elements.items():
-            if layer_id in kept:
-                continue
+    needles = {}
+    for layer_id, element in elements.items():
+        if layer_id not in kept:
             name = element.findtext("layername") or ""
-            if layer_id in text or (name and (escape(name) in text or quoteattr(name)[1:-1] in text)):
-                named.add(layer_id)
-        if not named:
-            break
-        kept |= named
-        text += "".join(ET.tostring(elements[layer_id], encoding="unicode") for layer_id in named)
-    dropped = set(elements) - kept
-    if not dropped:
-        return 0
-    for layer_id in dropped:
-        layers.remove(elements[layer_id])
-    for group in [top_tree, *top_tree.iter("layer-tree-group")]:
-        for node in list(group.findall("layer-tree-layer")):
-            if node.get("id") in dropped:
-                group.remove(node)
+            needles[layer_id] = (layer_id, escape(name), quoteattr(name)[1:-1]) if name else (layer_id,)
 
-    tree.write(path + ".pruned", encoding="utf-8", xml_declaration=True)
-    _replace_retry(path + ".pruned", path)
-    return len(dropped)
+
+    text = "".join(ET.tostring(child, encoding="unicode") for child in root if child.tag not in _PANEL_SECTIONS)
+    text += "".join(ET.tostring(elements[layer_id], encoding="unicode") for layer_id in kept)
+    while text and needles:
+        named = [layer_id for layer_id, words in needles.items() if any(word in text for word in words)]
+        for layer_id in named:
+            del needles[layer_id]
+        kept.update(named)
+        text = "".join(ET.tostring(elements[layer_id], encoding="unicode") for layer_id in named)
+    return set(needles)
 
 
 def _export_atlas_in_worker(project, layout, fmt: str, path: str, dpi: int, atlas_job: dict,
-                            started: float, read: float, simplified_at: float, pruned: int, simplified: list) -> dict:
+                            started: float, read: float, simplified_at: float, pruned: tuple, simplified: list) -> dict:
     from qgis.core import QgsLayoutExporter
 
     atlas = layout.atlas()
@@ -343,7 +381,8 @@ def _export_atlas_in_worker(project, layout, fmt: str, path: str, dpi: int, atla
             export_settings.dpi = dpi
             result, message = QgsLayoutExporter.exportToImage(atlas, base, fmt, export_settings)
     return {"ok": True, "result": int(getattr(result, "value", result)), "error_text": str(message or ""),
-            "simplified": simplified, "layers_left_out": pruned, "read_s": round(read - started, 2),
+            "simplified": simplified, "layers_left_out": pruned[0], "layouts_left_out": pruned[1],
+            "read_s": round(read - started, 2),
             "simplify_s": round(simplified_at - read, 2), "export_s": round(time.monotonic() - simplified_at, 2)}
 
 
@@ -445,15 +484,17 @@ def _export(job: dict, held: dict, status_path: str = "") -> dict:
     except Exception as exc:  # noqa: BLE001
         _note(f"GDAL options not applied: {exc}")
     project = QgsProject.instance()
-
-    pruned = 0
     if status_path:
         _phase(status_path, "read")
-    if job.get("keep_layers") and not job.get("layout_xml"):
-        try:
-            pruned = _prune(job["project_path"], job["keep_layers"])
-        except Exception:  # noqa: BLE001
-            pruned = 0
+
+    try:
+        pruned, layouts_pruned = _prune(job["project_path"], None if job.get("layout_xml") else job.get("keep_layers"),
+                                        None if job.get("layout_xml") else job["layout_name"], job.get("stored"),
+                                        job.get("unwritten"))
+    except Exception as exc:  # noqa: BLE001
+        if job.get("stored") or job.get("unwritten"):
+            return {"ok": False, "error": f"the memory layers were not put in the project copy: {exc}"}
+        pruned = layouts_pruned = 0
     prune_s = round(time.monotonic() - started, 2)
     try:
         clock = _ReadClock()
@@ -490,7 +531,8 @@ def _export(job: dict, held: dict, status_path: str = "") -> dict:
     simplified_at = time.monotonic()
     if job.get("atlas"):
         return {**_export_atlas_in_worker(
-            project, layout, fmt, path, dpi, job["atlas"], started, read, simplified_at, pruned, simplified),
+            project, layout, fmt, path, dpi, job["atlas"], started, read, simplified_at, (pruned, layouts_pruned),
+            simplified),
             "read_parts_s": read_parts}
     exporter = QgsLayoutExporter(layout)
     if job.get("page_image"):
@@ -501,7 +543,7 @@ def _export(job: dict, held: dict, status_path: str = "") -> dict:
         image = exporter.renderPageToImage(index, QSize(width, height), 0)
         saved = not image.isNull() and image.save(path, "PNG")
         return {"ok": bool(saved), "error": "" if saved else "the page did not draw", "simplified": simplified,
-                "layers_left_out": pruned, "read_parts_s": read_parts,
+                "layers_left_out": pruned, "layouts_left_out": layouts_pruned, "read_parts_s": read_parts,
                 "read_s": round(read - started, 2), "simplify_s": round(simplified_at - read, 2),
                 "export_s": round(time.monotonic() - simplified_at, 2)}
     if fmt == "pdf":
@@ -523,7 +565,8 @@ def _export(job: dict, held: dict, status_path: str = "") -> dict:
         result = exporter.exportToImage(path, export_settings)
     message = exporter.errorMessage() if hasattr(exporter, "errorMessage") else ""
     return {"ok": True, "result": int(getattr(result, "value", result)), "error_text": str(message or ""),
-            "simplified": simplified, "layers_left_out": pruned, "read_parts_s": read_parts,
+            "simplified": simplified, "layers_left_out": pruned, "layouts_left_out": layouts_pruned,
+            "read_parts_s": read_parts,
             "read_s": round(read - started, 2),
             "simplify_s": round(simplified_at - read, 2), "export_s": round(time.monotonic() - simplified_at, 2)}
 
@@ -537,6 +580,25 @@ def _spare_job():
     job_path, status_path, held = json.loads(line)
     os.chdir(os.path.dirname(job_path))
     return job_path, status_path, held or {}
+
+
+def _forget_held(held: dict) -> None:
+
+
+
+
+
+    if not held:
+        return
+    try:
+        from qgis.core import QgsSettings
+
+        settings = QgsSettings()
+        for key in held:
+            settings.remove(key)
+        settings.sync()
+    except Exception as exc:  # noqa: BLE001
+        _note(f"held settings not removed: {exc}")
 
 
 def main() -> int:
@@ -574,6 +636,7 @@ def main() -> int:
                                      - report.get("simplify_s", 0) - report.get("export_s", 0), 2)
             _write(status_path, report)
         finally:
+            _forget_held(held)
             try:
                 QgsApplication.exitQgis()
             except Exception:  # nosec B110

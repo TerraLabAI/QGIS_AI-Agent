@@ -190,7 +190,6 @@ class ZoneSource:
     area_km2: float = 0.0
 
 
-
 def _project(project: Any = None) -> QgsProject:
     return project if project is not None else QgsProject.instance()
 
@@ -253,7 +252,6 @@ def _zone_parts(layer: QgsVectorLayer) -> list[QgsGeometry]:
         if geom is not None and not geom.isEmpty():
             parts.append(QgsGeometry(geom))
     return parts
-
 
 
 def store_zone_shapes(layer: QgsVectorLayer) -> None:
@@ -344,7 +342,6 @@ def restore_zone_layer(project: Any = None) -> bool:
     if layer is None:
         return False
     return _refill_zone_layer(layer)
-
 
 
 def _same_shape(held: Zone, geometry: QgsGeometry,
@@ -491,7 +488,6 @@ def style_zone_layer(layer: QgsVectorLayer) -> None:
         return
 
 
-
 def outline_of_layer(layer: Any, selected_only: bool = False
                      ) -> tuple[QgsGeometry, QgsCoordinateReferenceSystem, bool] | None:
 
@@ -551,7 +547,16 @@ def outline_of_layer(layer: Any, selected_only: bool = False
     return QgsGeometry.fromRect(box), crs, True
 
 
+
+
+_SOURCE_MEASURE_MAX_FEATURES = 50
+
+
 def zone_sources(project: Any = None, limit: int = 30) -> list[ZoneSource]:
+
+
+
+
 
 
 
@@ -571,29 +576,24 @@ def zone_sources(project: Any = None, limit: int = 30) -> list[ZoneSource]:
               if isinstance(layer, QgsVectorLayer) and layer.isValid()
               and layer.id() != zone_id
               and layer.geometryType() == polygon_geometry_type()]
-    for layer in layers:
-        selected = layer.selectedFeatureCount()
-        if not selected:
-            continue
-        found = outline_of_layer(layer, selected_only=True)
-        if found is None:
-            continue
-        surface = area_km2(found[0], found[1])
-        if surface <= 0:
-            continue
-        out.append(ZoneSource(
-            kind="selection", label=layer.name(), layer_id=layer.id(),
-            feature_count=selected, area_km2=surface))
-    for layer in layers:
-        found = outline_of_layer(layer)
-        if found is None:
-            continue
-        surface = area_km2(found[0], found[1])
-        if surface <= 0:
-            continue
-        out.append(ZoneSource(
-            kind="layer", label=layer.name(), layer_id=layer.id(),
-            feature_count=layer.featureCount() or 0, area_km2=surface))
+    for kind in ("selection", "layer"):
+        for layer in layers:
+            if len(out) >= limit:
+                return out
+            count = (layer.selectedFeatureCount() if kind == "selection"
+                     else layer.featureCount())
+            if count == 0:
+                continue
+            surface = 0.0
+            if 0 < count <= _SOURCE_MEASURE_MAX_FEATURES:
+                found = outline_of_layer(layer, selected_only=kind == "selection")
+                if found is not None:
+                    surface = area_km2(found[0], found[1])
+                if surface <= 0:
+                    continue
+            out.append(ZoneSource(
+                kind=kind, label=layer.name(), layer_id=layer.id(),
+                feature_count=max(0, count), area_km2=surface))
     return out[:limit]
 
 
@@ -617,7 +617,6 @@ def has_zone_sources(project: Any = None) -> bool:
                 and layer.featureCount() != 0):
             return True
     return False
-
 
 
 def area_km2(geometry: QgsGeometry, crs: QgsCoordinateReferenceSystem) -> float:

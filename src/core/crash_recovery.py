@@ -113,7 +113,7 @@ def _plan(project) -> list:
     from qgis.core import QgsVectorLayer, QgsWkbTypes
 
     from .layer_order import is_remote_vector
-    from .snapshot_features import expression_fields, worker_source
+    from .snapshot_features import expression_fields, unfiltered_memory_provider, worker_source
 
     ceiling = _ceiling()
     budget = ceiling
@@ -132,23 +132,27 @@ def _plan(project) -> list:
 
                 layer.editingStopped.connect(_editing_stopped)
                 _WATCHED.add(lid)
-            count = int(layer.featureCount())
-            if count <= 0 and not buffered:
-                continue
-            if budget is not None and count > budget:
-                log_warning(f"Recovery copy skips {layer.name()}: {count} features")
-                continue
+            subset = layer.subsetString() if memory else ""
+
+            with unfiltered_memory_provider(layer) if subset else contextlib.nullcontext():
+                count = int(layer.featureCount())
+                if count <= 0 and not buffered:
+                    continue
+                if budget is not None and count > budget:
+                    log_warning(f"Recovery copy skips {layer.name()}: {count} features")
+                    continue
+                source = worker_source(layer)
             if budget is not None:
                 budget -= max(count, 0)
             fields = layer.fields()
             jobs.append({
                 "id": lid, "name": layer.name(), "memory": memory, "buffered": buffered,
-                "provider": layer.providerType(), "count": count,
+                "provider": layer.providerType(), "count": count, "subset": subset,
                 "wkb": QgsWkbTypes.displayString(layer.wkbType()),
                 "crs": layer.crs().toWkt(), "fields": [fields.at(i).name() for i in range(fields.count())],
                 "virtual": expression_fields(fields),
                 "table": "m_" + uuid.uuid4().hex[:20],
-                "_source": worker_source(layer), "_fields": fields,
+                "_source": source, "_fields": fields,
             })
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Recovery copy cannot plan a layer: {exc}")
@@ -187,7 +191,12 @@ def _pass() -> None:
     generation = state.generation
     meta = {"version": _VERSION, "pid": os.getpid(), "project_file": project_file,
             "run_id": state.run_id, "thread_id": state.thread_id, "time": time.time()}
-    background.start_kept_thread(_write, folder, jobs, meta, generation, name="ai-agent-recovery")
+    try:
+        background.start_kept_thread(_write, folder, jobs, meta, generation, name="ai-agent-recovery")
+    except (RuntimeError, OSError) as exc:
+
+        state.writing = False
+        log_warning(f"Recovery copy could not start: {type(exc).__name__}")
 
 
 class _Sink:
@@ -268,11 +277,11 @@ def _drop_own() -> None:
 def project_cleared() -> None:
 
 
-    _STATE.generation += 1
     _STATE.dirty = False
     if _STATE.timer is not None:
         _STATE.timer.stop()
     if not _STATE.restoring:
+        _STATE.generation += 1
         _drop_own()
 
 
@@ -309,9 +318,6 @@ def shutdown() -> None:
     folder = _own_folder()
     if os.path.isdir(folder):
         remove_tree(folder)
-
-
-
 
 
 def _dead_folders() -> list:
@@ -434,50 +440,73 @@ def _prune_claimed(base: str) -> None:
                 remove_tree(path)
 
 
-def _give_back(project, folder: str, manifest: dict) -> int:
+def _restore_layer(project, entry, path: str):
     from qgis.core import (
         QgsCoordinateReferenceSystem,
         QgsFields,
         QgsMemoryProviderUtils,
-        QgsVectorLayer,
         QgsWkbTypes,
     )
 
-    from .snapshot_features import refill_from_copy
+    from .snapshot_features import empty_memory_layer, open_memory_copy, refill_features
 
+    name = str(entry.get("name") or "layer")
+    table = str(entry.get("table") or "")
+    names = list(entry.get("fields") or [])
+    virtual = set(entry.get("virtual") or [])
+    subset = entry.get("subset")
+    same = project.mapLayer(str(entry.get("id") or ""))
+
+    refill = (entry.get("memory") and empty_memory_layer(same) and same.fields().names() == names
+              and (subset is None or same.subsetString() == subset))
+    with open_memory_copy(path, table) as copy:
+        expected = entry.get("count")
+        if expected is not None and copy.featureCount() != expected:
+            raise OSError("the recovery copy has the wrong number of features")
+        positions = None
+        if refill:
+            layer = same
+        else:
+            fields = QgsFields()
+            positions = []
+            for field in copy.fields():
+                hit = _FIELD.match(field.name())
+                if not hit:
+                    continue
+                pos = int(hit.group(1))
+                if pos < len(names) and pos not in virtual:
+                    field.setName(names[pos])
+                    if not fields.append(field):
+                        raise OSError("the recovery copy has duplicate fields")
+                    positions.append(pos)
+            if set(positions) != set(range(len(names))) - virtual:
+                raise OSError("the recovery copy is missing fields")
+            crs = QgsCoordinateReferenceSystem.fromWkt(str(entry.get("crs") or ""))
+            label = tr("{name} (unsaved edits kept)").format(name=name)
+            layer = QgsMemoryProviderUtils.createMemoryLayer(
+                label, fields, QgsWkbTypes.parseType(str(entry.get("wkb") or "Unknown")), crs)
+        restored = refill_features(layer, copy, positions)
+        if expected is not None and restored != expected:
+            raise OSError("the recovery copy could not be read in full")
+    if refill:
+        same.triggerRepaint()
+        return None
+    if subset and not layer.setSubsetString(subset):
+        log_warning(f"Recovery of {name}: the original filter could not be applied")
+    return layer
+
+
+def _give_back(project, folder: str, manifest: dict) -> int:
     path = os.path.join(folder, str(manifest.get("file") or ""))
     group = None
     given = 0
     for entry in manifest.get("layers") or []:
         name = str(entry.get("name") or "layer")
-        table = str(entry.get("table") or "")
         try:
-            same = project.mapLayer(str(entry.get("id") or ""))
-            if (entry.get("memory") and isinstance(same, QgsVectorLayer) and same.providerType() == "memory"
-                    and same.featureCount() == 0 and same.fields().names() == list(entry.get("fields") or [])):
-
-
-                refill_from_copy(same, path, table)
+            layer = _restore_layer(project, entry, path)
+            if layer is None:
                 given += 1
                 continue
-            copy = QgsVectorLayer(f"{path}|layername={table}", "recovery copy", "ogr")
-            if not copy.isValid():
-                raise OSError("copy not readable")
-            fields = QgsFields()
-            names = list(entry.get("fields") or [])
-
-            virtual = set(entry.get("virtual") or [])
-            for field in copy.fields():
-                hit = _FIELD.match(field.name())
-                if hit and int(hit.group(1)) < len(names) and int(hit.group(1)) not in virtual:
-                    field.setName(names[int(hit.group(1))])
-                    fields.append(field)
-            del copy
-            crs = QgsCoordinateReferenceSystem.fromWkt(str(entry.get("crs") or ""))
-            label = tr("{name} (unsaved edits kept)").format(name=name)
-            layer = QgsMemoryProviderUtils.createMemoryLayer(
-                label, fields, QgsWkbTypes.parseType(str(entry.get("wkb") or "Unknown")), crs)
-            refill_from_copy(layer, path, table)
             if group is None:
                 group = project.layerTreeRoot().insertGroup(0, tr(GROUP_NAME))
             project.addMapLayer(layer, False)

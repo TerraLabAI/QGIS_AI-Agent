@@ -20,6 +20,8 @@ from qgis.utils import iface
 
 from ..core import zone_of_interest
 from ..core.logger import log_warning
+from ..core.qt_compat import qt_deleted
+from ..core.render_jobs import render_jobs_for, retire_all, retire_render_job
 from ..ui import lucide
 from ..ui.cards_click import _ClickRow
 from ..ui.style import FONT_BASE, FONT_HINT, HOVER, INK, INK_2, INK_3, INSET, LINE, SPACE_CARD, SURFACE, WEIGHT_MEDIUM
@@ -215,7 +217,7 @@ class ImageAsk(QWidget):
         prompt.setStyleSheet(f"color: {INK}; font-size: {FONT_BASE}px; background: transparent;")
         col.addWidget(prompt)
         self._roles: list = []
-        self._role_jobs: list = []
+        self._jobs = render_jobs_for(self)
         self._paint_thumb()
         self._start()
 
@@ -244,6 +246,7 @@ class ImageAsk(QWidget):
 
             follow.move_to(self._zone._box(), canvas)
         self._job = QgsMapRendererParallelJob(settings)
+        self._jobs.append(self._job)
         self._job.finished.connect(self._rendered)
         self._job.start()
 
@@ -301,7 +304,7 @@ class ImageAsk(QWidget):
             small.setOutputSize(self._grid_size(_ROLE_SIDE))
             job = QgsMapRendererParallelJob(small)
             job.finished.connect(functools.partial(self._role_rendered, index, job))
-            self._role_jobs.append(job)
+            self._jobs.append(job)
             job.start()
 
     def _grid_size(self, long_side: int) -> QSize:
@@ -309,13 +312,12 @@ class ImageAsk(QWidget):
         return QSize(width, height)
 
     def _role_rendered(self, index: int, job) -> None:
-        from ..core.qt_compat import qt_deleted
         if qt_deleted(self):
-            from .cards import _retire_render_job
-            _retire_render_job(job)
+            retire_render_job(job)
             return
-        if job in self._role_jobs:
-            self._role_jobs.remove(job)
+        if job not in self._jobs:
+            return
+        self._jobs.remove(job)
         image = job.renderedImage()
         job.deleteLater()
         if image.isNull() or index >= len(self._roles):
@@ -330,13 +332,12 @@ class ImageAsk(QWidget):
         return [(r["name"], r["role"], r["image"]) for r in self._roles]
 
     def _rendered(self) -> None:
-        from ..core.qt_compat import qt_deleted
         job, self._job = self._job, None
-        if job is None:
+        if job not in self._jobs:
             return
+        self._jobs.remove(job)
         if qt_deleted(self):
-            from .cards import _retire_render_job
-            _retire_render_job(job)
+            retire_render_job(job)
             return
         image = job.renderedImage()
         job.deleteLater()
@@ -416,19 +417,14 @@ class ImageAsk(QWidget):
 
     def close_ask(self) -> None:
 
-        from .cards import _retire_render_job
         if self._zone is not None:
             try:
                 self._zone.remove()
             except RuntimeError:
                 pass
             self._zone = None
-        for job in self._role_jobs:
-            _retire_render_job(job)
-        self._role_jobs = []
-        if self._job is not None:
-            _retire_render_job(self._job)
-            self._job = None
+        self._job = None
+        retire_all(self._jobs)
         if self._dialog is not None:
             try:
                 self._dialog.close()

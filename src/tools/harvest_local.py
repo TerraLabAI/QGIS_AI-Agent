@@ -39,14 +39,19 @@ from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 from ..core import geodata_rules, security
 from ..core.context_layers import canvas_bbox_4326
 from ..core.crs_ref import ensure_osr_proj_paths, osr_wgs84
+from ..core.host_platform import resolved
 from ..core.logger import log, log_warning
 from ..core.numbers import as_int
 from ..core.settings import state_dir
+from ..core.task_start import add_task
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
 
 INDEX_FILE = "local_index.sqlite"
 _VECTOR_EXT = {".shp", ".gpkg", ".fgb", ".geojson", ".json", ".kml"}
 _RASTER_EXT = {".tif", ".tiff", ".vrt", ".jp2", ".nc"}
+
+
+_NO_NETWORK_FILENAME = "terralab://local-index-allows-no-network"
 
 _TABLE_EXT = {".csv", ".tsv", ".xlsx", ".xls", ".ods"}
 _EXTENSIONS = _VECTOR_EXT | _RASTER_EXT | _TABLE_EXT
@@ -344,10 +349,20 @@ def _vector_facts(path: str, size: int):
 
 def _raster_facts(path: str):
 
+
+
+
+
+
     from osgeo import gdal
 
+    from ..core import vsi
+
+    if vsi.dataset_scope_refusal(path):
+        return None, None, "names files outside the folders the agent reads"
     try:
-        dataset = gdal.Open(path, gdal.GA_ReadOnly)
+        with vsi.thread_options(gdal, CPL_VSIL_CURL_ALLOWED_FILENAME=_NO_NETWORK_FILENAME):
+            dataset = gdal.Open(path, gdal.GA_ReadOnly)
     except Exception:
         dataset = None
     if dataset is None:
@@ -356,9 +371,12 @@ def _raster_facts(path: str):
         transform = dataset.GetGeoTransform(can_return_null=True)
         if transform is None:
             subdatasets = dataset.GetSubDatasets() or []
-            if subdatasets:
+
+            name = str(subdatasets[0][0]) if subdatasets else ""
+            if name.upper().startswith("NETCDF:") and f'"{path}"' in name:
                 try:
-                    inner = gdal.Open(subdatasets[0][0], gdal.GA_ReadOnly)
+                    with vsi.thread_options(gdal, CPL_VSIL_CURL_ALLOWED_FILENAME=_NO_NETWORK_FILENAME):
+                        inner = gdal.Open(name, gdal.GA_ReadOnly)
                 except Exception:  # nosec B110
                     inner = None
                 if inner is not None:
@@ -567,11 +585,15 @@ class _IndexTask(QgsTask):
 
 def _start_index(roots: list, db_path: str):
     global _INDEX_TASK
-    from qgis.core import QgsApplication
 
     task = _IndexTask(roots, db_path)
     _INDEX_TASK = task
-    QgsApplication.taskManager().addTask(task)
+    try:
+        if add_task(task) == 0:
+            raise RuntimeError("QGIS could not queue the index task.")
+    except Exception:
+        _INDEX_TASK = None
+        raise
     return task
 
 
@@ -640,8 +662,8 @@ def _scope_folders() -> list:
 
     folders = {}
     for root in security.read_roots():
-        real = os.path.realpath(root)
-        if not os.path.isdir(root) or any(security.path_is_under(real, os.path.realpath(s)) for s in skip):
+        real = resolved(root)
+        if not os.path.isdir(root) or any(security.path_is_under(real, resolved(s)) for s in skip):
             continue
         folders.setdefault(real, os.path.normpath(root))
     out: dict = {}

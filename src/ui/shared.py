@@ -22,7 +22,7 @@ from qgis.PyQt.QtGui import QCursor
 from qgis.PyQt.QtWidgets import QDialog, QDockWidget, QMenu
 
 from ..core.host_platform import prefers_reduced_motion
-from ..core.i18n import day_pattern, words_locale
+from ..core.i18n import day_pattern, layout_direction, words_locale
 from ..core.policy import PLUGIN_CACHE_DIR
 from ..core.served_state import SITE_URL, TUTORIAL_URL, get_served_learn_items
 from . import tokens
@@ -54,6 +54,7 @@ STEP_BACK_KEYS = "Ctrl+Shift+Backspace"
 
 STEP_FORWARD_KEYS = "Meta+Shift+Y" if sys.platform == "darwin" else "Ctrl+Shift+Y"
 CHECKPOINTS_KEYS = "Ctrl+Shift+X"
+SEARCH_HISTORY_KEYS = "Ctrl+K"
 
 
 def toggle_panel_key_text() -> str:
@@ -99,6 +100,25 @@ def exec_dialog(dialog):
     return QDialog.exec(dialog)
 
 
+class OwnReadingDirection:
+
+
+
+
+
+    def initPainter(self, painter):  # noqa: N802
+        super().initPainter(painter)
+        painter.setLayoutDirection(self.layoutDirection())
+
+
+class PanelMenu(OwnReadingDirection, QMenu):
+
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setLayoutDirection(layout_direction())
+
+
 def popup_menu(menu, pos) -> None:
 
 
@@ -111,6 +131,13 @@ def popup_menu(menu, pos) -> None:
     round_popup_corners(menu)
     menu.aboutToHide.connect(menu.deleteLater)
     menu.popup(pos)
+
+
+def icon_after_words(button) -> None:
+
+
+    rtl = layout_direction() == Qt.LayoutDirection.RightToLeft
+    button.setLayoutDirection(Qt.LayoutDirection.LeftToRight if rtl else Qt.LayoutDirection.RightToLeft)
 
 
 def round_popup_corners(popup) -> None:
@@ -294,7 +321,6 @@ def _import_moved(name: str):
 
 
 QAction = _import_moved("QAction")
-QActionGroup = _import_moved("QActionGroup")
 QShortcut = _import_moved("QShortcut")
 
 
@@ -318,6 +344,16 @@ def released_on(widget, event) -> bool:
         return False
     event.accept()
     return True
+
+
+def sent_time(iso: str) -> str:
+
+    from qgis.PyQt.QtCore import QDateTime, QLocale, Qt
+
+    stamp = QDateTime.fromString(str(iso or ""), Qt.DateFormat.ISODate)
+    if not stamp.isValid():
+        return ""
+    return QLocale().toString(stamp.toLocalTime(), QLocale.FormatType.ShortFormat)
 
 
 def format_reset_date(period_end_iso: str) -> str:
@@ -593,6 +629,9 @@ def watch_screen_changes(root) -> bool:
     from qgis.PyQt.QtCore import QEvent
     from qgis.PyQt.QtWidgets import QApplication, QWidget
 
+
+    from ..core.qt_compat import disconnect_quietly, qt_deleted
+
     try:
         window = root.window()
         handle = window.windowHandle() if window is not None else None
@@ -604,8 +643,6 @@ def watch_screen_changes(root) -> bool:
         return True
 
     def repaint(_screen=None):
-        from ..core.qt_compat import qt_deleted
-
         if qt_deleted(root):
             return
         try:
@@ -626,8 +663,6 @@ def watch_screen_changes(root) -> bool:
         return False
 
     def _disconnect(_obj=None, h=handle, fn=repaint):
-        from ..core.qt_compat import disconnect_quietly
-
         disconnect_quietly(h, "screenChanged", fn)
 
     try:
@@ -638,3 +673,8 @@ def watch_screen_changes(root) -> bool:
 
     root._screen_watch = repaint
     return True
+
+
+def utf16_len(text: str) -> int:
+
+    return len(text.encode("utf-16-le")) // 2

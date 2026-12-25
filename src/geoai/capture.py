@@ -150,3 +150,24 @@ def encoded(image: QImage, max_bytes: int) -> tuple:
         if len(data) <= max_bytes:
             return data, "jpeg"
     return b"", ""
+
+
+def zone_mask(rings: tuple, size: tuple) -> QImage:
+
+
+    from qgis.PyQt.QtCore import QPointF, Qt
+    from qgis.PyQt.QtGui import QPainter, QPainterPath, QPolygonF
+
+    mask = QImage(size[0], size[1], QImage.Format.Format_RGB32)
+    mask.fill(Qt.GlobalColor.black)
+    path = QPainterPath()
+    path.setFillRule(Qt.FillRule.OddEvenFill)
+    for ring in rings:
+        path.addPolygon(QPolygonF([QPointF(x, y) for x, y in ring]))
+    painter = QPainter(mask)
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        painter.fillPath(path, Qt.GlobalColor.white)
+    finally:
+        painter.end()
+    return mask

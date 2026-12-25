@@ -46,6 +46,7 @@ from .file_links import is_remote_or_device, is_remote_path
 from .file_preview import can_open, open_file_preview, size_words, tile_art
 from .font_scale import widget_pixel_ratio
 from .icons import ink_of, paper_of, theme_pixmap
+from .image_guard import read_bounded_image
 from .image_preview import ClickableThumb, open_image_preview
 from .shared import resolve_qt_enum
 from .widgets import IconButton
@@ -172,29 +173,30 @@ def reduced_image(image: QImage) -> QImage:
     return image
 
 
-def image_to_png_base64(image: QImage) -> str:
-
-    if image is None or image.isNull() or image.width() <= 0 or image.height() <= 0:
-        return ""
-    image = reduced_image(image)
+def _png_pixels(image: QImage) -> QImage:
 
 
     image = image.convertToFormat(resolve_qt_enum(QImage, "Format", "Format_RGBA8888"))
     image.setColorSpace(QColorSpace(resolve_qt_enum(QColorSpace, "NamedColorSpace", "SRgb")))
+    return image
+
+
+def _image_with_png(image: QImage, name: str, path: str = "") -> tuple[dict | None, bytes]:
+
+    image = reduced_image(image)
+    if image is None or image.isNull():
+        return None, b""
     data = QByteArray()
     buffer = QBuffer(data)
-    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    image.save(buffer, "PNG")
-    buffer.close()
-    return base64.b64encode(bytes(data)).decode("ascii")
-
-
-def image_attachment(image: QImage, name: str, path: str = "") -> dict | None:
-
-    image = reduced_image(image) if image is not None else image
-    encoded = image_to_png_base64(image)
-    if not encoded:
-        return None
+    if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
+        return None, b""
+    try:
+        if not _png_pixels(image).save(buffer, "PNG"):
+            return None, b""
+    finally:
+        buffer.close()
+    png = bytes(data)
+    encoded = base64.b64encode(png).decode("ascii")
     if not name:
         name = "image.png"
     if not name.lower().endswith(".png"):
@@ -204,21 +206,30 @@ def image_attachment(image: QImage, name: str, path: str = "") -> dict | None:
             "width": image.width(), "height": image.height()}
     if path:
         item["path"] = path
-    return item
+    return item, png
 
 
-def _write_png(image: QImage, target: str) -> None:
+def image_attachment(image: QImage, name: str, path: str = "") -> dict | None:
+    return _image_with_png(image, name, path)[0]
+
+
+def _write_png(image: QImage | bytes, target: str) -> bool:
 
     from ..core import host_platform
 
     part = target + ".part"
-    if image.save(part, "PNG"):
-        try:
-            host_platform.retry_file_op(os.replace, part, target)
-        except OSError:
+    try:
+        if isinstance(image, bytes):
+            with open(part, "wb") as handle:
+                handle.write(image)
+        elif not image.save(part, "PNG"):
             host_platform.remove_quietly(part)
-    else:
+            return False
+        host_platform.retry_file_op(os.replace, part, target)
+        return True
+    except OSError:
         host_platform.remove_quietly(part)
+        return False
 
 
 def pasted_image_attachment(image: QImage, name: str) -> dict | None:
@@ -229,12 +240,13 @@ def pasted_image_attachment(image: QImage, name: str) -> dict | None:
 
 
 
-    item = image_attachment(image, name)
+    item, png = _image_with_png(image, name)
     if item is None:
         return None
     import threading
 
     from ..core import output_paths, security
+    from ..core.background import main_thread_invoker
     from ..core.policy import create_managed_temp_dir
 
     try:
@@ -251,14 +263,20 @@ def pasted_image_attachment(image: QImage, name: str) -> dict | None:
         except OSError:
             return item
 
+    original = png if (item["width"], item["height"]) == (image.width(), image.height()) else _png_pixels(image)
+    invoker = main_thread_invoker()
 
+    def save():
+        if _write_png(original, target):
+            try:
+                invoker.invoke(lambda: item.update(path=target, name=filename))
+            except RuntimeError:
+                pass
 
-    image = image.convertToFormat(resolve_qt_enum(QImage, "Format", "Format_RGBA8888"))
-    image.setColorSpace(QColorSpace(resolve_qt_enum(QColorSpace, "NamedColorSpace", "SRgb")))
-    threading.Thread(target=_write_png, args=(image, target), daemon=True,
-                     name="terralab-pasted-png").start()
-    item["path"] = target
-    item["name"] = os.path.basename(target)
+    try:
+        threading.Thread(target=save, daemon=True, name="terralab-pasted-png").start()
+    except (RuntimeError, OSError):
+        return item
     return item
 
 
@@ -387,34 +405,22 @@ def is_picture(item: dict) -> bool:
     return bool(_image_path(item))
 
 
-def _decode(item: dict) -> QImage | None:
+def _decode(item: dict, scaled=None) -> QImage | None:
     encoded = item.get("data_base64")
-    if not encoded and _image_path(item):
-        encoded = None
-    elif not isinstance(encoded, str) or not encoded or len(encoded) > MAX_IMAGE_BASE64:
-        return None
-    try:
-        if encoded is None:
-            reader = QImageReader(_image_path(item))
-        else:
-            data = base64.b64decode(encoded, validate=True)
-            buffer = QBuffer()
-            buffer.setData(QByteArray(data))
-            buffer.open(QIODevice.OpenModeFlag.ReadOnly)
-            reader = QImageReader(buffer)
-        size = reader.size()
-        if size.isValid() and size.width() * size.height() > MAX_IMAGE_PIXELS:
+    if encoded:
+        if not isinstance(encoded, str) or len(encoded) > MAX_IMAGE_BASE64:
             return None
-        image = reader.read()
-    except (ValueError, TypeError, binascii.Error):
-        return None
-    if image is None or image.isNull():
+        try:
+            source = base64.b64decode(encoded, validate=True)
+        except (ValueError, TypeError, binascii.Error):
+            return None
+    else:
+        source = _image_path(item)
+    if not source:
         return None
 
 
-    if image.width() * image.height() > MAX_IMAGE_PIXELS:
-        return None
-    return image
+    return read_bounded_image(source, MAX_IMAGE_PIXELS, scaled, scale_formats=(b"jpeg", b"jpg"))
 
 
 def _canvas(width: int, height: int, ratio: float, radius: float, ground: QColor | None):
@@ -434,26 +440,6 @@ def _canvas(width: int, height: int, ratio: float, radius: float, ground: QColor
         painter.end()
         raise
     return pixmap, painter
-
-
-def _rounded(image: QImage, width: int, height: int, ratio: float, radius: float) -> QPixmap:
-
-
-
-
-
-    scaled = image.scaled(int(width * ratio), int(height * ratio),
-                          Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                          Qt.TransformationMode.SmoothTransformation)
-    pixmap, painter = _canvas(width, height, ratio, radius, None)
-    try:
-
-        dx = int((scaled.width() / ratio - width) / 2)
-        dy = int((scaled.height() / ratio - height) / 2)
-        painter.drawImage(-dx, -dy, scaled)
-    finally:
-        painter.end()
-    return pixmap
 
 
 def _contained(image: QImage, width: int, height: int, ratio: float, radius: float,
@@ -492,7 +478,7 @@ def letterbox_ground(widget) -> QColor:
                   int(round(paper.blue() * (1 - mix) + ink.blue() * mix)))
 
 
-def tile_width(image: QImage, height: int = TILE_HEIGHT) -> int:
+def tile_width(image: QImage | QSize, height: int = TILE_HEIGHT) -> int:
 
 
     aspect = image.width() / max(1, image.height())
@@ -502,11 +488,23 @@ def tile_width(image: QImage, height: int = TILE_HEIGHT) -> int:
 def tile_pixmap(item: dict, widget, height: int = TILE_HEIGHT) -> QPixmap | None:
 
 
-    image = _decode(item)
+    ratio = widget_pixel_ratio(widget)
+    width = None
+
+    def fit(size: QSize) -> QSize | None:
+        nonlocal width
+
+        width = tile_width(size, height)
+        factor = min(width * ratio / max(1, size.width()), height * ratio / max(1, size.height()))
+        if factor >= 1:
+            return None
+        return QSize(max(1, round(size.width() * factor)), max(1, round(size.height() * factor)))
+
+    image = _decode(item, fit)
     if image is None:
         return None
-    return _contained(image, tile_width(image, height), height,
-                      widget_pixel_ratio(widget), TILE_RADIUS, letterbox_ground(widget))
+    return _contained(image, width or tile_width(image, height), height, ratio, TILE_RADIUS,
+                      letterbox_ground(widget))
 
 
 def file_art(widget, item: dict, size: int = TILE_GLYPH):

@@ -243,6 +243,45 @@ def _redact_uri(uri: str) -> str:
     return _URI_SECRET_RE.sub(r"\1=***", uri or "")
 
 
+
+
+
+_URI_KEPT = frozenset({"host", "hostaddr", "port", "dbname", "database", "service", "sslmode", "schema",
+                       "table", "type", "path", "srid", "zmin", "zmax", "crs", "format", "layers", "styles",
+                       "version", "mode"})
+_URI_PAIR_RE = re.compile(r"([A-Za-z][\w:.-]*)=('(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|[^\s&]*)")
+
+
+def _bare_url(value: str) -> str:
+
+    from urllib.parse import unquote, urlsplit
+
+    text = unquote(value.strip("'\""))
+    try:
+        parts = urlsplit(text)
+        port = f":{parts.port}" if parts.port else ""
+    except ValueError:
+        return ""
+    return f"{parts.scheme}://{parts.hostname or ''}{port}{parts.path}" if parts.scheme else ""
+
+
+def _listed_uri(uri: str) -> str:
+
+    text = (uri or "").strip()
+    if re.match(r"(?i)^[a-z][a-z0-9+.-]*://", text):
+        return _bare_url(text)
+    if "=" not in text:
+        return text
+    kept = []
+    for key, value in _URI_PAIR_RE.findall(text):
+        name = key.lower()
+        if name == "url":
+            kept.append(f"url={_bare_url(value)}")
+        elif name in _URI_KEPT:
+            kept.append(f"{key}={value}")
+    return " ".join(kept)
+
+
 class _NoConnections(Exception):
 
 
@@ -324,7 +363,7 @@ def _connection_rows(provider: str) -> list:
     for label, conn in available.items():
         row = {"provider": provider, "name": label}
         try:
-            row["uri"] = _redact_uri(conn.uri())
+            row["uri"] = _listed_uri(conn.uri())
         except Exception:  # nosec B110
             pass
         rows.append(row)

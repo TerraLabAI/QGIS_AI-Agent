@@ -10,9 +10,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import os
 import threading
+from pathlib import Path
 
 from qgis.core import (
     QgsCoordinateTransform,
@@ -20,16 +22,18 @@ from qgis.core import (
     QgsRasterLayer,
     QgsRectangle,
     QgsVectorLayer,
-    QgsVectorLayerFeatureSource,
     QgsWkbTypes,
 )
 
 from . import background, ground, tuning
 from .crs_ref import crs_ref
 from .feature_requests import feature_request, first_feature
-from .layer_order import is_web_service, source_gone
+from .host_platform import is_remote_path
+from .layer_order import extent_known, feature_count_of, is_web_service, source_gone
 from .numbers import as_float
+from .qt_compat import enum_member
 from .serialization import qt_temporal_text
+from .snapshot_features import feature_source
 
 
 def _cap(name: str, default: int) -> int:
@@ -128,9 +132,9 @@ def geometry_name(layer) -> str | None:
 
 def source_kind(layer) -> str:
     provider = (layer.providerType() or "").lower()
-    source = (layer.source() or "").lower()
     if provider == "memory":
         return "memory"
+    source = (layer.source() or "").lower()
     if is_web_service(layer):
         return "wfs"
     if provider == "wms":
@@ -144,13 +148,61 @@ def source_kind(layer) -> str:
     return "other"
 
 
+def on_network_share(layer) -> bool:
+
+    return source_kind(layer) == "file" and remote_file(layer)
+
+
+def remote_file(layer) -> bool:
+
+    source = (layer.source() or "").strip()
+    if source.lower().startswith(("file:", "/vsi")):
+        from .security import local_part
+
+        source = local_part(source)
+        if not source:
+            return True
+    elif source.lower().startswith(("dbname=", "ogr:dbname=")):
+        from qgis.core import QgsDataSourceUri
+
+        source = QgsDataSourceUri(source.split(":", 1)[1] if source.lower().startswith("ogr:") else source).database()
+    return is_remote_path(source)
 
 
 
 
-_FAST_COUNT_DRIVERS = frozenset({"GPKG", "ESRI Shapefile", "FlatGeobuf", "GeoJSON", "SQLite", "Parquet",
+
+
+_FAST_COUNT_DRIVERS = frozenset({"GPKG", "ESRI Shapefile", "FlatGeobuf", "GeoJSON", "Parquet",
                                  "Arrow", "MapInfo File", "OpenFileGDB"})
 _SCAN_COUNT_BYTES = 50_000_000
+
+
+def _gpkg_counted(source: str) -> bool:
+
+
+    import sqlite3
+
+    path, _, rest = source.partition("|")
+    table = next((part[10:] for part in rest.split("|") if part.lower().startswith("layername=")), "")
+    where, values = ("WHERE table_name = ? COLLATE NOCASE", (table,)) if table else ("LIMIT 1", ())
+    try:
+        with contextlib.closing(sqlite3.connect(f"{Path(path).as_uri()}?mode=ro", uri=True, timeout=0.05)) as base:
+            row = base.execute(f"SELECT feature_count FROM gpkg_ogr_contents {where}", values).fetchone()  # nosec B608
+    except (sqlite3.Error, OSError, ValueError):
+        return False
+    return bool(row) and row[0] is not None
+
+
+def count_is_stored(layer, provider=None) -> bool:
+
+
+
+    if (layer.providerType() or "").lower() != "ogr":
+        return False
+    prov = layer.dataProvider() if provider is None else provider
+    return (prov.storageType() in _FAST_COUNT_DRIVERS and not layer.subsetString()
+            and "|geometrytype=" not in (layer.source() or "").lower())
 
 
 def count_is_cheap(layer, data_provider=None) -> bool:
@@ -160,21 +212,41 @@ def count_is_cheap(layer, data_provider=None) -> bool:
     kind = source_kind(layer)
     if kind == "memory":
         return True
-    if kind != "file":
+    if kind != "file" or remote_file(layer):
         return False
     provider = (layer.providerType() or "").lower()
-    if provider in ("delimitedtext", "spatialite"):
+    if provider in ("delimitedtext", "gpx", "spatialite"):
         return True
     if provider != "ogr":
         return False
     try:
-
         prov = layer.dataProvider() if data_provider is None else data_provider
-        if not layer.subsetString() and prov.storageType() in _FAST_COUNT_DRIVERS:
+        source = layer.source() or ""
+        driver = prov.storageType()
+        stored = count_is_stored(layer, prov)
+        if stored and (driver != "GPKG" or source.lower().startswith("/vsi")):
             return True
-        return os.path.getsize((layer.source() or "").split("|", 1)[0]) < _SCAN_COUNT_BYTES
+
+        return (os.path.getsize(source.split("|", 1)[0]) < _SCAN_COUNT_BYTES
+                or stored and _gpkg_counted(source))
     except Exception:  # noqa: BLE001
         return False
+
+
+def reads_whole_file(layer) -> bool:
+
+
+    return isinstance(layer, QgsVectorLayer) and source_kind(layer) == "file" and not count_is_cheap(layer)
+
+
+def count_at_hand(layer) -> int | None:
+
+    return None if reads_whole_file(layer) else feature_count_of(layer)
+
+
+def extent_at_hand(layer):
+
+    return None if reads_whole_file(layer) else extent_known(layer)
 
 
 def feature_count(layer, kind: str, provider=None) -> int | None:
@@ -239,6 +311,19 @@ def layer_record(layer, node=None, ambiguous: set[str] | None = None, provider=N
 
     if ambiguous is None or name in ambiguous or tuning.flag("context", "always_send_layer_id", False):
         record["id"] = layer.id()
+    if is_invalid_layer(layer):
+        record["invalid"] = True
+    if isinstance(layer, QgsVectorLayer):
+        if is_editing(layer):
+            record["editing"] = True
+        if is_modified(layer):
+            record["unsaved_edits"] = True
+        joins = layer_joins(layer)
+        if joins:
+            record["joins"] = joins
+        vfields = virtual_fields(layer)
+        if vfields:
+            record["virtual_fields"] = vfields
     return record
 
 
@@ -367,7 +452,19 @@ def extent_is_cheap(layer, provider=None) -> bool:
         return True
     if source_gone(layer, provider):
         return False
-    return source_kind(layer) in ("memory", "file")
+    kind = source_kind(layer)
+    if kind == "file" and layer.providerType() == "ogr":
+
+        return count_is_cheap(layer, provider)
+    return kind == "memory" or (kind == "file" and not remote_file(layer))
+
+
+def context_extent(layer, provider=None):
+
+    try:
+        return layer.extent() if extent_is_cheap(layer, provider) else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 _extent_rects: dict = {}
@@ -389,7 +486,11 @@ def _crs_wkt(crs) -> str:
     return wkt
 
 
-def layer_extent_rect(layer, canvas_crs, project, provider=None, ops_key: tuple | None = None) -> dict | None:
+UNREAD_EXTENT = object()
+
+
+def layer_extent_rect(layer, canvas_crs, project, provider=None, ops_key: tuple | None = None,
+                      *, extent=UNREAD_EXTENT) -> dict | None:
 
 
 
@@ -400,10 +501,9 @@ def layer_extent_rect(layer, canvas_crs, project, provider=None, ops_key: tuple 
 
     if layer is None or canvas_crs is None or not canvas_crs.isValid():
         return None
-    if not extent_is_cheap(layer, provider):
-        return None
+    if extent is UNREAD_EXTENT:
+        extent = context_extent(layer, provider)
     try:
-        extent = layer.extent()
         if extent is None or extent.isNull() or extent.isEmpty():
             return None
         layer_crs = layer.crs()
@@ -473,17 +573,24 @@ def sample_attributes(layer) -> dict | None:
 
 
     kind = source_kind(layer)
-    if kind not in ("memory", "file"):
+    if kind not in ("memory", "file") or (kind == "file" and remote_file(layer)):
         return None
     try:
-        fields = list(layer.fields())
+        fields = layer.fields()
+        in_memory = kind == "memory" or is_editing(layer)
+
+        virtual = set()
+        if not in_memory:
+            from .snapshot_features import expression_fields
+
+            virtual = set(expression_fields(fields))
         eligible = [(index, field) for index, field in enumerate(fields)
-                    if field.typeName().lower() not in ("binary", "blob")]
+                    if index not in virtual and field.typeName().lower() not in ("binary", "blob")]
         chosen = eligible[:MAX_FIELDS]
         if not chosen:
             return None
         request = feature_request(attributes=[index for index, _field in chosen], geometry=False, limit=1)
-        if kind == "memory" or is_editing(layer):
+        if in_memory:
             feature = first_feature(layer, request)
             row = _sample_row(feature, chosen) if feature is not None else None
         else:
@@ -506,7 +613,7 @@ def _sample_off_thread(layer, request, chosen) -> dict | None:
     if layer is None or qt_deleted(layer) or not layer.isValid() or source_gone(layer):
         return None
     lid = layer.id()
-    key = (str(layer.subsetString() or ""), tuple(field.name() for _index, field in chosen))
+    key = (hash(layer.source()), str(layer.subsetString() or ""), tuple(field.name() for _index, field in chosen))
     done = threading.Event()
     with _samples_lock:
         reading = lid in _samples_reading
@@ -519,12 +626,14 @@ def _sample_off_thread(layer, request, chosen) -> dict | None:
                 row = _sample_row(feature, chosen) if feature is not None else None
             finally:
                 with _samples_lock:
+                    if len(_samples) >= 32 and lid not in _samples:
+                        _samples.pop(next(iter(_samples)))
                     _samples[lid] = (key, row)
                     _samples_reading.discard(lid)
                 done.set()
 
         try:
-            background.start_kept_thread(read, QgsVectorLayerFeatureSource(layer), request,
+            background.start_kept_thread(read, feature_source(layer), request,
                                          name="context sample read")
         except Exception:  # noqa: BLE001
             with _samples_lock:
@@ -550,7 +659,7 @@ def _copy_extent_size(data: dict) -> dict:
     return cloned
 
 
-def extent_size(layer, project=None, ops_key: tuple | None = None) -> dict | None:
+def extent_size(layer, project=None, ops_key: tuple | None = None, *, extent=UNREAD_EXTENT) -> dict | None:
 
 
 
@@ -568,10 +677,9 @@ def extent_size(layer, project=None, ops_key: tuple | None = None) -> dict | Non
 
 
 
-    if not extent_is_cheap(layer):
-        return None
+    if extent is UNREAD_EXTENT:
+        extent = context_extent(layer)
     try:
-        extent = layer.extent()
         if extent is None or extent.isNull():
             return None
         layer_crs = layer.crs()
@@ -663,6 +771,132 @@ def is_editing(layer) -> bool:
         return bool(layer.isEditable())
     except Exception:
         return False
+
+
+def is_modified(layer) -> bool:
+
+    try:
+        return bool(layer.isModified())
+    except Exception:
+        return False
+
+
+def is_invalid_layer(layer) -> bool:
+
+    try:
+        valid = layer.isValid()
+        return isinstance(valid, bool) and not valid
+    except Exception:
+        return False
+
+
+MAX_LAYER_JOINS = 10
+
+
+def layer_joins(layer) -> list[dict]:
+
+    if not isinstance(layer, QgsVectorLayer):
+        return []
+    try:
+        raw_joins = layer.vectorJoins() or []
+    except Exception:  # noqa: BLE001
+        return []
+    out: list[dict] = []
+    for join in list(raw_joins)[:MAX_LAYER_JOINS]:
+        with contextlib.suppress(Exception):
+            target = ""
+            joined_layer = join.joinLayer() if hasattr(join, "joinLayer") else None
+            if joined_layer is not None and hasattr(joined_layer, "name"):
+                target = str(joined_layer.name() or "")
+            if not target and hasattr(join, "joinLayerName"):
+                target = str(join.joinLayerName() or "")
+            if not target and hasattr(join, "joinLayerId"):
+                target = str(join.joinLayerId() or "")
+            entry: dict = {"layer": target}
+            jf = str(join.joinFieldName() or "") if hasattr(join, "joinFieldName") else ""
+            tf = str(join.targetFieldName() or "") if hasattr(join, "targetFieldName") else ""
+            if jf:
+                entry["join_field"] = jf
+            if tf:
+                entry["target_field"] = tf
+            prefix = str(join.prefix() or "") if hasattr(join, "prefix") else ""
+            if prefix:
+                entry["prefix"] = prefix
+            out.append(entry)
+    return out
+
+
+def virtual_fields(layer) -> list[str]:
+
+    if not isinstance(layer, QgsVectorLayer):
+        return []
+    try:
+        from qgis.core import Qgis, QgsFields
+
+        fields = layer.fields()
+        count = int(fields.count())
+        if count <= 0:
+            return []
+        origins = []
+        for owner, scope, member in (
+            (Qgis, "FieldOrigin", "Expression"),
+            (QgsFields, "FieldOrigin", "OriginExpression"),
+        ):
+            val = enum_member(owner, scope, member, None)
+            if val is not None:
+                origins.append(val)
+        cap = _cap("max_card_fields", MAX_CARD_FIELDS)
+        names: list[str] = []
+        for idx in range(count):
+            origin = fields.fieldOrigin(idx)
+            origin_name = str(getattr(origin, "name", "") or "")
+            if (origins and origin in origins) or origin_name in ("Expression", "OriginExpression", "Virtual"):
+                names.append(str(fields.at(idx).name()))
+                if len(names) >= cap:
+                    break
+        return names
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def project_relations_count(project) -> int:
+
+    try:
+        manager = project.relationManager()
+        relations = manager.relations() if manager is not None else None
+        return len(relations) if relations else 0
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def layout_summaries(project, cap: int = 20) -> list[dict]:
+
+    try:
+        manager = project.layoutManager()
+        layouts = manager.printLayouts() if manager is not None else []
+    except Exception:  # noqa: BLE001
+        return []
+    out: list[dict] = []
+    for layout in list(layouts)[:cap]:
+        with contextlib.suppress(Exception):
+            name = str(layout.name() or "").strip()
+            pages = layout.pageCollection() if hasattr(layout, "pageCollection") else None
+            page_count = int(pages.pageCount()) if pages is not None else 0
+            entry: dict = {"name": name, "pages": page_count}
+            if page_count > 0 and pages is not None:
+                page0 = pages.page(0)
+                if page0 is not None and hasattr(page0, "pageSize"):
+                    size = page0.pageSize()
+                    w, h = float(size.width()), float(size.height())
+                    if w > 0 and h > 0:
+                        if w > h:
+                            entry["orientation"] = "landscape"
+                        elif h > w:
+                            entry["orientation"] = "portrait"
+                        else:
+                            entry["orientation"] = "square"
+            out.append(entry)
+    return out
 
 
 MAX_BAND_NAMES = 8
@@ -857,7 +1091,7 @@ def style_summary(layer) -> str | None:
     return ", ".join(parts) if parts else None
 
 
-def rich_card(layer, project, is_active: bool, ops_key: tuple | None = None) -> dict:
+def rich_card(layer, project, is_active: bool, ops_key: tuple | None = None, *, extent=UNREAD_EXTENT) -> dict:
 
     card: dict = {}
     if isinstance(layer, QgsVectorLayer):
@@ -868,7 +1102,7 @@ def rich_card(layer, project, is_active: bool, ops_key: tuple | None = None) -> 
                 card["fields_more"] = more
         if is_editing(layer):
             card["editing"] = True
-        size = extent_size(layer, project, ops_key)
+        size = extent_size(layer, project, ops_key, extent=extent)
         if size:
             card["extent_size"] = size
         if is_active:
@@ -878,7 +1112,7 @@ def rich_card(layer, project, is_active: bool, ops_key: tuple | None = None) -> 
     elif isinstance(layer, QgsRasterLayer):
         card.update(raster_card(layer))
 
-        size = None if source_kind(layer) in ("wms", "xyz") else extent_size(layer, project, ops_key)
+        size = None if source_kind(layer) in ("wms", "xyz") else extent_size(layer, project, ops_key, extent=extent)
         if size:
             card["extent_size"] = size
     style = style_summary(layer)

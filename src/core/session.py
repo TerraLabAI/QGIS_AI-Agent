@@ -62,7 +62,6 @@ HEARTBEAT_MS = 30_000
 
 
 
-
 RUN_HEARTBEAT_MS = 3_000
 
 
@@ -130,6 +129,14 @@ DOWN_BACKOFF_MAX_S = 8.0
 
 
 NEVER_SENT_FAILURES = INTERNET_DOWN_FAILURES | {"proxy_unreachable"}
+
+
+
+
+
+
+SLOW_LINK_TIMEOUT_FACTOR = 2.0
+SLOW_LINK_TIMEOUT_MAX_S = 30.0
 RESTART_QUICK_TRIES = 3
 RESTART_JITTER_S = 0.3
 
@@ -442,7 +449,7 @@ class AgentSession(QObject):
         self.crashed_chat: tuple = ("", "")
 
 
-        self._threads_told: set = set()
+        self._threads_told: dict[str, str] = {}
         self._hello_sent_at = 0.0
         self._hello_checked_at = 0.0
         self._last_settings_sync = 0.0
@@ -483,6 +490,13 @@ class AgentSession(QObject):
         self._failed_streak = 0
         self._failing_since = 0.0
         self._failed_code = ""
+        self._opened_at = 0.0
+
+
+        self._user_waited = False
+        self._slow_try_given = False
+        self._unreported_failures = 0
+        self._cause_shown = False
         self._url_failures = 0
 
 
@@ -575,6 +589,9 @@ class AgentSession(QObject):
 
 
         self._hold(HELD_CLOSED)
+
+        self._unreported_failures = 0
+        self._user_waited = self._cause_shown = False
         self._heartbeat.stop()
         self._hello_deadline.stop()
         self._reconnect.stop()
@@ -777,7 +794,7 @@ class AgentSession(QObject):
             replaces_run_id if self.edit_last_available else "", turns, _analytics_session(),
             telemetry=_telemetry_enabled(), improve=_improve_enabled(), improve_chosen=_improve_chosen()))
         if sent:
-            self._threads_told.add(thread_id)
+            self._threads_told[thread_id] = run_id
         return sent
 
     def _upload_pieces(self, att) -> object:
@@ -964,14 +981,22 @@ class AgentSession(QObject):
         clocks = socket_clocks()
         transport = {name: clocks[name] for name in ("connect_timeout_s", "send_timeout_s", "idle_ping_s",
                                                      "dead_after_s")}
+        slow_try = bool(self._failed_streak and self._failed_code == "TIMEOUT" and not self._slow_try_given)
+        if slow_try:
+            transport["connect_timeout_s"] = max(transport["connect_timeout_s"], min(
+                SLOW_LINK_TIMEOUT_MAX_S, transport["connect_timeout_s"] * SLOW_LINK_TIMEOUT_FACTOR))
+        earlier, self._opened_at = self._opened_at, time.monotonic()
 
 
-        self._dial_host, self._dial_failures = host_name(url), self._failed_streak
+        self._dial_host, self._dial_failures = host_name(url), self._failed_streak or self._unreported_failures
         dial = {"last_good": self._last_good_addresses().get(self._dial_host, ""),
                 "dns_retries": () if self._failed_streak else QUIET_DNS_RETRIES_S}
         if not self._ws.open(url, headers, clocks=transport, dial=dial):
             log_warning("WebSocket open refused: a connection is already in progress")
-        elif self._ws.proxy_label:
+            self._opened_at = earlier
+            return
+        self._slow_try_given = self._slow_try_given or slow_try
+        if self._ws.proxy_label:
             log(f"Connecting through the HTTP proxy {self._ws.proxy_label}")
 
     def _last_good_addresses(self) -> dict:
@@ -1000,16 +1025,21 @@ class AgentSession(QObject):
             log(f"Connected after {report.get('dns_retries', 0)} quiet DNS retries"
                 + (", through the last good address" if report.get("used_last_good") else ""))
         failures, first = int(self._dial_failures), not self._ready_reported
-        if not (first or failures):
+        waited, shown = self._user_waited, self._cause_shown
+        self._user_waited = self._cause_shown = False
+        self._unreported_failures = 0
+        if not (first or failures or report.get("last_good_refused")):
             return
         self._ready_reported = True
         facts = {k: report[k] for k in ("dns_ms", "tcp_ms", "tls_ms", "upgrade_ms", "ip_family", "route",
-                                        "used_last_good", "dns_retries") if k in report}
+                                        "used_last_good", "dns_retries", "last_good_refused") if k in report}
         facts.update(hello_ms=self._connect_facts.get("connect_ms"), failures_before=failures,
                      first_connect=first, resuming=bool(self._resume_asked))
         if failures:
 
-            facts.update(recovered_from=self._failed_code,
+
+
+            facts.update(recovered_from=self._failed_code, user_waited=waited, cause_shown=shown,
                          outage_duration_ms=int(max(0.0, time.monotonic() - self._failing_since) * 1000))
         try:
             self.connection_ready.emit(facts)
@@ -1174,6 +1204,8 @@ class AgentSession(QObject):
                 machine=(identity.get("machine") or None) if accepted else None,
                 account_ticket=self._account_ticket(key),
             )
+            if not accepted or not getattr(self._settings, "suggestions_enabled", True):
+                frame["renders"] = [r for r in frame["renders"] if r not in {"next_prompt", "next_prompt_choices"}]
         except Exception as exc:  # noqa: BLE001
             log_warning(f"hello could not be built: {exc}")
             self._ws.close(1000, "hello failed")
@@ -1363,10 +1395,16 @@ class AgentSession(QObject):
         failing_for = time.monotonic() - self._failing_since if self._failed_streak else 0.0
         kind = (self._last_failure or ("",))[0]
         said = self._panel_cause(code, reason) if failing_for >= CAUSE_AFTER_S or kind in SAID_AT_ONCE else ""
+        self._cause_shown = self._cause_shown or bool(said)
         self._link_cause = "internet" if kind in INTERNET_DOWN_FAILURES else "server"
         self._log_failure(code, reason)
         self._set_state("offline", said)
         self._reconnect.start(int(delay * 1000))
+
+    def note_user_waiting(self) -> None:
+
+        if self._state != "online":
+            self._user_waited = True
 
     def link_cause(self) -> str:
 
@@ -1389,7 +1427,13 @@ class AgentSession(QObject):
 
 
 
+
+
+
         kind, message, status = self._last_failure or ("", "", 0)
+        report = getattr(self._ws, "connect_report", None) or {}
+        phase = {"dns": "dns", "hello_timeout": "hello", "url": "url"}.get(kind) or (
+            str(report.get("phase") or "tcp") if kind else "session")
         try:
             from .settings import DEFAULT_SERVER_URL, alternate_server_url
             url = str(self._settings.server_url or "")
@@ -1403,7 +1447,10 @@ class AgentSession(QObject):
             "route": "proxy" if getattr(self._ws, "proxy_label", "") else "direct",
             "server": server,
             "ws_close_code": int(code or 0),
+            "phase": phase,
         }
+        if kind == "dns" and "link_down" in report:
+            facts["link_down"] = bool(report["link_down"])
         if kind == "tls":
             facts["tls_reason"] = tls_reason(message)
         return facts
@@ -1412,6 +1459,9 @@ class AgentSession(QObject):
         facts = self.failure_facts(code)
         facts["attempt"] = int(self._failed_streak)
         facts["resuming"] = bool(self._session_id)
+        facts["first_connect"] = not self._ready_reported
+        facts["user_waited"] = self._user_waited
+        facts["duration_ms"] = int(max(0.0, time.monotonic() - self._opened_at) * 1000) if self._opened_at else None
         try:
             self.connection_failed.emit(facts)
         except (AttributeError, RuntimeError):
@@ -1600,7 +1650,11 @@ class AgentSession(QObject):
         crash_note.record_session(self._session_id or "")
         self._attempt = 0
         self._reached_session = True
+
+
+        self._unreported_failures = self._unreported_failures or self._dial_failures
         self._failed_streak = 0
+        self._slow_try_given = False
         self._url_failures = 0
         if self._resume_asked and frame.get("resumed") is False:
 
@@ -1826,9 +1880,19 @@ class AgentSession(QObject):
         self.suggestions.emit(str(frame.get("id") or ""), rows, str(frame.get("code") or ""))
 
     def _on_next_prompt(self, frame: dict) -> None:
-        text = " ".join(str(frame.get("text") or "").split())[:300]
-        if text:
-            self.next_prompt.emit(str(frame.get("thread_id") or ""), str(frame.get("run_id") or ""), text)
+        thread, run = frame.get("thread_id"), frame.get("run_id")
+        if not (isinstance(thread, str) and thread and isinstance(run, str) and run):
+            return
+        if self._threads_told.get(thread, run) != run:
+            return
+
+        ranked = frame.get("choices")
+        for raw in (frame.get("text"), *(ranked[:3] if isinstance(ranked, list) else ())):
+            if isinstance(raw, str):
+                text = " ".join(raw.split())
+                if 0 < len(text) <= 300 and text.isprintable():
+                    self.next_prompt.emit(thread, run, text)
+                    return
 
     def _on_report_offer(self, frame: dict) -> None:
         if isinstance(frame.get("show"), bool) and frame.get("run_id"):

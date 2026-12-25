@@ -62,6 +62,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core.host_platform import prefers_reduced_motion
+from ..core.i18n import layout_direction
 from ..core.numbers import as_float
 from ..core.plan import effort_name, efforts_allowed, efforts_stated, efforts_trial_locked, efforts_trial_note
 from ..core.served_state import get_effort_text, get_pro_offer, offer_text
@@ -896,6 +897,7 @@ class EffortPopover(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.setLayoutDirection(layout_direction())
         round_popup_corners(self)
         self.setObjectName("effortPopover")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -1242,7 +1244,6 @@ class EffortChip(QToolButton):
         return {effort: name for effort, name, _note in effort_texts(self)}
 
     def set_compact(self, compact: bool) -> None:
-
 
 
 

@@ -39,6 +39,33 @@ def encode_uri_url(url: str) -> str:
     return urllib.parse.quote(url, safe=_URI_VALUE_SAFE)
 
 
+def encode_uri_name(name: str) -> str:
+
+
+    return urllib.parse.quote(name, safe=_URI_VALUE_SAFE + "!$'()*+,;@")
+
+
+_ESCAPES = _re.compile(r"(?:%[0-9A-Fa-f]{2})+")
+
+
+def encode_tile_url(url: str) -> str:
+
+
+
+    path, mark, query = url.partition("?")
+
+    def plain(part: str, kept: str) -> str:
+        def read(found):
+            try:
+                text = urllib.parse.unquote(found.group(), errors="strict")
+            except UnicodeDecodeError:
+                return found.group()
+            return found.group() if any(c in kept or not c.isprintable() for c in text) else text
+        return _ESCAPES.sub(read, part)
+
+    return encode_uri_url(plain(path, "#%&+{}/?") + mark + plain(query, "#%&+{}"))
+
+
 
 
 

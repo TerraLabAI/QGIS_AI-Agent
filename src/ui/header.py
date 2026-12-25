@@ -49,7 +49,6 @@
 
 
 
-
 from __future__ import annotations
 
 from qgis.PyQt.QtCore import QEvent, QSize, Qt, QVariantAnimation, pyqtSignal
@@ -230,9 +229,8 @@ class Header(QWidget):
         row.addWidget(self._pro_pill, 0, Qt.AlignmentFlag.AlignVCenter)
 
 
-
         self._restore_btn = IconButton(
-            self, "lu.history", 18,
+            self, "lu.undo-2", 18,
             self.tr("Map history ({key})").format(
                 key=QKeySequence(CHECKPOINTS_KEYS).toString(QKeySequence.SequenceFormat.NativeText)))
         self._restore_btn.setFixedSize(ICON_BTN_PX, ICON_BTN_PX)
@@ -244,7 +242,6 @@ class Header(QWidget):
         self._restore_btn.clicked.connect(self.open_checkpoints)
         self._restore_btn.hide()
         row.addWidget(self._restore_btn, 0, Qt.AlignmentFlag.AlignVCenter)
-
 
 
         self._new_btn = IconButton(self, "new_chat", 18, self.tr("New chat"))
@@ -261,6 +258,7 @@ class Header(QWidget):
         self._history_popup.new_thread_requested.connect(self.new_thread_requested.emit)
         self._history_popup.thread_delete_requested.connect(self.thread_delete_requested.emit)
         self._history_popup.installEventFilter(self)
+        self._history_popup.set_toggles(self._history_btn)
         self._history_btn.clicked.connect(self._open_history)
         row.addWidget(self._history_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
@@ -518,6 +516,10 @@ class Header(QWidget):
 
         self._restore_btn.setVisible(bool(available))
         self._fit_pro_pill()
+
+    def can_restore(self) -> bool:
+
+        return not self._restore_btn.isHidden()
 
     def open_checkpoints(self) -> bool:
 

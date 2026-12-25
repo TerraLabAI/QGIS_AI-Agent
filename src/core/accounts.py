@@ -24,7 +24,7 @@ import re
 import threading
 import time
 import urllib.request
-from urllib.parse import parse_qsl, quote, unquote, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlsplit, urlunsplit
 
 from qgis.core import (
     QgsApplication,
@@ -71,8 +71,6 @@ _transient: set[str] = set()
 
 
 
-
-
 ENABLED_SETTING = f"{GROUP}/connectedAccountsOn"
 ON_BY_DEFAULT: frozenset = frozenset({"arcgis"})
 
@@ -92,10 +90,6 @@ def enabled(provider: str = "") -> bool:
     if said:
         return said in ("1", "true", "yes", "on")
     return provider.split(":", 1)[0] in ON_BY_DEFAULT
-
-
-def any_enabled() -> bool:
-    return enabled() or any(enabled(key) for key in ON_BY_DEFAULT)
 
 
 def _host(url: str) -> str:
@@ -227,10 +221,6 @@ PROVIDERS = {
                    "token_page": "https://eodata-s3keysmanager.dataspace.copernicus.eu/", "keys": S3},  # nosec B105
 
 
-    "earthengine": {"label": "Earth Engine", "host": "earthengine.googleapis.com", "connector": "earthengine",
-                    "keys": OAUTH},
-
-
     "googledrive": {"label": "Google Drive", "host": "www.googleapis.com", "connector": "googledrive",
                     "keys": OAUTH, "own": True},
     "onedrive": {"label": "OneDrive and SharePoint", "host": "graph.microsoft.com", "connector": "onedrive",
@@ -246,7 +236,10 @@ _S3_OPTIONS = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", *_S3_ROUTE)
 _CLOUD_OPTIONS = ("AWS_NO_SIGN_REQUEST", "AZURE_STORAGE_ACCOUNT", "AZURE_STORAGE_ACCESS_KEY",
                   "AZURE_STORAGE_SAS_TOKEN", "AZURE_NO_SIGN_REQUEST", "GS_ACCESS_KEY_ID", "GS_SECRET_ACCESS_KEY",
                   "GS_NO_SIGN_REQUEST", "GS_OAUTH2_PRIVATE_KEY", "GS_OAUTH2_CLIENT_EMAIL", "GS_OAUTH2_SCOPE")
-_GDAL_OPTIONS = ("GDAL_HTTP_AUTH", "GDAL_HTTP_USERPWD", "GDAL_HTTP_HEADERS", *_S3_OPTIONS, *_CLOUD_OPTIONS)
+
+_REDIRECT_RULE = "CPL_VSIL_CURL_AUTHORIZATION_HEADER_ALLOWED_IF_REDIRECT"
+_GDAL_OPTIONS = ("GDAL_HTTP_AUTH", "GDAL_HTTP_USERPWD", "GDAL_HTTP_HEADERS", _REDIRECT_RULE, *_S3_OPTIONS,
+                 *_CLOUD_OPTIONS)
 
 _CLOUD_META = ("store", "bucket", "account", "endpoint", "region", "https", "secret", "vendor", "address")
 
@@ -281,8 +274,10 @@ def provider_of(url: str) -> str:
     if not str(url or "").strip().lower().startswith("https://"):
         return ""
     host = _host(url)
+
+    suffixes = [str(s).strip().lower().lstrip(".") for s in geodata_rules.rule("stac", "signed_suffixes") or ()]
     if host and (host in geodata_rules.rule("stac", "signed_hosts")
-                 or host.endswith(tuple(geodata_rules.rule("stac", "signed_suffixes")))):
+                 or any(s and (host == s or host.endswith("." + s)) for s in suffixes)):
         return "earthdata"
     return ""
 
@@ -595,8 +590,14 @@ def allow_gdal(url: str) -> bool:
         return True
     if not _origin(url) or (entry or {}).get("kind") not in (BASIC, HEADER):
         return False
+
+
+    parts = urlsplit(url)
+    if not parts.path and not parts.query:
+        url = urlunsplit(parts._replace(path="/"))
     prefixes = [f"/vsicurl/{url}", url]
     for prefix in prefixes:
+        gdal.SetPathSpecificOption(prefix, _REDIRECT_RULE, "NO")
         if method == "Basic":
             gdal.SetPathSpecificOption(prefix, "GDAL_HTTP_AUTH", "BASIC")
             gdal.SetPathSpecificOption(prefix, "GDAL_HTTP_USERPWD",
@@ -862,8 +863,18 @@ _SOURCE_SECRET_NAMES = ("password", "passwd", "pwd", "token", "access_token", "a
 _SOURCE_HINTS = ("pass", "pwd", "token", "key", "secret", "sig", "@")
 
 
+_SAVED_URIS_TTL_S = 60.0
 _saved_uris_cache: tuple[float, list[str]] = (0.0, [])
 _cached_layer_secrets: set[str] = set()
+_cached_layer_secrets_key: tuple[tuple[str, ...], float] | None = None
+
+
+def invalidate_saved_uris_cache() -> None:
+
+    global _saved_uris_cache, _cached_layer_secrets_key
+    with _lock:
+        _saved_uris_cache = (0.0, [])
+        _cached_layer_secrets_key = None
 
 
 def _processing_running() -> bool:
@@ -885,17 +896,21 @@ def _processing_running() -> bool:
         return False
 
 
-def _saved_connection_uris() -> list[str]:
+def _saved_connection_uris() -> tuple[float, list[str]]:
+
 
 
 
 
 
     global _saved_uris_cache
+    now = time.monotonic()
     with _lock:
-        fallback = list(_saved_uris_cache[1])
+        cached_at, fallback = _saved_uris_cache[0], list(_saved_uris_cache[1])
+    if cached_at > 0.0 and (now - cached_at) < _SAVED_URIS_TTL_S:
+        return cached_at, fallback
     if threading.current_thread() is not threading.main_thread() or _processing_running():
-        return fallback
+        return cached_at, fallback
     registry = QgsProviderRegistry.instance()
     uris = []
     for key in registry.providerList():
@@ -905,9 +920,10 @@ def _saved_connection_uris() -> list[str]:
         except Exception:  # noqa: BLE001
             connections = {}
         uris.extend(connection.uri() for connection in connections.values())
+    stamped = time.monotonic()
     with _lock:
-        _saved_uris_cache = (time.monotonic(), list(uris))
-    return uris
+        _saved_uris_cache = (stamped, list(uris))
+    return stamped, uris
 
 
 def _layer_secrets() -> set[str]:
@@ -915,20 +931,27 @@ def _layer_secrets() -> set[str]:
 
 
 
-    global _cached_layer_secrets
+    global _cached_layer_secrets, _cached_layer_secrets_key
     if threading.current_thread() is not threading.main_thread():
         with _lock:
             return set(_cached_layer_secrets)
     found: set[str] = set()
     names: set[str] = set()
     try:
-        sources = [layer.source() for layer in QgsProject.instance().mapLayers().values()]
+        layer_sources = [layer.source() for layer in QgsProject.instance().mapLayers().values()]
     except Exception:  # noqa: BLE001
-        sources = []
+        layer_sources = []
+    saved_stamp = 0.0
+    saved_sources: list[str] = []
     try:
-        sources += _saved_connection_uris()
+        saved_stamp, saved_sources = _saved_connection_uris()
     except Exception as exc:  # noqa: BLE001
         log_warning(f"Saved connections not read for hiding: {type(exc).__name__}")
+    cache_key = (tuple(layer_sources), saved_stamp)
+    with _lock:
+        if _cached_layer_secrets_key == cache_key:
+            return set(_cached_layer_secrets)
+    sources = layer_sources + saved_sources
     for source in sources:
         if not source or not any(hint in source.lower() for hint in _SOURCE_HINTS):
             continue
@@ -969,6 +992,7 @@ def _layer_secrets() -> set[str]:
     cleaned = {value.strip() for value in found if len(value.strip()) >= 8 and value.strip().lower() not in names}
     with _lock:
         _cached_layer_secrets = set(cleaned)
+        _cached_layer_secrets_key = cache_key
     return cleaned
 
 
@@ -1050,15 +1074,6 @@ def store_s3_keys(provider: str, access_key: str, secret_key: str, extra: dict |
     return store(f"https://{provider}/", S3, {"username": str(access_key or "").strip(),
                                               "password": str(secret_key or "").strip()},
                  PROVIDERS[provider]["label"], key=provider, extra=extra, via=via, facts=facts, renewal=renewal)
-
-
-def store_oauth(provider: str, refresh_token: str, account: str = "") -> str:
-
-    if (PROVIDERS.get(provider) or {}).get("keys") != OAUTH or not str(refresh_token or "").strip():
-        return ""
-    return store(f"https://{provider}/", OAUTH, {"username": str(account or provider),
-                                                 "password": str(refresh_token).strip()},
-                 PROVIDERS[provider]["label"], key=provider)
 
 
 def refresh_token(key: str, acting: bool = False) -> str:

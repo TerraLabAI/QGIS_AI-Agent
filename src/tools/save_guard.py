@@ -23,13 +23,13 @@ import re
 import time
 import zipfile
 
-from qgis.core import QgsAuxiliaryStorage, QgsProject
-from qgis.PyQt.QtCore import QCoreApplication, QDir, QEvent, QObject, QTimer
+from qgis.core import QgsAuxiliaryStorage, QgsProject, QgsVectorLayer
+from qgis.PyQt.QtCore import QCoreApplication, QDir, QEvent, QObject
 
-from ..core import policy, telemetry
+from ..core import policy, qgz_hold, telemetry
 from ..core import telemetry_events as ev
 from ..core.logger import log, log_warning
-from ..core.qt_compat import disconnect_quietly
+from ..core.qt_compat import disconnect_quietly, enum_member, one_shot, qt_deleted
 from ..core.zone_of_interest import ZONE_PROPERTY
 from .scratch_scan import scratch_layers
 
@@ -154,7 +154,8 @@ def temp_folder_ready(where: str) -> bool:
     project = QgsProject.instance()
     files = _project_temp_files(project)
     _note_held(files)
-    gone = [name for name in files if not os.path.exists(name)]
+
+    gone = [name for name in files if not os.path.lexists(name)]
     if not made and not gone:
         return False
     ok = True
@@ -162,7 +163,7 @@ def temp_folder_ready(where: str) -> bool:
     for name in made + gone:
         try:
             if name == path:
-                os.makedirs(path, exist_ok=True)
+                _own_folder(path)
                 continue
             source = _bring_back(name, project)
             sources[source] = sources.get(source, 0) + 1
@@ -235,12 +236,35 @@ def _open_descriptor(ident):
     return None
 
 
-def _write_whole(name: str, read) -> None:
-    from ..core.host_platform import retry_file_op
+def _own_folder(folder: str) -> None:
 
-    os.makedirs(os.path.dirname(name), exist_ok=True)
+
+
+
+
+
+    os.makedirs(folder, mode=policy.PRIVATE_DIR_MODE, exist_ok=True)
+    st = os.lstat(folder)
+    getuid = getattr(os, "getuid", None)
+    if not os.path.isdir(folder) or os.path.islink(folder) or (
+            getuid is not None and (st.st_uid != getuid() or st.st_mode & 0o002)):
+        raise OSError(f"{folder} is not this user's own folder")
+
+
+def _create_new(name: str):
+
+    flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+             | getattr(os, "O_NOFOLLOW", 0))
+    return os.fdopen(os.open(name, flags, 0o600), "wb")
+
+
+def _write_whole(name: str, read) -> None:
+    from ..core.host_platform import remove_quietly, retry_file_op
+
+    _own_folder(os.path.dirname(name))
     part = name + ".part"
-    with open(part, "wb") as out:
+    remove_quietly(part)
+    with _create_new(part) as out:
         while True:
             chunk = read()
             if not chunk:
@@ -331,8 +355,13 @@ def _empty_file(name: str) -> None:
                 return
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Style database not created, an empty file stands in ({name}): {exc}")
-    with open(name, "ab"):
+    _own_folder(os.path.dirname(name))
+    with _create_new(name):
         pass
+
+
+
+_SETTLE_LIMIT_S = 5.0
 
 
 class SaveGuard(QObject):
@@ -341,6 +370,9 @@ class SaveGuard(QObject):
     def __init__(self, iface, busy=None, keep_layers=None, writing=None):
         super().__init__()
         self._iface = iface
+        self._close_event = enum_member(QEvent, "Type", "Close")
+        self._save_events = tuple(enum_member(QEvent, "Type", name)
+                                  for name in ("Shortcut", "MouseButtonPress", "Show"))
         self._busy = busy or (lambda: False)
         self._keep_layers = keep_layers
         self._writing = writing or (lambda: 0)
@@ -350,8 +382,14 @@ class SaveGuard(QObject):
         self._blocker = None
         self._pending: dict | None = None
         self._quitting = False
-        self._restored = False
+        self._restored = self._restored_for_write = False
         self._bar_item = None
+        self._button = None
+        self._offered = set()
+        self._project = None
+        self._project_token = object()
+        self._settle_timer = one_shot(self, self._settle, 0)
+        self._quit_timer = one_shot(self, self._end_quit_turn, 0)
 
 
     def install(self) -> None:
@@ -376,7 +414,8 @@ class SaveGuard(QObject):
         if app is not None and hasattr(app, "applicationStateChanged"):
             app.applicationStateChanged.connect(self._on_app_state)
             self._app = app
-        project = QgsProject.instance()
+        self._project = project = QgsProject.instance()
+        project.cleared.connect(self._clear_project)
         project.writeProject.connect(self._on_write)
         project.readProject.connect(self._on_read)
         try:
@@ -407,18 +446,26 @@ class SaveGuard(QObject):
         if self._app is not None:
             disconnect_quietly(self._app, "applicationStateChanged", self._on_app_state)
             self._app = None
-        project = QgsProject.instance()
-        for signal, slot in ((project.writeProject, self._on_write), (project.readProject, self._on_read)):
-            try:
-                signal.disconnect(slot)
-            except (TypeError, RuntimeError):
-                pass
+        project, self._project = self._project, None
+        if not qt_deleted(project):
+            disconnect_quietly(project, "cleared", self._clear_project)
+            disconnect_quietly(project, "writeProject", self._on_write)
+            disconnect_quietly(project, "readProject", self._on_read)
         if self._blocker is not None:
             try:
                 self._iface.unregisterApplicationExitBlocker(self._blocker)
             except Exception:  # nosec B110
                 pass
             self._blocker = None
+        self._clear_project()
+
+    def _clear_project(self) -> None:
+        self._project_token = object()
+        self._settle_timer.stop()
+        self._quit_timer.stop()
+        self._pending = None
+        qgz_hold.end()
+        self._restored = self._restored_for_write = self._quitting = False
         self._drop_bar()
 
     def _watch(self, obj) -> None:
@@ -429,36 +476,33 @@ class SaveGuard(QObject):
 
     def eventFilter(self, obj, event):  # noqa: N802
         try:
-            from ..core.qt_compat import enum_member
-
             kind = event.type()
-            close_ev = enum_member(QEvent, "Type", "Close")
-            if kind == close_ev and obj is self._iface.mainWindow():
+            if kind == self._close_event and obj is self._iface.mainWindow():
                 self._quitting = True
-                self._restored = temp_folder_ready("quit") or self._restored
+                self._check_temp("quit")
 
-                QTimer.singleShot(0, self._end_quit_turn)
-            elif kind in (
-                enum_member(QEvent, "Type", "Shortcut"),
-                enum_member(QEvent, "Type", "MouseButtonPress"),
-                enum_member(QEvent, "Type", "Show"),
-            ):
+                self._quit_timer.start()
+            elif kind in self._save_events:
                 now = time.monotonic()
                 if now - getattr(self, "_last_temp_check", 0.0) >= 5.0:
                     self._last_temp_check = now
-                    self._restored = temp_folder_ready("save") or self._restored
+                    self._check_temp("save")
         except Exception:  # nosec B110
             pass
         return False
 
+    def _check_temp(self, where: str) -> None:
+        if temp_folder_ready(where):
+            self._restored = self._restored_for_write = True
+
     def _before_menu(self) -> None:
-        self._restored = temp_folder_ready("save") or self._restored
+        self._check_temp("save")
 
     def _on_app_state(self, state) -> None:
         from qgis.PyQt.QtCore import Qt
 
         if state == Qt.ApplicationState.ApplicationActive:
-            self._restored = temp_folder_ready("focus") or self._restored
+            self._check_temp("focus")
 
     def _end_quit_turn(self) -> None:
         self._quitting = False
@@ -468,30 +512,62 @@ class SaveGuard(QObject):
         name = project.fileName() or ""
         if _is_own_copy(name) or _gathered_sections(doc):
             return
-        self._restored = temp_folder_ready("write") or self._restored
+        self._check_temp("write")
+        qgz_hold.begin(name, _temp_path, keep=self._project.projectStorage() is None)
+        self._write_level = self.thread().loopLevel()
         if self._pending is None:
+            self._settle_timer.start(0)
 
 
+        previous = self._pending
+        busy = bool(self._busy())
+        extension = os.path.splitext(name)[1].lower().lstrip(".")
+        self._pending = {
+            "at": time.monotonic(), "during_run": busy, "while_quitting": self._quitting,
+            "format": (extension if extension in ("qgz", "qgs") else "other") if name else "none",
+            "restored": self._restored_for_write,
+            "offer_layers": previous["offer_layers"] if previous is not None else not busy and not self._quitting,
+        }
+        self._restored_for_write = False
 
+    def _save_over(self, error: bool) -> bool:
+        over = qgz_hold.over(error)
+        inside = self.thread().loopLevel() > self._write_level
+        if over is None:
+            return not inside
 
-            extension = os.path.splitext(name)[1].lower().lstrip(".")
-            self._pending = {"at": time.monotonic(), "during_run": bool(self._busy()),
-                             "while_quitting": self._quitting,
-                             "format": (extension if extension in ("qgz", "qgs") else "other") if name else "none"}
-            QTimer.singleShot(0, self._settle)
+        return over or (not inside and time.monotonic() - self._pending["at"] > _SETTLE_LIMIT_S)
 
     def _settle(self) -> None:
-        pending, self._pending = self._pending, None
-        if pending is None:
+        project = self._project
+        if self._pending is None or qt_deleted(project):
+            self._pending = None
+            qgz_hold.end()
             return
-        project = QgsProject.instance()
         error = project.error() or ""
+        if not self._save_over(bool(error)):
+            self._settle_timer.start(50)
+            return
+        pending, self._pending = self._pending, None
+        cut_short = qgz_hold.end(failed=bool(error)) and not error
+        if cut_short:
+            error = "The archive was cut short"
+            self._iface.messageBar().pushCritical(
+                tr("Project not saved"),
+                tr("QGIS could not write the whole file: the disk may be full. The file you saved before is back. "
+                   "Free some space, then save again."))
+        if qgz_hold.kept:
+            folder, qgz_hold.kept = qgz_hold.kept, ""
+            self._iface.messageBar().pushCritical(
+                tr("Project not saved"),
+                tr("The project's file is damaged or gone. What is left of the last save is in {folder}").format(
+                    folder=os.path.normpath(folder)))
         on_disk = project.fileName() if error and project.projectStorage() is None else ""
         temporary = self._temporary_layers()
         props = {
             "ok": not error, "error_code": error_code(error, on_disk), "during_run": pending["during_run"],
             "while_quitting": pending["while_quitting"], "format": pending["format"],
-            "temp_folder_restored": self._restored, "agent_temp_layers": len(temporary),
+            "temp_folder_restored": pending["restored"], "agent_temp_layers": len(temporary),
             "qgis_temp_layers": _in_qgis_temp(project),
             "duration_ms": int((time.monotonic() - pending["at"]) * 1000),
         }
@@ -508,7 +584,7 @@ class SaveGuard(QObject):
                    "Move them again, then save."))
         if error:
             log_warning(f"QGIS could not save the project: {error}")
-        elif temporary and not pending["during_run"] and not pending["while_quitting"]:
+        elif temporary and pending["offer_layers"]:
             self._name_temporary(temporary)
         elif not temporary:
 
@@ -520,28 +596,34 @@ class SaveGuard(QObject):
 
 
 
+        from ..core.snapshot_features import held_features
+
         memory, scratch = scratch_layers(QgsProject.instance())
         kept = []
         for layer in memory:
             if layer.customProperty(ZONE_PROPERTY) or layer.customProperty("skipMemoryLayersCheck"):
                 continue
-            if layer.featureCount() != 0:
+            if layer.featureCount() != 0 or (layer.subsetString() and held_features(layer) != 0):
                 kept.append(layer)
         return kept + list(scratch)
 
-    def _name_temporary(self, layers: list) -> None:
+    def _name_temporary(self, layers: list, failed=False) -> None:
         names = ", ".join(layer.name() for layer in layers[:3]) + ("..." if len(layers) > 3 else "")
         text = tr("{n} temporary layer(s) ({names}) are not on disk: they are lost when the project "
                   "closes.").format(n=len(layers), names=names)
+        if any(isinstance(layer, QgsVectorLayer) and layer.isEditable() for layer in layers):
+            text += " " + tr("Finish editing the layers you want to keep, then try again.")
         bar = self._iface.messageBar()
         try:
             from qgis.core import Qgis
             from qgis.PyQt.QtWidgets import QPushButton
 
             self._drop_bar()
-            item = bar.createMessage(tr("Project saved"), text)
+            item = bar.createMessage(tr("Temporary layers not kept") if failed else tr("Project saved"), text)
             if self._keep_layers is not None and not self._busy():
                 button = QPushButton(tr("Keep them in a file"))
+                self._button = button
+                self._offered = {layer.id() for layer in layers}
                 button.clicked.connect(self._keep)
                 item.layout().addWidget(button)
             self._bar_item = bar.pushWidget(item, Qgis.MessageLevel.Warning, 0)
@@ -550,17 +632,45 @@ class SaveGuard(QObject):
         log(f"Saved with temporary layers: {names}")
 
     def _keep(self) -> None:
-        self._drop_bar()
-        if self._keep_layers is None or self._busy():
+        if self._button is None or self.sender() is not self._button:
+            return
+        if self._busy():
             return
 
-        result = self._keep_layers(self._temporary_layers()) or {}
-        telemetry.track(ev.NOTICE_SHOWN, {"surface": "save_temp_bar", "kind": "info",
-                                          "action": "keep_failed" if result.get("_error") else "kept"})
-        if result.get("_error"):
-            self._iface.messageBar().pushWarning(tr("Temporary layers not kept"), str(result["_error"]))
+        offered = self._offered
+        self._drop_bar()
+        layers = [layer for layer in self._temporary_layers() if layer.id() in offered]
+        if not layers:
+            return
+        requested = {layer.id() for layer in layers}
+        token = self._project_token
+
+        def finished():
+            nonlocal token
+            if token is not self._project_token:
+                return
+            token = None
+
+            remaining = self._temporary_layers()
+            failed = any(layer.id() in requested for layer in remaining)
+            if failed:
+                self._name_temporary(remaining, failed=True)
+            elif any(not layer or not layer.isValid() for layer in map(self._project.mapLayer, requested)):
+                return
+            telemetry.track(ev.NOTICE_SHOWN, {"surface": "save_temp_bar", "kind": "info",
+                                              "action": "keep_failed" if failed else "kept"})
+
+        try:
+            queued = self._keep_layers(layers, finished)
+        except Exception as exc:  # noqa: BLE001
+            log_warning(f"Temporary layers not queued: {exc}")
+            queued = False
+        if not queued:
+            finished()
 
     def _drop_bar(self) -> None:
+        self._button = None
+        self._offered = set()
         item, self._bar_item = self._bar_item, None
         if item is not None:
             try:
@@ -572,7 +682,7 @@ class SaveGuard(QObject):
     def allow_exit(self) -> bool:
 
 
-        self._restored = temp_folder_ready("quit") or self._restored
+        self._check_temp("quit")
         busy = bool(self._busy())
         decision = "quit"
         if busy:
@@ -605,6 +715,7 @@ class SaveGuard(QObject):
 
 
     def _on_read(self, _doc=None) -> None:
+        self._clear_project()
         project = QgsProject.instance()
         forget_held()
         _note_held(_project_temp_files(project))

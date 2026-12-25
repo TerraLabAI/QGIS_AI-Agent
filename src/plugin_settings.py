@@ -99,9 +99,16 @@ def open_settings_dialog(plugin, page: str = ""):
         else:
             connected_repaint = repaint_plan
     if account is not None:
+        def failed(message, code):
+            dialog.set_account_info({"error": message, "error_code": code})
+
+        account.paired.connect(dialog.reload_account)
+        account.signed_out.connect(dialog.reload_account)
+        account.session_expired.connect(dialog.reload_account)
         account.account_loaded.connect(dialog.set_account_info)
-        account.account_failed.connect(
-            lambda message, code: dialog.set_account_info({"error": message, "error_code": code}))
+        account.account_failed.connect(failed)
+        account.usage_refreshed.connect(dialog.refresh_plan)
+        dialog.usage_details_requested.connect(lambda: account.open_dashboard("plugin_settings_usage"))
         dialog.refresh_requested.connect(account.fetch_account_async)
 
         dialog.sign_out_requested.connect(lambda: plugin.controller._on_sign_out("settings"))
@@ -119,12 +126,11 @@ def open_settings_dialog(plugin, page: str = ""):
         if connected_repaint is not None:
             disconnect_quietly(session, "session_started", connected_repaint)
         if account is not None:
-            for signal, slot in ((account.account_loaded, dialog.set_account_info),):
-                try:
-                    signal.disconnect(slot)
-                except (TypeError, RuntimeError):
-                    pass
-            disconnect_quietly(account, "account_failed")
+            for name in ("paired", "signed_out", "session_expired"):
+                disconnect_quietly(account, name, dialog.reload_account)
+            disconnect_quietly(account, "account_loaded", dialog.set_account_info)
+            disconnect_quietly(account, "account_failed", failed)
+            disconnect_quietly(account, "usage_refreshed", dialog.refresh_plan)
         dialog.deleteLater()
 
 
@@ -143,17 +149,18 @@ def export_chat_from_settings(plugin, dialog) -> None:
 def open_plans_from_settings(plugin, dialog) -> None:
 
 
+    surface = "settings_" + getattr(dialog, "upgrade_surface", "account")
+
     def report(link: str) -> None:
         telemetry.track(ev.SUBSCRIBE_LINK_CLICKED,
-                        {"source": "settings", "where": "settings", "checkout_link": link,
+                        {"source": "settings", "where": surface, "checkout_link": link,
                          "offer": get_pro_offer()})
 
     account = plugin.controller.account if plugin.controller is not None else None
     if account is not None:
 
-        account.open_plans("plugin_settings", on_outcome=report,
-                           trial_surface=f"settings_{getattr(dialog, 'upgrade_surface', 'account')}"
-                           if getattr(dialog, "trial_offered", False) else "")
+        account.open_plans(f"plugin_{surface}", on_outcome=report,
+                           trial_surface=surface if getattr(dialog, "trial_offered", False) else "")
         return
     report("fallback")
     open_external_url(get_pricing_url(), parent=dialog)

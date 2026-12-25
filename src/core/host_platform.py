@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import sys
@@ -25,6 +26,53 @@ _FILE_OP_PAUSES_S = (0.05, 0.1, 0.2, 0.3, 0.5, 0.85)
 
 
 _TRANSIENT_WINERRORS = frozenset((5, 32, 33, 145, 1224))
+
+
+def is_remote_or_device(path: str) -> bool:
+
+
+
+
+    return str(path or "").lstrip()[:2].replace("/", "\\") == "\\\\"
+
+
+@functools.lru_cache(maxsize=1)
+def _drive_type():
+
+    import ctypes
+
+    query = ctypes.WinDLL("kernel32", use_last_error=True).GetDriveTypeW
+    query.argtypes = [ctypes.c_wchar_p]
+    query.restype = ctypes.c_uint
+    return query
+
+
+def is_mapped_drive(path: str) -> bool:
+
+
+
+
+
+
+    if sys.platform != "win32":
+        return False
+    root = os.path.splitdrive(path)[0]
+    if not root or root.startswith(("\\\\", "//")):
+        return False
+    try:
+        return _drive_type()(root + "\\") == 4
+    except Exception:
+        return False
+
+
+def is_remote_path(path: str) -> bool:
+
+    return is_remote_or_device(path) or is_mapped_drive(path)
+
+
+def is_remote_target(path: str) -> bool:
+
+    return is_remote_or_device(path) or is_remote_path(os.path.abspath(path))
 
 
 def _is_transient(exc: OSError) -> bool:
@@ -174,7 +222,8 @@ def retry_file_op(op, *args):
     return op(*args)
 
 
-_LEADING_WINDOWS_VAR = re.compile(r"^%[A-Za-z_][A-Za-z0-9_()]*%(?:[\\/]|$)")
+_LEADING_WINDOWS_VAR = re.compile(r"^%([A-Za-z_][A-Za-z0-9_()]*)%(?=[\\/]|$)")
+_ABSOLUTE_FOLDER_RE = re.compile(r"^(?:[A-Za-z]:(?:[\\/]|$)|\\\\[^\\/])")
 
 
 def expand_leading_env(text: str) -> str:
@@ -183,9 +232,19 @@ def expand_leading_env(text: str) -> str:
 
 
 
-    if IS_WINDOWS and isinstance(text, str) and _LEADING_WINDOWS_VAR.match(text):
-        return os.path.expandvars(text)
-    return text
+
+
+    if not (IS_WINDOWS and isinstance(text, str)):
+        return text
+    match = _LEADING_WINDOWS_VAR.match(text)
+    if match is None:
+        return text
+    value = os.environ.get(match.group(1), "")
+    if re.match(r"^[\\/][^\\/]", value):
+        value = os.environ.get("SYSTEMDRIVE", "C:") + value
+    if not _ABSOLUTE_FOLDER_RE.match(value) or "://" in value:
+        return text
+    return value + text[match.end():]
 
 
 def _home_patterns(home: str) -> tuple:
@@ -320,6 +379,10 @@ def resolved(path: str) -> str:
         return os.path.abspath(path)
 
 
+
+CLOSED_WITH_A_LAYER: list = []
+
+
 def release_pooled_handles(layer, rasters: bool = False) -> None:
 
 
@@ -335,6 +398,8 @@ def release_pooled_handles(layer, rasters: bool = False) -> None:
 
     if not IS_WINDOWS:
         return
+    for close in CLOSED_WITH_A_LAYER:
+        close()
     try:
         if layer.providerType() not in (("ogr", "gdal") if rasters else ("ogr",)):
             return

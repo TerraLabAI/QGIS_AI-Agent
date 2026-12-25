@@ -9,13 +9,13 @@
 
 from __future__ import annotations
 
-from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QCoreApplication, QObject, Qt
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from ..api.account import GenericRequestTask, stored_auth_header
 from ..api.terralab_client import TerraLabClient
 from ..core import telemetry
+from ..core.task_start import add_task
 from .confirm_dialog import ask_confirm
 from .font_scale import scale_px_length, scale_qss_font_px
 from .select_menu import SelectBox
@@ -89,7 +89,7 @@ class RetentionRow(QObject):
         task.succeeded.connect(ok)
         task.failed.connect(fail)
         self._task = task
-        QgsApplication.taskManager().addTask(task)
+        add_task(task)
 
     def _hide(self) -> None:
         try:

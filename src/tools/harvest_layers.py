@@ -50,10 +50,11 @@ from ._compat import (
     SHADER_EXACT,
     SHADER_INTERPOLATED,
 )
-from ._layers import layer_not_found, resolve_layer, source_gone_error
+from ._layers import layer_not_found, resolve_layer, source_gone_error, unreadable_error
 from .colour_text import hex_from_qcolor, qcolor_from_text
 from .elevation_style import degrees_z_factor, min_max_origin
-from .layer_lookup import _field_not_found_error, require_raster, require_vector
+from .flat_ramp import classify_flat
+from .layer_lookup import _field_not_found_error, cached_where_direct_kills, require_raster, require_vector
 from .processing_crs_checks import crs_plausibility
 from .style_defaults import long_tail_cut, paletted_renderer, raster_codes
 
@@ -153,6 +154,7 @@ def register_harvest_layers_tools(registry: ToolRegistry):
             "required": ["layer_name", "path"],
         },
         handler=_apply_style_qml,
+        always_confirm=_style_runs_code,
     ))
 
     registry.register(Tool(
@@ -363,7 +365,9 @@ def _layer(name: str):
 
 
 def _expand(path: str) -> str:
-    return os.path.normpath(os.path.abspath(os.path.expanduser(os.path.expandvars(path))))
+    from ..core.security import expand_path
+
+    return expand_path(path)
 
 
 def _refresh(layer):
@@ -736,7 +740,8 @@ def _build_pseudocolor(job: dict) -> tuple:
     if error:
         return None, None, error
     colour_function = QgsColorRampShader(lo, hi, ramp, interpolation, classification)
-    colour_function.classifyColorRamp(classes, band, QgsRectangle(), provider)
+    if not classify_flat(colour_function):
+        colour_function.classifyColorRamp(classes, band, QgsRectangle(), provider)
     raster_shader = QgsRasterShader()
     raster_shader.setRasterShaderFunction(colour_function)
     renderer = QgsSingleBandPseudoColorRenderer(provider, band, raster_shader)
@@ -872,6 +877,41 @@ def _long_tail(layer, band: int, lo: float, hi: float, notes: dict) -> tuple:
 
 _PROVIDER_LOADED = "Loaded from Provider"
 _QGIS_PROVIDER_LOADED = ("QObject", _PROVIDER_LOADED)
+
+
+
+_STYLE_SCAN_MAX_BYTES = 8 * 1024 * 1024
+_STYLE_VERDICTS: dict = {}
+
+
+def _style_runs_code(args: dict) -> bool:
+
+
+
+
+    from ..core import security
+
+    path = _expand(str(args.get("path") or ""))
+    if security.refused_share(path) or security._is_style_undo_file(path):
+        return False
+    try:
+        stat = os.stat(path)
+        key = (path, stat.st_mtime_ns, stat.st_size)
+        if key in _STYLE_VERDICTS:
+            return _STYLE_VERDICTS[key]
+        if stat.st_size > _STYLE_SCAN_MAX_BYTES:
+            return True
+        with open(path, "rb") as handle:
+            data = handle.read()
+    except OSError:
+        return False
+    from .hub_tools import layer_definition_code
+
+
+    if len(_STYLE_VERDICTS) >= 32:
+        _STYLE_VERDICTS.clear()
+    _STYLE_VERDICTS[key] = bool(layer_definition_code(data))
+    return _STYLE_VERDICTS[key]
 
 
 def _apply_style_qml(args: dict) -> dict:
@@ -1504,7 +1544,7 @@ def _join_spec(join, join_field: str, target_field: str, prefix):
 
     join_count = layer_order.feature_count_of(join)
     spec.setUsingMemoryCache(join_count is not None and join_count <= 50_000)
-    return spec
+    return cached_where_direct_kills(spec)
 
 
 def _add_table_join(args: dict) -> dict:
@@ -1645,6 +1685,9 @@ def _duplicate_layer(args: dict) -> dict:
         return error
     if layer_order.source_gone(layer):
         return source_gone_error(layer)
+    unreadable = unreadable_error(layer)
+    if unreadable is not None:
+        return unreadable
     if isinstance(layer, QgsVectorLayer):
 
 

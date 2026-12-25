@@ -38,6 +38,8 @@ _VSI = re.compile(r"^/(vsi[a-z0-9_]+)/")
 _CLOUD_URL = re.compile(r"^(s3|gs|gcs|az|abfss?|wasbs?|oss|swift)://", re.IGNORECASE)
 _DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
 
+_HTTP_HEADER = re.compile(r"""\s*http-header:([^=\s]+)=(?:'(?:[^'\\]|\\.)*'|\S*)""")
+
 _DRIVER = re.compile(r'^([A-Za-z][A-Za-z0-9_]+):(?:"([^"]*)"(.*)|(.*))$', re.DOTALL)
 
 
@@ -69,11 +71,13 @@ def _file_name(path: str) -> str:
 
 def _url(text: str) -> str:
 
+
+
     from qgis.PyQt.QtCore import QUrl, QUrlQuery
 
     url = QUrl(text)
     if not url.isValid() or not url.host():
-        return text
+        return _unparsed_url(text)
     url = url.adjusted(QUrl.UrlFormattingOption.RemoveUserInfo)
     if url.host().lower() in _KEY_IN_PATH_HOSTS:
         segments = url.path().split("/")
@@ -84,13 +88,27 @@ def _url(text: str) -> str:
         query = QUrlQuery(url)
         kept = QUrlQuery()
         for name, value in query.queryItems(QUrl.ComponentFormattingOption.FullyDecoded):
-            if not _secret(name) and not _signed_token(name, url.path()):
+            if _signed_token(name, url.path()):
+                return url.host()
+            if not _secret(name):
                 kept.addQueryItem(name, plain_source(value) if "://" in value else value)
         url.setQuery(kept)
 
     url.setFragment(None)
 
     return url.toString().replace("%7B", "{").replace("%7D", "}")
+
+
+def _unparsed_url(text: str) -> str:
+
+
+    head, _mark, query = text.split("#", 1)[0].partition("?")
+    scheme, sep, rest = head.partition("://")
+    if sep:
+        authority, slash, path = rest.partition("/")
+        head = scheme + sep + authority.rpartition("@")[2] + slash + path
+    query = _plain_query(query) if query else ""
+    return head + ("?" + query if query else "")
 
 
 def _vsi(name: str, rest: str) -> str:
@@ -124,7 +142,8 @@ def _qgis_source(text: str) -> str:
             if not _secret(name):
                 for value in values:
                     uri.setParam(name, plain_source(value))
-        return uri.uri(False).strip()
+
+        return _HTTP_HEADER.sub(lambda m: "" if _secret(m.group(1)) else m.group(0), uri.uri(False)).strip()
     return _plain_query(text)
 
 
@@ -156,6 +175,7 @@ def _plain_query(text: str, encoded: bool = False) -> str:
 
 
 def plain_source(text) -> str:
+
 
 
 

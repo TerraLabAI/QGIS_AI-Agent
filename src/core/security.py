@@ -43,8 +43,10 @@ import threading
 import time
 import unicodedata
 import urllib.parse
+import zipfile
+import zlib
 
-from .host_platform import IS_WINDOWS, resolved
+from .host_platform import IS_WINDOWS, expand_leading_env, resolved
 from .policy import AGENT_CACHE_DIR, AGENT_EXPORT_DIR, AGENT_HOME, AGENT_ROOT, AGENT_TMP_DIR
 from .security_urls import remember_user_hosts, vouched_hosts_for
 from .serialization import CodedText
@@ -215,8 +217,12 @@ _output_root = ""
 
 def expand_path(path: str) -> str:
 
+
+
+
+
     try:
-        return os.path.normpath(os.path.abspath(os.path.expandvars(os.path.expanduser(path or ""))))
+        return os.path.normpath(os.path.abspath(expand_leading_env(os.path.expanduser(path or ""))))
     except Exception:
         return path
 
@@ -650,6 +656,10 @@ def _read_layer_folders() -> list[str]:
     paths: list[str] = []
     for layer in project.mapLayers().values():
         try:
+            if not layer.isValid():
+
+
+                continue
             path = str(registry.decodeUri(layer.providerType(), layer.source()).get("path") or "")
         except (AttributeError, RuntimeError, TypeError):
             continue
@@ -1090,25 +1100,55 @@ def _ascii_grid(path: str) -> bool:
 
     if not path.lower().endswith(".asc"):
         return False
+    member = ""
     try:
+        if not os.path.lexists(path):
+
+            path, member = _zip_member(path)
+            if not member:
+                return False
         info = os.stat(path)
 
 
         if not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & _NOT_LOCAL_ATTRIBUTES:
             return False
-        with open(path, "rb") as fh:
-            head = fh.read(64).lstrip().lower()
-    except OSError:
+        if member:
+            with zipfile.ZipFile(path) as archive, archive.open(member) as fh:
+                head = fh.read(64)
+        else:
+            with open(path, "rb") as fh:
+                head = fh.read(64)
+    except (OSError, KeyError, ValueError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error):
         return False
-    return head.startswith(_ASCII_GRID_HEADER)
+    return head.lstrip().lower().startswith(_ASCII_GRID_HEADER)
 
 
-def _read_denied(path: str, roots: list[str]) -> str | None:
+def _zip_member(path: str) -> tuple[str, str]:
+
+    text = path.replace("\\", "/")
+    at = text.lower().find(".zip/")
+    return (path[:at + 4], text[at + 5:].lstrip("/")) if at > 0 else ("", "")
+
+
+def _not_there_yet(path: str) -> bool:
+
+
+    if os.path.lexists(path):
+        return False
+    parent = os.path.dirname(path)
+    while parent and not os.path.lexists(parent) and os.path.dirname(parent) != parent:
+        parent = os.path.dirname(parent)
+    return os.path.isdir(parent)
+
+
+def _read_denied(path: str, roots: list[str], new: bool = False) -> str | None:
+
 
     if path_is_under(path, PLUGIN_RESOURCES):
         return None
     name = os.path.basename(path)
-    if _SECRET_NAME_RE.match(name) and not _ascii_grid(path):
+    if (_SECRET_NAME_RE.match(name) and not _ascii_grid(path)
+            and not (new and name.lower().endswith(".asc") and _not_there_yet(path))):
         return f"'{name}' looks like a credential file; the agent never reads it."
     for root in _DENY_READ_DIRS + _WINDOWS_CREDENTIAL_DIRS:
         if path_is_under(path, root):
@@ -1172,7 +1212,9 @@ def _write_root_ok(candidates, roots: list[str]) -> bool:
 _VSI_REMOTE = ("/vsicurl/", "/vsicurl_streaming/", "/vsis3/", "/vsis3_streaming/", "/vsigs/", "/vsigs_streaming/",
                "/vsiaz/", "/vsiaz_streaming/", "/vsiadls/", "/vsioss/", "/vsioss_streaming/", "/vsiswift/",
                "/vsiswift_streaming/", "/vsihdfs/", "/vsiwebhdfs/")
-_VSI_ARCHIVE = ("/vsizip/", "/vsitar/", "/vsigzip/", "/vsi7z/", "/vsirar/", "/vsisparse/", "/vsicrypt/")
+
+
+_VSI_ARCHIVE = ("/vsizip/", "/vsitar/", "/vsigzip/", "/vsi7z/", "/vsirar/", "/vsicrypt/")
 _VSI_MEMORY = ("/vsimem/",)
 _VSI_REFUSED = ("/vsistdin/", "/vsistdout/", "/vsistdin?", "/vsistdout?")
 
@@ -1200,6 +1242,10 @@ def unwrap_vsi(path: str) -> tuple[str, str]:
             query = urllib.parse.parse_qs(text.split("?", 1)[1])
             return "remote", (query.get("url") or [""])[0]
         if lowered.startswith(_VSI_MEMORY):
+
+
+            if ".." in re.split(r"[\\/]", text):
+                return "unknown", text
             return "memory", text
         if lowered.startswith("/vsisubfile/"):
 
@@ -1220,13 +1266,16 @@ def unwrap_vsi(path: str) -> tuple[str, str]:
 def _is_remote_share(path: str) -> bool:
 
 
+
     text = path.strip()
     head = text[:2].replace("/", "\\")
     if head != "\\\\" or len(text) < 3:
         return False
     if text[:2] == "//" and not IS_WINDOWS:
         return False
-    return text[2] not in "\\/"
+
+
+    return IS_WINDOWS or text[2] not in "\\/"
 
 
 def _in_own_share_folder(path: str) -> bool:
@@ -1511,6 +1560,12 @@ def validate_path(path: str, write: bool = False, overwrite: bool | None = None,
 
     if refused_share(expanded):
         return CodedText("The expanded path is a network share.", "network_share_refused")
+    lead = expand_leading_env(path)
+    if os.path.expandvars(lead) != lead:
+
+
+        return CodedText(f"{path} names an environment variable, which the agent does not expand. "
+                         "Write the folder out in full.", "path_variable", path=path)
     if IS_WINDOWS:
         reason = windows_path_problem(path) or windows_path_problem(expanded, shown=path)
         if reason:
@@ -1537,7 +1592,7 @@ def validate_path(path: str, write: bool = False, overwrite: bool | None = None,
         return None
     roots = _explicit_roots()
     for candidate in dict.fromkeys((expanded, real)):
-        reason = _read_denied(candidate, roots)
+        reason = _read_denied(candidate, roots, new=write)
         if reason:
             return reason
     if not write:
@@ -1609,9 +1664,9 @@ def remember_user_text(text: str, offered: bool = False) -> None:
 
 
 
-    remember_user_hosts(text)
     if offered:
         return
+    remember_user_hosts(text)
     for path in typed_paths(text):
         if _is_remote_share(path) or _names_folder(path) or _norm(path) in _offered_files:
             continue

@@ -393,24 +393,6 @@ class SettingGroup(QFrame):
                 widget.deleteLater()
 
 
-class SectionCard(QFrame):
-
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("settingsGroup")
-        self.setStyleSheet(GROUP_QSS)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        self._col = QVBoxLayout(self)
-        self._col.setContentsMargins(CARD_PADDING, SPACE_CARD, CARD_PADDING, SPACE_CARD)
-        self._col.setSpacing(SPACE_CARD)
-
-    def add(self, widget: QWidget) -> QWidget:
-        widget.setParent(self)
-        self._col.addWidget(widget)
-        return widget
-
-
 class Segmented(QFrame):
 
 

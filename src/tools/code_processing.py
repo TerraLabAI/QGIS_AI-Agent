@@ -43,6 +43,7 @@ from qgis.core import (
     QgsApplication,
     QgsFeedback,
     QgsMapLayer,
+    QgsProcessingAlgorithm,
     QgsProcessingAlgRunnerTask,
     QgsProcessingException,
     QgsProcessingFeedback,
@@ -56,9 +57,11 @@ from qgis.PyQt.QtCore import QCoreApplication, QEventLoop, QObject, Qt, QTimer, 
 from qgis.PyQt.QtWidgets import QDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout
 
 from ..core import background
-from ..core.layer_release import PROCESSING_TASKS, let_go, watch_removals
+from ..core.i18n import layout_direction
+from ..core.layer_release import PROCESSING_TASKS, in_turn, let_go, on_proc_terminated, watch_removals
 from ..core.qt_compat import disconnect_quietly, enum_member, task_flags
-from . import code_clock, code_runtime
+from ..core.task_start import add_task
+from . import code_clock, code_runtime, processing_own_project
 
 
 QUIET_MS = 1000
@@ -168,12 +171,21 @@ def threaded(real_run):
             alg = QgsApplication.processingRegistry().createAlgorithmById(algorithm)
         known = alg or (QgsApplication.processingRegistry().algorithmById(algorithm)
                         if isinstance(algorithm, str) and isinstance(parameters, dict) else None)
+        if isinstance(algorithm, QgsProcessingAlgorithm) and isinstance(parameters, dict):
+            known = algorithm
         if known is not None:
-            from .processing_guards import crash_refusal
+            from .processing_guards import crash_refusal, without_empty_geometries
 
             refusal = crash_refusal(known, parameters)
             if refusal:
                 raise QgsProcessingException(refusal)
+            read = without_empty_geometries(known.id(), parameters)
+            if read is not parameters:
+                parameters = read
+                if args:
+                    args = (read, *args[1:])
+                else:
+                    kwargs = {**kwargs, "parameters": read}
         if alg is None or not _threadable(alg):
             return real_run(algorithm, *args, **kwargs)
         return _run_in_task(alg, parameters, context)
@@ -239,12 +251,15 @@ def _run_in_task(alg, parameters: dict, call_context) -> dict:
     from processing.core.Processing import Processing
     from processing.tools import dataobjects
 
+    from .processing_destinations import files_written
+
     feedback = _Feedback()
     context = dataobjects.createContext(feedback)
     ok, message = alg.checkParameterValues(parameters, context)
     if not ok:
         raise QgsProcessingException(Processing.tr("Unable to execute algorithm\n{0}").format(message))
-    task = QgsProcessingAlgRunnerTask(alg, parameters, context, feedback, task_flags(QgsTask, True))
+    given, lent = processing_own_project.lend(alg, parameters, context)
+    task = QgsProcessingAlgRunnerTask(alg, given, context, feedback, task_flags(QgsTask, True))
     if task.isCanceled():
 
         raise QgsProcessingException(feedback.errors[-1] if feedback.errors
@@ -252,20 +267,32 @@ def _run_in_task(alg, parameters: dict, call_context) -> dict:
     wait = Wait(task, call_context.run_id, call_context.stop)
 
 
-    task.executed.connect(lambda done, results, w=wait, keep=(context, feedback): w.finished(done, results))
+    task.executed.connect(lambda done, results, w=wait, keep=(context, feedback, lent): w.finished(done, results))
     task.taskTerminated.connect(lambda w=wait: w.finished(False, {}))
 
 
     readers_key = "code-" + uuid.uuid4().hex[:12]
-    entry = {"status": "running", "algorithm": alg.id(), "task": task, "parameters": dict(parameters)}
+    entry = {"status": "running", "algorithm": alg.id(), "task": task, "parameters": dict(parameters),
+             "writes": frozenset(files_written(alg, parameters))}
+
+    def begin() -> None:
+        queued = 0
+        try:
+            queued = add_task(task)
+        finally:
+            if queued == 0:
+                wait.finished(False, {})
 
     def start() -> None:
         PROCESSING_TASKS[readers_key] = entry
         watch_removals()
-        QgsApplication.taskManager().addTask(task)
+        in_turn(readers_key, begin)
 
     def settle() -> None:
         PROCESSING_TASKS.pop(readers_key, None)
+        if wait.done:
+            processing_own_project.take_back(lent)
+            on_proc_terminated(readers_key)
         let_go(entry)
 
     wait_under_window(wait, alg.displayName(), feedback, start, settle)
@@ -296,6 +323,7 @@ def wait_under_window(wait: Wait, name: str, feedback, start, settle=None) -> No
             QEventLoop.exec(quiet, enum_member(QEventLoop, "ProcessEventsFlag", "ExcludeUserInputEvents"))
         if not wait.done:
             _window(wait, name, feedback)
+        if not wait.done:
             wait.loop = QEventLoop()
             QEventLoop.exec(wait.loop)
     finally:
@@ -325,6 +353,7 @@ class _Window(QDialog):
 
     def __init__(self, wait: Wait, name: str, parent):
         super().__init__(parent)
+        self.setLayoutDirection(layout_direction())
         self._wait = wait
         self.setObjectName(WINDOW_NAME)
         self.setWindowTitle(tr("AI Agent"))

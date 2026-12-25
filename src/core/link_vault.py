@@ -38,8 +38,34 @@ SHARE_HOSTS = SECRET_HOSTS + ("dropbox.com", "drive.google.com", "docs.google.co
 HANDLE_RE = re.compile(r"\blink:[0-9a-f]{8}\b")
 
 
-_HANDLE_VALUE_RE = re.compile(r"(?:/vsi[a-z0-9_]+/)*(link:[0-9a-f]{8})|(?:.*&)?url=(link:[0-9a-f]{8})(?:&.*)?",
-                              re.DOTALL)
+_HANDLE_PATH_RE = re.compile(r"(?:/vsi[a-z0-9_]+/)*link:[0-9a-f]{8}")
+
+_URI_KEY_RE = re.compile(r"[A-Za-z][\w.:-]*")
+
+_URI_VALUE_BAD_RE = re.compile(r"://|link:|[\x00-\x1f\"'`\\]")
+
+
+def _handle_value(text: str) -> bool:
+
+
+
+    if _HANDLE_PATH_RE.fullmatch(text):
+        return True
+    pairs = text.split("&")
+    urls = [pair for pair in pairs if pair.startswith("url=")]
+    if len(urls) != 1 or not HANDLE_RE.fullmatch(urls[0][4:]):
+        return False
+    for pair in pairs:
+        if pair is urls[0]:
+            continue
+        key, _, value = pair.partition("=")
+        if key.lower() in ("referer", "http-header:referer"):
+            value = value.replace("://", "", 1)
+        if not _URI_KEY_RE.fullmatch(key) or _URI_VALUE_BAD_RE.search(value):
+            return False
+    return True
+
+
 
 _URL_RE = re.compile(r"(?:https?://|(?<![\w.@/-])(?:www\.|(?:[\w-]+\.)+sharepoint\.com/|1drv\.ms/|"
                      r"onedrive\.live\.com/))[^\s<>\"'`]+", re.IGNORECASE)
@@ -313,7 +339,7 @@ def resolve(thread_id: str, value):
         if isinstance(item, str):
             if "link:" not in item:
                 return item
-            if HANDLE_RE.search(item) and not _HANDLE_VALUE_RE.fullmatch(item.strip()):
+            if HANDLE_RE.search(item) and not _handle_value(item.strip()):
                 embedded.extend(HANDLE_RE.findall(item))
                 return item
 

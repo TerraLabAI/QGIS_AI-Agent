@@ -19,7 +19,7 @@ import re
 import unicodedata
 from urllib.parse import quote
 
-from qgis.core import QgsFeatureRequest, QgsProject, QgsVectorLayer
+from qgis.core import QgsCoordinateReferenceSystem, QgsFeatureRequest, QgsProject, QgsVectorLayer
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QUrl
 
@@ -37,7 +37,10 @@ _DECIMAL_COMMA = re.compile(r"^-?\d+,\d+$")
 
 
 def _norm(name: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", name.strip().lower())
+
+
+    kept = unicodedata.normalize("NFC", name).lower()
+    return "".join(c for c in kept if c.isdecimal() or (c.isalpha() and c not in "ºª"))
 
 
 
@@ -181,6 +184,31 @@ def _column_names(kind: str) -> list:
     return ((tuning.service_doc("vocab_rules") or {}).get("csv_columns") or {}).get(kind) or []
 
 
+_EPSG_CELL = re.compile(r"(?:EPSG:)?(\d{4,6})", re.IGNORECASE)
+
+
+def _crs_in_column(path: str, header: list, body: list, delimiter: str, projected: bool):
+
+
+    index = next((i for i, h in enumerate(header) if _norm(h).startswith("epsg")), None)
+    codes = {r[index].strip() for r in body if index < len(r)} if index is not None else set()
+    code = _EPSG_CELL.fullmatch(codes.pop()) if len(codes) == 1 else None
+    if not code:
+        return None
+    with open(path, "rb") as fh:
+        fh.seek(max(0, os.path.getsize(path) - 16384))
+        tail = fh.read().decode("latin-1").splitlines()[1:]
+    try:
+        last = [_EPSG_CELL.fullmatch(r[index].strip()) for r in csv.reader(tail, delimiter=delimiter)
+                if len(r) == len(header)]
+    except csv.Error:
+        return None
+    if any(cell and cell.group(1) != code.group(1) for cell in last):
+        return None
+    found = QgsCoordinateReferenceSystem(f"EPSG:{code.group(1)}")
+    return (found.authid(), header[index]) if found.isValid() and found.isGeographic() != projected else None
+
+
 def _delimiter(sample: str) -> str:
 
 
@@ -237,7 +265,9 @@ def sniff(path: str, encoding: str = "") -> dict:
         width = max(len(r) for r in rows)
         header, body = [f"field_{i + 1}" for i in range(width)], rows
     else:
-        header, body = (rows[0] if rows else []), rows[1:]
+
+
+        header, body = ([h.strip() for h in rows[0]] if rows else []), rows[1:]
     keys = {_norm(h): h for h in header}
     words = [(h, _words(h)) for h in header]
     lat = _column(keys, words, "lat")
@@ -272,7 +302,11 @@ def sniff(path: str, encoding: str = "") -> dict:
         i_wkt = header.index(wkt)
         kinds = list(dict.fromkeys(_WKT_TYPE.match(r[i_wkt]).group(1).upper() for r in body
                                    if i_wkt < len(r) and _WKT_TYPE.match(r[i_wkt])))
+    crs_column = None
+    if lat and lon and box and not headerless:
+        crs_column = _crs_in_column(path, header, body, delimiter, projected)
     return {"delimiter": delimiter, "header": header, "headerless": headerless, "rows": len(body),
+            "crs_column": crs_column,
             "lat": lat, "lon": lon, "wkt": wkt, "wkt_types": kinds, "decimal": decimal, "projected": projected,
             "encoding": encoding, "encoding_from": read_how, "box": box,
             "mixed_line_endings": _mixed_line_endings(sample),
@@ -422,7 +456,7 @@ def build_uri(path: str, info: dict, crs: str | None = None) -> tuple[str, str]:
     else:
         params.append("geomType=none")
     if geometry != "none":
-        params.append("crs=" + (crs or "EPSG:4326"))
+        params.append("crs=" + (crs or (info.get("crs_column") or ("EPSG:4326",))[0]))
 
 
     file_url = bytes(QUrl.fromLocalFile(os.path.abspath(path)).toEncoded()).decode("ascii")
@@ -641,6 +675,10 @@ def _projected_source(path: str, layer, info: dict, crs: str | None):
     try:
         extent = QgsRectangle(layer.extent())
         if not layer.crs().isGeographic():
+            if info.get("crs_column") and not crs:
+
+
+                return None
             return _outside_named_crs(path, layer.crs(), extent) or _off_project(path, layer.crs(), extent)
     except Exception:  # noqa: BLE001
         return None
@@ -718,6 +756,30 @@ def _with_every_point(layer, path: str, name: str, info: dict, crs, prepared: di
     return layer
 
 
+_STRAY_SHARE = 0.1
+_IN_DEGREES = "$x BETWEEN -180 AND 180 AND $y BETWEEN -90 AND 90"
+
+
+def _without_stray_rows(layer, name: str, info: dict, crs, prepared: dict):
+
+
+
+
+    extent, rows = layer.extent(), layer.featureCount()
+    if (crs or info.get("crs_column") or not rows or extent.isNull()
+            or lonlat_fits(extent.xMinimum(), extent.xMaximum(), extent.yMinimum(), extent.yMaximum())):
+        return layer
+    uri = f"{prepared['uri']}&subset={quote(_IN_DEGREES)}"
+    kept = QgsVectorLayer(uri, name, "delimitedtext", worker_options())
+    stray = rows - kept.featureCount() if kept.isValid() else rows
+    if not 0 < stray <= max(1, rows * _STRAY_SHARE) or kept.featureCount() < 2:
+        sip.delete(kept)
+        return layer
+    sip.delete(layer)
+    prepared.update(uri=uri, stray_rows=stray)
+    return kept
+
+
 def prepare_csv(path: str, name: str, crs: str | None = None, encoding: str = "") -> dict | None:
 
 
@@ -738,6 +800,7 @@ def prepare_csv(path: str, name: str, crs: str | None = None, encoding: str = ""
         if layer.isValid():
             if geometry == "point":
                 layer = _with_every_point(layer, path, name, info, crs, prepared)
+                layer = _without_stray_rows(layer, name, info, crs, prepared)
             prepared["geometry_note"] = _geometry_check(layer, geometry, info)
             return layer
 
@@ -825,6 +888,8 @@ def load_csv(path: str, name: str, crs: str | None = None, prepared: dict | None
         geometry = _geometry_kind_of(layer)
     elif geometry != "none":
 
+        if info.get("crs_column") and not crs:
+            crs_note = "The coordinates are read in {}, the code in the column {!r}.".format(*info["crs_column"])
         decided = (prepared["decided"] if prepared is not None and "decided" in prepared
                    else _projected_source(path, layer, info, crs))
         if isinstance(decided, dict):
@@ -875,4 +940,9 @@ def load_csv(path: str, name: str, crs: str | None = None, prepared: dict | None
         out["geometry_hint"] = geometry_note
     if checked is not None and layer is checked and prepared.get("rows_without_point"):
         out["rows_without_point"] = prepared["rows_without_point"]
+    if checked is not None and layer is checked and prepared.get("stray_rows"):
+        stray = prepared["stray_rows"]
+        note = (f"{stray} row{'s' if stray > 1 else ''} of the file hold coordinates that are no longitude/latitude "
+                "and are hidden by the layer's filter; clearing the filter shows them, far off the map.")
+        out["_note"] = f"{out['_note']} {note}" if out.get("_note") else note
     return out

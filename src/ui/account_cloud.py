@@ -170,13 +170,10 @@ class CloudKeysDialog(SignInDialog):
     def _pick_key_file(self) -> None:
 
 
-        import sys
+        from ..core.qt_compat import file_dialog_options, qt_deleted
 
-        from ..core.qt_compat import qt_deleted
-
-        opts = QFileDialog.Option.DontUseNativeDialog if sys.platform == "win32" else QFileDialog.Option(0)
         path, _ = QFileDialog.getOpenFileName(self, tr("Service account key (JSON file)"), "",
-                                              tr("JSON key (*.json)"), options=opts)
+                                              tr("JSON key (*.json)"), **file_dialog_options())
         if qt_deleted(self) or not path:
             return
         self._service_account = {}

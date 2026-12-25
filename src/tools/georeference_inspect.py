@@ -67,7 +67,6 @@ import posixpath
 import shutil
 import struct
 import subprocess  # nosec B404
-import threading
 import time
 import urllib.error
 import urllib.request
@@ -82,12 +81,13 @@ from qgis.PyQt.QtGui import QColor, QFont, QImage, QImageWriter, QPainter, QPen
 from ..core import geodata_rules, limits, net, output_paths, security, tuning
 from ..core.background import run_on_main_thread
 from ..core.crs_ref import ensure_osr_proj_paths, osr_wgs84
-from ..core.host_platform import IS_WINDOWS, remove_quietly, remove_tree, retry_file_op
+from ..core.host_platform import remove_quietly, remove_tree, retry_file_op
 from ..core.logger import log_warning
 from ..core.numbers import as_float
 from ..core.serialization import CodedText, coded_like
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
 from ..core.vsi import thread_options
+from . import pdf_render
 from ._images import image_to_base64
 from ._layers import layer_not_found, resolve_layer
 from .data_common import _DOWNLOAD_TOTAL_TIMEOUT, _MAX_DOWNLOAD_SIZE, _download_timeout
@@ -126,15 +126,8 @@ _DOWNLOADED_EXTENSIONS = frozenset(ext for _, ext in _SIGNATURES) | {".webp", ".
 _DOWNLOAD_SHARE = 0.6
 
 _EXIF_RESOLUTION_UNIT_MM = {"2": 25.4, "3": 10.0, "4": 1.0, "5": 0.001}
-
-
-
-_PDF_LOCK = threading.Lock()
-_PDF_CHILD_LIMIT = threading.Semaphore(2)
 _PDF_CHILD_BYTES = 2_000_000
 _PDF_CHILD_PIXELS = 10_000_000
-_PDF_WORKER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "workers",
-                           "pdf_page_worker.py")
 
 
 def register_georeference_inspect_tools(registry: ToolRegistry):
@@ -297,6 +290,20 @@ def _signature_extension(body: bytes) -> str:
     if head.startswith(b"<") and b"<kml" in head:
         return ".kml"
     return ""
+
+
+
+_IMAGE_DRIVERS = {
+    ".jpg": ["JPEG"], ".png": ["PNG"], ".tif": ["GTiff", "COG"], ".gif": ["GIF", "BIGGIF"], ".bmp": ["BMP"],
+    ".webp": ["WEBP"], ".jp2": ["JP2OpenJPEG", "JP2ECW", "JP2KAK", "JP2MrSID", "JPEG2000"],
+    ".j2k": ["JP2OpenJPEG", "JP2ECW", "JP2KAK", "JP2MrSID", "JPEG2000"],
+}
+
+
+def _image_extension(head: bytes) -> str:
+
+    extension = _signature_extension(head)
+    return extension if extension in _IMAGE_DRIVERS else ""
 
 
 def _kept_copy(folder: str, key: str) -> str:
@@ -605,8 +612,16 @@ def _overlay_image(path: str, archive, href: str, cancelled) -> str | dict:
         return tool_error(f"The KMZ names the image {href}, which it does not contain.", "INVALID_ARGS",
                           hint="georef_kmz_image_missing")
     stem = os.path.splitext(os.path.basename(path))[0]
-    base, extension = os.path.splitext(os.path.basename(stored))
-    file_name = output_paths.safe_file_name(f"{stem}_{base}", "overlay") + extension.lower()
+    base = os.path.splitext(os.path.basename(stored))[0]
+    try:
+        with archive.open(stored) as source:
+            extension = _image_extension(source.read(64))
+    except (OSError, ValueError, zipfile.BadZipFile, RuntimeError):
+        extension = ""
+    if not extension:
+        return tool_error(f"The KMZ's overlay {href} is not an image.", "INVALID_ARGS",
+                          hint="georef_overlay_image_unopenable")
+    file_name = output_paths.safe_file_name(f"{stem}_{base}", "overlay") + extension
     target = _writable_target(path, file_name)
     if not target:
         return tool_error("No folder next to the KMZ or in the exports folder can take its image.",
@@ -664,7 +679,19 @@ def _from_kml(gdal, found: dict, cancelled) -> dict:
     if isinstance(image, dict):
         return image
     try:
-        dataset = gdal.Open(image, gdal.GA_ReadOnly)
+        with open(image, "rb") as handle:
+            extension = _image_extension(handle.read(64))
+    except OSError:
+        extension = ""
+    if not extension:
+        return tool_error(f"The overlay's file {os.path.basename(image)} is not an image.", "INVALID_ARGS",
+                          hint="georef_overlay_image_unopenable")
+    try:
+
+
+        dataset = gdal.OpenEx(image, gdal.OF_RASTER | gdal.OF_READONLY, allowed_drivers=_IMAGE_DRIVERS[extension])
+        if dataset is None:
+            raise RuntimeError("no image driver of this GDAL reads it")
         width, height = dataset.RasterXSize, dataset.RasterYSize
         dataset = None
     except RuntimeError as exc:
@@ -929,15 +956,6 @@ def _photo_facts(path: str, width: int, height: int) -> dict | None:
     return facts
 
 
-def _acquire_cancellable(lock, cancelled) -> bool:
-
-    while True:
-        if cancelled is not None and cancelled():
-            return False
-        if lock.acquire(timeout=0.1):
-            return True
-
-
 def _open_pdf_page(gdal, path: str, page: int, pages: int, dpi: float):
     name = f"PDF:{page}:{path}" if pages > 1 else path
     return gdal.OpenEx(name, gdal.OF_RASTER | gdal.OF_READONLY, open_options=[f"DPI={dpi:g}"])
@@ -950,85 +968,69 @@ def _rasterize_pdf_in_child(path: str, page: int, dpi: float, target: str, cance
 
 
 
-    from ..core.policy import create_managed_temp_dir
-    from .child_python import _tail, environment, exit_name, python_for_child, start_refused
+    from .child_python import _tail, exit_name, python_for_child, start_refused
 
     python = run_on_main_thread(python_for_child, timeout=10)
     if not python:
         return False, None
-    if not _acquire_cancellable(_PDF_CHILD_LIMIT, cancelled):
-        return True, _stopped()
-    work = create_managed_temp_dir("georef-pdf-")
-    log_path = os.path.join(work, "worker.log")
-    env = environment(python, work)
-    env["GDAL_PAM_ENABLED"] = "NO"
-    kwargs: dict = {}
-    if IS_WINDOWS:
-        kwargs["creationflags"] = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                                   | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
-    budget = min(180.0, float(limits.current("CALL_MAX_SECONDS_BACKGROUND")) * 0.6)
-    if deadline is not None:
-        budget = min(budget, max(15.0, deadline - time.monotonic() - 15.0))
     try:
-        with open(log_path, "wb") as log_handle:
-            try:
-                process = subprocess.Popen(  # nosec B603
-                    [python, "-s", _PDF_WORKER, path, target, "0", "0", f"{dpi:.3f}", str(int(page))],
-                    cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=log_handle, stderr=subprocess.STDOUT,
-                    **kwargs)
-            except OSError as exc:
-                start_refused(exc)
-                return False, None
-            started = time.monotonic()
-            while process.poll() is None:
-                if cancelled is not None and cancelled():
-                    process.kill()
-                    try:
-                        process.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        pass
-                    return True, _stopped()
-                if time.monotonic() - started > budget:
-                    process.kill()
-                    try:
-                        process.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        pass
-                    return True, tool_error(
-                        f"Page {page} of {os.path.basename(path)} took longer than {int(budget)} s to rasterize "
-                        f"at {dpi:g} DPI.", "TIMEOUT", hint="georef_pdf_page_export")
-                time.sleep(0.1)
-        code = process.returncode
-        if code != 0 or not os.path.isfile(target):
-            name = exit_name(code)
-            detail = _tail(log_path, 240)
-            why = f" ({name})" if name else (f": {detail}" if detail else f" (exit {code})")
-            return True, tool_error(f"Page {page} of {os.path.basename(path)} could not be drawn{why}",
-                                    "EXECUTION_FAILED", hint="georef_pdf_page_export")
-        return True, None
-    finally:
-        _PDF_CHILD_LIMIT.release()
-        remove_tree(work)
+        with pdf_render.child_workspace(cancelled) as work:
+            if not work:
+                return True, _stopped()
+            log_path = os.path.join(work, "worker.log")
+            kwargs = pdf_render.child_options(python, work)
+            budget = min(180.0, float(limits.current("CALL_MAX_SECONDS_BACKGROUND")) * 0.6)
+            if deadline is not None:
+                budget = min(budget, max(15.0, deadline - time.monotonic() - 15.0))
+            with open(log_path, "wb") as log_handle:
+                try:
+                    process = subprocess.Popen(  # nosec B603
+                        [python, "-s", pdf_render.WORKER, path, target, "0", "0", f"{dpi:.3f}", str(int(page))],
+                        stdout=log_handle,
+                        **kwargs)
+                except OSError as exc:
+                    start_refused(exc)
+                    return False, None
+                started = time.monotonic()
+                while process.poll() is None:
+                    if cancelled is not None and cancelled():
+                        process.kill()
+                        try:
+                            process.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            pass
+                        return True, _stopped()
+                    if time.monotonic() - started > budget:
+                        process.kill()
+                        try:
+                            process.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            pass
+                        return True, tool_error(
+                            f"Page {page} of {os.path.basename(path)} took longer than {int(budget)} s to rasterize "
+                            f"at {dpi:g} DPI.", "TIMEOUT", hint="georef_pdf_page_export")
+                    time.sleep(0.1)
+            code = process.returncode
+            if code != 0 or not os.path.isfile(target):
+                name = exit_name(code)
+                detail = _tail(log_path, 240)
+                why = f" ({name})" if name else (f": {detail}" if detail else f" (exit {code})")
+                return True, tool_error(f"Page {page} of {os.path.basename(path)} could not be drawn{why}",
+                                        "EXECUTION_FAILED", hint="georef_pdf_page_export")
+            return True, None
+    except (OSError, ValueError) as exc:
+        return True, tool_error(
+            f"Page {page} of {os.path.basename(path)} could not be drawn: {str(exc)[:160]}",
+            "EXECUTION_FAILED", hint="georef_pdf_page_export")
 
 
 def _pdf_with_qt(path: str, page: int, dpi: float, target: str) -> tuple:
 
-    document_class = None
-    for module in ("qgis.PyQt.QtPdf", "PyQt6.QtPdf", "PyQt5.QtPdf"):
-        try:
-            document_class = __import__(module, fromlist=["QPdfDocument"]).QPdfDocument
-            break
-        except (ImportError, AttributeError):
-            continue
-    if document_class is None:
-        return 0, "this QGIS reads no PDF (neither GDAL's PDF driver nor Qt's PDF module)"
     from qgis.PyQt.QtCore import QSize
 
-    try:
-        document = document_class(None)
-    except TypeError:
-        document = document_class()
-    try:
+    with pdf_render.pdf_document() as document:
+        if document is None:
+            return 0, "this QGIS reads no PDF (neither GDAL's PDF driver nor Qt's PDF module)"
         document.load(path)
         pages = int(document.pageCount() or 0)
         if pages <= 0:
@@ -1046,10 +1048,6 @@ def _pdf_with_qt(path: str, page: int, dpi: float, target: str) -> tuple:
         if image is None or image.isNull() or not image.save(target, "PNG"):
             return pages, "Qt could not draw that page"
         return pages, None
-    finally:
-        close_doc = getattr(document, "close", None)
-        if callable(close_doc):
-            close_doc()
 
 
 def _inspect_pdf_in_child(path: str, page: int, requested_dpi: float, max_pixels: int,
@@ -1060,75 +1058,66 @@ def _inspect_pdf_in_child(path: str, page: int, requested_dpi: float, max_pixels
 
 
 
-    from ..core.policy import create_managed_temp_dir
-    from .child_python import _tail, environment, exit_name, python_for_child, start_refused
+    from .child_python import _tail, exit_name, python_for_child, start_refused
 
     python = run_on_main_thread(python_for_child, timeout=10)
     if not python:
         return False, None, None
-    if not _acquire_cancellable(_PDF_CHILD_LIMIT, cancelled):
-        return True, None, _stopped()
-    work = create_managed_temp_dir("georef-pdf-")
-    log_path = os.path.join(work, "worker.log")
-    report_path = os.path.join(work, "report.json")
-    env = environment(python, work)
-    env["GDAL_PAM_ENABLED"] = "NO"
-    kwargs: dict = {}
-    if IS_WINDOWS:
-        kwargs["creationflags"] = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                                   | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
-    budget = min(120.0, float(limits.current("CALL_MAX_SECONDS_BACKGROUND")) * 0.6)
-    if deadline is not None:
-        budget = min(budget, max(15.0, deadline - time.monotonic() - 15.0))
-    cmd = [python, "-s", _PDF_WORKER, "--inspect", path, str(int(page)), f"{requested_dpi:.3f}",
-           str(int(max_pixels)), part_png, report_path]
-    if cached_png:
-        cmd.append(cached_png)
     try:
-        with open(log_path, "wb") as log_handle:
-            try:
-                process = subprocess.Popen(  # nosec B603
-                    cmd, cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=log_handle, stderr=subprocess.STDOUT,
-                    **kwargs)
-            except OSError as exc:
-                start_refused(exc)
-                return False, None, None
-            started = time.monotonic()
-            while process.poll() is None:
-                if cancelled is not None and cancelled():
-                    process.kill()
-                    try:
-                        process.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        pass
-                    return True, None, _stopped()
-                if time.monotonic() - started > budget:
-                    process.kill()
-                    try:
-                        process.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        pass
-                    return True, None, tool_error(
-                        f"Page {page} of {os.path.basename(path)} took longer than {int(budget)} s to rasterize "
-                        f"at {requested_dpi:g} DPI.", "TIMEOUT", hint="georef_pdf_page_export")
-                time.sleep(0.1)
-        code = process.returncode
-        if code != 0 or not os.path.isfile(report_path):
-            name = exit_name(code)
-            detail = _tail(log_path, 240)
-            why = f" ({name})" if name else (f": {detail}" if detail else f" (exit {code})")
-            return True, None, tool_error(f"Page {page} of {os.path.basename(path)} could not be drawn{why}",
-                                          "EXECUTION_FAILED", hint="georef_pdf_page_export")
-        with open(report_path, encoding="utf-8") as handle:
-            report = json.load(handle)
-        return True, report, None
+        with pdf_render.child_workspace(cancelled) as work:
+            if not work:
+                return True, None, _stopped()
+            log_path = os.path.join(work, "worker.log")
+            report_path = os.path.join(work, "report.json")
+            kwargs = pdf_render.child_options(python, work)
+            budget = min(120.0, float(limits.current("CALL_MAX_SECONDS_BACKGROUND")) * 0.6)
+            if deadline is not None:
+                budget = min(budget, max(15.0, deadline - time.monotonic() - 15.0))
+            cmd = [python, "-s", pdf_render.WORKER, "--inspect", path, str(int(page)), f"{requested_dpi:.3f}",
+                   str(int(max_pixels)), part_png, report_path]
+            if cached_png:
+                cmd.append(cached_png)
+            with open(log_path, "wb") as log_handle:
+                try:
+                    process = subprocess.Popen(  # nosec B603
+                        cmd, stdout=log_handle,
+                        **kwargs)
+                except OSError as exc:
+                    start_refused(exc)
+                    return False, None, None
+                started = time.monotonic()
+                while process.poll() is None:
+                    if cancelled is not None and cancelled():
+                        process.kill()
+                        try:
+                            process.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            pass
+                        return True, None, _stopped()
+                    if time.monotonic() - started > budget:
+                        process.kill()
+                        try:
+                            process.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            pass
+                        return True, None, tool_error(
+                            f"Page {page} of {os.path.basename(path)} took longer than {int(budget)} s to rasterize "
+                            f"at {requested_dpi:g} DPI.", "TIMEOUT", hint="georef_pdf_page_export")
+                    time.sleep(0.1)
+            code = process.returncode
+            if code != 0 or not os.path.isfile(report_path):
+                name = exit_name(code)
+                detail = _tail(log_path, 240)
+                why = f" ({name})" if name else (f": {detail}" if detail else f" (exit {code})")
+                return True, None, tool_error(f"Page {page} of {os.path.basename(path)} could not be drawn{why}",
+                                              "EXECUTION_FAILED", hint="georef_pdf_page_export")
+            with open(report_path, encoding="utf-8") as handle:
+                report = json.load(handle)
+            return True, report, None
     except (OSError, ValueError) as exc:
         return True, None, tool_error(
             f"Page {page} of {os.path.basename(path)} could not be drawn: {str(exc)[:160]}",
             "EXECUTION_FAILED", hint="georef_pdf_page_export")
-    finally:
-        _PDF_CHILD_LIMIT.release()
-        remove_tree(work)
 
 
 def _move_part_to_target(part: str, target: str) -> None:
@@ -1171,7 +1160,7 @@ def _from_pdf(gdal, osr, found: dict, page: int, cancelled, deadline: float | No
                         "INVALID_ARGS", hint="georef_page_out_of_range", pages=pages)
                 facts: dict = {"page": page, "pages": pages, "dpi": PDF_DPI}
                 if report.get("georeferenced"):
-                    if not _acquire_cancellable(_PDF_LOCK, cancelled):
+                    if not pdf_render.acquire(pdf_render.DRIVER_LOCK, cancelled):
                         return _stopped()
                     ds = None
                     try:
@@ -1179,7 +1168,7 @@ def _from_pdf(gdal, osr, found: dict, page: int, cancelled, deadline: float | No
                         placed = _georeferencing(gdal, osr, ds, path) if ds is not None else None
                     finally:
                         ds = None
-                        _PDF_LOCK.release()
+                        pdf_render.DRIVER_LOCK.release()
                     if placed is not None:
                         return {"georeferenced_pdf": placed, "pdf": facts}
                 else:
@@ -1249,7 +1238,7 @@ def _from_pdf(gdal, osr, found: dict, page: int, cancelled, deadline: float | No
     pages = 0
     pixels = 0
     heavy = False
-    if not _acquire_cancellable(_PDF_LOCK, cancelled):
+    if not pdf_render.acquire(pdf_render.DRIVER_LOCK, cancelled):
         return _stopped()
     try:
         try:
@@ -1322,7 +1311,7 @@ def _from_pdf(gdal, osr, found: dict, page: int, cancelled, deadline: float | No
     finally:
         if heavy:
             dataset = None
-        _PDF_LOCK.release()
+        pdf_render.DRIVER_LOCK.release()
 
     part = os.path.join(os.path.dirname(target), f".{uuid.uuid4().hex[:12]}.part.png")
     try:
@@ -1337,7 +1326,7 @@ def _from_pdf(gdal, osr, found: dict, page: int, cancelled, deadline: float | No
                 security.note_own_paths([target])
                 return {"image": target, "pdf": facts}
         if gdal_reads:
-            if not _acquire_cancellable(_PDF_LOCK, cancelled):
+            if not pdf_render.acquire(pdf_render.DRIVER_LOCK, cancelled):
                 return _stopped()
             try:
                 if dataset is None:
@@ -1346,14 +1335,14 @@ def _from_pdf(gdal, osr, found: dict, page: int, cancelled, deadline: float | No
                                callback=_progress(cancelled))
             finally:
                 dataset = None
-                _PDF_LOCK.release()
+                pdf_render.DRIVER_LOCK.release()
         else:
-            if not _acquire_cancellable(_PDF_LOCK, cancelled):
+            if not pdf_render.acquire(pdf_render.DRIVER_LOCK, cancelled):
                 return _stopped()
             try:
                 counted, why = _pdf_with_qt(path, page, dpi, part)
             finally:
-                _PDF_LOCK.release()
+                pdf_render.DRIVER_LOCK.release()
             if why:
                 return tool_error(f"{os.path.basename(path)} cannot be drawn here: {why}.", "EXECUTION_FAILED",
                                   hint="georef_pdf_page_export")

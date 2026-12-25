@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import contextlib
+from functools import partial
 
 from qgis.PyQt.QtCore import (
     QAbstractAnimation,
@@ -28,6 +29,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from ..core.qt_compat import qt_deleted
 from .card_base import reduced_motion
 from .icons import icon_for
 from .style import (
@@ -58,6 +60,7 @@ _SCROLL_MS = MOTION_MOVE_MS
 
 _PILL_PX = 28
 _PILL_ICON_PX = 14
+_BAR_PX = 8
 
 
 _LIST_QSS = (_SCROLL_AREA_QSS
@@ -156,7 +159,9 @@ class MessageList(QScrollArea):
         self._layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
 
 
-        self._layout.setContentsMargins(CARD_PADDING, _TOP_AIR, CARD_PADDING, SPACE_OUTER)
+
+
+        self._layout.setContentsMargins(CARD_PADDING, _TOP_AIR, CARD_PADDING - _BAR_PX, SPACE_OUTER)
         self._layout.setSpacing(SPACE_OUTER)
         self._layout.addStretch(1)
         self.setWidget(self._content)
@@ -270,9 +275,12 @@ class MessageList(QScrollArea):
     def remove_widget(self, widget: QWidget) -> None:
         if widget is None:
             return
-        self._stop_fade(widget)
+        if qt_deleted(widget):
+            self._forget(widget)
+            return
         if self._layout.indexOf(widget) < 0:
             return
+        self._stop_widget(widget)
         try:
             self._layout.removeWidget(widget)
             widget.setParent(None)
@@ -298,56 +306,59 @@ class MessageList(QScrollArea):
                 else:
                     self.trace_blocks.pop(run_id, None)
 
-    def widgets(self) -> list:
-        items = []
+    def _end(self) -> int:
         end = self._layout.count()
         if self._insert_before is not None:
             boundary = self._layout.indexOf(self._insert_before)
             if boundary >= 0:
                 end = boundary
-        for i in range(end):
+        return end
+
+    def widgets(self) -> list:
+        items = []
+        for i in range(self._end()):
             item = self._layout.itemAt(i)
             w = item.widget() if item is not None else None
             if w is not None:
                 items.append(w)
         return items
 
+    def reverse_widgets(self):
+
+        for i in range(self._end() - 1, -1, -1):
+            item = self._layout.itemAt(i)
+            w = item.widget() if item is not None else None
+            if w is not None:
+                yield w
+
     def last_widget(self, ignore=None) -> QWidget | None:
 
-        for w in reversed(self.widgets()):
-            if w is not ignore:
-                return w
-        return None
+        return next((w for w in self.reverse_widgets() if w is not ignore), None)
 
     def is_empty(self) -> bool:
         return self._layout.count() <= 1
+
+    def _stop_widget(self, widget: QWidget) -> None:
+        self._stop_fade(widget)
+        stop = getattr(widget, "cleanup", None)
+        if callable(stop):
+            try:
+                stop()
+            except (RuntimeError, AttributeError):
+                pass
 
     def stop_animations(self) -> None:
 
         self._stop_ride()
         for widget in self.widgets():
-            self._stop_fade(widget)
-            stop = getattr(widget, "cleanup", None)
-            if callable(stop):
-                try:
-                    stop()
-                except (RuntimeError, AttributeError):
-                    pass
+            self._stop_widget(widget)
 
     def clear(self) -> None:
 
 
 
 
-        self._stop_ride()
-        for widget in self.widgets():
-            self._stop_fade(widget)
-            stop = getattr(widget, "cleanup", None)
-            if callable(stop):
-                try:
-                    stop()
-                except (RuntimeError, AttributeError):
-                    pass
+        self.stop_animations()
         old = self.takeWidget()
         self._build_content()
         if old is not None:
@@ -398,16 +409,22 @@ class MessageList(QScrollArea):
         self._stop_ride()
         ride = QVariantAnimation(self)
         ride.setDuration(_SCROLL_MS)
-        ride.setStartValue(bar.value())
-        ride.setEndValue(target)
+        ride.setStartValue(0.0)
+        ride.setEndValue(1.0)
         ride.setEasingCurve(EASE_ENTER)
-        ride.valueChanged.connect(lambda value: bar.setValue(int(value)))
+
+
+        ride.valueChanged.connect(partial(self._ride_to, bar.value()))
 
 
 
         ride.finished.connect(self._ride_finished)
         self._ride = ride
         ride.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
+
+    def _ride_to(self, start: int, share: float) -> None:
+        bar = self.verticalScrollBar()
+        bar.setValue(round(start + (bar.maximum() - start) * share))
 
     def _stop_ride(self) -> None:
 

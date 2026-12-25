@@ -23,6 +23,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from ..core.i18n import layout_direction
 from ..core.qt_compat import qt_deleted
 from . import tokens
 from .font_scale import scale_px_length, scale_qss_font_px
@@ -170,6 +171,7 @@ class InfoPopover(QFrame):
     def __init__(self, anchor: QWidget, text: str):
         super().__init__(anchor.window(), Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
                          | Qt.WindowType.NoDropShadowWindowHint)
+        self.setLayoutDirection(layout_direction())
         self._anchor = anchor
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)

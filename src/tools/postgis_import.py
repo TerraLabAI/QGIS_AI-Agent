@@ -55,6 +55,13 @@ _LATIN_READ_AS_UTF8 = "\ufffd"
 _POSTGRES_NAME_MAX = 63
 
 
+def _import_label(args: dict) -> str:
+
+    if args.get("overwrite") is not True:
+        return ""
+    return QT_TRANSLATE_NOOP("AIAgent", "Replace PostGIS table[ {table}][ in schema {schema}] with {layer_name}")
+
+
 def register_postgis_import_tools(registry: ToolRegistry):
     registry.register(Tool(
         name="import_to_postgis",
@@ -62,6 +69,7 @@ def register_postgis_import_tools(registry: ToolRegistry):
 
         always_confirm=True,
         label=QT_TRANSLATE_NOOP("AIAgent", "Import {layer_name} into PostGIS[ table {table}]"),
+        label_for=_import_label,
         input_schema={
             "type": "object",
             "properties": {

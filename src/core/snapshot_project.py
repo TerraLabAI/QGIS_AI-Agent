@@ -11,7 +11,10 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shutil
+import threading
 
+from .logger import log_warning
 from .qt_compat import enum_member
 
 
@@ -190,7 +193,7 @@ def project_document(project, path: str):
         retry_file_op(os.remove, backup)
     if not finished or not held:
         return None
-    doc = held[0]
+    doc = held.pop()
     items = doc.documentElement().firstChildElement("main-annotation-layer").firstChildElement("items")
     for node in _children(items):
         if node.toElement().attribute("id") == item_id:
@@ -203,7 +206,149 @@ def project_document(project, path: str):
 def write_document(doc, path: str) -> None:
 
     with open(path, "wb") as fh:
-        fh.write(bytes(doc.toByteArray(2)))
+        fh.write(doc.toByteArray(2))
+
+
+
+
+_ROOM_FOR_LATER = 512 * 1024 * 1024
+
+
+def _text_unlocked(doc):
+
+
+
+    from qgis.PyQt.QtCore import QByteArray, QIODevice, QTextStream
+
+    text = QByteArray()
+    stream = QTextStream(text, enum_member(QIODevice, "OpenModeFlag", "WriteOnly"))
+    if hasattr(stream, "setCodec"):
+        stream.setCodec("UTF-8")
+    doc.save(stream, 2)
+    stream.flush()
+    del stream
+    return text
+
+
+def _empty_unlocked(doc) -> None:
+
+
+    from qgis.PyQt.QtCore import QBuffer, QIODevice
+
+    other = QBuffer()
+    other.setData(b"<a/>")
+    other.open(enum_member(QIODevice, "OpenModeFlag", "ReadOnly"))
+    doc.setContent(other)
+
+
+class _DueCopy:
+
+
+
+
+
+
+
+
+    def __init__(self, held: list, path: str):
+        self._held = held
+        self._data = None
+        self._lock = threading.Lock()
+        self.path = path
+        self.over = False
+        self.refused = False
+
+    def finish(self) -> None:
+        error = ""
+        with self._lock:
+            if self.over:
+                return
+            try:
+                self._write()
+                self.over = True
+                self.refused = False
+            except Exception as exc:  # noqa: BLE001
+                self.refused = True
+                error = f"{type(exc).__name__}: {exc}"
+        if error:
+            log_warning(f"Snapshot copy not written yet: {error}")
+
+    def _write(self) -> None:
+        from .host_platform import remove_quietly, retry_file_op
+
+        if self._data is None:
+            self._data = _text_unlocked(self._held[0])
+            _empty_unlocked(self._held.pop())
+        part = self.path + ".part"
+        try:
+            with open(part, "wb") as fh:
+                fh.write(self._data)
+            retry_file_op(os.replace, part, self.path)
+        except OSError:
+            remove_quietly(part)
+            raise
+        self._data = None
+
+    def drop(self) -> None:
+        with self._lock:
+            self.over = True
+            self._data = None
+            self._held.clear()
+
+
+_due: dict[str, _DueCopy] = {}
+
+
+def write_soon(held: list, path: str, now: bool = False) -> None:
+
+
+
+    from .background import start_kept_thread
+
+    copy = _DueCopy(held, path)
+    _due[path] = copy
+    if now or shutil.disk_usage(os.path.dirname(path)).free < _ROOM_FOR_LATER:
+        copy.finish()
+        if not copy.over:
+            raise OSError("the disk refused the copy")
+        return
+    start_kept_thread(copy.finish, name="ai-agent-snapshot-copy")
+
+
+def copy_due(path: str) -> bool:
+
+    copy = _due.get(path)
+    if copy is not None and copy.over:
+        _due.pop(path, None)
+        return False
+    return copy is not None
+
+
+def copy_coming(path: str) -> bool:
+
+    return copy_due(path) and not _due[path].refused
+
+
+def settle(path: str) -> None:
+
+
+    copy = _due.get(path)
+    if copy is not None:
+        copy.finish()
+        copy_due(path)
+
+
+def drop_copy(path: str) -> None:
+
+    copy = _due.pop(path, None)
+    if copy is not None:
+        copy.drop()
+
+
+def settle_all() -> None:
+
+    for path in list(_due):
+        settle(path)
 
 
 def _paths_back(project, own: str) -> None:

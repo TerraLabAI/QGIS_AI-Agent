@@ -61,16 +61,34 @@ from qgis.PyQt.QtGui import (
 )
 from qgis.PyQt.QtWidgets import QDockWidget, QFrame, QPlainTextEdit, QWidget
 
+from ..core import skills
 from . import tokens
 from .icons import has_glyph, icon_for
 from .layer_icons import follows_layers, layer_name
-from .mention_search import FILES, LAYER, PLUGIN, SOURCE, TOOL, layer_rows, sheet_rows
+from .mention_search import (
+    FILES,
+    LAYER,
+    PLUGIN,
+    SKILL,
+    SKILL_GLYPH,
+    SOURCE,
+    TOOL,
+    layer_rows,
+    sheet_rows,
+    skill_rows,
+    source_rows,
+    tool_rows,
+)
 from .mention_sheet import MentionSheet, popup_keys
+from .shared import utf16_len
+from .slash_commands import COMMAND, slash_rows, slash_word
 from .style import (
     _SCROLL_AREA_QSS,
     ACCENT_INK,
     ACCENT_TINT,
     DARK_UI,
+    HOVER,
+    INK,
     INK_3,
     LINE_STRONG,
     RED,
@@ -164,34 +182,40 @@ EMPTY_CHAT_LINES = 1
 _SPREADSHEET_FORMATS = ('value="Csv"', 'value="XML Spreadsheet"', 'value="Biff')
 
 
+def _before_cursor(cursor: QTextCursor) -> str:
+    before = QTextCursor(cursor)
+    before.movePosition(QTextCursor.MoveOperation.StartOfBlock, QTextCursor.MoveMode.KeepAnchor)
+    return before.selectedText()
+
+
 def _chips_in(document, text: str, offset: int = 0) -> list[tuple]:
-
-
-
-
-
-
 
     cursor = QTextCursor(document)
     spans: list[tuple] = []
-    at = text.find("@")
-    while at >= 0:
-        cursor.setPosition(offset + at + 1)
+    pos = 0
+    while True:
+        at = text.find("@", pos)
+        if at < 0:
+            break
+        offset += utf16_len(text[pos:at])
+        cursor.setPosition(offset + 1)
         fmt = cursor.charFormat()
         value = str(fmt.property(_CHIP_VALUE) or "")
+        start = offset
+        offset += 1
+        pos = at + 1
         if not value:
-            at = text.find("@", at + 1)
             continue
-        end = at + 1
-        while end < len(text):
-            cursor.setPosition(offset + end + 1)
+        while pos < len(text):
+            units = 2 if ord(text[pos]) > 0xffff else 1
+            cursor.setPosition(offset + units)
             if str(cursor.charFormat().property(_CHIP_VALUE) or "") != value:
                 break
-            end += 1
-        spans.append((offset + at, offset + end, str(fmt.property(_CHIP_KIND) or ""), value,
+            offset += units
+            pos += 1
+        spans.append((start, offset, str(fmt.property(_CHIP_KIND) or ""), value,
                       str(fmt.property(_CHIP_LABEL) or ""), str(fmt.property(_CHIP_GLYPH_NAME) or ""),
                       str(fmt.property(_CHIP_TONE) or "")))
-        at = text.find("@", end)
     return spans
 
 
@@ -241,6 +265,7 @@ class ComposerInput(QPlainTextEdit):
 
     submitted = pyqtSignal()
     mentions_changed = pyqtSignal()
+    command_picked = pyqtSignal(str)
     stale_changed = pyqtSignal()
     files_requested = pyqtSignal()
     recall_requested = pyqtSignal()
@@ -266,11 +291,14 @@ class ComposerInput(QPlainTextEdit):
         self._min_lines = MIN_LINES
 
         self._ghost = ""
+        self._ghost_key_hot = False
         self._ghost_cache: tuple = ((), None)
 
 
         self._send_on_modifier = False
         self._provider = None
+        self._command_provider = None
+        self._slash: tuple | None = None
 
 
         self._anchor: QWidget | None = None
@@ -295,7 +323,7 @@ class ComposerInput(QPlainTextEdit):
 
 
         self._candidates: list | None = None
-        self._connector_rows: list | None = None
+        self._sheet_candidates: list | None = None
         self._visible_ids: set | None = None
         self._sheet = MentionSheet(self)
         self._sheet.picked.connect(self._insert_mention)
@@ -315,7 +343,12 @@ class ComposerInput(QPlainTextEdit):
 
         self._provider = provider if callable(provider) else None
         self._candidates = None
+        self._sheet_candidates = None
         self._visible_ids = None
+
+    def set_command_provider(self, provider) -> None:
+
+        self._command_provider = provider if callable(provider) else None
 
     def set_sheet_anchor(self, widget: QWidget | None) -> None:
 
@@ -403,25 +436,26 @@ class ComposerInput(QPlainTextEdit):
         if self._mode == LAYER:
             self._sheet.set_rows(layer_rows(word, items, self._visible_once()))
             return
-        if self._connector_rows is None:
-            self._connector_rows = self._connectors() if self._provider is not None else []
-        connectors = self._connector_rows
-        rows = sheet_rows(word, items, connectors, self._plugin_candidates(),
+        if self._sheet_candidates is None:
+            connectors = self._connectors() if self._provider is not None else []
+            self._sheet_candidates = [*items, *skill_rows(self._ask(skills.mine)),
+                                    *source_rows(connectors, self._local_country_once()),
+                                    *tool_rows(self._tool_candidates())]
+        rows = sheet_rows(word, self._sheet_candidates, None, self._plugin_candidates() if word else [],
                           {"layers": self.tr("Layers"),
+                           "skills": self.tr("Skills"),
                            "tools": self.tr("Tools"),
                            "sources": self.tr("Data sources"),
                            "plugins": self.tr("QGIS plugins"),
-                           "hint": self.tr("Type to search layers, tools, data sources and plugins")},
-                          self._visible_once(),
-                          tools=self._tool_candidates(),
-                          local_country=self._local_country_once())
+                           "hint": self.tr("Type to find more")},
+                          self._visible_once())
         self._sheet.set_rows(rows)
 
     @staticmethod
     def _ask(provider) -> list:
         try:
             result = provider() or []
-            return list(result)[:1000]
+            return result if isinstance(result, list) else list(result)[:1000]
         except Exception:  # noqa: BLE001
             return []
 
@@ -433,10 +467,10 @@ class ComposerInput(QPlainTextEdit):
         self._local_country = None
         self._candidates = None
         self._visible_ids = None
-        self._connector_rows = None
+        self._sheet_candidates = None
         cursor = self.textCursor()
         cursor.setCharFormat(QTextCharFormat())
-        before = cursor.block().text()[:cursor.positionInBlock()]
+        before = _before_cursor(cursor)
         text = "@" if (not before or before[-1].isspace()) else " @"
         cursor.insertText(text, QTextCharFormat())
         self.setTextCursor(cursor)
@@ -465,7 +499,7 @@ class ComposerInput(QPlainTextEdit):
     def _trigger_prefix(self, trigger: str):
 
         cursor = self.textCursor()
-        before = cursor.block().text()[:cursor.positionInBlock()]
+        before = _before_cursor(cursor)
         at = before.rfind(trigger)
         if at < 0:
             return None
@@ -474,9 +508,33 @@ class ComposerInput(QPlainTextEdit):
         word = before[at + 1:]
         if any(ch.isspace() for ch in word):
             return None
-        return cursor.position() - len(word) - 1, word
+        return cursor.position() - utf16_len(word) - 1, word
+
+    def _slash_prefix(self):
+
+        if self._command_provider is None or self.textCursor().hasSelection():
+            return None
+        cursor = QTextCursor(self.document())
+        cursor.setPosition(self.textCursor().position(), QTextCursor.MoveMode.KeepAnchor)
+        word = slash_word(cursor.selectedText())
+        return None if word is None else (0, word)
+
+    def _refresh_commands(self, word: str) -> None:
+        if self._slash is None:
+            self._slash = (self._ask(self._command_provider), skill_rows(self._ask(skills.mine)))
+        commands, own = self._slash
+        self._sheet.set_rows(slash_rows(word, commands, own, {
+            "skills": self.tr("Skills"), "commands": self.tr("Commands")}))
 
     def _update_completion(self, pop: bool = False) -> None:
+        slash = self._slash_prefix()
+        if slash is not None:
+            self._refresh_commands(slash[1])
+            if self._sheet.row_count() == 0:
+                self._close_sheet()
+                return
+            self._sheet.open_above(self._anchor if self._anchor is not None else self, pop)
+            return
         found = self._mention_prefix()
         if found is None:
             self._close_sheet()
@@ -492,30 +550,38 @@ class ComposerInput(QPlainTextEdit):
 
         self._sheet.hide()
         self._mode = "@"
+        self._slash = None
         self._plugins = None
         self._tools = None
         self._local_country = None
         self._candidates = None
         self._visible_ids = None
-        self._connector_rows = None
+        self._sheet_candidates = None
 
     def _insert_mention(self, data) -> None:
 
         if not isinstance(data, dict) or data.get("kind") == "header":
             return
-        found = self._mention_prefix()
+        slash, self._slash = self._slash_prefix(), None
+        found = slash or self._mention_prefix()
         cursor = self.textCursor()
         if found is not None:
-            start, word = found
-            cursor.setPosition(start)
-            cursor.setPosition(start + len(word) + 1, QTextCursor.MoveMode.KeepAnchor)
+            cursor.setPosition(found[0], QTextCursor.MoveMode.KeepAnchor)
             cursor.removeSelectedText()
         self.setTextCursor(cursor)
         self._mode = "@"
         if data.get("kind") == FILES:
             self.files_requested.emit()
             return
+        if data.get("kind") == COMMAND:
+            self.command_picked.emit(str(data.get("value") or ""))
+            return
+        if slash is not None:
+            self.command_picked.emit("skill")
         self.insert_chip(data)
+
+    def has_chip(self, kind: str, value: str) -> bool:
+        return any(span[2] == kind and span[3] == value for span in self._spans)
 
     def insert_chip(self, data: dict) -> bool:
 
@@ -530,21 +596,22 @@ class ComposerInput(QPlainTextEdit):
         label = str(data.get("label") or value)
         if not value or kind in ("header", FILES):
             return False
-        if any(span[2] == kind and span[3] == value for span in self._spans):
+        if self.has_chip(kind, value):
             return False
         cursor = self.textCursor()
-        before = cursor.block().text()[:cursor.positionInBlock()]
+        before = _before_cursor(cursor)
+        cursor.beginEditBlock()
         if before and not before[-1].isspace():
             cursor.insertText(" ", QTextCharFormat())
         mark, body = self._chip_formats(kind, value, label, data)
         cursor.insertText("@", mark)
         cursor.insertText(label, body)
         cursor.insertText(" ", QTextCharFormat())
+        self._has_chips = True
+        cursor.endEditBlock()
         self.setTextCursor(cursor)
         self.setCurrentCharFormat(QTextCharFormat())
-        self._has_chips = True
         self._sync_spans()
-        self.mentions_changed.emit()
         return True
 
     def _chip_formats(self, kind: str, value: str, label: str, data: dict) -> tuple:
@@ -572,19 +639,25 @@ class ComposerInput(QPlainTextEdit):
 
 
 
-        text = self.toPlainText()
         cursor = QTextCursor(self.document())
         done = 0
         for mark in marks or ():
             at, label, value = mark.get("at"), str(mark.get("label") or ""), str(mark.get("value") or "")
-            if not isinstance(at, int) or not value or text[at:at + 1 + len(label)] != "@" + label:
+            if not isinstance(at, int) or at < 0 or not value:
+                continue
+            end = at + 1 + utf16_len(label)
+            if end >= self.document().characterCount():
+                continue
+            cursor.setPosition(at)
+            cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+            if cursor.selectedText() != "@" + label:
                 continue
             fmt_mark, body = self._chip_formats(str(mark.get("kind") or ""), value, label, mark)
             cursor.setPosition(at)
             cursor.setPosition(at + 1, QTextCursor.MoveMode.KeepAnchor)
             cursor.setCharFormat(fmt_mark)
             cursor.setPosition(at + 1)
-            cursor.setPosition(at + 1 + len(label), QTextCursor.MoveMode.KeepAnchor)
+            cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
             cursor.setCharFormat(body)
             done += 1
         if done:
@@ -651,7 +724,8 @@ class ComposerInput(QPlainTextEdit):
                 return logo
         raw = str(data.get("glyph") or "")
         mapped = line_glyph(raw) if raw else ""
-        defaults = {SOURCE: "lu.database", PLUGIN: "lu.puzzle", LAYER: "lu.layers", TOOL: "lu.sparkles"}
+        defaults = {SOURCE: "lu.database", PLUGIN: "lu.puzzle", LAYER: "lu.layers", TOOL: "lu.sparkles",
+                    SKILL: SKILL_GLYPH}
         glyph = (mapped if mapped and has_glyph(mapped)
                  else (raw if raw and has_glyph(raw) else defaults.get(kind, "")))
         if not glyph:
@@ -665,13 +739,13 @@ class ComposerInput(QPlainTextEdit):
             from qgis.PyQt.QtGui import QIcon
 
             from .font_scale import widget_pixel_ratio
-            from .library.pictures import cached_on_disk, square_mark_pixmap, usable
+            from .library.pictures import cached_on_disk, mark_logo, square_mark_pixmap, usable
             from .source_marks import connector_row
 
             row = connector_row(connector_id)
             if not row:
                 return None
-            url = str(row.get("logo_url") or "")
+            url = mark_logo(row)
             if not (usable(url) and cached_on_disk(url)):
                 return None
             pm = square_mark_pixmap(row, "", _CHIP_GLYPH + 1, widget_pixel_ratio(self), 3, 1)
@@ -725,7 +799,8 @@ class ComposerInput(QPlainTextEdit):
             if changed:
                 self._mark_stale()
                 self.mentions_changed.emit()
-        if not spans:
+
+        if not spans and not self.document().isUndoAvailable() and not self.document().isRedoAvailable():
             self._has_chips = False
 
     def _read_spans(self) -> list[tuple]:
@@ -748,10 +823,9 @@ class ComposerInput(QPlainTextEdit):
     def _take_chip(self, span) -> None:
 
         start, end = span[0], span[1]
-        text = self.toPlainText()
-        if end < len(text) and text[end] == " ":
+        if self.document().characterAt(end) == " ":
             end += 1
-        elif start > 0 and text[start - 1] == " ":
+        elif start > 0 and self.document().characterAt(start - 1) == " ":
             start -= 1
         cursor = self.textCursor()
         cursor.setPosition(start)
@@ -1178,16 +1252,15 @@ class ComposerInput(QPlainTextEdit):
             return
         block = self.document().lastBlock()
         grey = QTextLayout.FormatRange()
-        grey.start, grey.length = len(block.text()), len(self._ghost)
+        grey.start, grey.length = utf16_len(block.text()), utf16_len(self._ghost)
         grey.format = QTextCharFormat()
         grey.format.setForeground(qcolor(INK_3))
         painter = QPainter(self.viewport())
 
 
         painter.setPen(Qt.GlobalColor.transparent)
-        origin = self.blockBoundingGeometry(block).translated(self.contentOffset()).topLeft()
-        layout.draw(painter, origin, [grey])
-        self._paint_key(painter, layout, origin)
+        layout.draw(painter, self._ghost_origin(), [grey])
+        self._paint_key(painter)
         painter.end()
 
     def _key_font(self) -> QFont:
@@ -1202,23 +1275,42 @@ class ComposerInput(QPlainTextEdit):
         metrics = QFontMetrics(self._key_font())
         return metrics.horizontalAdvance(_KEY) + 10, metrics.height() + 2
 
-    def _paint_key(self, painter, layout, origin) -> None:
+    def _ghost_origin(self):
+        return self.blockBoundingGeometry(self.document().lastBlock()).translated(self.contentOffset()).topLeft()
 
-        end = len(self.document().lastBlock().text()) + len(self._ghost)
+    def ghost_key_rect(self) -> QRectF:
+
+        layout = self._ghost_layout()
+        if layout is None:
+            return QRectF()
+        end = utf16_len(self.document().lastBlock().text()) + utf16_len(self._ghost)
         line = layout.lineForTextPosition(end)
         if not line.isValid():
-            return
-        font = self._key_font()
+            return QRectF()
         w, h = self._key_size()
-        x = origin.x() + line.cursorToX(end)[0] + 6
-        y = origin.y() + line.y() + (line.height() - h) / 2
-        rect = QRectF(x, y, w, h)
+        origin = self._ghost_origin()
+        return QRectF(origin.x() + line.cursorToX(end)[0] + 6,
+                      origin.y() + line.y() + (line.height() - h) / 2, w, h)
+
+    def set_ghost_key_hot(self, hot: bool) -> None:
+
+        if hot != self._ghost_key_hot:
+            self._ghost_key_hot = hot
+            self.viewport().update()
+
+    def _paint_key(self, painter) -> None:
+
+
+        rect = self.ghost_key_rect()
+        if rect.isEmpty():
+            return
+        hot = self._ghost_key_hot
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setPen(qcolor(LINE_STRONG))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setBrush(qcolor(HOVER) if hot else Qt.BrushStyle.NoBrush)
         painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
-        painter.setFont(font)
-        painter.setPen(qcolor(INK_3))
+        painter.setFont(self._key_font())
+        painter.setPen(qcolor(INK if hot else INK_3))
         painter.drawText(rect, int(Qt.AlignmentFlag.AlignCenter), _KEY)
 
     def paintEvent(self, event):  # noqa: N802

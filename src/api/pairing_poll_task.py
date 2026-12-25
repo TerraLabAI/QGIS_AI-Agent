@@ -154,7 +154,7 @@ class PairingPollTask(QgsTask):
                 if ACTIVATION_KEY_RE.match(key):
                     self._key = key
                     return True
-                self._failure = (tr("Unexpected response from the server. Please try again."), "BAD_KEY")
+                self._failure = (tr("Unexpected server response. Try again."), "BAD_KEY")
                 return False
             if status == "no_plan":
                 self._failure = (

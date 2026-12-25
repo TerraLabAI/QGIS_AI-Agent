@@ -26,7 +26,7 @@ from ..core.machine import desk_classes
 from ..core.plan import approval_allowed, effort_allowed, efforts_stated
 from ..core.privacy_notice import has_accepted_privacy_notice
 from ..core.project_identity import open_project_file
-from ..core.protocol import CANCEL_QGIS_CLOSED, Approval, Effort, RunStatus
+from ..core.protocol import CANCEL_QGIS_CLOSED, Approval, Effort, Mode, RunStatus
 from ..core.qt_compat import one_shot, qt_deleted
 from ..core.run_state import RunMachine
 from ..core.session import AgentSession
@@ -47,6 +47,7 @@ from .controller_shared import (
     RETRY_MEMORY,
     RUN_SILENCE_S,
     later,
+    permission_mode_for,
     tr,
 )
 from .executor import ToolExecutor
@@ -56,6 +57,8 @@ __all__ = ["AgentController", "CANCEL_GRACE_MS", "RESUME_GRACE_S", "RUN_SILENCE_
 
 
 _TASK_FINAL = ("done", "failed", "stopped")
+
+_FIRST_DRAWN_SLOTS = frozenset({"add_tool_call", "append_token"})
 
 CRASH_ACK_WAIT_MS = 15_000
 
@@ -178,13 +181,14 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
             self._panel_call("set_dictation", self._dictation)
         if self._suggester is not None:
             self._panel_call("set_suggester", self._suggester)
-        self._panel_call("set_permission_mode", self._approval())
+        self._panel_call("set_permission_mode", permission_mode_for(self._settings.mode, self._approval()))
 
 
         self._panel_call("set_paid_plan", self._settings.last_paid)
         self._panel_call("set_effort", self._landing_effort())
         self._panel_call("set_threads", self._store.list_threads(), open_project_file())
         self._watch_project()
+        self._offer_handoff_prompt()
         telemetry.set_auth_provider(self._account.get_auth_header)
         telemetry.new_session()
         telemetry.start_flush_timer()
@@ -429,9 +433,13 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
                 return
             self._failed_slots.add(name)
             report_exception(exc, "panel_slot", module=type(self._panel).__module__, slot=name)
+            return
+        if name in _FIRST_DRAWN_SLOTS:
+            self._note_drawn(args[1] if name == "add_tool_call" else args[0])
 
     def _wire_panel(self) -> None:
         self._connect("send_requested", self._on_send)
+        self._connect("regenerate_requested", self._on_built_send)
         self._connect("stop_requested", self._on_stop)
         self._connect("answer_rated", self._on_answer_rated)
         self._connect("answer_reason", self._on_answer_reason)
@@ -472,11 +480,12 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
         self._connect("low_balance_shown", self._on_low_balance_shown)
         self._connect("example_chosen", self._on_example_chosen)
         self._connect("attachment_added", self._on_attachment_added)
-        self._connect("dashboard_requested", lambda: log("Dashboard opened from the panel"))
+        self._connect("dashboard_requested", lambda: self._account.open_dashboard("plugin_dashboard"))
         self._connect("pro_pill_requested", self._on_pro_pill_requested)
         self._connect("pro_contact_requested", self._on_pro_contact_requested)
         self._connect("plans_requested", self._on_plans_requested)
         self._connect("start_now_requested", self._on_start_now_requested)
+        self._connect("more_tasks_requested", self._on_more_tasks_requested)
         self._connect("upsell_shown", self._on_upsell_shown)
         self._connect("payment_card_shown", lambda surface, amount_shown, declined: telemetry.track(
             ev.PAYMENT_FAILED_CARD_SHOWN, {"surface": surface, "amount_shown": amount_shown,
@@ -566,20 +575,37 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
         a.pairing_failed.connect(self._on_pairing_failed)
         a.pairing_timeout.connect(lambda: self._on_pairing_failed(tr("Sign-in timed out. Try again."), "TIMEOUT"))
         a.notice.connect(self.notice)
+        a.browser_unavailable.connect(self._on_browser_unavailable)
         a.state_changed.connect(self._on_account_state)
         a.usage_refreshed.connect(self._on_website_usage)
         a.usage_refreshed.connect(self._on_key_confirmed)
-        a.checkout_not_finished.connect(lambda: self._panel_call("show_checkout_return"))
-        a.checkout_not_finished.connect(lambda: telemetry.track(
-            ev.CHECKOUT_RETURN_CHECKED, {"outcome": "not_finished", **telemetry.upsell_context()}))
+        a.checkout_not_finished.connect(self._on_checkout_not_finished)
         a.checkout_return_paid.connect(lambda: telemetry.track(
             ev.CHECKOUT_RETURN_CHECKED, {"outcome": "paid", **telemetry.upsell_context()}))
         self._session.session_started.connect(self._bind_unlocked_account)
+
+    def _on_checkout_not_finished(self) -> None:
+
+
+
+        from ..core.served_state import team_card_hidden
+
+        hidden = team_card_hidden()
+        if not hidden:
+            self._panel_call("show_checkout_return")
+        telemetry.track(
+            ev.CHECKOUT_RETURN_CHECKED,
+            {"outcome": "not_finished", "team_card": "hidden" if hidden else "shown", **telemetry.upsell_context()},
+        )
 
     def _approval(self, approval: str = "") -> str:
 
         approval = approval if approval in Approval.ALL else self._settings.approval
         return approval_allowed(approval, self._settings.last_paid)
+
+    def _mode(self, mode: str = "") -> str:
+
+        return Mode.ASK if Mode.ASK in (mode, self._settings.mode) else Mode.AGENT
 
     def _effort(self) -> str:
 
@@ -602,6 +628,7 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
 
 
 
+        self._session.note_user_waiting()
         if self._session.state in ("online", "connecting"):
             return
         url = self._settings.server_url
@@ -620,7 +647,7 @@ class AgentController(_ControllerRuns, _ControllerFrames, _ControllerProjects, _
         before = seen.get(task_id)
         if before is None and status not in _TASK_FINAL:
             last = getattr(self, "_last_run", None) or {}
-            self._executor.begin_run(task_id, str(last.get("mode") or "agent"), str(last.get("approval") or "ask"),
+            self._executor.begin_run(task_id, self._mode(last.get("mode")), str(last.get("approval") or "ask"),
                                      self._thread_id or "", "")
         elif before is not None and before not in _TASK_FINAL and status in _TASK_FINAL:
             self._executor.end_run(task_id)

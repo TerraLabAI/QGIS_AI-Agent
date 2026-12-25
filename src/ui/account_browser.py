@@ -8,11 +8,11 @@
 
 from __future__ import annotations
 
-from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QCoreApplication, pyqtSignal
 from qgis.PyQt.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from ..core import accounts, accounts_oauth
+from ..core.task_start import add_task
 from .card_controls import _BTN_GHOST_PILL, _BTN_QUIET_LINK, AnswerFooter, _pill
 from .external_links import open_external_url
 from .font_scale import scale_px_length, scale_qss_font_px
@@ -85,7 +85,7 @@ class BrowserWait(QWidget):
         task.confirmed.connect(self._on_confirmed)
         task.done.connect(self._on_done)
         self._task = task
-        QgsApplication.taskManager().addTask(task)
+        add_task(task)
 
     def cancel(self) -> None:
         task, self._task = self._task, None

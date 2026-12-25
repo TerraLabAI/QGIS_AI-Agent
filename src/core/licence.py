@@ -22,6 +22,8 @@ from qgis.PyQt.QtCore import QCoreApplication
 
 from . import browser_connections, catalog, data_date, link_vault
 from .i18n import day_pattern
+from .layer_order import extent_known
+from .log_scrub import is_secret_key
 from .logger import log_warning
 from .source_text import plain_source
 from .tool_registry import LAYER_LIST_KEYS, PINNED_LAYER_KEYS, spec
@@ -316,7 +318,7 @@ def _add_link(metadata, name: str, url: str) -> bool:
     from qgis.core import QgsAbstractMetadataBase
 
     links = list(metadata.links() or [])
-    if not url or any(str(link.url or "") == url for link in links):
+    if not url.startswith(("http://", "https://")) or any(str(link.url or "") == url for link in links):
         return False
     link = QgsAbstractMetadataBase.Link()
     link.name = name
@@ -327,6 +329,7 @@ def _add_link(metadata, name: str, url: str) -> bool:
 
 
 def write_record(layer, data_date_value: str, address: str) -> None:
+
 
 
 
@@ -633,7 +636,7 @@ def _fallback_row(facts) -> dict | None:
         return None
     row = {"licence": str(facts.get("licence") or facts.get("license") or "").strip()[:300],
            "attribution": str(facts.get("attribution") or "").strip()[:500],
-           **catalog._row_extras(facts)}  # noqa: SLF001
+           **catalog.row_extras(facts)}
     return row if any(row.values()) else None
 
 
@@ -848,8 +851,6 @@ def write_reprojection(layer) -> None:
         if not (source.isValid() and target.isValid()) or source == target:
             return
         transform = QgsCoordinateTransform(source, target, project.transformContext())
-        from .layer_order import extent_known
-
         extent = extent_known(parent)
         if extent is not None and not extent.isEmpty():
             transform.transform(extent.center())
@@ -992,7 +993,9 @@ def _origin_value(value, names: dict):
     if isinstance(value, str):
         return names.get(value) or plain_source(value)[:200]
     if isinstance(value, dict):
-        return {str(k): _origin_value(v, names) for k, v in list(value.items())[:40] if str(k) not in _ORIGIN_SKIP}
+
+        return {str(k): _origin_value(v, names) for k, v in list(value.items())[:40]
+                if str(k) not in _ORIGIN_SKIP and not is_secret_key(k)}
     if isinstance(value, (list, tuple)):
         return [_origin_value(v, names) for v in list(value)[:40]]
     return value
@@ -1068,8 +1071,10 @@ def write_origin(layer, tool: str = "", args=None) -> None:
         source = "" if layer.providerType() == "memory" else plain_source(layer.source())
         if source:
             parts.append(tr("source: {source}").format(source=source[:500]))
-        extent = layer.extent()
-        if not extent.isNull():
+        from .context_layers import extent_at_hand
+
+        extent = extent_at_hand(layer)
+        if extent is not None and not extent.isNull():
             parts.append(tr("extent: {box} ({crs})").format(box=extent.toString(4), crs=layer.crs().authid()))
         metadata.addHistoryItem(_SEP.join(parts))
         layer.setMetadata(metadata)

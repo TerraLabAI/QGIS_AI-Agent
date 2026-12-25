@@ -338,9 +338,18 @@ class ScratchLedger:
             added_checked = bool(project.layerTreeRegistryBridge().newLayersVisible())
         except Exception:  # noqa: BLE001
             added_checked = True
+        first = None
+        if len(self._order) >= 64:
+            try:
+                first = {}
+                for child in root.findLayers():
+
+                    first.setdefault(child.layerId(), child)
+            except (AttributeError, RuntimeError, TypeError):
+                first = None
         for layer_id in self._order:
             try:
-                node = root.findLayer(layer_id)
+                node = first.get(layer_id) if first is not None else root.findLayer(layer_id)
                 if node is None:
                     continue
                 drawn, checked = bool(node.isVisible()), bool(node.itemVisibilityChecked())

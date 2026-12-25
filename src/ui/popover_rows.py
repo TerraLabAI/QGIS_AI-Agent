@@ -141,6 +141,13 @@ class _Row(PressSurface):
         self._focused = bool(focused)
         self.update()
 
+    def natural_width(self) -> int:
+
+        text = max(self._title.fontMetrics().horizontalAdvance(self._full_title),
+                   self._note.fontMetrics().horizontalAdvance(self._full_note))
+        tag = self._tag.sizeHint().width() + SPACE_CARD if self._tag.text() else 0
+        return 2 * _ROW_PAD_X + _TILE + SPACE_CARD + text + tag + 2
+
     def text_width(self) -> int:
 
         base = self._width_hint or self.width()
@@ -163,6 +170,9 @@ class _Row(PressSurface):
             self._full_title, Qt.TextElideMode.ElideRight, width))
         self._note.setText(self._note.fontMetrics().elidedText(
             self._full_note, Qt.TextElideMode.ElideRight, width))
+        if self._bare:
+            clipped = self._title.text() != self._full_title or self._note.text() != self._full_note
+            self.setToolTip("\n".join(filter(None, (self._full_title, self._full_note))) if clipped else "")
 
     def changeEvent(self, event):  # noqa: N802
         super().changeEvent(event)

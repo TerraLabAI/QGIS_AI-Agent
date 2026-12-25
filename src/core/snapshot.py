@@ -39,26 +39,31 @@ import zipfile
 from qgis.core import QgsProject, QgsVectorLayer
 
 from . import background, designer_guard, net, snapshot_watch, tuning
+from .context_layers import count_is_cheap, count_is_stored, on_network_share, reads_whole_file
 from .host_platform import (
     THIS_PROCESS,
     file_error_kind,
     in_synced_folder,
     is_transient_refusal,
     release_pooled_handles,
+    remove_quietly,
     resolved,
     retry_file_op,
 )
-from .layer_order import is_remote_vector, is_web_service, read_back, write_refusal
+from .layer_order import is_web_service, read_back, write_refusal
 from .logger import log, log_warning
 from .numbers import as_float, as_int
 from .settings import account_dir
 from .snapshot_features import (
     MAX_CAPTURE_SECONDS,
     MAX_SIGNATURE_TOTAL,
+    REASON_COPY_FAILED,
     _FeaturePass,
     _jobs,
+    add_to_memory,
     capture_seconds,
     compare_signatures,
+    empty_memory_layer,
     feature_signatures,
     forget_copies,
     held_features,
@@ -74,6 +79,7 @@ from .snapshot_files import (
     _backup_size,
     _copies_unchanged,
     _copy_files,
+    _is_sqlite_file,
     _listing,
     _name_key,
     _remove_tree,
@@ -83,6 +89,7 @@ from .snapshot_files import (
     prune_snapshots,
     resolve_layers,
     restore_group,
+    sqlite_read_only_uri,
     write_blockers,
 )
 from .snapshot_paths import (
@@ -113,10 +120,13 @@ from .snapshot_project import (
     _paths_absolute,
     _paths_back,
     _signals_blocked,
+    copy_coming,
+    drop_copy,
     name_kept,
     project_document,
     put_file_name,
-    write_document,
+    settle,
+    write_soon,
 )
 from .snapshot_report import (
     changed_layer_items,
@@ -425,27 +435,6 @@ def _remove_soon(path: str, what: str) -> bool:
     return True
 
 
-
-_COUNT_KEPT_PROVIDERS = frozenset({"ogr", "memory", "delimitedtext", "gpx", "spatialite"})
-
-
-
-
-_OGR_COUNT_KEPT_DRIVERS = frozenset({"GPKG", "ESRI Shapefile", "FlatGeobuf", "GeoJSON", "LIBKML", "KML",
-                                     "OpenFileGDB", "Parquet"})
-
-
-def _scans_to_count(layer) -> bool:
-    if str(layer.providerType() or "") != "ogr":
-        return False
-    return bool(layer.subsetString()) or str(layer.dataProvider().storageType() or "") not in _OGR_COUNT_KEPT_DRIVERS
-
-
-def _keeps_count(layer) -> bool:
-    return (str(layer.providerType() or "") in _COUNT_KEPT_PROVIDERS
-            and not is_remote_vector(layer) and not _scans_to_count(layer))
-
-
 def prune_soon(protect: str = "") -> None:
 
 
@@ -551,10 +540,112 @@ def _project_states_match(before: dict, after: dict) -> bool:
     return True
 
 
+class _FileWatch:
+
+
+
+
+
+    def __init__(self, copies: list):
+        self._paths = [src for src, _dst in copies]
+        self._held: list = []
+        self._first = None
+        if all(_is_sqlite_file(path) for path in self._paths):
+            try:
+                for path in self._paths:
+
+                    self._held.append(sqlite3.connect(sqlite_read_only_uri(path), timeout=0.0, uri=True,
+                                                      check_same_thread=False))
+                self._first = self._commits()
+            except sqlite3.Error:
+                self.close()
+        if not self._held:
+            self._first = self._stamps()
+
+    def _stamps(self) -> list:
+        return [_stamp(path) for path in self._paths]
+
+    def _commits(self) -> list:
+        return [db.execute("PRAGMA data_version").fetchone()[0] for db in self._held]
+
+    def moved(self) -> bool:
+        try:
+            return (self._commits() if self._held else self._stamps()) != self._first
+        except sqlite3.Error:
+            return True
+
+    def close(self) -> None:
+        held, self._held = self._held, []
+        for db in held:
+            db.close()
+
+
+class _LateCopies:
+
+
+    def __init__(self, jobs: list):
+        self._jobs = jobs
+
+        self._watches = [_FileWatch(copies) for _folder, copies, _label in jobs]
+        self._reasons = ["stopped"] * len(jobs)
+        self.over = threading.Event()
+        self.then: list = []
+        self.task = None
+
+    def names(self) -> list[str]:
+        return [label for _folder, _copies, label in self._jobs]
+
+    def copy(self, stop, progress: list) -> None:
+
+        for number, (folder, copies, label) in enumerate(self._jobs):
+            if stop():
+                return
+            watch = self._watches[number]
+            reason = _copy_files(folder, copies, label)
+            if not reason and watch.moved():
+                reason = "the file changed while it was copied"
+                for _src, dst in copies:
+                    remove_quietly(dst)
+            watch.close()
+            self._reasons[number] = reason
+            progress[0] += 1
+
+    def close(self) -> None:
+
+        for watch in self._watches:
+            watch.close()
+
+    def refused(self) -> list:
+
+        return [(copies, label, reason) for (_folder, copies, label), reason in zip(self._jobs, self._reasons)
+                if reason]
+
+
 class RunSnapshot:
     copy_kind = "none"
     copy_reason = ""
     capture_ms = None
+
+    @property
+    def project_path(self) -> str:
+
+
+        settle(self._copy_path)
+        return self._copy_path
+
+    @property
+    def has_copy(self) -> bool:
+
+        return copy_coming(self._copy_path) or os.path.isfile(self._copy_path)
+
+    def copy_on_disk(self) -> bool:
+
+        return os.path.isfile(self.project_path)
+
+    @project_path.setter
+    def project_path(self, path: str) -> None:
+        self._copy_path = path
+
     def __init__(self, run_id: str):
         self.run_id = run_id
         self.captured = False
@@ -608,6 +699,8 @@ class RunSnapshot:
 
         self._copies_taken: set[str] = set()
 
+        self._late: _LateCopies | None = None
+
         self.copy_progress: list = [0, 0]
         self._not_copyable: set[str] = set()
 
@@ -651,6 +744,10 @@ class RunSnapshot:
 
         if background.on_main_thread():
             self.adopt_copies()
+
+
+        making = {str(path) for path, record in self.file_backups.items()
+                  if self._late is not None and self._being_copied(record.get("copies") or [])}
         return {
             "run_id": self.run_id,
             "dir": self.dir,
@@ -667,13 +764,14 @@ class RunSnapshot:
             "project_state": self.project_state,
             "backups": {str(lid): [[str(src), str(dst)] for src, dst in copies]
                         for lid, copies in self.backups.items()},
-            "unbacked": dict(self.unbacked),
-            "unbacked_reasons": dict(self.unbacked_reasons),
+            "unbacked": {**self.unbacked, **{"file:" + path: os.path.basename(path) for path in making}},
+            "unbacked_reasons": {**self.unbacked_reasons,
+                                 **{"file:" + path: REASON_COPY_FAILED for path in making}},
             "file_backups": {str(path): {
                 "copies": [[str(src), str(dst)] for src, dst in (record.get("copies") or [])],
                 "stamp": list(record.get("stamp")) if record.get("stamp") else None,
                 "hash": record.get("hash")}
-                for path, record in self.file_backups.items()},
+                for path, record in self.file_backups.items() if str(path) not in making},
 
             "memory_files": {str(lid): [str(copy[0]), int(copy[1]), *[str(table) for table in copy[2:3]]]
                              for lid, copy in dict(self.memory_files).items()},
@@ -699,6 +797,7 @@ class RunSnapshot:
             return None
         snap = cls(run_id)
         snap.dir = resolved(folder)
+        settle(os.path.join(folder, COPY_FILE))
 
         snap.project_path = next((path for path in (os.path.join(snap.dir, name) for name in (COPY_FILE, "project.qgz"))
                                   if os.path.isfile(path)), os.path.join(snap.dir, COPY_FILE))
@@ -818,6 +917,21 @@ class RunSnapshot:
             except Exception as exc:  # noqa: BLE001
                 log_warning(f"Snapshot features-ready callback failed: {exc}")
 
+    def holds_file(self, path: str) -> bool:
+
+        path = resolved(str(path))
+        record = self.file_backups.get(path)
+        return record is not None and f"file:{path}" not in self.unbacked and not self._being_copied(record["copies"])
+
+    def holds_layer_file(self, path: str) -> bool:
+
+        copies = self.path_backups.get(resolved(str(path)))
+        return copies is not None and not self._being_copied(copies)
+
+    def _being_copied(self, copies) -> bool:
+
+        return any(dst in self._copies_taken for _src, dst in copies)
+
     def uncopied(self) -> set:
 
 
@@ -874,14 +988,20 @@ class RunSnapshot:
             return
         self._ready_callbacks.append(callback)
 
-    def _record(self, layer, with_hash: bool, with_style: bool = True, count: bool = True) -> dict:
+    def _record(self, layer, with_hash: bool, with_style: bool = True, count: bool = True,
+                stamps: dict | None = None) -> dict:
 
 
 
 
 
 
-        path = layer_file_path(layer) if with_hash else source_path(layer)
+
+
+        path = source_path(layer)
+        stamp = stamps.get(path) if path and with_hash and stamps is not None else None
+        if with_hash and path and stamp is None and not os.path.isfile(path):
+            path = None
         record = {
             "id": layer.id(), "name": layer.name(), "source": layer.source() or "",
             "provider": layer.providerType() or "", "path": path,
@@ -895,7 +1015,9 @@ class RunSnapshot:
 
 
 
-                if not is_web_service(layer) and not _scans_to_count(layer) and (count or _keeps_count(layer)):
+                if not is_web_service(layer) and (
+                        count_is_cheap(layer) or count and (not reads_whole_file(layer)
+                                                            or on_network_share(layer) and count_is_stored(layer))):
                     n = layer.featureCount()
                     record["feature_count"] = int(n) if n is not None and n >= 0 else None
             except Exception:  # nosec B110
@@ -905,12 +1027,15 @@ class RunSnapshot:
             except Exception:  # nosec B110
                 pass
         if path and with_hash:
-            stamp = _stamp(path)
+            if stamp is None:
+                stamp = _stamp(path)
+                if stamps is not None and stamp is not None:
+                    stamps[path] = stamp
             record["stamp"] = stamp
             record["size"] = stamp[0] if stamp else None
         return record
 
-    def _write_copy(self, project) -> bool:
+    def _write_copy(self, project, whole: bool = False) -> bool:
 
         ok = False
 
@@ -928,7 +1053,7 @@ class RunSnapshot:
             try:
                 with name_kept(project, self.original_file, self.was_dirty), \
                         _paths_absolute(project, self.quiet) as own:
-                    ok = self.quiet and self._taken_copy(project)
+                    ok = self.quiet and self._taken_copy(project, whole)
                     if not ok:
                         ok = bool(project.write(self.project_path))
                 self.own_paths = own
@@ -956,17 +1081,20 @@ class RunSnapshot:
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Snapshot per-layer plugin sections not kept: {exc}")
 
-    def _taken_copy(self, project) -> bool:
+    def _taken_copy(self, project, whole: bool) -> bool:
 
 
         try:
             doc = project_document(project, self.project_path)
             if doc is not None:
-                write_document(doc, self.project_path)
+                held = [doc]
+                del doc
+                write_soon(held, self._copy_path, now=whole)
                 return True
             log_warning("Snapshot copy not taken from the document, saved by QGIS instead.")
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Snapshot copy not taken from the document, saved by QGIS instead: {exc}")
+        drop_copy(self._copy_path)
         with contextlib.suppress(OSError):
             if os.path.isdir(self.project_path):
                 os.rmdir(self.project_path)
@@ -974,7 +1102,10 @@ class RunSnapshot:
                 os.remove(self.project_path)
         return False
 
-    def capture(self, layer_ids=None, reuse: bool = False, remember: bool = True) -> bool:
+    def capture(self, layer_ids=None, reuse: bool = False, remember: bool = True, whole: bool = False) -> bool:
+
+
+
 
 
 
@@ -1028,7 +1159,7 @@ class RunSnapshot:
         else:
             if source is not None:
                 self.copy_reason = "copy failed"
-            ok = self._write_copy(project)
+            ok = self._write_copy(project, whole)
         self.layers = {}
         self.layer_ids = set(project.mapLayers().keys())
         self.memory_features = {}
@@ -1041,6 +1172,7 @@ class RunSnapshot:
         budget_s = capture_seconds()
         deadline = time.monotonic() + budget_s
         light = 0
+        stamps = {}
         for lid, layer in _ordered_layers(project):
 
 
@@ -1049,7 +1181,7 @@ class RunSnapshot:
 
             full = time.monotonic() <= deadline if scope is None else lid in scope
             try:
-                self.layers[lid] = self._record(layer, with_hash=full, with_style=full, count=full)
+                self.layers[lid] = self._record(layer, with_hash=full, with_style=full, count=full, stamps=stamps)
                 self.layers[lid]["light"] = not full
             except Exception as exc:
                 log_warning(f"Snapshot skipped layer {lid}: {exc}")
@@ -1072,7 +1204,7 @@ class RunSnapshot:
             snapshot_watch.remove_parts(self.dir)
             reused = False
             self.copy_reason = "differs"
-            ok = self._write_copy(project)
+            ok = self._write_copy(project, whole)
         if ok and remember:
             snapshot_watch.remember(self.dir, self.quiet, self.own_paths, self.layer_ids, self.project_state,
                                     project=project)
@@ -1100,13 +1232,14 @@ class RunSnapshot:
 
         project = QgsProject.instance()
         done = 0
+        stamps = {}
         for lid in layer_ids or ():
             record = self.layers.get(str(lid))
             layer = project.mapLayer(str(lid))
             if record is None or not record.get("light") or layer is None:
                 continue
             try:
-                self.layers[str(lid)] = {**self._record(layer, with_hash=True), "light": False}
+                self.layers[str(lid)] = {**self._record(layer, with_hash=True, stamps=stamps), "light": False}
                 done += 1
             except Exception as exc:  # noqa: BLE001
                 log_warning(f"Snapshot could not record layer {lid}: {exc}")
@@ -1335,6 +1468,75 @@ class RunSnapshot:
             raise OSError("; ".join(refusals))
         return done
 
+    def _copy_apart(self, over=None) -> None:
+
+
+
+
+
+
+
+
+
+        _sweep, jobs = self.take_pending_copies()
+        if not jobs:
+            return
+        self.copy_progress = [0, len(jobs)]
+        self._late = late = _LateCopies(jobs)
+        if over is not None:
+            late.then.append(over)
+
+        def work() -> None:
+            stop = net.current_cancel_check() or (lambda: False)
+            try:
+                with self._copy_lock:
+                    late.copy(stop, self.copy_progress)
+            finally:
+                late.over.set()
+
+        def done(_result, _error: str) -> None:
+            late.over.set()
+            late.close()
+            for copies, label, reason in late.refused():
+                path = next((p for p, kept in self.file_backups.items() if kept.get("copies") is copies), None)
+                log_warning(self._copy_failed(copies, label, reason))
+                if path is not None:
+                    self.unbacked["file:" + path] = os.path.basename(path)
+                    self.unbacked_reasons["file:" + path] = REASON_COPY_FAILED
+            self._copies_taken.difference_update(dst for _folder, copies, _label in jobs for _src, dst in copies)
+            self._late = None
+            for then in late.then:
+                try:
+                    then()
+                except Exception as exc:  # noqa: BLE001
+                    log_warning(f"After-run copies: {type(exc).__name__}: {exc}")
+
+        late.task = background.run_off_thread("AI Agent: files kept for Redo", work, done)
+        if late.task is None:
+            work()
+            done(None, "")
+
+    def when_copied(self, then=None) -> bool:
+
+
+        if self._late is None:
+            return False
+        if then is not None:
+            self._late.then.append(then)
+        return True
+
+    def copying_now(self) -> list[str]:
+
+        return self._late.names() if self._late is not None else []
+
+    def wait_copied(self) -> None:
+
+        stop = net.current_cancel_check() or (lambda: False)
+        late = self._late
+        while late is not None and not late.over.wait(background.STOP_POLL_S):
+            if stop():
+                raise InterruptedError("stopped while waiting for the previous run's copies")
+
     def backup_project_files(self) -> int:
 
 
@@ -1514,17 +1716,22 @@ class RunSnapshot:
         after: dict[str, dict] = {}
         diff_s = tuning.ceiling("snapshot_max_diff_seconds", MAX_DIFF_SECONDS, 0.05)
         deadline = started + diff_s
+        before = self.layers
+        new_memory = []
+        stamps = {}
         for lid, layer in project.mapLayers().items():
-
-
-            full = not (self.layers.get(lid) or {}).get("light")
             try:
-                after[lid] = self._record(layer, with_hash=full, with_style=full, count=full)
-                after[lid]["in_tree"] = root.findLayer(lid) is not None
-                after[lid]["memory"] = layer.providerType() == "memory"
+                if lid not in before:
+
+
+                    after[lid] = {"name": layer.name()}
+                    if layer.providerType() == "memory":
+                        new_memory.append(lid)
+                    continue
+                full = not before[lid].get("light")
+                after[lid] = self._record(layer, with_hash=full, with_style=full, count=full, stamps=stamps)
             except Exception:  # nosec B112
                 continue
-        before = self.layers
 
 
 
@@ -1573,9 +1780,20 @@ class RunSnapshot:
             if b.get("name") != a.get("name"):
                 renames.append({"name": a["name"], "id": lid, "before": b.get("name")})
                 changed.add(lid)
-        orphans = [{"name": r["name"], "id": lid} for lid, r in after.items()
-                   if lid not in before and r.get("memory") and not r.get("in_tree")]
-        visibility_changes, project_changes = self._project_diff(_project_state(project), after)
+        current = _project_state(project)
+        orphans = []
+        if new_memory:
+
+            listed = {row[0] for row in current["tree"]}
+            for lid in new_memory:
+                if lid in listed:
+                    continue
+                try:
+                    if root.findLayer(lid) is None:
+                        orphans.append({"name": after[lid]["name"], "id": lid})
+                except Exception:  # nosec B112
+                    continue
+        visibility_changes, project_changes = self._project_diff(current, after)
         for entry in visibility_changes:
             changed.add(entry["id"])
         spent = time.monotonic() - started
@@ -1854,53 +2072,6 @@ class RunSnapshot:
         groups.extend(by_stem.values())
         return groups
 
-    def unchanged_since_capture(self) -> bool:
-
-
-
-
-
-
-
-
-
-
-        if not self.captured:
-            return False
-        project = QgsProject.instance()
-        try:
-
-
-            reusable = snapshot_watch.reusable(project)
-            if reusable is not None and reusable[0] == self.dir and bool(project.isDirty()) == self.was_dirty:
-                layers = project.mapLayers()
-                if (set(layers) == self.layer_ids
-                        and not any(layer.providerType() == "memory"
-                                    or (hasattr(layer, "isEditable") and layer.isEditable())
-                                    for layer in layers.values())
-                        and not self._groups_to_put_back()):
-                    return True
-            if self.was_dirty or project.isDirty():
-                return False
-            layers = project.mapLayers()
-            if set(layers) != self.layer_ids or set(self.layers) != self.layer_ids:
-                return False
-            for lid, layer in layers.items():
-                if layer.providerType() == "memory" or (isinstance(layer, QgsVectorLayer) and layer.isEditable()):
-                    return False
-                before, now = self.layers[lid], self._record(layer, with_hash=True)
-                if before.get("style") is None or any(before.get(key) != now.get(key) for key in (
-                        "name", "source", "provider", "crs", "feature_count", "stamp", "style", "subset")):
-                    return False
-            now_state = _project_state(project)
-            if (now_state != self.project_state
-                    or any(not d for d in _layout_digests(now_state.get("layouts")).values())):
-                return False
-            return not self._groups_to_put_back()
-        except Exception as exc:  # noqa: BLE001
-            log_warning(f"Snapshot cannot tell whether the project changed: {exc}")
-            return False
-
     def _restore_now(self, file_name: str | None = None, extra_copies=(), own_saves=()) -> dict:
         project = QgsProject.instance()
 
@@ -1938,10 +2109,11 @@ class RunSnapshot:
 
 
         _stop_canvas_renders()
-        for layer in list(project.mapLayers().values()):
-            file_part = (layer.source() or "").split("|", 1)[0]
-            if file_part and self._path_key(file_part) in restoring:
-                release_pooled_handles(layer, rasters=True)
+        if restoring:
+            for layer in list(project.mapLayers().values()):
+                file_part = (layer.source() or "").split("|", 1)[0]
+                if file_part and self._path_key(file_part) in restoring:
+                    release_pooled_handles(layer, rasters=True)
 
 
         designers = designer_guard.open_layouts()
@@ -1958,8 +2130,7 @@ class RunSnapshot:
         files_put_back = []
         file_restore_errors = []
         groups = self._groups_to_put_back(extra_copies)
-        names = {self._path_key(record["path"]): str(record.get("name") or "")
-                 for record in self.layers.values() if isinstance(record, dict) and record.get("path")}
+        names = None
         tried: set[str] = set()
         todo = []
         for group in groups:
@@ -1988,6 +2159,8 @@ class RunSnapshot:
                         held.append(pairs)
                         continue
                     main = pairs[0][0]
+                    if names is None:
+                        names = self._file_layer_names()
                     layer = names.get(self._path_key(main)) or os.path.basename(main)
                     log_warning(f"Could not restore {layer} ({len(pairs)} file(s), left as they were): {exc}")
                     kind, code = file_error_kind(exc, main)
@@ -2042,16 +2215,16 @@ class RunSnapshot:
         handled: set[str] = set()
         for lid, features in self.memory_features.items():
             layer = project.mapLayer(lid)
-            if isinstance(layer, QgsVectorLayer) and layer.providerType() == "memory" and layer.featureCount() == 0:
+            if empty_memory_layer(layer):
                 handled.add(lid)
                 try:
 
 
-                    accepted = layer.dataProvider().addFeatures(features)
+                    add_to_memory(layer.dataProvider(), features)
                     layer.updateExtents()
                     layer.triggerRepaint()
                     got = held_features(layer)
-                    if accepted is False or (got >= 0 and got < len(features)):
+                    if got < len(features):
                         refill_errors.append(f"{layer.name()} ({max(got, 0)}/{len(features)})")
                     else:
                         refilled += 1
@@ -2063,7 +2236,7 @@ class RunSnapshot:
         self._name_unrefilled(project, refill_errors, handled)
         ok = project_ok and not file_restore_errors and not refill_errors
         if project_ok:
-            self._restamp(layouts=True)
+            self._restamp()
         if ok and self.quiet:
             snapshot_watch.watch(project)
             snapshot_watch.remember(self.dir, self.quiet, self.own_paths, self.layer_ids, self.project_state,
@@ -2100,29 +2273,39 @@ class RunSnapshot:
                 "memory_layers_refilled": refilled,
                 "memory_layers_incomplete": refill_errors, "message": message}
 
-    def files_blocked_now(self, extra_copies=(), strict: bool = False, freed_layers=None) -> dict | None:
+    def _file_layer_names(self) -> dict[str, str]:
+
+        return {self._path_key(record["path"]): str(record.get("name") or "")
+                for record in self.layers.values() if isinstance(record, dict) and record.get("path")}
+
+    def files_blocked_now(self, extra_copies=()) -> dict | None:
 
 
 
 
 
+        groups = self._groups_to_put_back(extra_copies)
+        if not groups:
+            return None
+
+        layers = QgsProject.instance().mapLayers().values()
+        read = {path for path in (source_path(layer) for layer in layers if layer is not None) if path}
+        freed = frozenset(os.path.normcase(os.path.abspath(path)) for path in read)
+        blockers = write_blockers(groups, freed)
+        if blockers:
 
 
 
-        freed = set()
-        layers_to_free = (freed_layers if freed_layers is not None
-                          else (() if strict else QgsProject.instance().mapLayers().values()))
-        for layer in layers_to_free:
-            if layer is None:
-                continue
-            path = source_path(layer)
-            if path:
-                freed.add(os.path.normcase(os.path.abspath(path)))
-        blockers = write_blockers(self._groups_to_put_back(extra_copies), frozenset(freed), wait=not strict)
+            def stem(path: str) -> str:
+                return os.path.splitext(os.path.basename(path))[0].casefold()
+
+            refused = {stem(original) for pairs, _error, _programs in blockers for original, _copy in pairs}
+            also = {self._path_key(path) for path in read if stem(path) in refused or "~" in stem(path)}
+            if also - freed:
+                blockers = write_blockers([pairs for pairs, _error, _programs in blockers], freed | also)
         if not blockers:
             return None
-        names = {self._path_key(record["path"]): str(record.get("name") or "")
-                 for record in self.layers.values() if isinstance(record, dict) and record.get("path")}
+        names = self._file_layer_names()
         files = []
         for pairs, exc, programs in blockers:
             main = pairs[0][0]
@@ -2149,8 +2332,7 @@ class RunSnapshot:
                 "message": f"Nothing was changed: {'; '.join(said)}{more}. Going back writes that file, "
                            "so it has to be free first; then the same step goes back whole."}
 
-    def _restamp(self, layouts: bool = False) -> None:
-
+    def _restamp(self) -> None:
 
 
 
@@ -2179,8 +2361,6 @@ class RunSnapshot:
         for path, record in self.file_backups.items():
             if record.get("stamp"):
                 record["stamp"] = _stamp(path)
-        if not layouts:
-            return
         project = QgsProject.instance()
         if isinstance(self.project_state, dict) and "layouts" in self.project_state:
             self.project_state["layouts"] = _project_state(project).get("layouts", [])
@@ -2237,7 +2417,8 @@ class RunSnapshot:
         self.file_backups[path] = {"copies": copies, "stamp": _stamp(path), "hash": other_hash}
         return True
 
-    def keep_files_of(self, other: RunSnapshot) -> int:
+    def keep_files_of(self, other: RunSnapshot, over=None) -> int:
+
 
 
 
@@ -2263,10 +2444,10 @@ class RunSnapshot:
             return linked
         try:
             count = self.backup_files(paths_to_copy)
-            self.run_pending_copies()
         except OSError as exc:
             log_warning(f"After-run copy of the run's files failed: {exc}")
-            return linked
+            count = 0
+        self._copy_apart(over)
         return linked + count
 
     def _source_to_read(self, project) -> str:
@@ -2309,15 +2490,20 @@ class RunSnapshot:
         for lid, record in self.layers.items():
             if lid in handled or not isinstance(record, dict) or record.get("provider") != "memory":
                 continue
-            expected = record.get("feature_count") or 0
+
+            copy = self.memory_files.get(lid)
+            expected = max(record.get("feature_count") or 0, len(self.memory_features.get(lid, ())),
+                           copy[1] if copy else 0)
             if expected <= 0:
                 continue
             layer = project.mapLayer(lid)
             if not (isinstance(layer, QgsVectorLayer) and layer.providerType() == "memory"):
+                refill_errors.append(str(record.get("name") or lid))
                 continue
-            got = layer.featureCount()
-            if got is not None and got < expected:
-                refill_errors.append(f"{layer.name()} ({max(got, 0)}/{expected})")
+            got = held_features(layer)
+            if got < expected:
+                actual = str(got) if got >= 0 else "?"
+                refill_errors.append(f"{layer.name()} ({actual}/{expected})")
 
     def _restore_subsets(self, project, refill_errors: list) -> None:
 
@@ -2361,8 +2547,7 @@ class RunSnapshot:
         refilled = 0
         for lid in dict.fromkeys(list(self.memory_files) + list(pending) + list(uncopied)):
             layer = project.mapLayer(lid)
-            if not (isinstance(layer, QgsVectorLayer) and layer.providerType() == "memory"
-                    and layer.featureCount() == 0):
+            if not empty_memory_layer(layer):
                 continue
             handled.add(lid)
             name = str(layer.name())
@@ -2372,16 +2557,13 @@ class RunSnapshot:
                 continue
             path, count = copy[0], copy[1]
             try:
-                got = refill_from_copy(layer, path, *copy[2:3])
+                refill_from_copy(layer, path, *copy[2:3], expected=count)
                 layer.triggerRepaint()
             except Exception as exc:  # noqa: BLE001
                 log_warning(f"Could not refill memory layer {name}: {exc}")
                 refill_errors.append(name)
                 continue
-            if got < count:
-                refill_errors.append(f"{name} ({max(got, 0)}/{count})")
-            else:
-                refilled += 1
+            refilled += 1
         return refilled
 
     def discard(self) -> bool:
@@ -2394,7 +2576,14 @@ class RunSnapshot:
 
 
 
+        if self._late is not None:
+
+            _LEAVING.add(_folder_key(self.dir))
+            self._late.then.append(self.discard)
+            background.cancel(self._late.task)
+            return False
         forget_copies(self.dir)
+        drop_copy(self._copy_path)
         snapshot_watch.forget(self.dir)
         release_snapshot(self.dir)
         feature_pass = self._pass

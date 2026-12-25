@@ -22,11 +22,345 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 from __future__ import annotations
 
 import ast
 import functools
 import re
+
+from ..core import code_effects as ce
+from .code_guard_runtime import (
+    _DENIED_LITERAL_RE,
+    _DRIVER_READS,
+    _FORMAT_METHODS,
+    _PROCESSING_RUNNERS,
+    _SQL_METHODS,
+    DENIED_ATTRS,
+    DENIED_DUNDERS,
+    DENIED_NAMES,
+    _module_denied,
+    _processing_refusal,
+)
+
+
+
+OWNED_CALL = "__terralab_owned_call__"
+
+
+_PARSE_ERRORS = (SyntaxError, ValueError, RecursionError, MemoryError)
+
+
+
+
+
+
+
+_DENIED_LITERALS = frozenset({
+    "authManager", "environ", "getenv", "systemEnvVars", "systemEnvironment", "system", "popen", "modules",
+    "_getframe", "b64decode", "fromhex",
+    "subprocess", "ctypes", "socket", "importlib", "eval", "exec", "compile", "__import__", "rmtree", "unlink",
+    "sys", "builtins", "CDLL", "WinDLL", "load_extension", "enable_load_extension", "sqlite3", "ctypeslib",
+    "utils", "processingRegistry", "executeSql", "execSql", "ExecuteSQL",
+})
+_EMBEDDED_DUNDER_RE = re.compile(r"__[A-Za-z_]+__")
+
+
+_MODULE_NAME = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*")
+
+
+def _literal_import(node: ast.Call) -> tuple[str, list[str]] | None:
+
+
+
+
+
+    func = node.func
+    if not (isinstance(func, ast.Name) and func.id == "__import__" and len(node.args) == 1
+            and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
+            and _MODULE_NAME.fullmatch(node.args[0].value)):
+        return None
+    names: list[str] = []
+    for keyword in node.keywords:
+        value = keyword.value
+        if keyword.arg != "fromlist" or not isinstance(value, (ast.List, ast.Tuple)) or not all(
+                isinstance(n, ast.Constant) and isinstance(n.value, str) for n in value.elts):
+            return None
+        names.extend(n.value for n in value.elts)
+    return node.args[0].value, names
+
+
+class _Checker(ast.NodeVisitor):
+    def __init__(self) -> None:
+        self.problems: list[str] = []
+        self.names: list[str] = []
+        self.checked_sql: set[int] = set()
+        self.plain_getters: set[int] = set()
+        self.driver_reads: set[int] = set()
+        self.class_names: set[int] = set()
+        self.literal_imports: set[int] = set()
+
+
+        self.dict_keys: set[int] = set()
+
+    def _refuse(self, node: ast.AST, text: str, name: str = "") -> None:
+        line = getattr(node, "lineno", 0)
+        self.problems.append(f"line {line}: {text}")
+        if name:
+            self.names.append(name)
+
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            if _module_denied(alias.name):
+                self._refuse(node, f"import of {alias.name} is not available in execute_code", alias.name)
+        self.generic_visit(node)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        module = node.module or ""
+        if node.level:
+            self._refuse(node, "relative imports are not available in execute_code")
+        if _module_denied(module):
+            self._refuse(node, f"import of {module} is not available in execute_code", module)
+        for alias in node.names:
+            if _module_denied(f"{module}.{alias.name}") or alias.name in DENIED_ATTRS or alias.name in DENIED_NAMES:
+                self._refuse(node, f"{module}.{alias.name} is not available in execute_code", alias.name)
+        self.generic_visit(node)
+
+    def visit_Dict(self, node: ast.Dict) -> None:
+        self.dict_keys.update(id(key) for key in node.keys if isinstance(key, ast.Constant))
+        self.generic_visit(node)
+
+    def visit_Name(self, node: ast.Name) -> None:
+
+
+
+        if id(node) in self.literal_imports:
+            pass
+        elif node.id in DENIED_NAMES or node.id in DENIED_DUNDERS or node.id == OWNED_CALL:
+            self._refuse(node, f"{node.id} is not available in execute_code", node.id)
+        self.generic_visit(node)
+
+    def visit_Attribute(self, node: ast.Attribute) -> None:
+        attr = node.attr
+        inner = node.value
+        if (attr in _DRIVER_READS and isinstance(inner, ast.Call) and not inner.args and not inner.keywords
+                and isinstance(inner.func, ast.Attribute) and inner.func.attr == "GetDriver"):
+
+
+            self.driver_reads.add(id(inner.func))
+        if (attr == "__name__" and isinstance(node.ctx, ast.Load) and isinstance(inner, ast.Attribute)
+                and inner.attr == "__class__"):
+
+
+
+            self.class_names.add(id(inner))
+        if (attr == "GetDriver" and id(node) in self.driver_reads) or id(node) in self.class_names:
+            pass
+        elif attr in DENIED_ATTRS or attr in DENIED_NAMES or attr in DENIED_DUNDERS:
+            self._refuse(node, f".{attr} is not available in execute_code", attr)
+        elif attr in _SQL_METHODS and id(node) not in self.checked_sql:
+            self._refuse(node, f".{attr} runs only a plain query written out in the code, as its first argument")
+        elif (attr in _FORMAT_METHODS and id(node) not in self.plain_getters
+              and not (isinstance(node.value, ast.Constant) and isinstance(node.value.value, str))):
+            self._refuse(node, f".{attr} runs only on a string written out in the code; an f-string or % "
+                               "formats any value")
+        self.generic_visit(node)
+
+    def visit_MatchClass(self, node: ast.AST) -> None:
+
+
+        for attr in getattr(node, "kwd_attrs", ()):
+            if attr in DENIED_ATTRS or attr in DENIED_NAMES or attr in DENIED_DUNDERS:
+                self._refuse(node, f".{attr} is not available in execute_code", attr)
+        self.generic_visit(node)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        func = node.func
+        literal = _literal_import(node)
+        if literal is not None:
+            module, names = literal
+            self.literal_imports.add(id(func))
+            if _module_denied(module):
+                self._refuse(node, f"import of {module} is not available in execute_code", module)
+            for name in names:
+                if _module_denied(f"{module}.{name}") or name in DENIED_ATTRS or name in DENIED_NAMES:
+                    self._refuse(node, f"{module}.{name} is not available in execute_code", name)
+        if isinstance(func, ast.Attribute) and func.attr in _FORMAT_METHODS and not node.args and not node.keywords:
+            self.plain_getters.add(id(func))
+        if isinstance(func, ast.Attribute) and func.attr in _SQL_METHODS and node.args:
+            first = node.args[0]
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                from .guards import sql_problem
+
+                problem = sql_problem(first.value)
+                if problem:
+                    self._refuse(node, problem.replace("execute_sql", f".{func.attr}"))
+                self.checked_sql.add(id(func))
+
+
+        name = (func.attr if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name)
+                and func.value.id == "processing" else func.id if isinstance(func, ast.Name) else "")
+        if name in _PROCESSING_RUNNERS and node.args:
+            first = node.args[0]
+            if isinstance(first, ast.Constant) and isinstance(first.value, str) and ":" in first.value:
+                refused = _processing_refusal(first.value)
+                if refused:
+                    self._refuse(node, refused)
+        self.generic_visit(node)
+
+    def visit_Constant(self, node: ast.Constant) -> None:
+        if isinstance(node.value, str):
+            match = _DENIED_LITERAL_RE.search(node.value)
+            if match:
+                self._refuse(node, f"the string '{match.group(0)}' names a credential store or a guarded handler")
+            elif node.value in DENIED_DUNDERS or (node.value in _DENIED_LITERALS
+                                                  and id(node) not in self.dict_keys):
+                self._refuse(node, f"the string literal '{node.value}' is the name of a guarded attribute")
+            else:
+
+
+
+
+
+
+                for embedded in _EMBEDDED_DUNDER_RE.finditer(node.value):
+                    if embedded.group(0) in DENIED_DUNDERS:
+                        self._refuse(node, f"the string contains '{embedded.group(0)}', a guarded attribute")
+                        break
+        self.generic_visit(node)
+
+
+
+
+
+
+
+_NO_ROW = "execute_code refuses these names on this computer."
+
+
+
+
+
+
+
+def _called_name(node) -> str:
+    func = getattr(node, "func", None)
+    if isinstance(func, ast.Name):
+        return func.id
+    return getattr(func, "attr", "") or ""
+
+
+def _list_names(tree) -> set:
+
+    names = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign):
+            continue
+        value = node.value
+        is_list = isinstance(value, (ast.List, ast.ListComp))
+        if isinstance(value, ast.Call) and _called_name(value) in ("list", "sorted"):
+            is_list = True
+        if not is_list:
+            continue
+        for target in node.targets:
+            if isinstance(target, ast.Name):
+                names.add(target.id)
+    return names
+
+
+def _subscripted_layer_names(tree) -> list:
+
+
+
+
+
+
+    wanted = []
+    projects = {"project"}
+
+    def singleton(value):
+        return (
+            isinstance(value, ast.Call) and not value.args and not value.keywords
+            and isinstance(value.func, ast.Attribute) and value.func.attr == "instance"
+            and isinstance(value.func.value, ast.Name) and value.func.value.id == "QgsProject"
+        )
+
+    for statement in tree.body:
+        if isinstance(statement, (ast.Import, ast.ImportFrom)):
+
+            if isinstance(statement, ast.ImportFrom) and statement.module == "qgis.core" and all(
+                item.name == "QgsProject" and item.asname is None for item in statement.names
+            ):
+                continue
+            break
+        if not isinstance(statement, ast.Assign) or not all(
+            isinstance(target, ast.Name) for target in statement.targets
+        ):
+            break
+        value = statement.value
+        targets = {target.id for target in statement.targets}
+        if "QgsProject" in targets:
+            break
+        if singleton(value) or isinstance(value, ast.Name) and value.id in projects:
+            projects.update(targets)
+            continue
+        if not isinstance(value, ast.Subscript) or not isinstance(value.slice, ast.Constant):
+            break
+        if type(value.slice.value) is not int or value.slice.value != 0:
+            break
+        call = value.value
+        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+            break
+        receiver = call.func.value
+        if call.func.attr != "mapLayersByName" or not (
+            singleton(receiver) or isinstance(receiver, ast.Name) and receiver.id in projects
+        ):
+            break
+        if len(call.args) != 1 or call.keywords:
+            break
+        first = call.args[0]
+        if not isinstance(first, ast.Constant) or not isinstance(first.value, str):
+            break
+        wanted.append((first.value, getattr(value, "lineno", 0)))
+        projects.difference_update(targets)
+    return wanted
+
+
+
+_PANDAS_EXCEL = frozenset({"read_excel", "to_excel", "ExcelWriter", "ExcelFile"})
+
+
+def _loads_openpyxl(node) -> bool:
+    if isinstance(node, ast.ImportFrom):
+        return any(alias.name in _PANDAS_EXCEL for alias in node.names)
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    name = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else ""
+    if name not in _PANDAS_EXCEL:
+        return False
+    engine = next((k.value for k in node.keywords if k.arg == "engine"), None)
+    return not (isinstance(engine, ast.Constant) and isinstance(engine.value, str) and engine.value != "openpyxl")
+
+
+
+
+
 
 
 
@@ -175,17 +509,6 @@ class _LiveFinder(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-@functools.lru_cache(maxsize=4)
-def _parsed(code: str) -> ast.AST:
-
-
-
-
-
-
-
-    return ast.parse(code or "")
-
 
 def _module_is_live(module: str, modules=LIVE_MODULES) -> bool:
     return any(module == name or module.startswith(name + ".") for name in modules)
@@ -211,27 +534,6 @@ def _source_text(node: ast.AST) -> str:
     except Exception:  # noqa: BLE001
         return ""
 
-
-def live_reason(code: str, changing=None, free_classes=frozenset()) -> str:
-
-
-
-
-
-
-
-
-
-
-
-
-    try:
-        tree = _parsed(code or "")
-    except SyntaxError:
-        return "does not parse"
-    finder = _LiveFinder(changing=changing, free=_free_receivers(tree, free_classes))
-    finder.visit(tree)
-    return finder.reason
 
 
 def _free_receivers(tree: ast.AST, free_classes) -> frozenset:
@@ -325,48 +627,6 @@ class _QgisFinder(ast.NodeVisitor):
             self.needs = True
             return
         self.generic_visit(node)
-
-
-def needs_qgis(code: str) -> bool:
-
-    try:
-        tree = _parsed(code or "")
-    except SyntaxError:
-        return True
-    finder = _QgisFinder()
-    finder.visit(tree)
-    return finder.needs
-
-
-def names_read(code: str) -> frozenset[str]:
-
-
-
-
-
-
-
-
-
-
-
-
-    try:
-        tree = _parsed(code or "")
-    except SyntaxError:
-        return frozenset()
-    reader = _NamesRead()
-    reader.block(tree.body, set())
-    return frozenset(reader.needed)
-
-
-def names_mentioned(code: str) -> frozenset[str]:
-
-    try:
-        tree = _parsed(code or "")
-    except SyntaxError:
-        return frozenset()
-    return frozenset(node.id for node in ast.walk(tree) if isinstance(node, ast.Name))
 
 
 def _targets(node: ast.AST) -> set[str]:
@@ -601,38 +861,6 @@ class _LayersFinder(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def _layers_finder(code: str) -> _LayersFinder | None:
-    try:
-        tree = _parsed(code or "")
-    except SyntaxError:
-        return None
-    finder = _LayersFinder(LAYER_HELPERS & names_read(code))
-    finder.visit(tree)
-    return finder
-
-
-def lists_layers(code: str) -> bool:
-
-    finder = _layers_finder(code)
-    return bool(finder and finder.lists)
-
-
-def helper_layer_names(code: str) -> frozenset[str]:
-
-    finder = _layers_finder(code)
-    return frozenset(finder.named) if finder and not finder.lists else frozenset()
-
-
-def helper_computed(code: str) -> bool:
-
-
-
-
-
-
-    finder = _layers_finder(code)
-    return bool(finder and finder.computed and not finder.lists)
-
 
 
 
@@ -642,35 +870,6 @@ QUIET_CALLS = frozenset({
     "indexOf", "lookupField", "isValid", "geometryType", "wkbType", "customProperty",
 })
 _PROJECT_ROOTS = frozenset({"project", "QgsProject"})
-
-
-def quiet_before(code: str, line: int) -> bool:
-
-
-
-
-
-
-
-
-
-
-
-    if line <= 0:
-        return False
-    try:
-        tree = _parsed(code or "")
-    except SyntaxError:
-        return False
-    rooted = set(_PROJECT_ROOTS)
-    for statement in tree.body:
-        if _last_line(statement) < line:
-            if not _quiet_statement(statement, rooted):
-                return False
-            continue
-        holding = [other for other in tree.body if other.lineno <= line <= _last_line(other)]
-        return holding == [statement] and _plain_trapped_call(statement, rooted)
-    return False
 
 
 def _last_line(statement: ast.stmt) -> int:
@@ -761,3 +960,298 @@ def _plain_trapped_call(statement: ast.stmt, rooted: set) -> bool:
     value = statement.value
     return (isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute)
             and _root_name(value.func) in rooted and _quiet_value(value.func.value) and _plain_arguments(value))
+
+
+
+
+
+
+
+class Snippet:
+
+
+    def __init__(self, code: str) -> None:
+        self.code = code
+        self.tree: ast.Module | None = None
+        self.error: Exception | None = None
+        try:
+            self.tree = ast.parse(code)
+        except Exception as exc:  # noqa: BLE001
+            self.error = exc
+        self._memo: dict = {}
+
+    def _tree(self, *quiet: type) -> ast.Module | None:
+
+        if self.error is None:
+            return self.tree
+        if isinstance(self.error, quiet):
+            return None
+        raise type(self.error)(*self.error.args)
+
+    def _once(self, key: str, compute):
+
+        if key not in self._memo:
+            self._memo[key] = compute()
+        return self._memo[key]
+
+    @property
+    def refusal(self) -> dict | None:
+
+
+
+
+
+
+        refused, name = self._once("guard", self._guard)
+        if not refused:
+            return None
+        if refused.startswith("SyntaxError"):
+
+
+            return dict(error=refused, code="INVALID_ARGS", suggestion="",  # noqa: C408
+                        hint="snippet_syntax_error")
+
+        return dict(error=refused, code="INVALID_ARGS", suggestion=_NO_ROW,  # noqa: C408
+                    hint="code_refused", variant=name)
+
+    def _guard(self) -> tuple[str | None, str]:
+        tree = self._tree(SyntaxError)
+        if tree is None:
+            return f"SyntaxError: {self.error.msg} (line {self.error.lineno})", ""
+        checker = _Checker()
+        checker.visit(tree)
+        if not checker.problems:
+            return None, ""
+        return "Refused before running: " + "; ".join(checker.problems[:6]), (checker.names or [""])[0]
+
+    @property
+    def compile_error(self) -> SyntaxError | None:
+
+
+        tree = self._tree(SyntaxError)
+        if tree is None:
+            return self.error
+
+        def compiled() -> SyntaxError | None:
+            try:
+                compile(tree, "<snippet>", "exec")
+            except SyntaxError as exc:
+                return exc
+            return None
+
+        return self._once("compile", compiled)
+
+    def effects(self, **context) -> ce.Verdict:
+
+
+
+
+
+        text = self.code.strip()
+        if not text:
+            return ce.Verdict(ce.ASK, ["the code is empty"])
+
+        tree = self.tree if self.code.startswith(text) and not text.endswith("\\") else None
+        if tree is None:
+            try:
+                tree = ast.parse(text)
+            except _PARSE_ERRORS:
+                return ce.Verdict(ce.ASK, ["the code has a syntax error"])
+        return ce.verdict(tree, **context)
+
+    def undefined_name(self, available) -> tuple[str, int] | None:
+
+
+
+
+
+
+        tree = self._tree(*_PARSE_ERRORS)
+        if tree is None:
+            return None
+        stored = ce.stored_names(tree)
+        for node in sorted((n for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)),
+                           key=lambda n: (getattr(n, "lineno", 0), getattr(n, "col_offset", 0))):
+            if node.id not in stored and node.id not in available:
+                return node.id, getattr(node, "lineno", 0)
+        return None
+
+    @property
+    def openpyxl_line(self) -> int | None:
+
+        for node in ast.walk(self.tree):
+            names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
+                     else [node.module] if isinstance(node, ast.ImportFrom) and node.module and not node.level
+                     else [])
+            if any(name.split(".")[0] == "openpyxl" for name in names) or _loads_openpyxl(node):
+                return node.lineno
+        return None
+
+    @property
+    def spatial_index_line(self) -> int | None:
+
+        lists = _list_names(self.tree)
+        for node in ast.walk(self.tree):
+            if not isinstance(node, ast.Call) or _called_name(node) != "QgsSpatialIndex" or not node.args:
+                continue
+            first = node.args[0]
+            if isinstance(first, (ast.List, ast.ListComp)) or (isinstance(first, ast.Name) and first.id in lists):
+                return getattr(node, "lineno", 0)
+        return None
+
+    @property
+    def layer_lookups(self) -> list:
+
+        return _subscripted_layer_names(self.tree)
+
+    def live_reason(self, changing=None, free_classes=frozenset()) -> str:
+
+
+
+
+
+
+
+
+
+
+
+
+        tree = self._tree(SyntaxError)
+        if tree is None:
+            return "does not parse"
+        finder = _LiveFinder(changing=changing, free=_free_receivers(tree, free_classes))
+        finder.visit(tree)
+        return finder.reason
+
+    @property
+    def needs_qgis(self) -> bool:
+
+        tree = self._tree(SyntaxError)
+        if tree is None:
+            return True
+
+        def found() -> bool:
+            finder = _QgisFinder()
+            finder.visit(tree)
+            return finder.needs
+
+        return self._once("needs_qgis", found)
+
+    @property
+    def names_read(self) -> frozenset[str]:
+
+
+
+
+
+
+
+
+
+
+
+
+        tree = self._tree(SyntaxError)
+        if tree is None:
+            return frozenset()
+
+        def read() -> frozenset[str]:
+            reader = _NamesRead()
+            reader.block(tree.body, set())
+            return frozenset(reader.needed)
+
+        return self._once("names_read", read)
+
+    @property
+    def names_mentioned(self) -> frozenset[str]:
+
+        tree = self._tree(SyntaxError)
+        if tree is None:
+            return frozenset()
+        return self._once("names_mentioned",
+                          lambda: frozenset(node.id for node in ast.walk(tree) if isinstance(node, ast.Name)))
+
+    def _layers(self) -> _LayersFinder | None:
+        tree = self._tree(SyntaxError)
+        if tree is None:
+            return None
+
+        def found() -> _LayersFinder:
+            finder = _LayersFinder(LAYER_HELPERS & self.names_read)
+            finder.visit(tree)
+            return finder
+
+        return self._once("layers", found)
+
+    @property
+    def lists_layers(self) -> bool:
+
+        finder = self._layers()
+        return bool(finder and finder.lists)
+
+    @property
+    def helper_layer_names(self) -> frozenset[str]:
+
+        finder = self._layers()
+        return frozenset(finder.named) if finder and not finder.lists else frozenset()
+
+    @property
+    def helper_computed(self) -> bool:
+
+
+
+
+
+
+        finder = self._layers()
+        return bool(finder and finder.computed and not finder.lists)
+
+    def quiet_before(self, line: int) -> bool:
+
+
+
+
+
+
+
+
+
+
+
+        if line <= 0:
+            return False
+        tree = self._tree(SyntaxError)
+        if tree is None:
+            return False
+        rooted = set(_PROJECT_ROOTS)
+        for statement in tree.body:
+            if _last_line(statement) < line:
+                if not _quiet_statement(statement, rooted):
+                    return False
+                continue
+            holding = [other for other in tree.body if other.lineno <= line <= _last_line(other)]
+            return holding == [statement] and _plain_trapped_call(statement, rooted)
+        return False
+
+    @property
+    def strings(self) -> frozenset[str] | None:
+
+        tree = self._tree(SyntaxError, ValueError)
+        if tree is None:
+            return None
+        return self._once("strings", lambda: frozenset(
+            node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)))
+
+
+@functools.lru_cache(maxsize=4)
+def _analyze(code: str) -> Snippet:
+    return Snippet(code)
+
+
+def analyze(code: object) -> Snippet:
+
+    snippet = _analyze(code if isinstance(code, str) else str(code or ""))
+    if isinstance(snippet.error, (RecursionError, MemoryError)):
+        _analyze.cache_clear()
+    return snippet

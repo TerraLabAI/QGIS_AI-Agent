@@ -11,70 +11,41 @@
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QCoreApplication, QEvent, QRectF, Qt, QTimer, pyqtSignal
-from qgis.PyQt.QtGui import QColor, QPainter, QPen
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import (
-    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QScrollArea,
-    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
 from ..core import catalog, source_rows
+from ..core.country_names import country_name
 from ..core.numbers import as_int
 from ..core.served_state import get_connectors
-from .icons import pixmap_for
 from .library import common as C
 from .library.cards import has_picture
-from .library.common import escape
-from .library.dataset_rows import DatasetHit
-from .library.parts import Breadcrumb, EmptyState, PageHeader, SectionHead, edge, label, search_pill, section_title
+from .library.dataset_card import DatasetEntry, OneOpen, dataset_prompt
+from .library.dataset_rows import CatalogRow, DatasetHit, PublisherRow, SkeletonRow, dataset_error, dataset_heading
+from .library.parts import (
+    EmptyState,
+    LibraryPage,
+    PageHeader,
+    SectionHead,
+    edge,
+    label,
+    search_pill,
+    secondary_button,
+    section_title,
+)
 from .library.pictures import watch_scroll, wear_square_mark
-from .library.pressable import Pressable, labels_through, mouse_through
+from .library.pressable import mouse_through
+from .library.source_filters import PUBLISHER, FilterBar
 from .mention_search import fold
-from .style import SPACE_TIGHT
+from .shared import tr
 
 LOCAL_KEY = "__local__"
 POPULAR_KEY = "__popular__"
@@ -109,44 +80,17 @@ _TOPIC_SYNONYMS = {
     "population": ("population", "census", "demographics", "worldpop", "inhabitants", "people"),
 }
 
-_BOX_PX = 36
-
-
-_CARD_H = 64
-_ROW_GAP = 8
 _COLUMNS = 2
-_COLUMN_MIN_W = 260
+_COLUMN_MIN_W = 300
 _SECTION_COUNT = 6
 REGIONS = ("europe", "americas", "asia_pacific", "africa_middle_east")
 OTHER_KEY = source_rows.OTHER
 _SEARCH_WAIT_MS = 300
+_MATCH_PREVIEW = 4
 
 
-_COUNTRY_NAMES: dict | None = None
-
-
-def country_name(code: str) -> str:
-
-    global _COUNTRY_NAMES
-    if _COUNTRY_NAMES is None:
-        _COUNTRY_NAMES = {}
-        try:
-            from qgis.PyQt.QtCore import QLocale
-
-
-            any_language = QLocale.Language.AnyLanguage
-            any_script = QLocale.Script.AnyScript
-            territory = getattr(QLocale, "Territory", None) or QLocale.Country
-            anywhere = getattr(territory, "AnyTerritory", None) or territory.AnyCountry
-            to_text = getattr(QLocale, "territoryToString", None) or QLocale.countryToString
-            for place in QLocale.matchingLocales(any_language, any_script, anywhere):
-                region = str(place.name()).partition("_")[2]
-                if len(region) == 2 and region not in _COUNTRY_NAMES:
-                    where = place.territory() if hasattr(place, "territory") else place.country()
-                    _COUNTRY_NAMES[region] = str(to_text(where) or "")
-        except Exception:  # nosec B110
-            pass
-    return _COUNTRY_NAMES.get(str(code).upper()) or str(code)
+def _see_all(count: int) -> str:
+    return tr("See all ({n})").format(n=C.ui_locale().toString(count))
 
 
 def _tr(text: str, n: int = -1) -> str:
@@ -363,7 +307,7 @@ def short_licence(text: str) -> str:
     return text
 
 
-def mark_box(parent: QWidget, row: dict, box: int = _BOX_PX, radius: int = 8) -> QLabel:
+def mark_box(parent: QWidget, row: dict, box: int = C.MARK_PX, radius: int = 8) -> QLabel:
 
 
 
@@ -377,161 +321,53 @@ def mark_box(parent: QWidget, row: dict, box: int = _BOX_PX, radius: int = 8) ->
 def _card_meta(row: dict) -> str:
 
     count = as_int(row.get("datasets") or 0, 0)
-    if count == 1:
-        return _tr("1 dataset")
-    if count > 1:
-        return _tr("{n} datasets").format(n=C.ui_locale().toString(int(count)))
-    return short_licence(row.get("licence"))
+    return _datasets_count(count) if count > 0 else short_licence(row.get("licence"))
 
 
-class SourceCard(Pressable):
-
+class SourceCard(CatalogRow):
 
 
     def __init__(self, row: dict, parent=None, note: str | None = None, words: tuple = (),
                  hide_country: str = ""):
-        super().__init__(parent, radius=C.RADIUS_TILE)
-        self.key = str(row.get("id") or "")
-        self._name_text = str(row.get("name") or self.key)
         tagline = str(row.get("tagline") or "").strip()
         coverage = str(row.get("coverage") or "").strip()
         meta = _card_meta(row)
         default = tagline or coverage or meta
         if hide_country and default.casefold() == hide_country.casefold():
             default = meta or default
-        self._note_text = default if note is None else str(note)
-        self._words = tuple(w for w in words if w)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.setFixedHeight(C.px(_CARD_H + 4))
-        line = QHBoxLayout(self)
-        line.setContentsMargins(C.px(12), 0, C.px(10), 0)
-        line.setSpacing(C.px(12))
-        line.addWidget(mark_box(self, row, _BOX_PX), 0, Qt.AlignmentFlag.AlignVCenter)
-        text = QVBoxLayout()
-        text.setContentsMargins(0, 0, 0, 0)
-        text.setSpacing(SPACE_TIGHT)
-        text.addStretch(1)
-        self._name = label(self, self._name_text, C.NAME_PX, C.T.text, C.MEDIUM)
-        self._note = label(self, self._note_text, C.BODY_PX, C.T.text_2)
-        if self._words:
-            self._note.setTextFormat(Qt.TextFormat.RichText)
-        for widget, value in ((self._name, self._name_text), (self._note, self._note_text)):
-            widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-            widget.setVisible(bool(value))
-            text.addWidget(widget)
-        text.addStretch(1)
-        line.addLayout(text, 1)
-        self._chevron = QLabel(self)
-        self._chevron.setPixmap(pixmap_for(self._chevron, C.line_glyph("chevron_right"), 14, QColor(C.T.text_2)))
-        self._chevron.setStyleSheet("background: transparent;")
-        line.addWidget(self._chevron, 0, Qt.AlignmentFlag.AlignVCenter)
-        labels_through(self)
-        self.setAccessibleName(self._name_text)
-        self._laid = -1
-
-    def paintEvent(self, event):  # noqa: N802
-        super().paintEvent(event)
-        painter = QPainter(self)
-        try:
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-            painter.setPen(QPen(QColor(C.T.border), 1))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5),
-                                    C.px(C.RADIUS_TILE), C.px(C.RADIUS_TILE))
-        finally:
-            painter.end()
-
-    def set_card_width(self, width: int) -> None:
-        width = max(1, int(width))
-        self.setFixedWidth(width)
-        if width == self._laid:
-            return
-        self._laid = width
-        room = max(1, width - C.px(_BOX_PX) - C.px(12) - C.px(22) - C.px(24))
-        for widget, value in ((self._name, self._name_text), (self._note, self._note_text)):
-
-            widget.ensurePolished()
-            shown = widget.fontMetrics().elidedText(value, Qt.TextElideMode.ElideRight, room)
-            widget.setToolTip(value if shown != value else "")
-            if widget is self._note and self._words:
-                shown = _strong(shown, self._words)
-            widget.setText(shown)
+        key = str(row.get("id") or "")
+        super().__init__(str(row.get("name") or key), default if note is None else str(note),
+                         row, C.accent_of(row.get("category")), parent, words=words)
+        self.key = key
 
 
-def _strong(text: str, words: tuple) -> str:
-
-    import re
-
-    pattern = re.compile("|".join(re.escape(w) for w in sorted(words, key=len, reverse=True)),
-                         re.IGNORECASE)
-    out, last = [], 0
-    for hit in pattern.finditer(text):
-        out.append(escape(text[last:hit.start()]))
-        out.append(f'<span style="color: {C.T.text};{C.weight_css(C.MEDIUM)}">'
-                   f"{escape(hit.group(0))}</span>")
-        last = hit.end()
-    out.append(escape(text[last:]))
-    return "".join(out)
+def _datasets_count(count: int) -> str:
+    return _tr("1 dataset") if count == 1 else _tr("{n} datasets").format(n=C.ui_locale().toString(count))
 
 
-class _AutoAccessCard(QFrame):
+def _empty(host: QWidget) -> None:
+    while host.layout().count():
+        widget = host.layout().takeAt(0).widget()
+        if widget is not None:
 
 
-
-    def __init__(self, parent=None, watch=None):
-        super().__init__(parent)
-        self.setObjectName("dataAutoCard")
-        self.setStyleSheet(
-            f"QFrame#dataAutoCard {{ background: {C.T.panel}; border: 1px solid {C.T.border};"
-            f" border-radius: {C.px(C.RADIUS_TILE)}px; }}"
-        )
-        row = QHBoxLayout(self)
-        row.setContentsMargins(C.px(12), C.px(10), C.px(14), C.px(10))
-        row.setSpacing(C.px(10))
-        seat = QWidget(self)
-        seat.setStyleSheet("background: transparent;")
-        seat_w, seat_h = C.px(42), C.px(44)
-        seat.setFixedSize(seat_w, seat_h)
-        from ..core import mascot as mascot_table
-        from .mascot import GAZE, Mascot
-
-        self._mascot = Mascot(seat, mascot_table.BUILT_IN)
-        if watch is not None:
-            self._mascot.set_watch(watch)
-        self._mascot.set_mode(GAZE)
-        self._mascot.put(seat_w / 2.0, seat_h - C.px(3), C.px(31))
-        self._mascot.show()
-        row.addWidget(seat, 0, Qt.AlignmentFlag.AlignVCenter)
-        words = QVBoxLayout()
-        words.setContentsMargins(0, 0, 0, 0)
-        words.setSpacing(2)
-        words.addWidget(label(
-            self, _tr("AI Agent accesses these sources automatically"), C.BODY_PX, C.T.text, C.MEDIUM, wrap=True,
-        ))
-        words.addWidget(label(
-            self,
-            _tr("Nothing to connect or configure. Just ask for what you need in chat."),
-            C.SMALL_PX, C.T.text_2, wrap=True,
-        ))
-        row.addLayout(words, 1)
-        self._stats = QLabel("", self)
-        self._stats.setStyleSheet(C.qss(
-            f"QLabel {{ background: {C.T.bg}; color: {C.T.text_2}; border: 1px solid {C.T.border};"
-            f" border-radius: {C.px(8)}px; padding: {C.px(4)}px {C.px(10)}px;"
-            f" font-size: {C.SMALL_PX}px; }}"
-        ))
-        self._stats.hide()
-        row.addWidget(self._stats, 0, Qt.AlignmentFlag.AlignVCenter)
-
-    def set_stats(self, text: str) -> None:
-        self._stats.setText(text)
-        self._stats.setVisible(bool(text))
+            widget.hide()
+            widget.setParent(None)
+            widget.deleteLater()
 
 
-class ConnectorsPage(QWidget):
+def dataset_priority(row: dict, query: str) -> int:
+
+    if fold(str(row.get("id") or "")) == query:
+        return 0
+    return 1 if fold(str(row.get("title") or "")) == query else 2
+
+
+class ConnectorsPage(LibraryPage):
 
 
     connector_opened = pyqtSignal(str)
+    results_updated = pyqtSignal()
     section_opened = pyqtSignal(str)
     crumb_requested = pyqtSignal(int)
     ask_requested = pyqtSignal(str)
@@ -546,50 +382,40 @@ class ConnectorsPage(QWidget):
         self._grids: list = []
         self._cols = _COLUMNS
         self._painted = False
-        self._hits_query = ""
+        self._hits_pending = False
+        self._hits_failed = False
+        self._all_sources = False
         self._hits: list = []
         self._hits_reply = None
+        self._search_revision = 0
         self._hits_timer = QTimer(self)
         self._hits_timer.setSingleShot(True)
         self._hits_timer.setInterval(_SEARCH_WAIT_MS)
         self._hits_timer.timeout.connect(self._ask_hits)
+        self._one_open = OneOpen()
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-        self._scroll = QScrollArea(self)
-        self._scroll.setWidgetResizable(True)
-        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._scroll.setStyleSheet(C.scroll_qss())
-        C.keep_gutter(self._scroll)
-        body = QWidget(self._scroll)
-        self._body = body
-        self._page = QVBoxLayout(body)
-        self._page.setSpacing(0)
-        self._crumbs = Breadcrumb(body)
+        self._found: dict = {}
+        self._found_rows: list = []
+        self._publishers: list = []
+        self._all_publishers = False
+        self._more_reply = None
+        self._publishers_holder = self._entries_host = self._end = None
+
+        body = self._body
         self._crumbs.crumb.connect(self.crumb_requested.emit)
         self._crumbs.hide()
-        self._page.addWidget(self._crumbs)
-        self._search = search_pill(body, "connectorSearch", self.tr("Search sources, datasets or a country"))
+        self._search = search_pill(self, "connectorSearch", self.tr("Search sources, datasets or a country"))
         self._search.textChanged.connect(self._on_search)
-        self._header = PageHeader(body, self.tr("Data sources"), "", self._search)
-        self._page.addWidget(self._header)
-        self._page.addSpacing(C.px(C.SPACE_3))
-        self._auto_card = _AutoAccessCard(body, watch=self)
-        self._auto_card_wrap = edge(self._auto_card)
-        self._page.addWidget(self._auto_card_wrap)
-        self._page.addSpacing(C.px(C.SPACE_4))
-
+        self._filters = FilterBar(self)
+        self._filters.changed.connect(self._on_search)
+        self._header = PageHeader(self, self.tr("Data sources"), "", self._search, under=self._filters)
+        self._top.addWidget(self._header)
         self._list = QWidget(body)
         self._list_col = QVBoxLayout(self._list)
         self._list_col.setContentsMargins(0, 0, 0, 0)
-        self._list_col.setSpacing(C.px(C.SPACE_5))
+        self._list_col.setSpacing(C.px(C.SPACE_4))
         self._page.addWidget(self._list)
         self._page.addStretch(1)
-        self._scroll.setWidget(body)
-        outer.addWidget(self._scroll, 1)
-        self._scroll.viewport().installEventFilter(self)
         watch_scroll(self, self._scroll.verticalScrollBar())
 
     def set_data(self, sources, cases=(), section: str = "") -> None:
@@ -616,16 +442,21 @@ class ConnectorsPage(QWidget):
         self._crumbs.set_trail(names)
 
     def _subtitle(self) -> str:
-        if not self._section:
-            return ""
+        if not self._section or self._query():
+            return _tr("AI Agent accesses these sources automatically")
         count = len(section_rows(self._sources, self._section))
         return self.tr("1 source") if count == 1 else self.tr("%n sources", "", count)
 
-    def _stats_pill(self) -> str:
+    def _stats(self) -> str:
 
         rows = self._sources
         if not rows:
             return ""
+        publishers, total = source_rows.totals()
+        if publishers and total:
+            locale = C.ui_locale()
+            return self.tr("{publishers} publishers, {datasets} datasets").format(
+                publishers=locale.toString(publishers), datasets=locale.toString(total))
         datasets = sum(int(r.get("datasets") or 0) for r in rows)
         locale = C.ui_locale()
         parts = [
@@ -638,39 +469,122 @@ class ConnectorsPage(QWidget):
             )
         return " · ".join(parts)
 
-    def _search_placeholder(self) -> str:
-        datasets = sum(int(r.get("datasets") or 0) for r in self._sources)
-        if datasets > 0:
-            return self.tr("Search {n} datasets, sources or a country").format(
-                n=C.ui_locale().toString(int(datasets)))
-        return self.tr("Search sources, datasets or a country")
+    def cancel_search(self) -> None:
+        self._search_revision += 1
+        self._hits_timer.stop()
+        for reply in (self._hits_reply, self._more_reply):
+            source_rows.abort(reply)
+        self._hits_reply = self._more_reply = None
 
-    def _on_search(self, _text: str) -> None:
+    def _on_search(self, _text: str = "") -> None:
+        self.cancel_search()
+        self._hits = []
+        self._hits_failed = False
+        self._all_sources = False
+        self._found, self._found_rows, self._publishers, self._all_publishers = {}, [], [], False
+        filtered = self._filters.active()
+        self._hits_pending = filtered or len(self._query()) >= 2 and source_rows.available()
         self._paint()
-        self._hits_timer.start()
+        if self._hits_pending and self._query():
+            self._hits_timer.start()
+        elif self._hits_pending:
+            self._ask_hits()
 
     def _ask_hits(self) -> None:
-
+        if self._filters.active():
+            self._ask_filtered()
+            return
         query = self._query()
-        source_rows.abort(self._hits_reply)
-        self._hits_reply = None
-        if len(query) < 2 or not source_rows.available():
-            if self._hits:
-                self._hits, self._hits_query = [], ""
-                self._paint()
+        if not source_rows.available():
+            self._on_hits(query, [], "unavailable", self._search_revision)
             return
         country, _language = source_rows.user_place()
-        self._hits_reply = source_rows.fetch(
-            lambda rows, error, q=query: self._on_hits(q, rows, error),
-            query=query, country=country)
+        revision = self._search_revision
 
-    def _on_hits(self, query: str, rows: list, error: str) -> None:
-        self._hits_reply = None
-        if query != self._query():
+        def received(rows: list, error: str) -> None:
+            if revision != self._search_revision:
+                return
+
+
+            if country and not rows and not error:
+                self._hits_reply = source_rows.fetch(
+                    lambda found, err: self._on_hits(query, found, err, revision), query=query)
+            else:
+                self._on_hits(query, rows, error, revision)
+
+        self._hits_reply = source_rows.fetch(received, query=query, country=country)
+
+    def _on_hits(self, query: str, rows: list, error: str, revision: int) -> None:
+        if revision != self._search_revision or query != self._query():
             return
-        self._hits_query = query
-        self._hits = [] if error else list(rows or [])
-        self._paint()
+        self._hits_reply = None
+        self._hits_pending = False
+        self._hits_failed = bool(error)
+        country, language = source_rows.user_place()
+        wanted = fold(query)
+        self._hits = [] if error else sorted(rows or [], key=lambda row: (
+            dataset_priority(row, wanted), *source_rows.relevance(row, country, language)[:2]))
+        self._paint(keep_scroll=True)
+        self.results_updated.emit()
+
+    def _ask_filtered(self) -> None:
+
+        filters, query, revision = self._filters.values(), self._query(), self._search_revision
+        after = len(self._found_rows)
+
+        def received(doc: dict, error: str) -> None:
+            if revision != self._search_revision:
+                return
+            self._hits_reply = None
+            self._hits_pending, self._hits_failed = False, bool(error)
+            fresh = []
+            if not error:
+                known = {str(row.get("id")) for row in self._found_rows}
+                fresh = [row for row in doc["rows"] if str(row.get("id")) not in known]
+                self._found_rows += fresh
+                if not after:
+                    self._found, self._publishers = doc, list(doc.get("publishers") or [])
+                    if not query:
+                        self._filters.keep_offers(filters, doc)
+                elif not fresh:
+                    self._found["total"] = after
+                self._found["notice"] = str(doc.get("notice") or "")
+            if after:
+                self._entries(fresh, self._entries_host)
+                self._end_of_datasets()
+                self._fit()
+            else:
+                self._paint()
+            self.results_updated.emit()
+
+        self._hits_reply = source_rows.browse(received, filters, after, query)
+
+    def _more_datasets(self) -> None:
+        if self._hits_reply is None:
+            self._ask_filtered()
+
+    def _more_publishers(self) -> None:
+        if self._more_reply is not None:
+            return
+        revision = self._search_revision
+
+        def received(doc: dict, error: str) -> None:
+            if revision != self._search_revision:
+                return
+            self._more_reply = None
+            if not error:
+                known = {publisher.get("name") for publisher in self._publishers}
+                fresh = [p for p in doc.get("publishers") or [] if p.get("name") not in known]
+                self._publishers += fresh
+                if not fresh:
+                    self._found["publishers_total"] = len(self._publishers)
+                self._fill_publishers()
+
+        self._more_reply = source_rows.offers(received, self._filters.values(), after=len(self._publishers))
+
+    def _toggle_publishers(self) -> None:
+        self._all_publishers = not self._all_publishers
+        self._fill_publishers()
 
     def _query(self) -> str:
         return " ".join(self._search.text().lower().split())
@@ -680,7 +594,7 @@ class ConnectorsPage(QWidget):
 
 
 
-        words = query.split()
+        words = fold(query).split()
         best_hit: dict = {}
         for hit in hits:
             family = str(hit.get("family") or "")
@@ -688,7 +602,7 @@ class ConnectorsPage(QWidget):
                 best_hit[family] = str(hit.get("title") or "")
 
         def has(text) -> bool:
-            text = str(text or "").lower()
+            text = fold(str(text or ""))
             return all(w in text for w in words)
 
         ranked = []
@@ -710,16 +624,16 @@ class ConnectorsPage(QWidget):
         if not query:
             return True
         hay = " ".join(str(row.get(key) or "") for key in
-                       ("name", "tagline", "category", "category_label", "summary", "licence",
-                        "coverage", "region_label")).lower()
-        hay += " " + " ".join(str(k) for k in (row.get("kinds") or [])).lower()
-        hay += " " + " ".join(country_name(c).lower() for c in (row.get("countries") or []))
-        if row.get("country"):
-            hay += " " + country_name(str(row.get("country"))).lower()
-        for word in query.split():
+                       ("id", "name", "tagline", "category", "category_label", "summary", "licence",
+                        "coverage", "region_label"))
+        hay += " " + " ".join(str(k) for k in (row.get("kinds") or []))
+        for code in [*(row.get("countries") or []), row.get("country")]:
+            hay += f" {country_name(code)} {country_name(code, 'en')}" if code else ""
+        hay = fold(hay)
+        for word in fold(query).split():
             alts = _TOPIC_SYNONYMS.get(word)
             if alts:
-                if not any(alt in hay for alt in alts):
+                if not any(fold(alt) in hay for alt in alts):
                     return False
             elif word not in hay:
                 return False
@@ -728,7 +642,7 @@ class ConnectorsPage(QWidget):
     def clear_search(self) -> bool:
 
         if not self._search.text():
-            return False
+            return self._filters.clear()
         self._search.clear()
         return True
 
@@ -741,28 +655,47 @@ class ConnectorsPage(QWidget):
     def cards(self) -> list:
         return list(self._cards)
 
-    def _paint(self) -> None:
+    def _toggle_sources(self) -> None:
+        self._all_sources = not self._all_sources
+        self._paint()
+        self._search.setFocus()
 
+    def _paint(self, keep_scroll: bool = False) -> None:
+
+        position = self._scroll.verticalScrollBar().value() if keep_scroll else 0
         self._list.setUpdatesEnabled(False)
         try:
             self._clear()
             self._painted = True
-            self._crumbs.setVisible(bool(self._section))
-
-
-            self._header.set_hero(not self._section)
-            self._header.set_text(self.section_label() if self._section else self.tr("Data sources"),
-                                  self._subtitle() if self._sources else "")
-            self._search.setPlaceholderText(self._search_placeholder())
             query = self._query()
-            self._auto_card.set_stats(self._stats_pill())
-            self._auto_card_wrap.setVisible(not self._section and not query and bool(self._sources))
-            hits = self._hits if query and query == self._hits_query else []
-            if query:
+            filtered = self._filters.active()
+            section = self._section and not query and not filtered
+            self._crumbs.setVisible(bool(section))
+            self._filters.setVisible(source_rows.browsable() and (filtered or not section))
+            self._header.set_text(self.section_label() if section else self.tr("Data sources"),
+                                  self._subtitle() if self._sources else "")
+            self._header.set_meta("" if section else self._stats())
+            hits = self._hits
+            if filtered:
+                self._paint_filtered()
+            elif query:
                 found = self._search_rows(query, hits)
+                if self._hits_failed:
+                    self._list_col.addWidget(dataset_error(self._list, self._on_search))
                 if found:
                     holder = self._holder()
-                    holder.layout().addWidget(section_title(holder, self.tr("Sources")))
+                    if len(found) > _MATCH_PREVIEW:
+                        more = _see_all(len(found))
+                        head = SectionHead(self.tr("Sources"), holder, more)
+                        head.setObjectName("searchSources")
+                        head.clicked.connect(self._toggle_sources)
+                        if self._all_sources:
+                            head.set_open(True, QCoreApplication.translate("ConnectorPage", "Show fewer"))
+                        else:
+                            found = found[:_MATCH_PREVIEW]
+                        holder.layout().addWidget(head)
+                    else:
+                        holder.layout().addWidget(section_title(holder, self.tr("Sources")))
                     host = QWidget(holder)
                     grid = self._grid_layout(host)
                     for index, (row, note) in enumerate(found):
@@ -770,10 +703,12 @@ class ConnectorsPage(QWidget):
                     self._grids.append((grid, [grid.itemAt(i).widget()
                                                for i in range(grid.count())]))
                     holder.layout().addWidget(host)
-                elif not hits:
-                    self._no_hit(self._search.text().strip())
-                if hits:
+                if self._hits_pending:
+                    self._list_col.addWidget(SkeletonRow(self._list))
+                elif hits:
                     self._hit_group(hits)
+                elif not found and not self._hits_failed:
+                    self._no_hit(self._search.text().strip())
             elif not self._sources:
                 self._empty(self.tr("The list arrives when the panel connects."))
             elif self._section == NATIONAL_KEY:
@@ -784,20 +719,121 @@ class ConnectorsPage(QWidget):
             else:
                 for key, text, rows in home_sections(self._sources):
                     self._home_section(key, text, rows)
-                if source_rows.available() and source_rows.other_count() > 0:
+
+                if source_rows.other_count() > 0 and not source_rows.browsable():
                     holder = self._holder()
                     holder.layout().addWidget(section_title(holder, self.tr("More sources")))
                     holder.layout().addWidget(self._grid([other_row()], holder))
         finally:
             self._list.setUpdatesEnabled(True)
         self._fit()
-        self._scroll.verticalScrollBar().setValue(0)
+        self._scroll.verticalScrollBar().setValue(position)
+
+    def _paint_filtered(self) -> None:
+
+        if self._hits_failed and not self._found_rows:
+            self._list_col.addWidget(dataset_error(self._list, self._on_search))
+            return
+        if not self._found:
+            for _ in range(4):
+                self._list_col.addWidget(SkeletonRow(self._list))
+            return
+        if self._publishers and not self._query() and not self._filters.values()[PUBLISHER]:
+            self._publishers_holder = self._holder()
+            self._fill_publishers(fit=False)
+        if not self._found_rows and not self._found["notice"]:
+            self._no_hit(self._search.text().strip())
+            return
+        holder = self._holder()
+        holder.layout().addWidget(section_title(holder, _datasets_count(as_int(self._found.get("total"), 0))))
+        self._entries_host = QWidget(holder)
+        holder.layout().addWidget(self._entries_host)
+        self._entries(self._found_rows, self._entries_host)
+        self._end = QWidget(holder)
+        QVBoxLayout(self._end).setContentsMargins(0, 0, 0, 0)
+        holder.layout().addWidget(self._end)
+        self._end_of_datasets()
+
+    def _end_of_datasets(self) -> None:
+
+        _empty(self._end)
+        if self._found["notice"]:
+            self._end.layout().addWidget(
+                edge(label(self._end, self._found["notice"], C.BODY_PX, C.T.text_2, wrap=True)))
+        elif self._hits_failed:
+            self._end.layout().addWidget(dataset_error(self._end, self._more_datasets))
+        elif len(self._found_rows) < as_int(self._found.get("total"), 0):
+            self._show_more(self._end, self._more_datasets)
+        self._end.setVisible(self._end.layout().count() > 0)
+
+    def _fill_publishers(self, fit: bool = True) -> None:
+
+        holder = self._publishers_holder
+        _empty(holder)
+        self._grids = []
+        self._cards = [card for card in self._cards if not isinstance(card, PublisherRow)]
+        total = as_int(self._found.get("publishers_total"), len(self._publishers))
+        shown = self._publishers
+        if total > _MATCH_PREVIEW:
+            head = SectionHead(self.tr("Publishers"), holder, _see_all(total))
+            head.clicked.connect(self._toggle_publishers)
+            if self._all_publishers:
+                head.set_open(True, QCoreApplication.translate("ConnectorPage", "Show fewer"))
+            else:
+                shown = shown[:_MATCH_PREVIEW]
+            holder.layout().addWidget(head)
+        else:
+            holder.layout().addWidget(section_title(holder, self.tr("Publishers")))
+        host = QWidget(holder)
+        grid = self._grid_layout(host)
+        rows = [PublisherRow(p, _datasets_count(as_int(p.get("n"), 0)), host) for p in shown]
+        for index, row in enumerate(rows):
+            row.clicked.connect(lambda _c=False, name=row.key[1]: self._filter_publisher(name))
+            grid.addWidget(row, index // self._cols, index % self._cols)
+        self._cards = rows + self._cards
+        self._grids.append((grid, rows))
+        holder.layout().addWidget(host)
+        if self._all_publishers and len(shown) < total:
+            self._show_more(holder, self._more_publishers)
+        if fit:
+            self._fit()
+            self.results_updated.emit()
+
+    def _filter_publisher(self, name: str) -> None:
+        self._filters.set(PUBLISHER, name)
+
+    def _show_more(self, holder: QWidget, action) -> None:
+        line = QWidget(holder)
+        row = QHBoxLayout(line)
+        row.setContentsMargins(C.px(C.EDGE), C.px(4), C.px(C.EDGE), 0)
+        button = secondary_button(line, self.tr("Show more"))
+        button.clicked.connect(lambda _c=False: action())
+        row.addWidget(button)
+        row.addStretch(1)
+        holder.layout().addWidget(line)
+
+    def _entries(self, rows: list, host: QWidget) -> QWidget:
+
+        by_id = {str(r.get("id")): r for r in self._sources}
+        column = host.layout()
+        if column is None:
+            column = QVBoxLayout(host)
+            column.setContentsMargins(0, 0, 0, 0)
+            column.setSpacing(C.px(C.LIST_GAP))
+        for row in rows:
+            family = by_id.get(str(row.get("family") or "")) or {}
+            hit = DatasetHit(row, family, C.accent_of(family.get("category")), host)
+            entry = DatasetEntry(row, hit, C.px(C.EDGE + C.MARK_PX + 12), self._one_open, host)
+            entry.used.connect(lambda r, f=family: self._on_dataset_used(r, f))
+            column.addWidget(entry)
+            self._cards.append(hit)
+        return host
 
     def _holder(self) -> QWidget:
         holder = QWidget(self._list)
         col = QVBoxLayout(holder)
         col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(C.px(C.SPACE_2))
+        col.setSpacing(C.px(C.SPACE_1))
         self._list_col.addWidget(holder)
         return holder
 
@@ -806,14 +842,14 @@ class ConnectorsPage(QWidget):
         holder = self._holder()
         total = len(section_rows(self._sources, key))
         if total > len(rows) or key == NATIONAL_KEY:
-            more = self.tr("See all (%n)", "", total) if total > len(rows) else ""
+            more = _see_all(total) if total > len(rows) else ""
             head = SectionHead(text, holder, more=more)
             head.setObjectName("sourcesSection")
             head.clicked.connect(lambda _c=False, k=key: self.section_opened.emit(k))
             holder.layout().addWidget(head)
         else:
             holder.layout().addWidget(section_title(holder, text))
-        hide_country = country_name(source_rows.user_place()[0]) if key == LOCAL_KEY else ""
+        hide_country = country_name(source_rows.user_place()[0], "en") if key == LOCAL_KEY else ""
         holder.layout().addWidget(self._grid(rows, holder, hide_country=hide_country))
 
     def _paint_countries(self, rows: list) -> None:
@@ -866,58 +902,22 @@ class ConnectorsPage(QWidget):
 
     def _hit_group(self, hits: list) -> None:
 
-
-        by_id = {str(r.get("id")): r for r in self._sources}
-        by_id[OTHER_KEY] = other_row()
         holder = self._holder()
-        head_row = QWidget(holder)
-        head_lay = QHBoxLayout(head_row)
-        head_lay.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
-        head_lay.setSpacing(C.px(C.SPACE_2))
-        head_lay.addWidget(label(head_row, self.tr("Datasets"), C.SECTION_PX, C.T.text, C.MEDIUM), 0,
-                           Qt.AlignmentFlag.AlignVCenter)
-        head_lay.addStretch(1)
-        head_lay.addWidget(
-            label(head_row, self.tr("Click any dataset to load in chat"), C.SMALL_PX, C.T.text_2),
-            0, Qt.AlignmentFlag.AlignVCenter,
-        )
-        holder.layout().addWidget(head_row)
-        host = QWidget(holder)
-        grid = self._grid_layout(host)
-        country, language = source_rows.user_place()
-        hits = sorted(hits, key=lambda r: source_rows.relevance(r, country, language)[:2])
-        for index, row in enumerate(hits):
-            family_id = str(row.get("family") or "")
-            family = by_id.get(family_id) or {}
-            card = DatasetHit(row, family, C.accent_of(family.get("category")), host)
-            card.clicked.connect(
-                lambda _c=False, r=dict(row), f=dict(family), fid=family_id: self._on_dataset_hit(r, f, fid)
-            )
-            grid.addWidget(card, index // self._cols, index % self._cols)
-            self._cards.append(card)
-        self._grids.append((grid, [grid.itemAt(i).widget() for i in range(grid.count())]))
-        holder.layout().addWidget(host)
+        head, _title = dataset_heading(holder, self.tr("Datasets"))
+        holder.layout().addWidget(head)
+        holder.layout().addWidget(self._entries(hits, QWidget(holder)))
 
-    def _on_dataset_hit(self, row: dict, family: dict, family_id: str) -> None:
-
-        title = str(row.get("title") or row.get("id") or "").strip()
-        prompt = str(row.get("example") or "").strip()
-        if not prompt and title:
-            prompt = self.tr("Load {dataset} for my current map area").format(dataset=title)
-        chip = ({"kind": "source", "label": str(family.get("name") or family_id),
-                 "value": family_id, "glyph": str(family.get("glyph") or "globe")}
-                if family_id and family_id != OTHER_KEY else {})
-        if prompt and self.receivers(self.prompt_chosen) > 0:
-            self.prompt_chosen.emit(prompt, chip)
-        elif family_id:
-            self.connector_opened.emit(family_id)
+    def _on_dataset_used(self, row: dict, family: dict) -> None:
+        chip = ({"kind": "source", "label": str(family.get("name") or family["id"]),
+                 "value": str(family["id"]), "glyph": str(family.get("glyph") or "globe")} if family else {})
+        self.prompt_chosen.emit(dataset_prompt(row), chip)
 
     @staticmethod
     def _grid_layout(host: QWidget) -> QGridLayout:
         grid = QGridLayout(host)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(C.px(C.TILE_GAP))
-        grid.setVerticalSpacing(C.px(_ROW_GAP))
+        grid.setVerticalSpacing(C.px(C.LIST_GAP))
         grid.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         return grid
 
@@ -930,30 +930,14 @@ class ConnectorsPage(QWidget):
         return host
 
     def _clear(self) -> None:
+        self._one_open = OneOpen()
         self._cards = []
         self._grids = []
-        while self._list_col.count():
-            item = self._list_col.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-
-
-                widget.hide()
-                widget.setParent(None)
-                widget.deleteLater()
+        _empty(self._list)
 
     def _fit(self) -> None:
-        viewport = self._scroll.viewport().width()
-        if not self._scroll.isVisible() or viewport < C.px(200):
-            viewport = max(viewport, self.width() - C.px(10))
-        room = viewport - 2 * C.px(C.SPACE_4)
-        width = max(C.px(240), min(room, C.px(C.COLUMN_W)))
-        side = max(C.px(C.SPACE_4), (viewport - width) // 2)
-
-        top = 0 if self._section else C.px(C.TOP_BAR_H)
-
+        width = self._fit_column(bool(self._section))
         edge_px = C.px(C.EDGE)
-        self._page.setContentsMargins(side - edge_px, top, side - edge_px, C.px(C.SPACE_5))
         gap = C.px(C.TILE_GAP)
         inner = width + 2 * edge_px
         cols = _COLUMNS if (inner - gap) // _COLUMNS >= C.px(_COLUMN_MIN_W) else 1
@@ -966,9 +950,7 @@ class ConnectorsPage(QWidget):
                     grid.addWidget(widget, index // cols, index % cols, Qt.AlignmentFlag.AlignTop)
         card_w = max(1, (inner - (cols - 1) * gap) // cols)
         for card in self._cards:
-            card.set_card_width(card_w)
-        if self._auto_card._stats.text():
-            self._auto_card._stats.setVisible(inner >= C.px(560))
+            card.set_card_width(inner if isinstance(card, DatasetHit) else card_w)
 
     def eventFilter(self, obj, event):  # noqa: N802
         if obj is self._scroll.viewport() and event.type() == QEvent.Type.Resize:

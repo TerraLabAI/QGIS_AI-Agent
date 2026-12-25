@@ -7,35 +7,9 @@
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QCoreApplication, QEvent, QRect, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QRect, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QFontMetrics, QPainter
 from qgis.PyQt.QtWidgets import (
     QFrame,
@@ -43,7 +17,6 @@ from qgis.PyQt.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -51,13 +24,22 @@ from qgis.PyQt.QtWidgets import (
 
 from ..core import source_rows
 from ..core.served_state import served_label_map
-from .connectors_page import SourceCard, mark_box, short_licence
+from .connectors_page import SourceCard, dataset_priority, mark_box, short_licence
 from .external_links import open_external_url
 from .icons import pixmap_for
 from .library import common as C
 from .library.common import link_html
+from .library.dataset_card import DatasetEntry, OneOpen, dataset_prompt, shown_title
+from .library.dataset_rows import (
+    DATASET_H,
+    SkeletonRow,
+    chevron,
+    dataset_error,
+    dataset_heading,
+    point_chevron,
+)
 from .library.parts import (
-    Breadcrumb,
+    LibraryPage,
     SectionHead,
     edge,
     label,
@@ -65,12 +47,13 @@ from .library.parts import (
     search_pill,
     section_title,
 )
-from .library.pictures import watch_scroll, wear_square_mark
+from .library.pictures import mark_logo, watch_scroll, wear_square_mark, wear_thumbnail
 from .library.pressable import Pressable, labels_through, mouse_through
+from .library.themes import theme_glyph, theme_label
+from .mention_search import fold
 from .widgets import ElidedLabel, FlowLayout
 
 _BOX_PX, _BOX_RADIUS = 56, 14
-_DATASET_H = 54
 _DATASET_MARK_PX = 30
 
 _THUMB_W, _THUMB_H, _DATASET_THUMB_H = 72, 40, 60
@@ -82,66 +65,7 @@ _SUMMARY_PREVIEW_CHARS = 145
 _PROMPTS = 3
 _FACT_W = 132
 
-_NARROW_W = 460
-
 _MORE_SOURCES = 2
-
-
-def _theme_label(key: str) -> str:
-
-    norm = str(key or "").strip().lower()
-    text = {
-        "boundaries": "Boundaries",
-        "addresses_places": "Places & addresses",
-        "places_addresses": "Places & addresses",
-        "buildings": "Buildings",
-        "cadastre_planning": "Cadastre & planning",
-        "transport": "Transport",
-        "land_cover": "Land cover",
-        "imagery": "Imagery",
-        "elevation": "Elevation",
-        "water": "Water",
-        "climate_weather": "Climate & weather",
-        "hazards": "Hazards",
-        "nature": "Nature",
-        "geology_soil": "Geology & soil",
-        "population": "Population",
-        "economy": "Economy",
-        "agriculture": "Agriculture",
-        "energy": "Energy & utilities",
-        "energy_utilities": "Energy & utilities",
-        "health": "Health",
-        "basemaps": "Basemaps",
-        "other": "Other",
-    }.get(norm, norm.replace("_", " ").capitalize())
-    return QCoreApplication.translate("ConnectorPage", text)
-
-
-def _theme_glyph(theme: str, category: str) -> str:
-
-    return {
-        "boundaries": "globe",
-        "addresses_places": "pin",
-        "places_addresses": "pin",
-        "buildings": "home",
-        "cadastre_planning": "measure",
-        "transport": "trending",
-        "land_cover": "points",
-        "imagery": "satellite",
-        "elevation": "terrain",
-        "water": "globe",
-        "climate_weather": "globe",
-        "hazards": "terrain",
-        "nature": "points",
-        "geology_soil": "terrain",
-        "population": "person",
-        "economy": "chart",
-        "agriculture": "points",
-        "energy": "trending",
-        "energy_utilities": "trending",
-        "health": "person",
-        "basemaps": "layers",
-    }.get(str(theme or "").strip().lower(), C.category_glyph(category))
 
 
 def _preview_summary(text: str, limit: int = _SUMMARY_PREVIEW_CHARS) -> tuple:
@@ -183,7 +107,27 @@ def _meta_pill(parent: QWidget, icon_name: str, text: str) -> QFrame:
     return pill
 
 
-class ConnectorPage(QWidget):
+def _matching_datasets(rows: list, query: str, documents: dict[int, str]) -> list:
+
+    query = fold(query.strip())
+    if not query:
+        return rows
+    words = query.split()
+    matches = []
+    for row in rows:
+        hay = documents.get(id(row))
+        if hay is None:
+            text = " ".join(str(row.get(k) or "") for k in (
+                "id", "title", "publisher", "provider", "coverage", "licence", "theme", "explanation",
+            ))
+            hay = fold(text + " " + theme_label(str(row.get("theme") or "")))
+            documents[id(row)] = hay
+        if all(word in hay for word in words):
+            matches.append(row)
+    return sorted(matches, key=lambda row: dataset_priority(row, query))
+
+
+class ConnectorPage(LibraryPage):
 
 
     crumb_requested = pyqtSignal(int)
@@ -192,6 +136,8 @@ class ConnectorPage(QWidget):
     examples_requested = pyqtSignal(str)
     connector_opened = pyqtSignal(str)
     section_opened = pyqtSignal(str)
+    datasets_ready = pyqtSignal()
+    batch_requested = pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -204,21 +150,23 @@ class ConnectorPage(QWidget):
         self._chip: dict = {}
         self._tiles: list = []
         self._cases: list = []
-        self._examples_host: QWidget | None = None
-        self._head_row: QHBoxLayout | None = None
-        self._head_words: QVBoxLayout | None = None
-        self._head_button: QPushButton | None = None
+        self._use = primary_button(self, self.tr("Use in chat"))
+        self._use.clicked.connect(lambda _c=False: self.prompt_chosen.emit("", dict(self._chip)))
+        self._pin_action(self._use)
         self._datasets_title: QLabel | None = None
         self._datasets_host: QWidget | None = None
+        self._dataset_rows: list = []
         self._datasets_filter = None
         self._datasets_filter_wrap: QWidget | None = None
         self._datasets_themes: _ThemeFilterBar | None = None
         self._datasets_more: QWidget | None = None
         self._datasets_more_btn: _Disclosure | None = None
         self._datasets_fewer_btn: _Disclosure | None = None
-        self._datasets_limit = _DATASETS_PREVIEW
+        self._dataset_matches = []
+        self._one_open = OneOpen()
         self._datasets_theme = ""
         self._datasets: list = []
+        self._dataset_text: dict[int, str] = {}
         self._prompt_rows: list = []
         self._more_cards: list = []
         self._reply = None
@@ -227,30 +175,13 @@ class ConnectorPage(QWidget):
         self._filter_timer.setInterval(_DATASET_FILTER_WAIT_MS)
         self._filter_timer.timeout.connect(self._on_filter_ready)
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-        self._scroll = QScrollArea(self)
-        self._scroll.setWidgetResizable(True)
-        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._scroll.setStyleSheet(C.scroll_qss())
-        C.keep_gutter(self._scroll)
-        self._body = QWidget(self._scroll)
-        self._page = QVBoxLayout(self._body)
-        self._page.setSpacing(0)
-        self._crumbs = Breadcrumb(self._body)
         self._crumbs.crumb.connect(self.crumb_requested.emit)
-        self._page.addWidget(self._crumbs)
         self._column = QWidget(self._body)
         self._col = QVBoxLayout(self._column)
         self._col.setContentsMargins(0, 0, 0, 0)
         self._col.setSpacing(0)
         self._page.addWidget(self._column)
         self._page.addStretch(1)
-        self._scroll.setWidget(self._body)
-        outer.addWidget(self._scroll, 1)
-        self._scroll.viewport().installEventFilter(self)
         watch_scroll(self, self._scroll.verticalScrollBar())
 
     def eventFilter(self, obj, event):  # noqa: N802
@@ -258,59 +189,28 @@ class ConnectorPage(QWidget):
             self._fit()
         return super().eventFilter(obj, event)
 
-    def _viewport_width(self) -> int:
-
-
-
-        viewport = self._scroll.viewport().width()
-        if not self._scroll.isVisible() or viewport < C.px(200):
-            viewport = self.width() - C.px(10)
-        return viewport
-
     def _fit(self) -> None:
-        viewport = self._viewport_width()
-        room = viewport - 2 * C.px(C.SPACE_4)
-        width = max(C.px(240), min(room, C.px(C.COLUMN_W)))
-        side = max(C.px(C.SPACE_4), (viewport - width) // 2)
-
-        edge_px = C.px(C.EDGE)
-        self._page.setContentsMargins(side - edge_px, 0, side - edge_px,
-                                      C.px(C.SPACE_5))
+        width = self._fit_column()
         for row in self._prompt_rows:
             row.set_row_width(width)
         if self._more_cards:
             gap = C.px(C.TILE_GAP)
-            card_w = max(1, (width - (_MORE_SOURCES - 1) * gap) // _MORE_SOURCES)
-            for card in self._more_cards:
+            cols = _MORE_SOURCES if width >= C.px(620) else 1
+            card_w = (width + 2 * C.px(C.EDGE) - (cols - 1) * gap) // cols
+            for index, card in enumerate(self._more_cards):
+                grid = card.parentWidget().layout()
+                if grid.getItemPosition(grid.indexOf(card))[:2] != divmod(index, cols):
+                    grid.removeWidget(card)
+                    grid.addWidget(card, *divmod(index, cols))
                 card.set_card_width(card_w)
-        self._place_button(width < C.px(_NARROW_W))
-
-    def _place_button(self, narrow: bool) -> None:
-
-        button, row, words = self._head_button, self._head_row, self._head_words
-        if button is None or row is None or words is None:
-            return
-        under = words.indexOf(button) >= 0
-        if narrow == under:
-            return
-        (words if under else row).removeWidget(button)
-        if narrow:
-            words.addSpacing(C.px(C.SPACE_2))
-            words.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
-        else:
-
-            last = words.itemAt(words.count() - 1)
-            if last is not None and last.spacerItem() is not None:
-                words.removeItem(last)
-            row.addWidget(button, 0, Qt.AlignmentFlag.AlignTop)
 
     def _clear(self) -> None:
         self._filter_timer.stop()
         self._tiles = []
+        self._dataset_rows = []
         self._prompt_rows = []
         self._more_cards = []
         self._cases = []
-        self._examples_host = None
         self._datasets_title = None
         self._datasets_host = None
         self._datasets_filter = None
@@ -319,14 +219,13 @@ class ConnectorPage(QWidget):
         self._datasets_more = None
         self._datasets_more_btn = None
         self._datasets_fewer_btn = None
-        self._datasets_limit = _DATASETS_PREVIEW
+        self._dataset_matches = []
         self._datasets_theme = ""
         self._datasets = []
+        self._dataset_text.clear()
         self._datasets_state = ""
 
-        source_rows.abort(self._reply)
-        self._reply = None
-        self._head_row = self._head_words = self._head_button = None
+        self.cancel_fetch()
         while self._col.count():
             item = self._col.takeAt(0)
             widget = item.widget()
@@ -338,9 +237,10 @@ class ConnectorPage(QWidget):
     def _gap(self, space: int) -> None:
         self._col.addSpacing(C.px(space))
 
-    def _head(self, detail: dict, subtitle: str, button: QPushButton | None, summary: str = "") -> None:
-
-
+    def _head(self, detail: dict, subtitle: str, summary: str = "") -> None:
+        self._use.setVisible(bool(self._chip))
+        self._use.setToolTip(self.tr("Puts @{name} in the chat box, for a question of your own.")
+                             .format(name=self._name))
         name = str(detail.get("name") or detail.get("id") or "")
         self._crumbs.set_trail([self.tr("Data sources"), name])
         card = QFrame(self._column)
@@ -364,9 +264,6 @@ class ConnectorPage(QWidget):
         if subtitle:
             words.addWidget(label(card, subtitle, C.BODY_PX, C.T.text_2, wrap=True))
         row.addLayout(words, 1)
-        if button is not None:
-            button.setParent(card)
-            row.addWidget(button, 0, Qt.AlignmentFlag.AlignTop)
         outer.addLayout(row)
 
         pills = QWidget(card)
@@ -397,7 +294,6 @@ class ConnectorPage(QWidget):
             outer.addWidget(divider)
             outer.addWidget(self._about(summary, card))
 
-        self._head_row, self._head_words, self._head_button = row, words, button
         self._col.addWidget(edge(card))
 
     def _site(self, detail: dict) -> str:
@@ -418,17 +314,6 @@ class ConnectorPage(QWidget):
             return {}
         return {"kind": "source", "label": str(detail.get("name") or value), "value": value,
                 "glyph": str(detail.get("glyph") or "globe")}
-
-    def _try_button(self, first: str) -> QPushButton | None:
-
-
-        if not self._chip:
-            return None
-        button = primary_button(self._column, self.tr("Use in chat"))
-        button.setToolTip(self.tr("Puts @{name} in the chat box, for a question of your own.")
-                          .format(name=self._name))
-        button.clicked.connect(lambda _c=False: self.prompt_chosen.emit("", dict(self._chip)))
-        return button
 
     def _prompts_panel(self, prompts: list) -> QFrame:
 
@@ -483,7 +368,13 @@ class ConnectorPage(QWidget):
             return tagline
         return _bare_host(self._site(detail))
 
-    def set_connector(self, detail: dict, cases: list | None = None, more: tuple | None = None) -> None:
+    def dataset_view(self) -> tuple:
+        query = self._datasets_filter.text() if self._datasets_filter is not None else ""
+        shown = self._datasets_host.layout().count() if self._dataset_matches else 0
+        return query, self._datasets_theme, shown
+
+    def set_connector(self, detail: dict, cases: list | None = None, more: tuple | None = None,
+                      view: tuple | None = None) -> None:
 
 
 
@@ -494,7 +385,7 @@ class ConnectorPage(QWidget):
         self._url = str(detail.get("url") or "")
         self._name = str(detail.get("name") or self._id)
         self._coverage = str(detail.get("coverage") or "")
-        self._logo_url = str(detail.get("logo_url") or "")
+        self._logo_url = mark_logo(detail)
         self._category = str(detail.get("category") or "")
         self._chip = self._chip_for(detail)
         self._scroll.verticalScrollBar().setValue(0)
@@ -503,23 +394,23 @@ class ConnectorPage(QWidget):
         self._cases = cases
         prompts = [] if cases else [
             str(p).strip() for p in (detail.get("prompts") or []) if str(p).strip()][:_PROMPTS]
-        first = str(getattr(cases[0], "prompt", "") or "") if cases else (prompts[0] if prompts else "")
         subtitle = self._tagline(detail)
         summary = str(detail.get("summary") or "").strip()
-        self._head(detail, subtitle, self._try_button(first), summary=summary)
-        self._datasets_section(int(detail.get("datasets") or 0), C.SPACE_4)
+        self._head(detail, subtitle, summary=summary)
+        if cases:
+            self._gap(C.SPACE_2)
+            self._col.addWidget(self._examples_link(len(cases)))
+        query, self._datasets_theme, self._restore_count = view or ("", "", 0)
+        self._datasets_section(int(detail.get("datasets") or 0), query)
         if prompts and self._chip:
             self._gap(C.SPACE_4)
             self._col.addWidget(section_title(self._column, self.tr("Quick start")))
-            self._gap(C.px(10) // max(1, C.px(1)))
+            self._gap(10)
             self._col.addWidget(self._prompts_panel(prompts))
         facts = self._facts(detail)
         if facts is not None:
             self._gap(C.SPACE_4)
             self._col.addWidget(facts)
-        if cases:
-            self._gap(C.SPACE_4)
-            self._col.addWidget(self._examples_link(len(cases)))
         if more:
             self._more_section(*more)
         self._fit()
@@ -547,35 +438,27 @@ class ConnectorPage(QWidget):
             self._more_cards.append(card)
         self._col.addWidget(host)
 
-    def _datasets_section(self, count: int, gap: int = C.SPACE_4) -> None:
+    def _datasets_section(self, count: int, query: str) -> None:
 
 
 
 
         if not self._id or not source_rows.available():
             return
-        self._gap(gap)
+        self._gap(C.SPACE_3)
         locale = C.ui_locale()
         title = (self.tr("Datasets ({n})").format(n=locale.toString(int(count)))
                  if count else self.tr("Datasets"))
-        head_row = QWidget(self._column)
-        head_lay = QHBoxLayout(head_row)
-        head_lay.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
-        head_lay.setSpacing(C.px(C.SPACE_2))
-        self._datasets_title = label(head_row, title, C.SECTION_PX, C.T.text, C.MEDIUM)
-        head_lay.addWidget(self._datasets_title, 0, Qt.AlignmentFlag.AlignVCenter)
-        head_lay.addStretch(1)
-        if self._chip:
-            head_lay.addWidget(
-                label(head_row, self.tr("Click any dataset to load in chat"), C.SMALL_PX, C.T.text_2),
-                0, Qt.AlignmentFlag.AlignVCenter,
-            )
-        self._col.addWidget(head_row)
+        head, self._datasets_title = dataset_heading(self._column, title)
+        self._col.addWidget(head)
         self._gap(C.SPACE_1)
         filt = search_pill(self._column, "connectorDatasetFilter", self.tr("Filter datasets..."))
-        filt.setMaximumWidth(16777215)
+        filt.setText(query)
         filt.textChanged.connect(lambda _t: self._filter_timer.start())
-        filt_wrap = edge(filt)
+        filt_wrap = QWidget(self._column)
+        filter_line = QHBoxLayout(filt_wrap)
+        filter_line.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
+        filter_line.addWidget(filt)
         filt_wrap.hide()
         self._datasets_filter = filt
         self._datasets_filter_wrap = filt_wrap
@@ -619,12 +502,10 @@ class ConnectorPage(QWidget):
         self._fetch_datasets()
 
     def _on_filter_ready(self) -> None:
-        self._datasets_limit = _DATASETS_PAGE if self._is_filtering() else _DATASETS_PREVIEW
         self._fill_datasets()
 
     def _on_theme_selected(self, theme: str) -> None:
         self._datasets_theme = str(theme or "")
-        self._datasets_limit = _DATASETS_PAGE if self._is_filtering() else _DATASETS_PREVIEW
         self._fill_datasets()
 
     def _is_filtering(self) -> bool:
@@ -633,16 +514,30 @@ class ConnectorPage(QWidget):
         return bool(query or self._datasets_theme)
 
     def _show_more_datasets(self) -> None:
-        base = max(self._datasets_limit, _DATASETS_PAGE if self._is_filtering() else _DATASETS_PREVIEW)
-        self._datasets_limit = base + _DATASETS_PAGE
-        self._fill_datasets()
+        if self._filter_timer.isActive():
+            self.flush_search()
+        elif self._datasets_host is not None and self._dataset_matches:
+            index = len(self._dataset_rows)
+            keyboard = self._datasets_more_btn.has_selection()
+            self._append_datasets(_DATASETS_PAGE)
+            self._fit()
+            if keyboard and index < len(self._dataset_rows):
+                self.batch_requested.emit(self._dataset_rows[index])
 
     def _show_fewer_datasets(self) -> None:
-        self._datasets_limit = _DATASETS_PREVIEW
+        keyboard = self._datasets_fewer_btn.has_selection()
         self._fill_datasets()
+        if keyboard and self._dataset_rows:
+            self.batch_requested.emit(self._dataset_rows[-1])
+
+    def cancel_fetch(self) -> None:
+        source_rows.abort(self._reply)
+        self._reply = None
+
+    def loading_datasets(self) -> bool:
+        return self._datasets_host is not None and self._datasets_state == "loading"
 
     def _fetch_datasets(self) -> None:
-
         self._datasets_state = "loading"
         self._fill_datasets()
         family = self._id
@@ -650,6 +545,9 @@ class ConnectorPage(QWidget):
             lambda rows, error, f=family: self._on_datasets(f, rows, error), family=family)
 
     def _empty_datasets_host(self):
+        self._dataset_matches = []
+        self._dataset_rows = []
+        self._one_open = OneOpen()
         layout = self._datasets_host.layout()
         while layout.count():
             widget = layout.takeAt(0).widget()
@@ -659,27 +557,21 @@ class ConnectorPage(QWidget):
                 widget.deleteLater()
         return layout
 
-    def _fill_datasets(self) -> None:
+    def _fill_datasets(self, restore_count: int = 0) -> None:
 
         if self._datasets_host is None:
             return
+        self._filter_timer.stop()
         self._datasets_host.setUpdatesEnabled(False)
         try:
             layout = self._empty_datasets_host()
             if self._datasets_state == "loading":
                 for _ in range(3):
-                    layout.addWidget(_SkeletonRow(self._datasets_host))
+                    layout.addWidget(SkeletonRow(self._datasets_host))
                 if self._datasets_more is not None:
                     self._datasets_more.hide()
             elif self._datasets_state == "error":
-                line = label(self._datasets_host, "", C.BODY_PX, C.T.text_2)
-                line.setTextFormat(Qt.TextFormat.RichText)
-                line.setTextInteractionFlags(
-                    Qt.TextInteractionFlag.LinksAccessibleByMouse | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
-                line.setText(self.tr("The datasets could not be loaded.") + " "
-                             + link_html("retry:", self.tr("Retry")))
-                line.linkActivated.connect(lambda _h: self._fetch_datasets())
-                layout.addWidget(edge(line))
+                layout.addWidget(dataset_error(self._datasets_host, self._fetch_datasets))
                 if self._datasets_more is not None:
                     self._datasets_more.hide()
             elif not self._datasets:
@@ -702,18 +594,7 @@ class ConnectorPage(QWidget):
                         )
                 pool = ([r for r in self._datasets if str(r.get("theme") or "other") == self._datasets_theme]
                         if self._datasets_theme else self._datasets)
-                if query:
-                    words = query.split()
-                    matched = [
-                        r for r in pool
-                        if all(w in (
-                            " ".join(str(r.get(k) or "") for k in
-                                     ("title", "publisher", "coverage", "licence", "theme", "explanation"))
-                            + " " + _theme_label(str(r.get("theme") or ""))
-                        ).lower() for w in words)
-                    ]
-                else:
-                    matched = pool
+                matched = _matching_datasets(pool, query, self._dataset_text)
                 if self._datasets_title is not None:
                     if query or self._datasets_theme:
                         self._datasets_title.setText(
@@ -733,47 +614,51 @@ class ConnectorPage(QWidget):
                     if self._datasets_more is not None:
                         self._datasets_more.hide()
                 else:
-                    page = _DATASETS_PAGE if (query or self._datasets_theme) else _DATASETS_PREVIEW
-                    limit = max(self._datasets_limit, page)
-                    shown = matched[:limit]
-                    for idx, row in enumerate(shown):
-                        prompt = str(row.get("example") or "").strip()
-                        if not prompt and self._chip:
-                            ds_title = str(row.get("title") or row.get("id") or "").strip()
-                            if ds_title:
-                                prompt = self.tr("Load {dataset} for my current map area").format(dataset=ds_title)
-                        item = _DatasetRow(
-                            row, self._datasets_host, self._coverage,
-                            last=(idx == len(shown) - 1), clickable=bool(prompt),
-                            source_logo_url=self._logo_url, source_name=self._name,
-                            category=self._category, hide_theme=bool(self._datasets_theme),
-                        )
-                        if prompt:
-                            item.clicked.connect(
-                                lambda _c=False, e=prompt: self.prompt_chosen.emit(e, dict(self._chip)))
-                        layout.addWidget(item)
-                    if self._datasets_more is not None and self._datasets_more_btn is not None:
-                        remaining = len(matched) - len(shown)
-                        can_collapse = (not query and not self._datasets_theme
-                                        and len(shown) > _DATASETS_PREVIEW)
-                        self._datasets_more.setVisible(remaining > 0 or can_collapse)
-                        if remaining > 0:
-                            step = min(_DATASETS_PAGE, remaining)
-                            self._datasets_more_btn.set_text(
-                                self.tr("Show {step} more ({remaining} remaining)").format(
-                                    step=locale.toString(step),
-                                    remaining=locale.toString(remaining),
-                                )
-                            )
-                            self._datasets_more_btn.set_open(False)
-                            self._datasets_more_btn.show()
-                        else:
-                            self._datasets_more_btn.hide()
-                        if self._datasets_fewer_btn is not None:
-                            self._datasets_fewer_btn.setVisible(can_collapse)
+                    self._dataset_matches = matched
+                    batch = _DATASETS_PAGE if self._is_filtering() else _DATASETS_PREVIEW
+                    self._append_datasets(max(batch, restore_count))
         finally:
             self._datasets_host.setUpdatesEnabled(True)
         self._fit()
+
+    def _append_datasets(self, count: int) -> None:
+        layout = self._datasets_host.layout()
+        start = layout.count()
+        end = min(start + count, len(self._dataset_matches))
+        if start >= end:
+            return
+        if start:
+            layout.itemAt(start - 1).widget().button.show_divider()
+        locale = C.ui_locale()
+        for idx in range(start, end):
+            row = self._dataset_matches[idx]
+            item = _DatasetRow(
+                row, self._datasets_host, self._coverage, last=(idx == end - 1),
+                source_logo_url=self._logo_url, source_name=self._name,
+                category=self._category, hide_theme=bool(self._datasets_theme),
+            )
+            self._dataset_rows.append(item)
+            entry = DatasetEntry(row, item, C.px(12 + _DATASET_MARK_PX + 12), self._one_open, self._datasets_host)
+            entry.used.connect(lambda r: self.prompt_chosen.emit(dataset_prompt(r), dict(self._chip)))
+            layout.addWidget(entry)
+        if self._datasets_more is not None and self._datasets_more_btn is not None:
+            remaining = len(self._dataset_matches) - end
+            can_collapse = not self._is_filtering() and end > _DATASETS_PREVIEW
+            self._datasets_more.setVisible(remaining > 0 or can_collapse)
+            if remaining > 0:
+                step = min(_DATASETS_PAGE, remaining)
+                self._datasets_more_btn.set_text(
+                    self.tr("Show {step} more ({remaining} remaining)").format(
+                        step=locale.toString(step),
+                        remaining=locale.toString(remaining),
+                    )
+                )
+                self._datasets_more_btn.set_open(False)
+                self._datasets_more_btn.show()
+            else:
+                self._datasets_more_btn.hide()
+            if self._datasets_fewer_btn is not None:
+                self._datasets_fewer_btn.setVisible(can_collapse)
 
     def _on_datasets(self, family: str, rows: list, error: str) -> None:
         if family != self._id or self._datasets_host is None:
@@ -781,20 +666,22 @@ class ConnectorPage(QWidget):
         self._reply = None
 
         country, _language = source_rows.user_place()
+        self._dataset_text.clear()
         self._datasets = sorted(rows or [], key=lambda r: source_rows.relevance(r, country)[:2])
         self._datasets_state = "error" if error else "ready"
-        self._datasets_theme = ""
-        self._datasets_limit = _DATASETS_PREVIEW
-        if self._datasets_themes is not None:
-            self._datasets_themes.set_datasets(self._datasets)
-        self._fill_datasets()
+        if not error and self._datasets_themes is not None:
+            self._datasets_theme = self._datasets_themes.set_datasets(self._datasets, self._datasets_theme)
+            if len(self._datasets) <= _DATASETS_PREVIEW + 2:
+                self._datasets_filter.clear()
+        self._fill_datasets(self._restore_count)
+        self.datasets_ready.emit()
 
     def _examples_link(self, count: int) -> QWidget:
 
         text = (self.tr("See 1 example using {source}").format(source=self._name)
                 if count == 1
                 else self.tr("See %n examples using {source}", "", count).format(source=self._name))
-        row = _ExamplesLinkRow(text, self._column)
+        row = _ExamplesLinkRow(text, self._cases, self._column)
         row.setObjectName("connectorExamplesLink")
         row.clicked.connect(lambda _c=False, sid=self._id: self.examples_requested.emit(sid))
         self._tiles.append(row)
@@ -924,9 +811,35 @@ class ConnectorPage(QWidget):
             "community": self.tr("Free, run by volunteers: may be slower or rate-limited."),
         }.get(status, "")
 
-    def tiles(self) -> list:
+    def search_field(self, include_hidden: bool = False):
+        if include_hidden or (self._datasets_filter_wrap is not None and not self._datasets_filter_wrap.isHidden()):
+            return self._datasets_filter
+        return None
 
-        return list(self._prompt_rows) + [t for t in self._tiles if not t.isHidden()]
+    def flush_search(self) -> None:
+        if self._filter_timer.isActive():
+            self._filter_timer.stop()
+            self._on_filter_ready()
+
+    def clear_search(self) -> bool:
+        if self._datasets_filter is None or not self._datasets_filter.text():
+            return False
+        self._datasets_filter.clear()
+        self.flush_search()
+        return True
+
+    def first_dataset(self):
+        return self._dataset_rows[0] if self._dataset_rows else None
+
+    def tiles(self) -> list:
+        datasets = list(self._dataset_rows)
+        if self._datasets_more is not None and not self._datasets_more.isHidden():
+            datasets.extend(b for b in (self._datasets_more_btn, self._datasets_fewer_btn)
+                            if b is not None and not b.isHidden())
+        if self._is_filtering():
+            return datasets
+        examples = [tile for tile in self._tiles if not tile.isHidden()]
+        return examples + datasets + self._prompt_rows + self._more_cards
 
     def connector_id(self) -> str:
         return self._id
@@ -997,24 +910,37 @@ class _PromptRow(Pressable):
 class _ExamplesLinkRow(Pressable):
 
 
-    def __init__(self, text: str, parent=None):
+    def __init__(self, text: str, cases: list, parent=None):
         super().__init__(parent, radius=C.px(C.RADIUS_TILE),
                          rest=lambda: C.T.panel, hover=lambda: C.T.hover, press=lambda: C.T.press)
-        self.setFixedHeight(C.px(48))
         row = QHBoxLayout(self)
-        row.setContentsMargins(C.px(14), 0, C.px(14), 0)
-        row.setSpacing(C.px(10))
-        icon = QLabel(self)
-        icon.setPixmap(pixmap_for(icon, C.line_glyph("image"), 16, QColor(C.T.text_2)))
-        icon.setStyleSheet("background: transparent;")
-        row.addWidget(icon, 0, Qt.AlignmentFlag.AlignVCenter)
-        row.addWidget(label(self, text, C.BODY_PX, C.T.text, C.MEDIUM), 1, Qt.AlignmentFlag.AlignVCenter)
+        row.setContentsMargins(C.px(10), C.px(10), C.px(14), C.px(10))
+        row.setSpacing(C.px(12))
+        self._previews = []
+        pictures = QHBoxLayout()
+        pictures.setSpacing(C.px(4))
+        for case in cases[:3]:
+            url = case.preview()
+            if url:
+                picture = QLabel(self)
+                picture.setFixedSize(C.px(72), C.px(40))
+                wear_thumbnail(picture, url, picture.width(), picture.height())
+                pictures.addWidget(picture)
+                self._previews.append(picture)
+        if self._previews:
+            row.addLayout(pictures)
+        row.addWidget(label(self, text, C.BODY_PX, C.T.text, C.MEDIUM, wrap=True), 1)
         arrow = QLabel(self)
         arrow.setPixmap(pixmap_for(arrow, C.line_glyph("chevron_right"), 16, QColor(C.T.text_2)))
         arrow.setStyleSheet("background: transparent;")
         row.addWidget(arrow, 0, Qt.AlignmentFlag.AlignVCenter)
         labels_through(self)
         self.setAccessibleName(text)
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        for index, picture in enumerate(self._previews):
+            picture.setVisible(self.width() >= C.px(320 + index * 138))
 
 
 class _Disclosure(Pressable):
@@ -1035,6 +961,9 @@ class _Disclosure(Pressable):
         self.setAccessibleName(text)
         self.set_open(False)
 
+    def has_selection(self) -> bool:
+        return self._focused or self.window().focusWidget() is self
+
     def set_text(self, text: str) -> None:
         self._label.setText(text)
         self.setAccessibleName(text)
@@ -1042,26 +971,6 @@ class _Disclosure(Pressable):
     def set_open(self, open_: bool) -> None:
         self._chevron.setPixmap(pixmap_for(self._chevron, C.line_glyph("chevron_down" if open_ else "chevron_right"),
                                            16, QColor(C.T.text_2)))
-
-
-class _SkeletonRow(QWidget):
-
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedHeight(C.px(_DATASET_H))
-
-    def paintEvent(self, _event):  # noqa: N802
-        painter = QPainter(self)
-        try:
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(C.T.tile))
-            bar = C.px(12)
-            painter.drawRoundedRect(C.px(C.EDGE), (self.height() - bar) // 2,
-                                    int(self.width() * 0.5), bar, bar // 2, bar // 2)
-        finally:
-            painter.end()
 
 
 class _ThemeFilterBar(QWidget):
@@ -1077,7 +986,7 @@ class _ThemeFilterBar(QWidget):
         self._lay = FlowLayout(self, C.px(6), C.px(6))
         self._lay.setContentsMargins(C.px(C.EDGE), C.px(10), C.px(C.EDGE), C.px(4))
 
-    def set_datasets(self, rows: list) -> None:
+    def set_datasets(self, rows: list, active: str) -> str:
         self._active = ""
         self._buttons = []
         while self._lay.count():
@@ -1089,7 +998,7 @@ class _ThemeFilterBar(QWidget):
                 widget.deleteLater()
         if len(rows) <= _DATASETS_PREVIEW + 2:
             self.hide()
-            return
+            return ""
         counts: dict = {}
         for row in rows:
             theme = str(row.get("theme") or "other")
@@ -1097,11 +1006,11 @@ class _ThemeFilterBar(QWidget):
         named = [(k, n) for k, n in counts.items() if k != "other"]
         if len(counts) < 2 or not named:
             self.hide()
-            return
-        ordered = sorted(named, key=lambda pair: (-pair[1], _theme_label(pair[0]).lower()))[:_MAX_THEME_CHIPS]
+            return ""
+        ordered = sorted(named, key=lambda pair: (-pair[1], theme_label(pair[0]).lower()))[:_MAX_THEME_CHIPS]
         pills = [("", self.tr("All"))]
         for key, _n in ordered:
-            pills.append((key, _theme_label(key)))
+            pills.append((key, theme_label(key)))
         for key, text in pills:
 
             btn = QPushButton(text.replace("&", "&&"), self)
@@ -1112,8 +1021,11 @@ class _ThemeFilterBar(QWidget):
             btn.clicked.connect(lambda _c=False, k=key: self._on_click(k))
             self._lay.addWidget(btn)
             self._buttons.append((key, btn))
+        if any(key == active for key, _btn in self._buttons):
+            self._active = active
         self._apply_styles()
         self.show()
+        return self._active
 
     def _on_click(self, key: str) -> None:
         next_key = "" if (key and self._active == key) else key
@@ -1151,27 +1063,20 @@ class _DatasetRow(Pressable):
 
 
     def __init__(self, row: dict, parent=None, source_coverage: str = "", last: bool = False,
-                 clickable: bool | None = None, source_logo_url: str = "", source_name: str = "",
+                 source_logo_url: str = "", source_name: str = "",
                  category: str = "", hide_theme: bool = False):
-        if clickable is None:
-            clickable = bool(str(row.get("example") or "").strip())
         self._last = bool(last)
-        super().__init__(parent, radius=C.px(8),
-                         hover=(None if clickable else lambda: ""),
-                         press=(None if clickable else lambda: ""),
-                         focus=(Qt.FocusPolicy.TabFocus if clickable else Qt.FocusPolicy.NoFocus))
-        if not clickable:
-            self.unsetCursor()
+        self._open = False
+        super().__init__(parent, radius=C.px(8))
 
         thumb = str(row.get("thumb_url") or "")
-        row_logo = str(row.get("logo_url") or "")
+        row_logo = mark_logo(row)
         theme = str(row.get("theme") or "").strip().lower()
-        self.setFixedHeight(C.px(_DATASET_THUMB_H if thumb else _DATASET_H))
+        self.setFixedHeight(C.px(_DATASET_THUMB_H if thumb else DATASET_H))
         line = QHBoxLayout(self)
         line.setContentsMargins(C.px(12), 0, C.px(12), 0)
         line.setSpacing(C.px(12))
         if thumb:
-            from .library.pictures import wear_thumbnail
 
             picture = QLabel(self)
             wear_thumbnail(picture, thumb, C.px(_THUMB_W), C.px(_THUMB_H))
@@ -1200,15 +1105,16 @@ class _DatasetRow(Pressable):
                 f"QLabel {{ background: rgba({tint.red()},{tint.green()},{tint.blue()},{tint.alpha()});"
                 f" border-radius: {C.px(7)}px; }}"
             )
-            tile.setPixmap(pixmap_for(tile, C.line_glyph(_theme_glyph(theme, category)), 15, accent))
+            tile.setPixmap(pixmap_for(tile, C.line_glyph(theme_glyph(theme, category)), 15, accent))
             mouse_through(tile)
             line.addWidget(tile, 0, Qt.AlignmentFlag.AlignVCenter)
 
-        title = str(row.get("title") or row.get("id") or "")
+        title = shown_title(row)
+        self.key = str(row.get("id") or title)
         self.setAccessibleName(title)
         meta_parts: list = []
         if theme and theme != "other" and not hide_theme:
-            meta_parts.append(_theme_label(theme))
+            meta_parts.append(theme_label(theme))
         publisher = str(row.get("publisher") or "").strip()
         if publisher and publisher.casefold() != str(source_name or "").strip().casefold():
             meta_parts.append(publisher)
@@ -1234,17 +1140,22 @@ class _DatasetRow(Pressable):
         text_col.addStretch(1)
         line.addLayout(text_col, 1)
 
-        if clickable:
-            chevron = QLabel(self)
-            chevron.setPixmap(pixmap_for(chevron, C.line_glyph("chevron_right"), 14, QColor(C.T.text_2)))
-            chevron.setStyleSheet("background: transparent;")
-            line.addWidget(chevron, 0, Qt.AlignmentFlag.AlignVCenter)
-            self.setToolTip(self.tr("Click to load this dataset with AI Agent."))
+        self._chevron = chevron(self, "chevron_down")
+        line.addWidget(self._chevron, 0, Qt.AlignmentFlag.AlignVCenter)
         labels_through(self)
+
+    def set_open(self, open_: bool) -> None:
+        self._open = open_
+        point_chevron(self._chevron, "chevron_up" if open_ else "chevron_down")
+        self.update()
+
+    def show_divider(self) -> None:
+        self._last = False
+        self.update()
 
     def paintEvent(self, event):  # noqa: N802
         super().paintEvent(event)
-        if self._last:
+        if self._last or self._open:
             return
         painter = QPainter(self)
         try:

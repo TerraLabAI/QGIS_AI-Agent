@@ -13,7 +13,6 @@ import math
 import os
 
 from qgis.core import (
-    QgsApplication,
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
     QgsProject,
@@ -39,38 +38,6 @@ def _crs_from_text(raw: str):
         crs = QgsCoordinateReferenceSystem()
         crs.createFromUserInput(text)
     return crs if crs.isValid() else None
-
-
-def _save_custom_crs(args: dict) -> dict:
-    name = str(args.get("name") or "").strip()
-    raw = str(args.get("wkt") or args.get("source") or "").strip()
-    if not name or not raw:
-        return tool_error(
-            "Both name and WKT are required.", "INVALID_ARGS"
-        )
-    if len(name) > 120:
-        return tool_error("The custom CRS name is too long.", "INVALID_ARGS", hint="crs_custom_name_cap", limit=120)
-    crs = _crs_from_text(raw)
-    if crs is None:
-        return tool_error(
-            "The supplied definition is not a valid QGIS CRS.", "INVALID_ARGS", hint="crs_custom_wkt_incomplete"
-        )
-
-
-    registry = QgsApplication.coordinateReferenceSystemRegistry()
-    srsid = registry.addUserCrs(crs, name)
-    if int(srsid) < 0:
-        return tool_error(
-            "QGIS could not save the custom CRS.", "EXECUTION_FAILED", hint="crs_custom_not_saved"
-        )
-    return {
-        "saved": True,
-        "name": name,
-        "srsid": int(srsid),
-        "authid": str(crs.authid() or "USER:" + str(srsid)),
-        "profile_scoped": True,
-        "wkt": str(crs.toWkt()),
-    }
 
 
 def _resolve_raster(value):
@@ -215,20 +182,6 @@ def _compare_rasters(args: dict) -> dict:
 
 
 def register_crs_raster_tools(registry: ToolRegistry):
-    registry.register(
-        Tool(
-            name="save_custom_crs",
-            danger="write",
-            label=QT_TRANSLATE_NOOP("AIAgent", "Save the custom CRS {name}"),
-            input_schema={
-                "type": "object",
-                "properties": {"name": {"type": "string"}, "wkt": {"type": "string"}, "source": {"type": "string"}},
-                "required": ["name", "wkt"],
-                "additionalProperties": False,
-            },
-            handler=_save_custom_crs,
-        )
-    )
     registry.register(
         Tool(
             name="compare_raster_compatibility",

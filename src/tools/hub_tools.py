@@ -64,6 +64,7 @@ from ..core.policy import create_managed_temp_dir
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
 from ._layers import resolve_layer
+from .archive_io import TooLarge, copy_bounded
 
 HUB = "https://hub.qgis.org"
 _LIST_URL = HUB + "/api/v1/resources/"
@@ -105,10 +106,12 @@ _URL_ACTION_TYPES = frozenset({"5", "6", "7"})
 
 
 _ZIP_ERRORS = (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, ValueError)
-_COPY_CHUNK = 1024 * 1024
 _WEB = re.compile(r"^(?:https?|ftp)://", re.IGNORECASE)
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 _DB_PROVIDERS = frozenset({"postgres", "postgresraster", "mssql", "oracle", "hana", "db2"})
+
+
+_GDAL_CONNECTION = re.compile(r"^[A-Za-z][A-Za-z0-9_]+:")
 
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 _TIMEOUT_S = 30
@@ -336,7 +339,7 @@ def _import_qgis_hub_resource(args: dict) -> dict:
         extension = os.path.splitext(member.filename)[1].lower()
         try:
             data = _read_member(archive, member, _TEXT_MAX_BYTES)
-        except _TooLarge:
+        except TooLarge:
             out = tool_error(f"The {extension} file is over {_TEXT_MAX_BYTES // (1024 * 1024)} MB.",
                              "INVALID_ARGS", hint="hub_item_on_page")
         except _ZIP_ERRORS as exc:
@@ -589,10 +592,6 @@ _CLOUD_VSI = frozenset({"/vsis3/", "/vsigs/", "/vsiaz/", "/vsiadls/", "/vsioss/"
                         "/vsihdfs/"})
 
 
-class _TooLarge(Exception):
-    pass
-
-
 class _Unsafe(Exception):
     pass
 
@@ -629,6 +628,20 @@ def _web_view_widget(element) -> bool:
                or option.get("DocumentViewer") == "2" for option in element.iter())
 
 
+def _plain_tree(data: bytes):
+
+
+
+
+
+
+    root = ET.fromstring(data)  # nosec B314
+    for element in root.iter():
+        if isinstance(element.tag, str) and element.tag.startswith("{"):
+            element.tag = element.tag.rsplit("}", 1)[-1]
+    return root
+
+
 def layer_definition_code(data: bytes) -> list:
 
 
@@ -642,7 +655,7 @@ def layer_definition_code(data: bytes) -> list:
     if b"<!ENTITY" in data:
         return [_UNREADABLE]
     try:
-        root = ET.fromstring(data)  # nosec B314
+        root = _plain_tree(data)
     except (ET.ParseError, LookupError):
         return [_UNREADABLE]
     found = []
@@ -692,7 +705,7 @@ def _refused(label: str, type_key: str, found: list) -> dict:
 
 def layer_sources(data: bytes) -> list:
 
-    root = ET.fromstring(data)  # nosec B314
+    root = _plain_tree(data)
     out = []
     for layer in root.iter("maplayer"):
         source = (layer.findtext("datasource") or "").strip()
@@ -720,8 +733,8 @@ def _decode_sources(sources: list) -> list:
             from qgis.PyQt.QtCore import QUrl
 
             definition = QgsVirtualLayerDefinition.fromUrl(QUrl.fromEncoded(source.encode("utf-8")))
-            return {"layers": [parts(item.provider(), item.source()) for item in definition.sourceLayers()
-                               if not item.isReferenced()]}
+            return {"layers": [{**parts(item.provider(), item.source()), "provider": item.provider()}
+                               for item in definition.sourceLayers() if not item.isReferenced()]}
         try:
             decoded = dict(registry.decodeUri(provider, source) or {}) if provider else {}
         except Exception:  # noqa: BLE001
@@ -756,6 +769,8 @@ def _place(value: str, folder: str | None) -> tuple[str, str]:
         return "host", urllib.parse.urlsplit(value).hostname or value.split("://", 1)[0]
     if re.match(r"^/[A-Za-z]:[/\\]", value):
         value = value[1:]
+    if _GDAL_CONNECTION.match(value):
+        return "refuse", f"a database or service connection ({value[:80]})"
     if folder:
         full = os.path.abspath(os.path.join(folder, value))
         if _inside(full, folder):
@@ -772,16 +787,19 @@ def _check_sources(decoded: list, folder: str | None) -> tuple[list, list, list]
             continue
         parts = entry["parts"]
         for part in parts.get("layers") or [parts]:
+            if part.get("provider", provider) in _DB_PROVIDERS:
+
+
+                where = part.get("host") or (f"service '{part['service']}'" if part.get("service") else "this computer")
+                refused.append(f"{what} opens a database ({where})")
+                continue
             if part.get("host"):
                 hosts.add(part["host"])
-            elif provider in _DB_PROVIDERS:
-                hosts.add(f"database service '{part['service']}'" if part.get("service")
-                          else "a database on this computer")
             if part.get("vsiPrefix") in _CLOUD_VSI:
                 hosts.add(f"cloud storage ({part['vsiPrefix'].strip('/')})")
                 continue
             values = [part[key] for key in ("path", "url", "styleUrl") if part.get(key)]
-            if part.get("raw") and provider not in _DB_PROVIDERS:
+            if part.get("raw"):
                 urls = re.findall(r"(?:https?|ftp)://[^\s'\"&|]+", urllib.parse.unquote(part["raw"]))
                 values = urls or [part["raw"]]
             for value in values:
@@ -859,31 +877,12 @@ def _import_layer_definition(data: bytes, label: str, uuid: str, args: dict, arc
     return out
 
 
-def _copy_bounded(src, dst, budget: int) -> int:
-
-
-
-
-    cancelled = net.current_cancel_check()
-    copied = 0
-    while True:
-        chunk = src.read(_COPY_CHUNK)
-        if not chunk:
-            return copied
-        copied += len(chunk)
-        if copied > budget:
-            raise _TooLarge
-        if cancelled is not None and cancelled():
-            raise net.FetchCancelled("The run was stopped.")
-        dst.write(chunk)
-
-
 def _read_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo, cap: int) -> bytes:
     if info.file_size > cap:
-        raise _TooLarge
+        raise TooLarge
     buffer = io.BytesIO()
     with archive.open(info) as src:
-        _copy_bounded(src, buffer, cap)
+        copy_bounded(src, buffer, cap)
     return buffer.getvalue()
 
 
@@ -913,7 +912,7 @@ def _project_code(content) -> list:
         with zipfile.ZipFile(io.BytesIO(_as_bytes(content))) as project:
             qgs = next((info for info in project.infolist() if info.filename.lower().endswith(".qgs")), None)
             return layer_definition_code(_read_member(project, qgs, _TEXT_MAX_BYTES)) if qgs else [_UNREADABLE]
-    except (_TooLarge, *_ZIP_ERRORS):
+    except (TooLarge, *_ZIP_ERRORS):
         return [_UNREADABLE]
 
 
@@ -931,9 +930,17 @@ def _clean_geopackage(path: str) -> dict:
     try:
         with closing(sqlite3.connect(path)) as con:
             con.execute("PRAGMA trusted_schema=OFF")
-            tables = {str(row[0]).lower() for row in con.execute(
-                "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")}
+            kinds = {str(name).lower(): (str(kind), str(sql or "")) for name, kind, sql in con.execute(
+                "SELECT name, type, sql FROM sqlite_master WHERE type IN ('table', 'view')")}
+            tables = set(kinds)
             if "layer_styles" in tables:
+
+
+                kind, sql = kinds["layer_styles"]
+                if (kind != "table" or sql.lstrip().upper().startswith("CREATE VIRTUAL")
+                        or any(row[6] for row in con.execute("PRAGMA table_xinfo(layer_styles)"))):
+                    raise _Unsafe("its layer styles are computed as they are read, so what QGIS would apply "
+                                  "cannot be checked")
                 query = "SELECT rowid, f_table_name, styleName, styleQML, styleSLD FROM layer_styles"
                 for rowid, table, name, qml, sld in con.execute(query).fetchall():
                     found = _style_code(qml, sld)
@@ -1003,7 +1010,7 @@ def _write_members(archive: zipfile.ZipFile, keep: list, label: str, uuid: str) 
             path = os.path.join(folder, name)
             part = path + ".part"
             with archive.open(info) as src, open(part, "wb") as dst:
-                left -= _copy_bounded(src, dst, left)
+                left -= copy_bounded(src, dst, left)
             if extension.lower() == ".gpkg":
                 cleaned = _clean_geopackage(part)
                 removed += [{**row, "file": name} for row in cleaned["styles_removed"]]
@@ -1012,7 +1019,7 @@ def _write_members(archive: zipfile.ZipFile, keep: list, label: str, uuid: str) 
 
             retry_file_op(os.replace, part, path)
             saved.append(path)
-    except _TooLarge:
+    except TooLarge:
         remove_tree(folder)
         return tool_error("This Hub item unpacks to more than one download may be.", "INVALID_ARGS",
                           hint="hub_item_too_large")

@@ -24,6 +24,7 @@ from qgis.core import QgsMapLayer, QgsProject, QgsVectorLayer
 
 from .logger import log_warning
 from .qt_compat import qt_deleted
+from .snapshot_project import copy_due, settle
 
 
 
@@ -367,7 +368,9 @@ def remember(folder: str, quiet: bool, own_paths: str, layer_ids, project_state,
 
     global _last, _stale_by
     _stale_by = ""
-    parts = tuple(name for name in COPY_PARTS if os.path.isfile(os.path.join(folder, name)))
+
+    parts = tuple(name for name in COPY_PARTS if copy_due(os.path.join(folder, name))
+                  or os.path.isfile(os.path.join(folder, name)))
     silent = _silent_state(project) if project is not None else None
     _last = (_count, folder, bool(quiet), str(own_paths or ""), frozenset(layer_ids), copy.deepcopy(project_state),
              parts, silent)
@@ -417,6 +420,7 @@ def copy_parts(source: str, target: str, parts) -> bool:
         for name in parts:
             src = os.path.join(source, name)
             dst = os.path.join(target, name)
+            settle(src)
             shutil.copyfile(src, dst)
             if os.path.getsize(dst) != os.path.getsize(src):
                 raise OSError(f"{name} copied short")

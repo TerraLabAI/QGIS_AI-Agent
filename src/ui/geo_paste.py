@@ -388,12 +388,11 @@ def place(text: str):
         crs = _geojson_crs(data)
         crs = "EPSG:4326" if crs == "WGS 84" else crs
         features = data.get("features") if data.get("type") == "FeatureCollection" else [data]
-        parts = []
-        for feature in features or []:
-            geometry = feature.get("geometry") if feature.get("type") == "Feature" else feature
-            if isinstance(geometry, dict):
-                parts.append(QgsJsonUtils.geometryFromGeoJson(json.dumps(geometry)))
-        parts = [g for g in parts if not g.isNull()]
+        shapes = [f.get("geometry") if f.get("type") == "Feature" else f for f in features or []]
+
+        read = QgsJsonUtils.stringToFeatureList(json.dumps({"type": "FeatureCollection", "features": [
+            {"type": "Feature", "properties": {}, "geometry": shape} for shape in shapes if isinstance(shape, dict)]}))
+        parts = [f.geometry() for f in read if not f.geometry().isNull()]
         if not parts:
             return None
         return (QgsGeometry.collectGeometry(parts) if len(parts) > 1 else parts[0]), crs

@@ -61,7 +61,8 @@ _SECRET_KEY_RE = re.compile(
 
 _BASE64_PAYLOAD_RE = re.compile(r"[A-Za-z0-9+/]{2000,}={0,2}")
 _BASE64_PROBE_RE = re.compile(r"[A-Za-z0-9+/]{80}")
-_BASE64_PAYLOAD_MARK = "\x00\x00b64\x00\x00"
+
+_BASE64_PAYLOAD_MARK = "\x00\x00b64.{}\x00\x00"
 _BASE64_CUT_MIN = 2000
 _BASE64_LABEL_CHARS = 64
 _SECRET_LABEL_RE = re.compile(r"(?i)bearer|token|authorization|secret|passw|api[-_]?key")
@@ -252,7 +253,7 @@ def scrub_secrets(text: str) -> str:
             if _SECRET_LABEL_RE.search(text, max(0, match.start() - _BASE64_LABEL_CHARS), match.start()):
                 return match.group(0)
             runs.append(match.group(0))
-            return _BASE64_PAYLOAD_MARK
+            return _BASE64_PAYLOAD_MARK.format(len(runs) - 1)
         text = _BASE64_PAYLOAD_RE.sub(_cut, text)
     lowered = _maybe_has_secret(text)
     if lowered is not None:
@@ -271,8 +272,8 @@ def scrub_secrets(text: str) -> str:
         if "basic" in lowered:
             text = _literal_sub(_BASIC_RE, lambda m: f"{m.group(1)} {REDACTED}", text, ("basic",))
         text = scrub_uri_secrets(text, lowered)
-    for run in runs:
-        text = text.replace(_BASE64_PAYLOAD_MARK, run, 1)
+    for index, run in enumerate(runs):
+        text = text.replace(_BASE64_PAYLOAD_MARK.format(index), run, 1)
 
     for value in _KNOWN:
         if value in text:

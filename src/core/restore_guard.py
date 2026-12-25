@@ -42,7 +42,9 @@ import os
 import sqlite3
 import time
 
+from . import file_opens
 from .logger import log_warning
+from .snapshot_features import REASON_COPY_FAILED
 from .snapshot_files import sqlite_read_only_uri
 from .snapshot_paths import _stamp
 
@@ -78,9 +80,16 @@ def expected_copies(history, thread_id: str, current) -> dict[str, str]:
 
 def files_to_check(history, thread_id: str, entry, current) -> list[tuple[str, str]]:
 
+
+
+
     if entry is None or getattr(entry, "snapshot", None) is None:
         return []
     expected = expected_copies(history, thread_id, current)
+    here = getattr(current, "snapshot", None)
+    for key, reason in dict(getattr(here, "unbacked_reasons", None) or {}).items():
+        if str(key).startswith("file:") and reason == REASON_COPY_FAILED:
+            expected.setdefault(_fold(str(key)[5:]), "")
     if not expected:
         return []
     out, seen = [], set()
@@ -98,6 +107,9 @@ def hand_changed_files(pairs, budget_s: float = BUDGET_S) -> list[str]:
     deadline = time.monotonic() + max(0.1, budget_s)
     changed = []
     for original, copy in pairs:
+        if not copy:
+            changed.append(original)
+            continue
         if not os.path.exists(original):
             continue
         if time.monotonic() > deadline or not _same(original, copy, deadline):
@@ -145,8 +157,9 @@ def _uri(path: str, live: bool) -> str:
 
 
 def _same_bytes(a: str, b: str, deadline: float) -> bool:
-    with open(a, "rb") as left, open(b, "rb") as right:
+    with file_opens.reading([a]) as check, open(a, "rb") as left, open(b, "rb") as right:
         while True:
+            check()
             if time.monotonic() > deadline:
                 return False
             x, y = left.read(1 << 20), right.read(1 << 20)
@@ -236,6 +249,9 @@ def maybe_changed(history, thread_id: str, entry, current) -> list[str]:
     deadline = time.monotonic() + INLINE_ROWS_S
     changed = []
     for original, copy in pairs:
+        if not copy:
+            changed.append(original)
+            continue
         if not os.path.exists(original):
             continue
         recorded = stamps.get(_fold(copy))

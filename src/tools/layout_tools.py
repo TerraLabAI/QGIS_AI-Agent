@@ -40,9 +40,13 @@
 
 from __future__ import annotations
 
+import bisect
+import contextlib
 import glob
 import math
 import os
+import re
+import urllib.parse
 import uuid
 
 from qgis.core import (
@@ -81,8 +85,10 @@ from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 from qgis.PyQt.QtGui import QFont, QFontInfo
 from qgis.utils import iface
 
-from ..core import layer_order, security
+from ..core import layer_order, security, tuning
+from ..core.designer_guard import close_designers
 from ..core.layer_order import source_gone
+from ..core.layout_repair import leaving_its_group
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
 from . import raster_overviews
@@ -806,6 +812,12 @@ def _layout_summary(layout) -> dict:
         missing = []
     if missing:
         summary["credits_not_on_page"] = missing
+    with contextlib.suppress(Exception):
+        from .layout_quality import layout_geometry_warnings
+
+        geo_warnings = layout_geometry_warnings(layout)
+        if geo_warnings:
+            summary["layout_warnings"] = geo_warnings
     return summary
 
 
@@ -1166,30 +1178,55 @@ def _obstacles(layout, item, surface: bool, page_rect, item_rect=None) -> list:
 
 def _free_spot(rect, obstacles, page_rect):
 
-    from qgis.PyQt.QtCore import QRectF
+
+
 
     width, height = rect.width(), rect.height()
     left, top, right, bottom = page_rect.left(), page_rect.top(), page_rect.right(), page_rect.bottom()
 
     edge, gap = _placement("page_edge_mm", 0.0), _placement("item_gap_mm", 0.0)
+    sides = [(other.left(), other.top(), other.right(), other.bottom()) for other, _item in obstacles]
     xs = {rect.x(), left + edge, right - edge - width}
     ys = {rect.y(), top + edge, bottom - edge - height}
-    for other, _item in obstacles:
-        xs.update((other.right() + gap, other.left() - gap - width, other.left()))
-        ys.update((other.bottom() + gap, other.top() - gap - height, other.top()))
+    for o_left, o_top, o_right, o_bottom in sides:
+        xs.update((o_right + gap, o_left - gap - width, o_left))
+        ys.update((o_bottom + gap, o_top - gap - height, o_top))
+    xs = sorted((abs(x - rect.x()), x) for x in xs if left - 0.01 <= x and x + width <= right + 0.01)
+    ys = sorted((abs(y - rect.y()), y) for y in ys if top - 0.01 <= y and y + height <= bottom + 0.01)
+    if not ys:
+        return None
+    first, last = min(y for _dy, y in ys), max(y for _dy, y in ys)
     best = None
-    for x in xs:
-        if x < left - 0.01 or x + width > right + 0.01:
+    for dx, x in xs:
+        if best is not None and dx * dx >= best[0]:
+            break
+
+        taken = []
+        for o_left, o_top, o_right, o_bottom in sides:
+            shared = min(x + width, o_right) - max(x, o_left)
+            if shared <= 0:
+                continue
+            least = _OVERLAP_MM2 / shared
+            if min(height, o_bottom - o_top) > least:
+                taken.append((o_top + least - height, o_bottom - least))
+        taken.sort()
+        starts, ends = [], []
+        for start, end in taken:
+            if ends and start < ends[-1]:
+                ends[-1] = max(ends[-1], end)
+            else:
+                starts.append(start)
+                ends.append(end)
+        if starts and starts[0] < first and ends[0] > last:
             continue
-        for y in ys:
-            if y < top - 0.01 or y + height > bottom + 0.01:
-                continue
-            candidate = QRectF(x, y, width, height)
-            if any(_overlap(candidate, other) for other, _item in obstacles):
-                continue
-            distance = (x - rect.x()) ** 2 + (y - rect.y()) ** 2
-            if best is None or distance < best[0]:
+        for dy, y in ys:
+            distance = dx * dx + dy * dy
+            if best is not None and distance >= best[0]:
+                break
+            before = bisect.bisect_left(starts, y) - 1
+            if before < 0 or y >= ends[before]:
                 best = (distance, x, y)
+                break
     return None if best is None else (best[1], best[2])
 
 
@@ -1465,7 +1502,6 @@ def _data_in_view(view):
     project = QgsProject.instance()
     root = project.layerTreeRoot()
     covered = QgsRectangle()
-    covered.setNull()
     for layer in root.layerOrder():
         node = root.findLayer(layer.id())
         if node is None or not node.isVisible() or is_tile_basemap(layer):
@@ -1562,6 +1598,55 @@ def _create_print_layout(args: dict) -> dict:
     return result
 
 
+_TEMPLATE_MAX_BYTES = 32 << 20
+_TEMPLATE_URL_RE = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*)://[^\s\"'<>()]+")
+
+
+def _template_fetch_refusal(root) -> str:
+
+
+
+
+
+
+
+    from ..core import security_urls
+
+    stack = [root]
+    while stack:
+        element = stack.pop()
+        attributes = element.attributes()
+        for index in range(attributes.count()):
+            value = attributes.item(index).toAttr().value()
+            if not value:
+                continue
+            if "<script" in value.lower():
+                return "an HTML frame in it runs script."
+            if security.refused_share(value.strip()):
+                return "an item in it names a network share."
+            for match in _TEMPLATE_URL_RE.finditer(value):
+                url, scheme = match.group(0), match.group(1).lower()
+                if scheme == "file":
+                    if security.refused_share(security.local_part(url)):
+                        return "an item in it names a network share."
+                    continue
+                if scheme not in ("http", "https"):
+                    return f"an item in it names a {scheme}:// address."
+                try:
+                    host = urllib.parse.urlsplit(url).hostname or ""
+                except ValueError:
+                    return "an item in it names an address that cannot be read."
+                if security_urls.is_local_url(url, resolve=False) or (
+                        security_urls.is_private_url(url, resolve=False)
+                        and not security_urls.host_is_vouched(host)):
+                    return f"an item in it fetches {host}, an address on this computer or a private network."
+        child = element.firstChildElement()
+        while not child.isNull():
+            stack.append(child)
+            child = child.nextSiblingElement()
+    return ""
+
+
 def _layout_from_template(name: str, args: dict) -> dict:
 
 
@@ -1583,18 +1668,24 @@ def _layout_from_template(name: str, args: dict) -> dict:
     if not os.path.isabs(path) and security.project_dir():
         path = os.path.join(security.project_dir(), path)
     path = os.path.normpath(path)
-    path_error = security.validate_path(path)
+
+    path_error = security.validate_read(path)
     if path_error:
         return tool_error(path_error, "INVALID_ARGS")
     if not os.path.isfile(path):
         return tool_error(f"Template not found: {path}", "INVALID_ARGS", hint="layout_template_missing")
+
+    cap = tuning.ceiling("layout_template_max_bytes", _TEMPLATE_MAX_BYTES, 1 << 20)
+    if os.path.getsize(path) > cap:
+        return tool_error(f"{os.path.basename(path)} is over {cap // (1 << 20)} MB, more than a layout template "
+                          "holds.", "INVALID_ARGS")
     rect = None
     if args.get("layer") or args.get("extent"):
         rect, _source, error = _subject(args)
         if error:
             return error
     with open(path, "rb") as handle:
-        data = handle.read()
+        data = handle.read(cap + 1)
     document = QDomDocument()
     parsed = document.setContent(data)
     ok = parsed[0] if isinstance(parsed, tuple) else bool(parsed)
@@ -1602,6 +1693,9 @@ def _layout_from_template(name: str, args: dict) -> dict:
         detail = parsed[1] if isinstance(parsed, tuple) and len(parsed) > 1 else getattr(parsed, "errorMessage", "")
         return tool_error(f"{os.path.basename(path)} is not a readable layout template: {detail}",
                           "INVALID_ARGS")
+    refused = _template_fetch_refusal(document.documentElement())
+    if refused:
+        return tool_error(f"{os.path.basename(path)} was not loaded: {refused}", "PERMISSION_DENIED")
     project = QgsProject.instance()
     layout = QgsPrintLayout(project)
     context = QgsReadWriteContext()
@@ -2969,7 +3063,8 @@ def _remove_print_layout(args: dict) -> dict:
             gone["kept_hidden"] = ("QGIS before 3.34 crashes after a layout item is deleted, so it is hidden "
                                    "and left out of exports instead.")
         else:
-            layout.removeLayoutItem(item)
+            with leaving_its_group(item):
+                layout.removeLayoutItem(item)
         result = _layout_summary(layout)
         result["removed_item"] = gone
         if followers and "kept_hidden" not in gone:
@@ -2977,5 +3072,6 @@ def _remove_print_layout(args: dict) -> dict:
             result["unlinked_note"] = "These followed the map removed and now follow none."
         return result
     name = layout.name()
+    close_designers(name)
     QgsProject.instance().layoutManager().removeLayout(layout)
     return {"removed": name}

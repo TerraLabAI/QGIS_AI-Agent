@@ -241,21 +241,6 @@ _SCALED: dict[str, tuple[str, float, bool]] = {
 
 
 
-
-    "FLOW_MAX_TABLE_ROWS": ("down", 50_000, False),
-
-
-
-
-    "FLOW_MAX_PLACES": ("down", 50_000, False),
-
-
-
-
-    "FLOW_MAX_LINES": ("down", 2_000, False),
-
-
-
     "ANIMATION_MAX_FRAMES": ("down", 250, False),
 
 

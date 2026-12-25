@@ -49,6 +49,7 @@ from qgis.PyQt.QtGui import QColor
 
 from ..core import background, limits, net, output_paths, security, tool_rules, tuning
 from ..core.background import run_on_main_thread
+from ..core.file_opens import create_writer
 from ..core.host_platform import remove_quietly
 from ..core.invariants import metres_per_map_unit
 from ..core.layer_order import feature_count_of
@@ -74,6 +75,9 @@ DEFAULT_K = 8
 
 MAX_LINKS = 6_000_000
 SIGNIFICANCE = 0.05
+
+
+FDR_DEFAULT_MIN_FEATURES = 30
 
 _NAMED = 20
 _GROUPS_SHOWN = 30
@@ -231,9 +235,9 @@ def _plan(args: dict) -> dict:
         if neighbours != "distance_band" and args.get("distance") is not None:
             plan["notes"].append("distance is read only with neighbours distance_band.")
         plan["permutations"] = int(args.get("permutations") or DEFAULT_PERMUTATIONS)
-        plan["fdr"] = bool(args.get("fdr"))
-        if method != "getis_ord_gi_star" and args.get("fdr"):
-            plan["notes"].append("fdr applies to getis_ord_gi_star only.")
+
+
+        plan["fdr"] = None if args.get("fdr") is None else bool(args.get("fdr"))
     plan["neighbours"] = neighbours
     plan["std_devs"] = args.get("std_devs")
     plan["confidence"] = args.get("confidence")
@@ -247,24 +251,42 @@ def _plan(args: dict) -> dict:
     plan["transform"] = None
     plan["work_crs"] = crs
     metric = method == "standard_deviational_ellipse" or neighbours in ("distance_band", "k_nearest")
-    if metric and crs.isValid() and crs.isGeographic():
-        from .processing_crs_checks import _centre_lonlat, _utm_authid
+    if metric and crs.isValid():
+        from .processing_crs_checks import _centre_lonlat, _distorted_crs_scale, _utm_authid
 
-        centre = _centre_lonlat(layer)
-        if centre is None:
-            return tool_error(f"{layer.name()} is in degrees and its extent is empty.", "INVALID_ARGS",
-                              hint="spatial_stats_degrees_empty", layer=layer.name(), crs=crs.authid())
-        utm = QgsCoordinateReferenceSystem(_utm_authid(*centre))
-        plan["transform"] = QgsCoordinateTransform(crs, utm, QgsProject.instance().transformContext())
-        plan["work_crs"] = utm
-        extent = QgsCoordinateTransform(crs, QgsCoordinateReferenceSystem("EPSG:4326"),
-                                        QgsProject.instance()).transformBoundingBox(layer.extent())
-        span = extent.width()
-        plan["notes"].append(
-            f"{layer.name()} is in degrees ({crs.authid() or 'geographic'}), so its coordinates were moved to "
-            f"{utm.authid()} ({utm.description()}), the UTM zone of its centre, to measure distances in metres"
-            + (f"; it spans {span:.0f} degrees of longitude, so distances far from the centre are stretched."
-               if span > 12 else "."))
+        distorted_scale = None if crs.isGeographic() else _distorted_crs_scale(layer)
+        if crs.isGeographic() or distorted_scale is not None:
+            centre = _centre_lonlat(layer)
+            if centre is None:
+                if crs.isGeographic():
+                    return tool_error(f"{layer.name()} is in degrees and its extent is empty.", "INVALID_ARGS",
+                                      hint="spatial_stats_degrees_empty", layer=layer.name(), crs=crs.authid())
+                plan["notes"].append(
+                    f"{layer.name()} is in {crs.authid()} (distorted metric scale {distorted_scale:.4g} m/unit) "
+                    "and its extent is empty, so distances could not be reprojected to local UTM.")
+            else:
+                utm = QgsCoordinateReferenceSystem(_utm_authid(*centre))
+                plan["transform"] = QgsCoordinateTransform(crs, utm, QgsProject.instance().transformContext())
+                plan["work_crs"] = utm
+                span = 0.0
+                try:
+                    extent = QgsCoordinateTransform(crs, QgsCoordinateReferenceSystem("EPSG:4326"),
+                                                    QgsProject.instance()).transformBoundingBox(layer.extent())
+                    span = extent.width()
+                except Exception:  # noqa: BLE001
+                    span = 0.0
+                span_tail = (f"; it spans {span:.0f} degrees of longitude, so distances far from the centre "
+                             "are stretched." if span > 12 else ".")
+                if crs.isGeographic():
+                    plan["notes"].append(
+                        f"{layer.name()} is in degrees ({crs.authid() or 'geographic'}), so its coordinates were "
+                        f"moved to {utm.authid()} ({utm.description()}), the UTM zone of its centre, to measure "
+                        f"distances in metres{span_tail}")
+                else:
+                    plan["notes"].append(
+                        f"{layer.name()} is in {crs.authid()}, where one map unit is {distorted_scale:.4g} m on "
+                        f"the ground, so its coordinates were moved to {utm.authid()} ({utm.description()}) to "
+                        f"measure distances in true ground metres{span_tail}")
     elif metric and not crs.isValid():
         plan["notes"].append(f"{layer.name()} has no CRS, so distances are in its own coordinate units.")
     plan["metres_per_unit"] = metres_per_map_unit(plan["work_crs"])
@@ -527,13 +549,34 @@ def _analyse(plan: dict, rows: list, cancelled) -> dict:
     return _moran(plan, usable, values, neighbours, summary, cancelled)
 
 
+def _use_fdr(plan: dict, feature_count: int) -> bool:
+
+    explicit = plan.get("fdr")
+    if explicit is not None:
+        return bool(explicit)
+    return feature_count >= FDR_DEFAULT_MIN_FEATURES
+
+
+def _fdr_summary(fdr_on: bool, explicit, feature_count: int) -> str:
+    if fdr_on:
+        why = (f"default on for {feature_count} features (>= {FDR_DEFAULT_MIN_FEATURES})" if explicit is None
+               else "requested")
+        return f"on ({why}): Benjamini-Hochberg over every tested feature"
+    return "off: each feature is tested at its own confidence level"
+
+
 def _gi(plan: dict, usable: list, values: list, neighbours: list, summary: dict) -> dict:
     scores = sm.gi_star(values, neighbours)
     p_values = [None if z is None else sm.two_sided_p(z) for z in scores]
-    thresholds = sm.fdr_thresholds([p for p in p_values if p is not None]) if plan["fdr"] else None
+    p_fdr = sm.bh_adjusted_p(p_values)
+    fdr_on = _use_fdr(plan, len(usable))
+    thresholds = sm.fdr_thresholds([p for p in p_values if p is not None]) if fdr_on else None
     bins = [sm.gi_bin(z, p, thresholds) for z, p in zip(scores, p_values)]
-    for row, z, p, level, near in zip(usable, scores, p_values, bins, neighbours):
-        row["out"] = [z, p, level, len(near)]
+    raw_bins = [sm.gi_bin(z, p, None) for z, p in zip(scores, p_values)]
+    fdr_thresholds_all = sm.fdr_thresholds([p for p in p_values if p is not None])
+    fdr_bins = [sm.gi_bin(z, p, fdr_thresholds_all) for z, p in zip(scores, p_values)]
+    for row, z, p, q, level, near in zip(usable, scores, p_values, p_fdr, bins, neighbours):
+        row["out"] = [z, p, level, len(near), p, q]
     gi_classes = tool_rules.section("cartography").get("gi_classes") or ()
     counts = {label: sum(1 for b in bins if b == level) for level, label, _c in gi_classes}
     summary["classes"] = {label: count for label, count in counts.items() if count}
@@ -544,10 +587,14 @@ def _gi(plan: dict, usable: list, values: list, neighbours: list, summary: dict)
                           for z, i in ranked[:5] if z < 0]
     summary["test"] = ("Getis-Ord Gi*, binary weights with each feature counted as its own neighbour, analytical "
                        "z-score, two-sided p; bins 3/2/1 hot and -1/-2/-3 cold at 99/95/90% confidence")
-    summary["false_discovery_rate"] = (
-        "on: Benjamini-Hochberg over every tested feature, per confidence level" if plan["fdr"]
-        else "off: each feature is tested at its own confidence level; pass fdr true to correct for the many tests")
-    return {"fields": [("gi_z", "Double"), ("gi_p", "Double"), ("gi_bin", "Int"), ("gi_nbrs", "Int")],
+    summary["fdr_applied"] = fdr_on
+    summary["false_discovery_rate"] = _fdr_summary(fdr_on, plan.get("fdr"), len(usable))
+    summary["significant_counts"] = {
+        "raw": sum(1 for b in raw_bins if b),
+        "fdr": sum(1 for b in fdr_bins if b),
+    }
+    return {"fields": [("gi_z", "Double"), ("gi_p", "Double"), ("gi_bin", "Int"), ("gi_nbrs", "Int"),
+                       ("p_value", "Double"), ("p_fdr", "Double")],
             "summary": summary}
 
 
@@ -555,17 +602,27 @@ def _moran(plan: dict, usable: list, values: list, neighbours: list, summary: di
     z = sm.standardise(values)
     whole = sm.global_moran(z, neighbours)
     local, lag, p_values = sm.local_moran(z, neighbours, plan["permutations"], SEED, cancelled)
+    p_fdr = sm.bh_adjusted_p(p_values)
+    fdr_on = _use_fdr(plan, len(usable))
     counts: dict = {}
-    for row, zi, li, lg, p, near in zip(usable, z, local, lag, p_values, neighbours):
+    raw_sig = 0
+    fdr_sig = 0
+    for row, zi, li, lg, p, q, near in zip(usable, z, local, lag, p_values, p_fdr, neighbours):
         if li is None:
             label = None
-        elif p is not None and p <= SIGNIFICANCE:
-            label = sm.quadrant(zi, lg)
         else:
-            label = "not significant"
+            if p is not None and p <= SIGNIFICANCE:
+                raw_sig += 1
+            if q is not None and q <= SIGNIFICANCE:
+                fdr_sig += 1
+            effective_p = q if fdr_on else p
+            if effective_p is not None and effective_p <= SIGNIFICANCE:
+                label = sm.quadrant(zi, lg)
+            else:
+                label = "not significant"
         if label:
             counts[label] = counts.get(label, 0) + 1
-        row["out"] = [li, p, label, len(near)]
+        row["out"] = [li, p, label, len(near), p, q]
     rand = whole["randomisation"]
     summary["global_moran"] = {
         "I": round(whole["I"], 4), "expected_I": round(whole["expected_I"], 4),
@@ -578,13 +635,18 @@ def _moran(plan: dict, usable: list, values: list, neighbours: list, summary: di
     }
     lisa_classes = tool_rules.section("cartography").get("lisa_classes") or ()
     summary["classes"] = {label: counts[label] for label, _t, _c in lisa_classes if counts.get(label)}
+    summary["fdr_applied"] = fdr_on
+    summary["false_discovery_rate"] = _fdr_summary(fdr_on, plan.get("fdr"), len(usable))
+    summary["significant_counts"] = {"raw": raw_sig, "fdr": fdr_sig}
+    criterion = f"p_fdr <= {SIGNIFICANCE} (Benjamini-Hochberg FDR)" if fdr_on else f"p <= {SIGNIFICANCE}"
     summary["test"] = (
         f"Local Moran's I, row-standardised weights, two-sided Monte Carlo pseudo p from "
         f"{plan['permutations']} conditional permutations (seed {SEED}, so a rerun gives the same answer). "
         "p = min(2 * (min(N_ge, N_le) + 1) / (permutations + 1), 1), with ties counted in both tails "
         f"and the finite simulation correction; minimum attainable p = {2.0 / (plan['permutations'] + 1):g}. "
-        f"A quadrant where p <= {SIGNIFICANCE}, otherwise not significant")
-    return {"fields": [("lisa_i", "Double"), ("lisa_p", "Double"), ("lisa_q", "String"), ("lisa_nbrs", "Int")],
+        f"A quadrant where {criterion}, otherwise not significant")
+    return {"fields": [("lisa_i", "Double"), ("lisa_p", "Double"), ("lisa_q", "String"), ("lisa_nbrs", "Int"),
+                       ("p_value", "Double"), ("p_fdr", "Double")],
             "summary": summary}
 
 
@@ -659,7 +721,7 @@ def _writer(path: str, table: str, fields: QgsFields, wkb_type, crs, context):
     options.driverName = "GPKG"
     options.layerName = table
     options.fileEncoding = "UTF-8"
-    writer = QgsVectorFileWriter.create(path, fields, wkb_type, crs, context, options)
+    writer = create_writer(path, fields, wkb_type, crs, context, options)
     if writer.hasError() != enum_member(QgsVectorFileWriter, "WriterError", "NoError"):
         message = writer.errorMessage()
         del writer
@@ -842,7 +904,8 @@ def _spatial_statistics(args: dict) -> dict:
                 return added
             result["field"] = plan["field"]["name"]
             result["fields_added"] = {"z" if plan["method"] == "getis_ord_gi_star" else "I": names[0],
-                                      "p": names[1], "class": names[2], "neighbours": names[3]}
+                                      "p": names[1], "class": names[2], "neighbours": names[3],
+                                      "p_value": names[4], "p_fdr": names[5]}
             result.update(computed["summary"])
             result["compute_seconds"] = round(compute_s, 1)
     except InterruptedError:

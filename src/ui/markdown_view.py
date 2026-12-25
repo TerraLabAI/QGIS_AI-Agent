@@ -31,7 +31,7 @@ import math
 import re
 import time
 
-from qgis.PyQt.QtCore import QEvent, QObject, QPointF, QRectF, QSize, QSizeF, Qt, QUrl, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, QSizeF, Qt, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import (
     QBrush,
     QColor,
@@ -57,16 +57,19 @@ from qgis.PyQt.QtGui import (
 )
 from qgis.PyQt.QtWidgets import QFrame, QMessageBox, QSizePolicy, QTextBrowser, QTextEdit
 
+from ..core.i18n import RTL_LETTER, reads_right_to_left
 from ..core.links import URL_STOP, open_data_chip, open_data_hosts, open_data_label
 from ..core.qt_compat import qt_deleted
 from .file_links import SOURCE_SCHEME
-from .font_scale import widget_pixel_ratio
-from .shared import exec_dialog, qt_enum_int, resolve_qt_enum, tr
+from .font_scale import scale_px_length, widget_pixel_ratio
+from .icons import pixmap_for
+from .shared import exec_dialog, qt_enum_int, resolve_qt_enum, tr, utf16_len
 from .source_marks import MARK_PX, connector_row, family_pixmap, item_mark_pixmap, source_host, source_mark_pixmap
 from .style import (
     FIELD,
     FONT_HINT,
     FONT_PROSE,
+    HIT_PX,
     INK_2,
     INK_3,
     INSET,
@@ -103,6 +106,7 @@ def _format_property(name: str):
 
 
 _BLOCK_CODE_LANGUAGE = _format_property("BlockCodeLanguage")
+_BLOCK_CODE_FENCE = _format_property("BlockCodeFence")
 _BLOCK_QUOTE_LEVEL = _format_property("BlockQuoteLevel")
 _HR_WIDTH = _format_property("BlockTrailingHorizontalRulerWidth")
 _FONT_SIZE_ADJUSTMENT = _format_property("FontSizeAdjustment")
@@ -157,7 +161,10 @@ _PARAGRAPH_GAP = 12
 _ITEM_GAP = 4
 _LIST_INDENT = 20
 _CODE_PAD = 10
+
+_CODE_HEAD = 32
 _CODE_RADIUS = 8
+CODE_GLYPH_PX = 14
 _CODE_FONT_SCALE = 0.92
 _QUOTE_INDENT = 14
 _QUOTE_BAR_WIDTH = 3
@@ -208,22 +215,7 @@ def _private_place(url: str) -> str:
 
 
 
-_RTL_LETTER = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")
-_LTR_LETTER = re.compile("[A-Za-z\u00c0-\u024f\u0370-\u03ff\u0400-\u04ff]")
-
 _UNSPOKEN = re.compile("[\u200b\ufffc]")
-
-
-def _reads_right_to_left(text: str) -> bool:
-
-    if not _RTL_LETTER.search(text):
-        return False
-    return len(_RTL_LETTER.findall(text)) > len(_LTR_LETTER.findall(text))
-
-
-def _utf16_len(text: str) -> int:
-
-    return len(text.encode("utf-16-le")) // 2
 
 
 class _MarkOnlyImages(QObject, QTextObjectInterface):
@@ -316,8 +308,10 @@ class MarkdownView(QTextBrowser):
 
 
 
+        self._code_copy = None
         self._panels: tuple = ([], [], [], [])
         self._panels_key: tuple | None = None
+        self._code_names: list = []
         if mono:
             doc.setDefaultFont(_fixed_font())
         else:
@@ -354,7 +348,7 @@ class MarkdownView(QTextBrowser):
         held, self._holding = self._holding, True
         try:
             _import_markdown(doc, text or "")
-            self._decorate(rtl=bool(_RTL_LETTER.search(text or "")) and None)
+            self._decorate(rtl=bool(RTL_LETTER.search(text or "")) and None)
         finally:
             self._holding = held
         self._sync_height()
@@ -379,7 +373,7 @@ class MarkdownView(QTextBrowser):
             chip = open_data_chip(url).replace(" ", _CHIP_PAD)
             if chip:
 
-                found.append((_utf16_len(text[:match.start()]), _utf16_len(url), url, chip))
+                found.append((utf16_len(text[:match.start()]), utf16_len(url), url, chip))
         if not found:
             return
         cursor = QTextCursor(doc)
@@ -393,8 +387,8 @@ class MarkdownView(QTextBrowser):
             cursor.setPosition(start + shift)
             cursor.setPosition(start + shift + length, QTextCursor.MoveMode.KeepAnchor)
             cursor.insertText(chip, fmt)
-            sources.append((start + shift, _utf16_len(chip), SOURCE_SCHEME + url))
-            shift += _utf16_len(chip) - length
+            sources.append((start + shift, utf16_len(chip), SOURCE_SCHEME + url))
+            shift += utf16_len(chip) - length
         cursor.endEditBlock()
         self._insert_source_chips(sources)
         self._sync_height()
@@ -441,7 +435,7 @@ class MarkdownView(QTextBrowser):
             mark.setAnchor(True)
             mark.setAnchorHref(href)
             mark.setVerticalAlignment(resolve_qt_enum(QTextCharFormat, "VerticalAlignment", "AlignMiddle"))
-            first, last = _utf16_len(text[:start]), _utf16_len(text[:end])
+            first, last = utf16_len(text[:start]), utf16_len(text[:end])
             cursor.setPosition(first)
             cursor.setPosition(last, QTextCursor.MoveMode.KeepAnchor)
 
@@ -466,38 +460,41 @@ class MarkdownView(QTextBrowser):
 
 
 
-        cursor_state = self._cursor_state()
         text = text or ""
-        doc = self.document()
         state = self._stream
         if state is not None and text == state.text:
             return
         if state is None or not text.startswith(state.text):
             state = _Stream()
-            rtl_hint = bool(_RTL_LETTER.search(text))
+            rtl_hint = bool(RTL_LETTER.search(text))
         else:
-            rtl_hint = state.has_rtl or bool(_RTL_LETTER.search(text[len(state.text):]))
+            rtl_hint = state.has_rtl or bool(RTL_LETTER.search(text[len(state.text):]))
         state.text = text
         state.has_rtl = rtl_hint
         state.cuts.feed(text)
         if state.cuts.pending_ref_def(text):
             state.cuts.stuck = True
         closed = state.cuts.last()
-        incremental = not state.broken and not state.cuts.stuck and closed > 0
+        if state.broken or state.cuts.stuck or closed <= 0:
+            self._set_whole(text)
+            state.stable = 0
+            self._stream = state
+            return
+        cursor_state = self._cursor_state()
+        doc = self.document()
         rtl_flag = None if rtl_hint else False
-        if incremental:
 
 
-            self._holding = True
-            try:
-                if state.stable <= 0:
-                    _import_markdown(doc, text[:closed])
-                    self._decorate(rtl=rtl_flag)
-                    state.close_at(closed, doc)
-                state.broken = not self._stream_into(state, closed, rtl=rtl_flag)
-            finally:
-                self._holding = False
-        if not incremental or state.broken:
+        self._holding = True
+        try:
+            if state.stable <= 0:
+                _import_markdown(doc, text[:closed])
+                self._decorate(rtl=rtl_flag)
+                state.close_at(closed, doc)
+            state.broken = not self._stream_into(state, closed, rtl=rtl_flag)
+        finally:
+            self._holding = False
+        if state.broken:
             self._set_whole(text)
             state.stable = 0
         self._stream = state
@@ -603,7 +600,7 @@ class MarkdownView(QTextBrowser):
 
 
         if rtl is None:
-            rtl = _reads_right_to_left(doc.toPlainText())
+            rtl = reads_right_to_left(doc.toPlainText())
         anchors, inline_code, code_spans, code_blocks = [], [], [], []
         prose, headings, quotes = [], [], []
         empties, rules, sources, gone = [], [], [], []
@@ -635,7 +632,7 @@ class MarkdownView(QTextBrowser):
                 table_probe.setPosition(block.position())
                 is_last = not block.next().isValid() or table_probe.currentTable() is not None
                 prose.append((block.position(), is_item, is_last,
-                              rtl and bool(_RTL_LETTER.search(block.text()))))
+                              rtl and bool(RTL_LETTER.search(block.text()))))
                 if level:
                     headings.append((block.position(), max(0, block.length() - 1), level, fresh))
                 if _BLOCK_QUOTE_LEVEL is not None and block_format.hasProperty(_BLOCK_QUOTE_LEVEL):
@@ -758,12 +755,19 @@ class MarkdownView(QTextBrowser):
             block_format.setLeftMargin(_CODE_PAD)
             block_format.setRightMargin(_CODE_PAD)
             block_format.setLineHeight(130, _proportional_height())
+            if _is_fenced(doc.findBlock(position).blockFormat()):
+
+
+                block_format.setNonBreakableLines(False)
 
 
             current = doc.findBlock(position)
             first = not _is_code_block(current.previous())
             last = not _is_code_block(current.next())
-            block_format.setTopMargin(_CODE_PAD if first else 0)
+
+
+            above = _PARAGRAPH_GAP if position else 0
+            block_format.setTopMargin(_CODE_HEAD + above if first else 0)
             block_format.setBottomMargin(_CODE_PAD + _PARAGRAPH_GAP if last else 0)
             cursor.setPosition(position)
             cursor.mergeBlockFormat(block_format)
@@ -905,6 +909,7 @@ class MarkdownView(QTextBrowser):
                     painter.setBrush(QBrush(_CODE_BLOCK_BG))
                     for rect in code:
                         painter.drawRoundedRect(rect, _CODE_RADIUS, _CODE_RADIUS)
+                    self._paint_code_heads(painter, code)
                     painter.setPen(Qt.PenStyle.NoPen)
                     painter.setBrush(QBrush(_QUOTE_BAR))
                     for rect in quotes:
@@ -918,6 +923,25 @@ class MarkdownView(QTextBrowser):
                 finally:
                     painter.end()
         super().paintEvent(event)
+
+    def _paint_code_heads(self, painter: QPainter, code: list) -> None:
+
+
+        if not code:
+            return
+        font = QFont(self.font())
+        font.setPixelSize(scale_px_length(FONT_HINT))
+        painter.setFont(font)
+        painter.setPen(qcolor(INK_2))
+        glyph = pixmap_for(self, "lu.copy", CODE_GLYPH_PX, qcolor(INK_3))
+        covered = self._code_copy.geometry() if self._code_copy is not None and self._code_copy.isVisible() else None
+        for rect, name in zip(code, self._code_names):
+            seat = copy_seat(rect, _CODE_HEAD)
+            words = QRectF(rect.left() + _CODE_PAD, rect.top(), seat.left() - rect.left() - _CODE_PAD, _CODE_HEAD)
+            painter.drawText(words, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), name)
+            if covered is None or not covered.intersects(seat):
+                painter.drawPixmap(seat.x() + (seat.width() - CODE_GLYPH_PX) // 2,
+                                   seat.y() + (seat.height() - CODE_GLYPH_PX) // 2, glyph)
 
     def _cursor_state(self) -> tuple[int, int, int, int]:
 
@@ -955,7 +979,7 @@ class MarkdownView(QTextBrowser):
         if key is not None and key == self._panels_key:
             return self._panels
         margin = doc.documentMargin()
-        code, quotes, rules = [], [], []
+        code, quotes, rules, names = [], [], [], []
         code_run = quote_run = None
         table_probe = QTextCursor(doc)
         block = doc.begin()
@@ -968,7 +992,9 @@ class MarkdownView(QTextBrowser):
                         and fmt.hasProperty(_BLOCK_QUOTE_LEVEL))
             rect = layout.blockBoundingRect(block)
             if is_code:
-                top = rect.top() - (fmt.topMargin() if code_run is None else 0)
+                if code_run is None:
+                    names.append(code_name(fmt.property(_BLOCK_CODE_LANGUAGE) if _BLOCK_CODE_LANGUAGE else ""))
+                top = rect.top() - (_CODE_HEAD if code_run is None else 0)
                 bottom = rect.bottom() + (fmt.bottomMargin() - _PARAGRAPH_GAP
                                           if not next_is_code else 0)
                 code_run = (top, bottom) if code_run is None else (code_run[0], bottom)
@@ -990,8 +1016,55 @@ class MarkdownView(QTextBrowser):
             is_code = next_is_code
         row_lines = _row_lines(doc) if doc.rootFrame().childFrames() else []
         self._panels = (code, quotes, rules, row_lines)
+        self._code_names = names
         self._panels_key = key
         return self._panels
+
+    def _code_text(self, index: int) -> str:
+
+        lines: list[str] = []
+        table_probe = QTextCursor(self.document())
+        block, seen, inside = self.document().begin(), -1, False
+        while block.isValid():
+            is_code = _is_code_block(block, table_probe)
+            if is_code and not inside:
+                seen += 1
+            elif inside and not is_code and seen == index:
+                break
+            if is_code and seen == index:
+                lines.append(block.text().replace("\u2028", "\n"))
+            inside = is_code
+            block = block.next()
+        return "\n".join(lines)
+
+    def _place_code_copy(self, pos) -> None:
+
+        code = [] if self._mono else self._panel_rects()[0]
+        found = next((i for i, rect in enumerate(code) if rect.contains(QPointF(pos))), None)
+        if found is None:
+            self._hide_code_copy()
+            return
+        if self._code_copy is None:
+            from .code_copy import CodeCopyButton
+            self._code_copy = CodeCopyButton(self.viewport())
+        self._code_copy.show_on(copy_seat(code[found], _CODE_HEAD), self._code_text(found))
+        self.viewport().update()
+
+    def _hide_code_copy(self) -> None:
+        if self._code_copy is not None and not self._code_copy.isHidden():
+            self._code_copy.hide()
+            self.viewport().update()
+
+    def mouseMoveEvent(self, event):  # noqa: N802
+        super().mouseMoveEvent(event)
+        if event.buttons() != Qt.MouseButton.NoButton:
+            self._hide_code_copy()
+            return
+        self._place_code_copy(event.position() if hasattr(event, "position") else event.pos())
+
+    def leaveEvent(self, event):  # noqa: N802
+        self._hide_code_copy()
+        super().leaveEvent(event)
 
     def _on_document_size(self, _size) -> None:
         self._sync_height()
@@ -999,10 +1072,14 @@ class MarkdownView(QTextBrowser):
     def _sync_height(self) -> None:
         if self._holding:
             return
+        self._hide_code_copy()
         doc = self.document()
         margin = int(2 * doc.documentMargin())
         one_line = self.fontMetrics().lineSpacing() + margin
         height = int(math.ceil(doc.size().height())) + 2 * self.frameWidth()
+
+        if _is_code_block(doc.lastBlock()):
+            height += int(doc.lastBlock().blockFormat().bottomMargin())
         height = max(height, one_line)
         if height != self.height() or self.maximumHeight() != height:
             self.setFixedHeight(height)
@@ -1134,7 +1211,7 @@ class TableView(MarkdownView):
         scratch = QTextDocument()
         scratch.setDefaultFont(doc.defaultFont())
         _import_markdown(scratch, text)
-        rtl_hint = None if _RTL_LETTER.search(text) else False
+        rtl_hint = None if RTL_LETTER.search(text) else False
         held, self._holding = self._holding, True
         try:
             self._decorate(rtl=rtl_hint, style_tables=False, target_doc=scratch)
@@ -1182,7 +1259,7 @@ class TableView(MarkdownView):
         old_whole = self._table_whole
         cursor_state = self._cursor_state()
         base = doc.defaultFont()
-        rtl_hint = None if _RTL_LETTER.search(tail) else False
+        rtl_hint = None if RTL_LETTER.search(tail) else False
         held, self._holding = self._holding, True
         try:
             cursor = QTextCursor(doc)
@@ -1524,14 +1601,37 @@ def _set_family(fmt: QTextCharFormat, family: str) -> None:
     fmt.setFontFamilies([family])
 
 
+_CODE_NAMES = {
+    "py": "Python", "python": "Python", "python3": "Python", "pyqgis": "PyQGIS", "sql": "SQL", "json": "JSON",
+    "geojson": "GeoJSON", "xml": "XML", "html": "HTML", "css": "CSS", "csv": "CSV", "wkt": "WKT", "r": "R",
+    "yaml": "YAML", "yml": "YAML", "js": "JavaScript", "javascript": "JavaScript", "bash": "Bash", "sh": "Shell",
+    "powershell": "PowerShell", "text": "", "txt": "", "plaintext": "",
+}
+
+
+def code_name(language) -> str:
+
+    tag = str(language or "").strip()
+    return _CODE_NAMES.get(tag.lower(), tag[:1].upper() + tag[1:])
+
+
+def copy_seat(rect: QRectF, head: int) -> QRect:
+
+    return QRect(int(rect.right()) - HIT_PX - 4, int(rect.top()) + (head - HIT_PX) // 2, HIT_PX, HIT_PX)
+
+
+def _is_fenced(fmt) -> bool:
+
+    return any(tag is not None and fmt.hasProperty(tag) for tag in (_BLOCK_CODE_LANGUAGE, _BLOCK_CODE_FENCE))
+
+
 def _is_code_block(block, table_probe: QTextCursor | None = None) -> bool:
 
 
     if not block.isValid():
         return False
     fmt = block.blockFormat()
-    tagged = bool(fmt.nonBreakableLines() or (
-        _BLOCK_CODE_LANGUAGE is not None and fmt.hasProperty(_BLOCK_CODE_LANGUAGE)))
+    tagged = bool(fmt.nonBreakableLines() or _is_fenced(fmt))
 
     if tagged:
         if table_probe is not None:
@@ -1546,8 +1646,7 @@ def _is_code_block(block, table_probe: QTextCursor | None = None) -> bool:
         if not nxt.isValid():
             return False
         nxt_fmt = nxt.blockFormat()
-        return bool(nxt_fmt.nonBreakableLines() or (
-            _BLOCK_CODE_LANGUAGE is not None and nxt_fmt.hasProperty(_BLOCK_CODE_LANGUAGE)))
+        return bool(nxt_fmt.nonBreakableLines() or _is_fenced(nxt_fmt))
     return tagged
 
 
@@ -1746,12 +1845,6 @@ def _row_lines(doc) -> list:
                       for col in range(table.columns()))
             lines.append(QRectF(box.left(), top - _TABLE_CELL_PAD - 0.5, max(1.0, box.width()), 1))
     return lines
-
-
-def _in_table(doc, position: int) -> bool:
-    cursor = QTextCursor(doc)
-    cursor.setPosition(position)
-    return cursor.currentTable() is not None
 
 
 def _frames(frame):

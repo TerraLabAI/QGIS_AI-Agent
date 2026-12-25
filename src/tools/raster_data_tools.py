@@ -40,6 +40,7 @@ from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 
 from ..core import background, net, output_paths, security
 from ..core.background import run_on_main_thread
+from ..core.file_opens import create_writer
 from ..core.policy import create_managed_temp_dir
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
@@ -382,8 +383,8 @@ def _sample_and_write(source, request, plan: dict, counts: dict, halted) -> None
     options.layerName = "samples"
     options.fileEncoding = "UTF-8"
     fields = plan["fields"]
-    writer = QgsVectorFileWriter.create(plan["path"], fields, plan["wkb_type"], plan["crs"],
-                                        plan["transform_context"], options)
+    writer = create_writer(plan["path"], fields, plan["wkb_type"], plan["crs"],
+                           plan["transform_context"], options)
     if writer.hasError() != enum_member(QgsVectorFileWriter, "WriterError", "NoError"):
         message = writer.errorMessage()
         del writer

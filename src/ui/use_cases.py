@@ -43,11 +43,17 @@
 
 
 
+
+
+
 from __future__ import annotations
 
 import contextlib
 import re
 from dataclasses import dataclass
+
+from ..core.served_state import notify_library_changed
+from .mention_search import fold
 
 
 
@@ -62,6 +68,8 @@ _MAX_CAVEAT = 240
 _MAX_URL = 512
 _MAX_SAMPLES, _MAX_LICENCE = 4, 80
 
+LAYER_KINDS = ("polygon", "line", "point", "vector", "raster", "dem", "any", "project")
+
 _served: list = []
 _served_groups: list = []
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -74,6 +82,18 @@ class Sample:
     name: str
     url: str
     licence: str = ""
+
+
+@dataclass(frozen=True)
+class LayerVariant:
+
+
+
+
+    kind: str
+    prompt: str
+    attach: tuple = ()
+    rank: int = 0
 
 
 @dataclass(frozen=True)
@@ -111,6 +131,11 @@ class UseCase:
 
 
     attach: tuple = ()
+    layer: LayerVariant | None = None
+
+    def preview(self) -> str:
+
+        return self.pair(small=True)[1] or self.image_small or self.image
 
     def pair(self, small: bool = False) -> tuple:
 
@@ -157,7 +182,7 @@ def use_case_group_looks() -> dict:
     return {row["key"]: (row.get("glyph") or "", row.get("accent") or "") for row in _group_rows()}
 
 
-def haystack(case: UseCase) -> str:
+def haystack(case: UseCase, groups=None) -> str:
 
 
 
@@ -170,7 +195,7 @@ def haystack(case: UseCase) -> str:
         case.outcome,
         case.prompt,
         case.slug.replace("-", " "),
-        dict(use_case_groups()).get(case.group, case.group),
+        (dict(use_case_groups()) if groups is None else groups).get(case.group, case.group),
         " ".join(case.steps),
         " ".join(case.uses),
         " ".join(c.replace("_", " ") for c in case.connectors),
@@ -184,14 +209,15 @@ def match_cases(cases, query: str) -> list:
 
 
 
-    words = [word for word in str(query or "").strip().lower().split() if word]
+    words = fold(str(query or "")).split()
     if not words:
         return list(cases)
 
 
     patterns = [re.compile(r"(?<![a-z0-9])" + re.escape(word)) for word in words]
-    return [case for case in cases
-            if all(pattern.search(haystack(case)) for pattern in patterns)]
+    groups = dict(use_case_groups())
+    rows = ((case, fold(haystack(case, groups))) for case in cases)
+    return [case for case, text in rows if all(pattern.search(text) for pattern in patterns)]
 
 
 def _text(value, cap: int) -> str:
@@ -273,7 +299,18 @@ def _clean_case(row):
         after_small=_https(row.get("after_small")),
         split=_split(row.get("split")),
         attach=_samples(row.get("attach")),
+        layer=_layer(row.get("layer")),
     )
+
+
+def _layer(value) -> LayerVariant | None:
+    if not isinstance(value, dict):
+        return None
+    kind, prompt = _text(value.get("kind"), _MAX_NAME), _text(value.get("prompt"), _MAX_PROMPT)
+    if kind not in LAYER_KINDS or not prompt or prompt.count("{layer}") != (kind != "project"):
+        return None
+    rank = value.get("rank")
+    return LayerVariant(kind, prompt, _samples(value.get("attach")), rank if isinstance(rank, int) else 0)
 
 
 def _split(value) -> float:
@@ -324,6 +361,7 @@ def set_served_groups(rows) -> None:
     if not cleaned or cleaned == _served_groups:
         return
     _served_groups = cleaned
+    notify_library_changed()
     with contextlib.suppress(Exception):
         from ..core.settings import Settings
 
@@ -346,6 +384,7 @@ def set_served_cases(rows) -> None:
     if cleaned == _served:
         return
     _served = cleaned
+    notify_library_changed()
 
     with contextlib.suppress(Exception):
         from ..core.settings import Settings

@@ -48,20 +48,24 @@
 from __future__ import annotations
 
 import functools
-import sys
+import os
 import threading
 import types
+from contextlib import contextmanager
 from dataclasses import dataclass
+from itertools import chain, islice
 
 from ..core import code_effects as ce
 from ..core.output_paths import default_folder
-from . import code_namespace, code_tripwire, guards
+from . import code_namespace, code_tripwire, guards, shared_libxml
 from .danger import effective_danger
 
 
 _NOT_FROM_CODE = frozenset({"execute_code", "ask_user", "verify_run", "call_tool",
                             "search_tools", "install_dependency", "reload_plugin", "trigger_plugin_action",
-                            "trigger_menu_action"})
+                            "trigger_menu_action",
+
+                            "ai_segment_review_save"})
 
 
 _DEBUG_PACKAGE = __name__.rsplit(".", 1)[0] + ".debug."
@@ -98,6 +102,9 @@ class CallContext:
 
 
     keep_file: object = None
+
+
+    keep_layer: object = None
 
 
 
@@ -145,46 +152,67 @@ _WATCHING = [False]
 
 def forget(chat: str | None = None) -> None:
 
-    before = _snippet_namespaces()
-    _wake_libxml()
+    before = _snippet_namespaces(chat)
+    chats = list(_KEPT) if chat is None else [chat]
+    old = [_KEPT.pop(name) for name in chats if name in _KEPT]
     if chat is None:
-        _KEPT.clear()
         _DROPPED.clear()
     else:
-        _KEPT.pop(chat, None)
         _DROPPED.pop(chat, None)
+    for names in old:
+        shared_libxml.empty(names)
     _let_go(before)
 
 
-def _snippet_namespaces() -> dict[int, dict]:
+def _snippet_namespaces(chat: str | None = None) -> dict[int, dict]:
 
     out: dict[int, dict] = {}
-    seen: set = set()
+    owners: set = set()
+    walked: dict[int, int] = {}
+    plain = code_namespace.plain_value
 
     def note(item) -> None:
-        item = getattr(item, "__func__", item)
-        code = getattr(item, "__code__", None)
-        found = getattr(item, "__globals__", None)
+        if type(item) is property:
+            for accessor in (item.fget, item.fset, item.fdel):
+                if type(accessor) is types.FunctionType:
+                    note(accessor)
+            return
+        if isinstance(item, (types.MethodType, staticmethod, classmethod)):
+            item = item.__func__
 
-        if isinstance(found, dict) and getattr(code, "co_filename", "") == "<snippet>":
-            out[id(found)] = found
+        if isinstance(item, types.FunctionType) and item.__code__.co_filename == "<snippet>":
+            out[id(item.__globals__)] = item.__globals__
 
     def walk(value, depth: int = 0) -> None:
-        note(value)
-        for owner in (value, type(value)) if isinstance(value, type) else (type(value),):
-            if owner in seen:
-                continue
-            seen.add(owner)
-            for item in list(vars(owner).values()):
-                note(item)
-        if depth < 2 and isinstance(value, (list, tuple, set, frozenset)):
-            for item in list(value)[:1000]:
-                walk(item, depth + 1)
-        elif depth < 2 and isinstance(value, dict):
-            for item in list(value.values())[:1000]:
-                walk(item, depth + 1)
+        if type(value) is _Ref:
+            for part in value.python_parts:
+                walk(part, depth + 1)
+            return
 
-    for names in _KEPT.values():
+        if plain(value):
+            return
+        if walked.get(id(value), 4) <= depth:
+            return
+        walked[id(value)] = depth
+        note(value)
+        if isinstance(value, functools.partial):
+            note(value.func)
+        for owner in (value, type(value)) if isinstance(value, type) else (type(value),):
+            if id(owner) not in owners:
+                owners.add(id(owner))
+                for item in vars(owner).values():
+                    note(item)
+        if depth < 2 and isinstance(value, (list, tuple, set, frozenset, dict)):
+            if isinstance(value, dict):
+                items = chain.from_iterable(islice(dict.items(value), 1000))
+            else:
+                items = islice(value, 1000)
+            for item in items:
+                if not plain(item):
+                    walk(item, depth + 1)
+
+    chats = _KEPT.values() if chat is None else (_KEPT.get(chat, {}),)
+    for names in chats:
         for value in names.values():
             walk(value)
     return out
@@ -199,10 +227,12 @@ def _let_go(before: dict[int, dict]) -> None:
 
 
 
+    if not before:
+        return
     still = _snippet_namespaces()
     for key, namespace in before.items():
         if key not in still:
-            namespace.clear()
+            shared_libxml.empty(namespace)
 
 
 def _watch_project() -> None:
@@ -236,109 +266,138 @@ def shutdown() -> None:
     forget()
 
 
-def kept(chat: str) -> dict:
+def kept(chat: str, index=None, *, only=None) -> dict:
 
     _watch_project()
+    shared_libxml.wake()
     out = {}
     names = _KEPT.get(chat, {})
+    if index is None:
+        index = {}
     gone = []
     for key, value in names.items():
+        if only is not None and key not in only:
+            continue
         if isinstance(value, _Ref):
             try:
                 from qgis.core import QgsProject
 
-                out[key] = code_namespace.resolve(value.ref, QgsProject.instance())
+                out[key] = code_namespace.resolve(value.ref, QgsProject.instance(), index)
             except Exception:  # noqa: BLE001
                 gone.append(key)
                 _DROPPED.setdefault(chat, {})[key] = f"{value.held} that is no longer in the project"
         else:
             out[key] = value
-    for key in gone:
-        names.pop(key, None)
+    if gone:
+        before = _snippet_namespaces(chat) if any(names[key].python_parts for key in gone) else {}
+        for key in gone:
+            names.pop(key, None)
+        if before:
+            _let_go(before)
     return out
 
 
 class _Ref:
 
 
-    __slots__ = ("ref", "held")
+    __slots__ = ("ref", "held", "python_parts")
 
-    def __init__(self, ref, held: str) -> None:
+    def __init__(self, ref, held: str, python_parts=()) -> None:
         self.ref = ref
         self.held = held
+        self.python_parts = python_parts
 
 
-def keep(chat: str, namespace: dict, bound: set, lost: dict | None = None) -> None:
+def keep(chat: str, namespace: dict, bound: set, lost: dict | None = None, *, removed=None) -> None:
+
 
 
 
 
 
     names = {}
+    if removed is not None:
+        names.update(_KEPT.get(chat, {}))
+        for key in removed:
+            names.pop(key, None)
     dropped = dict(_DROPPED.get(chat, {}))
+    index = {}
     for key, value in namespace.items():
         if key.startswith("__") or key in bound or key in ("result", "show_files"):
             continue
-        if isinstance(value, _Ref) or code_namespace.keepable(value):
+        if isinstance(value, _Ref):
             names[key] = value
             continue
-        ref = code_namespace.reference(value)
-        if ref is not None:
-            names[key] = _Ref(ref, type(value).__name__)
-        else:
+        python_parts = []
+        ref = code_namespace.reference(value, index=index, python_parts=python_parts)
+        if ref is None:
+            names.pop(key, None)
             dropped[key] = type(value).__name__
+        elif ref[0] == "value":
+            names[key] = value
+        else:
+            names[key] = _Ref(ref, type(value).__name__, python_parts)
     dropped.update(lost or {})
     for key in names:
         dropped.pop(key, None)
-    before = _snippet_namespaces()
-    _wake_libxml()
+    before = _snippet_namespaces(chat)
+    old = _KEPT.get(chat, {})
     _KEPT[chat] = names
     _DROPPED[chat] = dict(list(dropped.items())[-_DROPPED_MAX:])
+    shared_libxml.empty(old)
     _let_go(before)
-
-
-def _wake_libxml() -> None:
-
-
-
-
-
-
-
-
-
-    if sys.platform != "win32" or "lxml.etree" not in sys.modules:
-        return
-    try:
-        import ctypes
-
-        ctypes.WinDLL("libxml2.dll").xmlInitParser()
-    except (OSError, AttributeError):
-        pass
 
 
 def release(chat: str, namespace: dict) -> None:
 
-    if not runs_in(chat, namespace):
-        _wake_libxml()
-        namespace.clear()
+    if id(namespace) not in _snippet_namespaces(chat):
+        shared_libxml.empty(namespace)
+        return
+    shared_libxml.wake()
 
 
-def runs_in(chat: str, namespace: dict) -> bool:
+    for key, value in _KEPT.get(chat, {}).items():
+        if isinstance(value, _Ref) and key in namespace:
+            namespace[key] = value
+
+    for key in _DROPPED.get(chat, {}):
+        if code_namespace.holds_qgis(namespace.get(key)):
+            namespace.pop(key, None)
+    for key in ("active", "result", "show_files"):
+        value = namespace.get(key)
+        if code_namespace.holds_qgis(value):
+            ref = code_namespace.reference(value)
+            if ref is None:
+                namespace.pop(key)
+            else:
+                namespace[key] = _Ref(ref, type(value).__name__)
 
 
-    def uses(value, depth: int = 0) -> bool:
-        if getattr(value, "__globals__", None) is namespace:
-            return True
-        if isinstance(value, type):
-            return any(getattr(item, "__globals__", None) is namespace for item in vars(value).values())
-        if depth < 2 and isinstance(value, (list, tuple, set, frozenset)):
-            return any(uses(item, depth + 1) for item in list(value)[:1000])
-        if depth < 2 and isinstance(value, dict):
-            return any(uses(item, depth + 1) for item in list(value.values())[:1000])
-        return False
+@contextmanager
+def live_globals(chat: str, namespace: dict, project, index: dict):
 
-    return any(uses(value) for value in _KEPT.get(chat, {}).values())
+    saved = []
+    try:
+        for scope in _snippet_namespaces(chat).values():
+            for key, ref in list(scope.items()):
+                if not isinstance(ref, _Ref):
+                    continue
+                try:
+                    if _KEPT.get(chat, {}).get(key) is ref and key in namespace:
+                        value = namespace[key]
+                    else:
+                        value = code_namespace.resolve(ref.ref, project, index)
+                except (LookupError, RuntimeError):
+                    scope.pop(key, None)
+                    continue
+                saved.append((scope, key, ref))
+                scope[key] = value
+        index.clear()
+        yield
+    finally:
+        for scope, key, ref in saved:
+            if key in scope:
+                scope[key] = ref
 
 
 _KEPT_LISTED = 40
@@ -471,16 +530,26 @@ class Tools:
         if cls is None:
             raise PermissionError(f"tools.{name} with these arguments is not callable from code; call the tool itself.")
         arm = code_tripwire._current()
-        if arm is not None:
-            arm.need(cls, f"runs the tool {name}")
-        verdict = guards.check_call(name, args)
+        if arm is None:
+
+
+            raise PermissionError(f"tools.{name} runs only while the snippet itself runs.")
+        arm.need(cls, f"runs the tool {name}")
+        verdict = guards.check_call(name, args, arm.own.union(code_tripwire.CREATED_TABLES))
         if verdict.get("error"):
             raise ValueError(f"tools.{name}: {verdict['error']} {verdict.get('suggestion') or ''}".strip())
+
+
+        for path in verdict.get("overwrites") or ():
+            arm.need(ce.FW, f"replaces data in {os.path.basename(path)}")
+            arm.judge_file(path)
         registry = _registry()
         with code_tripwire.suspended():
             result = registry.execute(name, args)
         if isinstance(result, dict) and result.get("_error"):
             raise RuntimeError(f"tools.{name}: {result['_error']} {result.get('suggestion') or ''}".strip())
+        if not getattr(guards.spec(name), "moves_layer_at", ""):
+            code_tripwire.CREATED_TABLES.extend(verdict.get("creates_tables") or ())
         return result
 
 

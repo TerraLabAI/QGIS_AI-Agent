@@ -30,10 +30,10 @@ from __future__ import annotations
 import os
 import re
 import secrets
-import sys
 
 from qgis.PyQt.QtCore import QUrl
 
+from ..core.host_platform import is_mapped_drive, is_remote_or_device, is_remote_path
 from ..core.links import URL_STOP, open_data_chip
 
 
@@ -67,14 +67,6 @@ _TRAILING = ".,;:!?"
 
 
 _MAX_EXISTS_CHECKS = 40
-
-
-
-
-
-
-
-_UNC_PREFIX = re.compile(r"^[\\/]{2}")
 
 
 
@@ -176,7 +168,7 @@ def gis_data_path(path: str) -> str:
     if not text or is_remote_or_device(text):
         return ""
 
-    remote = _is_remote_windows_root(text)
+    remote = is_mapped_drive(text)
     lowered = text.lower()
     for tail in (".aux.xml", ".ovr", ".shp.xml"):
         if lowered.endswith(tail) and len(text) > len(tail):
@@ -205,14 +197,6 @@ def gis_data_path(path: str) -> str:
     return ""
 
 
-def is_remote_or_device(path: str) -> bool:
-
-
-
-
-    return bool(_UNC_PREFIX.match(str(path or "").lstrip()))
-
-
 def is_safe_to_open(path: str) -> bool:
 
 
@@ -229,7 +213,7 @@ def is_safe_to_open(path: str) -> bool:
     suffix = suffix_of(text)
     if suffix in BUNDLE_SUFFIXES or suffix.startswith("{") or ":" in os.path.splitdrive(text)[1]:
         return False
-    if (not suffix) if _is_remote_windows_root(text) else os.path.isdir(text):
+    if (not suffix) if is_mapped_drive(text) else os.path.isdir(text):
         return True
     if suffix in PAGE_SUFFIXES:
 
@@ -275,10 +259,10 @@ def reveal_target(path: str) -> str:
     if is_remote_or_device(text):
         return text
     parent = os.path.dirname(text.rstrip("/\\")) or text
-    return parent if _is_remote_windows_root(parent) or os.path.isdir(parent) else text
+    return parent if is_mapped_drive(parent) or os.path.isdir(parent) else text
 
 
-class _ExistsBudget:
+class FileLinkBudget:
 
 
 
@@ -298,37 +282,7 @@ class _ExistsBudget:
         return True
 
 
-def _is_remote_windows_root(path: str) -> bool:
-
-
-
-
-
-
-    if sys.platform != "win32":
-        return False
-    root = os.path.splitdrive(path)[0]
-    if not root or root.startswith(("\\\\", "//")):
-        return False
-    try:
-        import ctypes
-
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel32.GetDriveTypeW.argtypes = [ctypes.c_wchar_p]
-        kernel32.GetDriveTypeW.restype = ctypes.c_uint
-        return kernel32.GetDriveTypeW(root + "\\") == 4
-    except Exception:
-        return False
-
-
-def is_remote_path(path: str) -> bool:
-
-    return is_remote_or_device(path) or _is_remote_windows_root(path)
-
-
-def _exists(path: str, budget: _ExistsBudget) -> bool:
-    if is_remote_path(path):
-        return False
+def _exists(path: str, budget: FileLinkBudget) -> bool:
     if not budget.spend():
         return False
     try:
@@ -337,7 +291,7 @@ def _exists(path: str, budget: _ExistsBudget) -> bool:
         return False
 
 
-def _longest_existing(candidate: str, budget: _ExistsBudget) -> str:
+def _longest_existing(candidate: str, budget: FileLinkBudget) -> str:
 
 
 
@@ -349,6 +303,10 @@ def _longest_existing(candidate: str, budget: _ExistsBudget) -> str:
 
 
 
+
+
+    if not budget.left or is_remote_path(os.path.expanduser(candidate)):
+        return ""
     text = candidate
     while text:
         if budget.left <= 0:
@@ -467,7 +425,7 @@ def _link_url(match) -> str:
     return f'[{escape_markdown_label(url_label(url))}]({target} "{title}")' + tail
 
 
-def _link_bare(match, budget: _ExistsBudget) -> str:
+def _link_bare(match, budget: FileLinkBudget) -> str:
     candidate = match.group(0)
     path = _longest_existing(candidate, budget)
     if not path:
@@ -478,7 +436,7 @@ def _link_bare(match, budget: _ExistsBudget) -> str:
     return file_link(path) + _CANDIDATE.sub(lambda m: _link_bare(m, budget), candidate[len(path):])
 
 
-def _link_inline_code(match, budget: _ExistsBudget) -> str:
+def _link_inline_code(match, budget: FileLinkBudget) -> str:
 
     inner = match.group(1).strip()
     path = _longest_existing(inner, budget) if inner else ""
@@ -526,7 +484,7 @@ class KeptSpans:
         return _KEPT_MARK.sub(back, text)
 
 
-def linkify_paths(text: str) -> str:
+def linkify_paths(text: str, budget: FileLinkBudget | None = None) -> str:
 
 
 
@@ -537,7 +495,8 @@ def linkify_paths(text: str) -> str:
         return text
 
     kept = KeptSpans()
-    budget = _ExistsBudget()
+    if budget is None:
+        budget = FileLinkBudget()
     masked = _FENCED.sub(kept.keep, text)
     masked = _INLINE_CODE.sub(lambda m: _link_inline_code(m, budget), masked)
 

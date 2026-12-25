@@ -18,6 +18,7 @@ from qgis.PyQt.QtWidgets import QApplication, QWidget
 from qgis.utils import iface, plugins
 
 from ..core import siblings
+from ..core.log_scrub import is_secret_key
 from ..core.qt_compat import enum_member
 
 
@@ -109,9 +110,18 @@ def redact_secrets(text: str) -> str:
 
 
 def _is_password_field(widget: QWidget) -> bool:
+
+
+
     try:
         from qgis.PyQt.QtWidgets import QLineEdit
-        return isinstance(widget, QLineEdit) and widget.echoMode() != enum_member(QLineEdit, "EchoMode", "Normal")
+        if not isinstance(widget, QLineEdit):
+            return False
+        if (widget.echoMode() != enum_member(QLineEdit, "EchoMode", "Normal")
+                or type(widget).__name__ == "QgsPasswordLineEdit"):
+            return True
+        return any(is_secret_key(safe_call(widget, getter).strip())
+                   for getter in ("objectName", "accessibleName", "placeholderText"))
     except Exception:
         return False
 

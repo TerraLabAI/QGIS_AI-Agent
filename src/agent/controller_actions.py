@@ -27,7 +27,7 @@ from ..core.served_state import get_pro_offer as _offer
 from ..core.snapshot import REASON_UNSAVED_EDITS, RunSnapshot, diff_changed, layer_file_path, unsaved_edit_layers
 from ..core.snapshot_files import _same_content
 from ..core.telemetry_errors import track_plugin_error, track_restore_failure
-from .controller_shared import later, tr
+from .controller_shared import later, permission_mode_for, tr
 
 
 def get_pro_offer() -> str:
@@ -112,7 +112,7 @@ def _blocked_notice(blocked: list) -> str:
         text = tr("Nothing changed: {layer} is in use by another program. Close it there, then "
                   "retry.").format(layer=layer)
     if len(blocked) > 1:
-        text += " " + tr("{n} more files are in the same case.").format(n=len(blocked) - 1)
+        text += " " + tr("{n} more files have the same problem.").format(n=len(blocked) - 1)
     return text
 
 def _file_stamps(paths) -> dict:
@@ -153,7 +153,8 @@ class PanelActionsMixin:
         if idle:
             self._reopen_crashed_chat()
 
-    def _note_crashed_chat(self) -> None:
+    def _note_crashed_chat(self, froze: bool = False) -> None:
+
 
 
         thread_id, run_id = self._session.crashed_chat
@@ -161,7 +162,7 @@ class PanelActionsMixin:
         thread = self._store.load(thread_id) if thread_id and run_id else None
         if thread and any(m.get("role") == "agent" and m.get("run_id") == run_id and m.get("status") == "running"
                           for m in thread.get("messages") or [] if isinstance(m, dict)):
-            self._crashed_chat = (thread_id, run_id, str(thread.get("project_path") or ""))
+            self._crashed_chat = (thread_id, run_id, str(thread.get("project_path") or ""), froze)
             self._reopen_crashed_chat()
 
     def _reopen_crashed_chat(self) -> None:
@@ -173,12 +174,13 @@ class PanelActionsMixin:
 
         if self._crashed_chat is None or self._run is not None or self._thread_id is not None:
             return
-        thread_id, run_id, project_path = self._crashed_chat
+        thread_id, run_id, project_path, froze = self._crashed_chat
         if project_path != open_project_file():
             return
         self._crashed_chat = None
         self._store.append_message(thread_id, {
-            "role": "error", "run_id": run_id, "code": "PLUGIN_GONE", "reason": "crashed", "retryable": True})
+            "role": "error", "run_id": run_id, "code": "PLUGIN_GONE", "reason": "frozen" if froze else "crashed",
+            "retryable": True})
         self.__dict__.setdefault("_ends", {})[run_id] = ("failed", "PLUGIN_GONE", time.monotonic())
         self._on_thread_selected(thread_id)
 
@@ -193,6 +195,7 @@ class PanelActionsMixin:
         if self._settings.reset_effort():
             self._panel_call("set_effort", self._landing_effort())
         self._drop_folder_ask()
+        self._executor.forget_chat_answers()
         self._panel_call("clear_thread")
         self._panel_call("set_current_thread", "")
         self._panel_call("set_run_changes", 0, False)
@@ -216,6 +219,8 @@ class PanelActionsMixin:
         if thread_id != self._thread_id and self._settings.reset_effort():
 
             self._panel_call("set_effort", self._landing_effort())
+        if thread_id != self._thread_id:
+            self._executor.forget_chat_answers()
         self._thread_id = thread_id
         link_vault.remember(thread_id, thread.get("messages", []))
         self._panel_call("load_thread", thread.get("messages", []))
@@ -312,7 +317,7 @@ class PanelActionsMixin:
         history = self._executor.history
         thread_id = self._thread_id or ""
         entry = history.find(checkpoint_id)
-        if entry is None or not entry.available:
+        if entry is None or not entry.available or not entry.snapshot.copy_on_disk():
             self.notice.emit("info", tr("This version is no longer kept."))
             self._send_history()
             return
@@ -333,6 +338,9 @@ class PanelActionsMixin:
             return
         current = history.current(thread_id)
         if current is not None and current.id == entry.id and not discard:
+            return
+        if self._executor.when_files_copied():
+            self._say_still_saving(self._executor.files_in_copy())
             return
         if hand is None:
             self._check_hand_edits(checkpoint_id, confirmed, discard, entry, current)
@@ -412,10 +420,7 @@ class PanelActionsMixin:
         if refused:
 
 
-            waiting = [str(name) for name in result.get("still_saving") or [] if name]
-            named = ", ".join(waiting[:3]) + (f" (+{len(waiting) - 3})" if len(waiting) > 3 else "")
-            self.notice.emit("warning", tr("Still saving {layers}. Nothing changed: retry in a few seconds.")
-                             .format(layers=named or tr("a temporary layer")))
+            self._say_still_saving([str(name) for name in result.get("still_saving") or [] if name])
             self._send_history()
             return
         if result.get("project_read"):
@@ -429,6 +434,11 @@ class PanelActionsMixin:
 
         missing = self._missing_layers(entry, result) if result.get("project_read") else []
         self._panel_call("show_restore_result", ok, back, revert, missing)
+
+    def _say_still_saving(self, waiting: list) -> None:
+        named = ", ".join(waiting[:3]) + (f" (+{len(waiting) - 3})" if len(waiting) > 3 else "")
+        self.notice.emit("warning", tr("Still saving {layers}. Nothing changed: retry in a few seconds.")
+                         .format(layers=named or tr("a temporary layer")))
 
     def _check_hand_edits(self, checkpoint_id: str, confirmed: bool, discard: bool, entry, current) -> None:
 
@@ -542,8 +552,18 @@ class PanelActionsMixin:
     def _go_back_before(self, run_id: str) -> None:
 
         self._executor.record_pending_after()
-        history = self._executor.history
         thread_id = self._thread_id or ""
+        copying = self._executor.files_in_copy()
+
+        def resume() -> None:
+            if (self._thread_id or "") == thread_id:
+                self._go_back_before(run_id)
+            else:
+                self._say_still_saving(copying)
+
+        if self._executor.when_files_copied(resume):
+            return
+        history = self._executor.history
         before = next((e for e in reversed(history.entries(thread_id))
                        if e.run_id == run_id and e.kind == KIND_BEFORE), None) if run_id else None
         current = history.current(thread_id)
@@ -631,7 +651,7 @@ class PanelActionsMixin:
 
         snapshot = RunSnapshot(f"{run_id or 'run'}-edits-{uuid.uuid4().hex[:12]}")
         try:
-            captured = snapshot.capture()
+            captured = snapshot.capture(whole=True)
             if captured:
                 snapshot.keep_files_restored_by(entry.snapshot, history.file_versions(thread_id, entry))
                 lost = _not_kept(snapshot, hand, [pair for group in entry.snapshot.data_groups(
@@ -743,7 +763,6 @@ class PanelActionsMixin:
 
     def _on_example_chosen(self, slug: str) -> None:
         self._example_pick = str(slug or "")
-        telemetry.track(ev.EXAMPLE_CHOSEN, {"slug": self._example_pick})
 
     def _on_update_dismissed(self, version: str) -> None:
         from ..core.plugin_release import put_off_update
@@ -822,8 +841,22 @@ class PanelActionsMixin:
             return
         telemetry.track(ev.SUBSCRIBE_LINK_CLICKED, {"source": "trial_start_now", "where": "exhausted_card",
                                                     "cta_source": "trial_start_now", "offer": get_pro_offer()})
+        self._account.watch_for_upgrade()
         open_external_url(url, parent=self._panel)
         log("Start my plan now opened from the panel")
+
+    def _on_more_tasks_requested(self, url: str) -> None:
+
+
+        from ..ui.external_links import open_external_url
+
+        if not url.startswith("https://"):
+            return
+        telemetry.track(ev.SUBSCRIBE_LINK_CLICKED, {"source": "more_tasks_offer", "where": "exhausted_card",
+                                                    "cta_source": "more_tasks_offer", "offer": _offer()})
+        self._account.watch_for_upgrade()
+        open_external_url(url, parent=self._panel)
+        log("The offer for more tasks opened from the panel")
 
     def _on_pro_contact_requested(self, where: str) -> None:
 
@@ -844,28 +877,38 @@ class PanelActionsMixin:
         telemetry.track(ev.ATTACHMENT_ADDED, {"source": "composer", "count": count})
 
     def _on_mode_changed(self, mode: str, approval: str) -> None:
+        previous_mode = self._settings.mode
+        previous_approval = self._settings.approval
+        old_level = permission_mode_for(previous_mode, previous_approval)
+        mode_changed = False
+        approval_changed = False
         if mode in (Mode.ASK, Mode.AGENT):
             self._settings.mode = mode
+            mode_changed = mode != previous_mode
         if approval in Approval.ALL:
-            previous = self._settings.approval
             self._settings.approval = approval
-            if approval != previous:
-                telemetry.track(ev.PERMISSION_LEVEL_CHANGED, {"level": approval, "previous": previous})
+            approval_changed = approval != previous_approval
+        new_level = permission_mode_for(self._settings.mode, self._approval())
+        if new_level != old_level:
+            telemetry.track(ev.PERMISSION_LEVEL_CHANGED, {"level": new_level, "previous": old_level})
+        if self._run is not None:
+            if mode_changed:
+                self.notice.emit("info", tr("Mode changed. It applies from your next message."))
+            elif approval_changed:
 
 
 
 
-                if self._run is not None:
-                    if self._executor.open_cards():
-                        self.notice.emit("info", tr("Permission mode changed. It applies from the next "
-                                                    "action; the open card still needs your answer."))
-                    else:
-                        self.notice.emit("info", tr("Permission mode changed. It applies from the next action."))
+                if self._executor.open_cards():
+                    self.notice.emit("info", tr("Permission mode changed. It applies from the next "
+                                                "action; the open card still needs your answer."))
+                else:
+                    self.notice.emit("info", tr("Permission mode changed. It applies from the next action."))
         self._sync_permission_mode()
 
     def _sync_permission_mode(self) -> None:
 
-        self._panel_call("set_permission_mode", self._approval())
+        self._panel_call("set_permission_mode", permission_mode_for(self._settings.mode, self._approval()))
 
     def _on_effort_changed(self, effort: str) -> None:
 
@@ -964,18 +1007,20 @@ class PanelActionsMixin:
         from qgis.core import QgsProject
         from qgis.PyQt.QtWidgets import QFileDialog
 
+        from ..core.log_scrub import scrub_secrets
+        from ..core.qt_compat import file_dialog_options
         from ..ui import session_export
 
         thread = self._store.load(self._thread_id) if self._thread_id else None
         runs = session_export.chat_runs(thread) if thread else []
         if not runs:
             return []
-        title = str(thread.get("title") or "")
+        title = scrub_secrets(str(thread.get("title") or ""))
         slug = re.sub(r"[^\w-]+", "-", title.lower(), flags=re.UNICODE).strip("-")[:60] or "chat"
         folder = QgsProject.instance().homePath() or os.path.expanduser("~")
         name = f"ai-agent-{slug}-{time.strftime('%Y-%m-%d')}.md"
         path, _filter = QFileDialog.getSaveFileName(
-            parent, tr("Export this chat"), os.path.join(folder, name), tr("Markdown (*.md)"))
+            parent, tr("Export this chat"), os.path.join(folder, name), tr("Markdown (*.md)"), **file_dialog_options())
         if not path:
             return []
         if not path.lower().endswith(".md"):

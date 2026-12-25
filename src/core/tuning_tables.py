@@ -794,6 +794,8 @@ _WORD = re.compile(r"[^\s]{1,40}")
 _HEX_COLOUR = re.compile(r"#[0-9A-Fa-f]{6}")
 _MAX_WORDS = 200
 
+_SIMPLE_WORD = re.compile(r"(?:(?:[^\\\[\](){}|+*?.^$]|\\[dw]|\[[^\[\]\\]{1,24}\])[?*]?)+")
+
 
 def _words(value: Any, spot: str, lower: bool = True) -> list | None:
 
@@ -1009,10 +1011,16 @@ def _clean_vocab_rules(value: Any, where: str) -> dict | None:
     elevation: dict = {}
     if isinstance(raw, dict):
         listed = raw.get("words")
+
+
         words = [w for w in (listed[:_MAX_WORDS] if isinstance(listed, list) else ())
-                 if isinstance(w, str) and 0 < len(w) <= 60]
+                 if isinstance(w, str) and 0 < len(w) <= 60 and _SIMPLE_WORD.fullmatch(w)
+                 and w.count("*") <= 1 and w.count("?") <= 3]
         if listed is not None and not isinstance(listed, list):
             log_warning(f"Server policy {where}.elevation.words is not a list, ignored")
+        elif isinstance(listed, list) and len(words) < len(listed[:_MAX_WORDS]):
+            log_warning(f"Server policy {where}.elevation.words: {len(listed[:_MAX_WORDS]) - len(words)} "
+                        "not a plain word pattern, ignored")
         try:
             if words:
                 re.compile("|".join(words))
@@ -1076,6 +1084,28 @@ def _clean_vocab_rules(value: Any, where: str) -> dict | None:
 _UNKNOWN_SERVICE = object()
 
 
+def _processing_texts(value: Any) -> dict | None:
+    from qgis.core import Qgis
+
+    if not isinstance(value, dict):
+        return None
+    base = value.get("base")
+    delta = value.get(str(Qgis.QGIS_VERSION_INT // 10000), {})
+    if not isinstance(base, dict) or not isinstance(delta, dict) or len(base) + len(delta) > 2000:
+        return None
+    out = {}
+    for key, row in {**base, **delta}.items():
+        if not (isinstance(key, str) and 0 < len(key) <= 160 and isinstance(row, list) and len(row) == 3):
+            continue
+        name, tags, description = row
+        if (isinstance(name, str) and 0 < len(name) <= 256
+                and isinstance(tags, list) and len(tags) <= 128
+                and all(isinstance(t, str) and len(t) <= 256 for t in tags)
+                and isinstance(description, str) and len(description) <= 2048):
+            out[key] = (name, tags, description)
+    return out or None
+
+
 def _clean_service(key: str, value: Any, where: str) -> Any:
 
     if key in _SERVICE_URLS:
@@ -1100,6 +1130,8 @@ def _clean_service(key: str, value: Any, where: str) -> Any:
         return _clean_withdrawn(value, where)
     if key == "style_rules":
         return _clean_style_rules(value, where)
+    if key == "processing_texts":
+        return _processing_texts(value)
     if key == "processing_rules":
         return _clean_processing_rules(value, where)
     if key == "context_rules":

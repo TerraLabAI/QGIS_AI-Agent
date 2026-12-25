@@ -47,7 +47,8 @@ def _loads_a_tileset(args: dict) -> bool:
 
 
 
-    return str((args or {}).get("action") or "load") == "load"
+
+    return str((args or {}).get("action") or "load") != "measure"
 
 
 def _probe(url: str):

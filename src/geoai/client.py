@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import threading
 import time
+import urllib.parse
 import uuid
 
 from qgis.PyQt.QtCore import QCoreApplication
@@ -18,7 +19,8 @@ from ..api import terralab_client
 from ..api.terralab_client import TerraLabClient
 from ..core import background
 from ..core.background import run_on_main_thread
-from ..core.net_state import current_cancel_check
+from ..core.net_hosts import retry_after_seconds
+from ..core.net_state import current_cancel_check, is_cancelled
 from ..core.qt_compat import enum_member, qt_deleted
 from ..core.tool_registry import tool_error
 from . import capture
@@ -26,6 +28,8 @@ from . import capture
 _HINTS = {"IMAGES_EXHAUSTED": "images_exhausted", "NOT_ENABLED": "images_not_enabled",
           "PROMPT_NOT_ALLOWED": "image_prompt_refused", "RATE_LIMITED": "image_rate_limited"}
 _TRANSIENT = ("NETWORK_ERROR", "TIMEOUT", "SERVER_ERROR")
+
+_STATUS_RETRY = (*_TRANSIENT, "UNREADABLE_RESPONSE", "RATE_LIMITED", "NO_INTERNET", "DNS_ERROR", "CONNECTION_REFUSED")
 
 
 def _tr(text: str) -> str:
@@ -124,27 +128,29 @@ def upload(client: TerraLabClient, auth: dict, image: QImage) -> dict:
     return {"upload_token": asked.get("upload_token")}
 
 
-def _cancel_sleep(seconds: float) -> bool:
+def _cancel_sleep(seconds: float, cancel=None) -> bool:
 
-    cancel = current_cancel_check()
-    end = time.monotonic() + max(0.0, seconds)
-    while time.monotonic() < end:
-        if cancel is not None and cancel():
-            return False
-        time.sleep(min(0.25, max(0.0, end - time.monotonic())))
-    return not (cancel is not None and cancel())
+    end = time.monotonic() + seconds
+    while not is_cancelled(cancel):
+        remaining = end - time.monotonic()
+        if remaining <= 0:
+            return True
+        time.sleep(min(0.25, remaining))
+    return False
 
 
 def submit(client: TerraLabClient, auth: dict, request: dict) -> dict:
 
 
 
+    if is_cancelled():
+        return {"error": "Cancelled.", "code": "CANCELLED"}
     request = {**request, "idempotency_key": uuid.uuid4().hex}
     answer = client.image_generate(auth, request)
     for _again in range(2):
         if answer.get("code") not in ("QUOTA_CHECK_FAILED", *_TRANSIENT):
             break
-        if not _cancel_sleep(min(10.0, float(answer.get("retry_after") or 3))):
+        if not _cancel_sleep(min(10.0, retry_after_seconds(answer.get("retry_after")) or 3.0)):
             return {"error": "Cancelled.", "code": "CANCELLED"}
         answer = client.image_generate(auth, request)
     return answer
@@ -156,16 +162,26 @@ def wait(client: TerraLabClient, auth: dict, request_id: str, max_wait_s: float,
     started = time.monotonic()
     deadline = started + max(60.0, max_wait_s)
     while not cancelled():
-        answer = client.image_status(auth, request_id)
-        if str(answer.get("status") or "") in ("completed", "failed", "cancelled"):
-            return answer
-        if answer.get("error") and answer.get("code") not in _TRANSIENT:
-            break
-        if time.monotonic() > deadline:
+        poll_started = time.monotonic()
+        remaining = deadline - poll_started
+        if remaining <= 0:
             answer = {"error": "The image took too long.", "code": "TIMEOUT"}
             break
+        answer = client.image_status(auth, request_id, wait_s=min(8, int(remaining)))
+        if str(answer.get("status") or "") in ("completed", "failed", "cancelled"):
+            return answer
+        if answer.get("error") and answer.get("code") not in _STATUS_RETRY:
+            break
+        now = time.monotonic()
+
+
         if answer.get("error"):
-            time.sleep(2.0)
+            pause = retry_after_seconds(answer.get("retry_after")) or 2.0
+        else:
+            pause = (retry_after_seconds(answer.get("retry_after")) or 1.0) - (now - poll_started)
+        if pause > 0 and not _cancel_sleep(min(pause, deadline - now), cancelled):
+            answer = {"status": "cancelled"}
+            break
         progress(time.monotonic() - started)
     else:
         answer = {"status": "cancelled"}
@@ -183,20 +199,29 @@ def download(url: str) -> QImage | None:
 
     if not secure(url):
         return None
-    for wait_s in (*_DOWNLOAD_WAITS_S, None):
+    image = _download_once(url)
+    if image is not None:
+        return image
+
+
+
+    parts = urllib.parse.urlsplit(url)
+    if parts.path.startswith("/api/ai-edit/image/") and "stream" not in urllib.parse.parse_qs(parts.query):
+        query = parts.query + "&stream=1" if parts.query else "stream=1"
+        url = parts._replace(query=query).geturl()
+    for wait_s in _DOWNLOAD_WAITS_S:
+        if not _cancel_sleep(wait_s):
+            return None
         image = _download_once(url)
         if image is not None:
             return image
-        if wait_s is not None:
-            if not _cancel_sleep(wait_s):
-                return None
     return None
 
 
 def _download_once(url: str) -> QImage | None:
     from qgis.core import QgsNetworkAccessManager
     from qgis.PyQt.QtCore import QUrl
-    from qgis.PyQt.QtNetwork import QNetworkRequest
+    from qgis.PyQt.QtNetwork import QNetworkReply, QNetworkRequest
 
     request = QNetworkRequest(QUrl(url))
     if hasattr(request, "setTransferTimeout"):
@@ -205,5 +230,16 @@ def _download_once(url: str) -> QImage | None:
     request.setAttribute(enum_member(QNetworkRequest, "Attribute", "RedirectPolicyAttribute"),
                          enum_member(QNetworkRequest, "RedirectPolicy", "NoLessSafeRedirectPolicy"))
     reply = QgsNetworkAccessManager.blockingGet(request, "", True)
+    if reply.error() != enum_member(QNetworkReply, "NetworkError", "NoError"):
+        return None
+
+
+    status = reply.attribute(enum_member(QNetworkRequest, "Attribute", "HttpStatusCodeAttribute"))
+    if status != 200 or reply.rawHeader(b"Content-Range"):
+        return None
+    content = reply.content()
+    length = bytes(reply.rawHeader(b"Content-Length"))
+    if not reply.rawHeader(b"Content-Encoding") and length.isdigit() and int(length) != len(content):
+        return None
     image = QImage()
-    return image if image.loadFromData(reply.content()) else None
+    return image if image.loadFromData(content) else None

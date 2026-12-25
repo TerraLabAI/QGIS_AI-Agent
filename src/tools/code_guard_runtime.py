@@ -21,6 +21,7 @@ import ntpath
 import os
 import posixpath
 import re
+import shlex
 import shutil
 import struct
 import sys
@@ -28,9 +29,9 @@ import types
 from typing import Any, Callable
 
 from ..core import tuning
-from ..core.security import anchor, local_part, unwrap_vsi, validate_path, validate_read, workspace_dir
+from ..core.security import anchor, local_part, refused_share, unwrap_vsi, validate_path, validate_read, workspace_dir
 from ..core.serialization import coded_like
-from . import code_tripwire
+from . import code_tripwire, shared_libxml
 from .code_guard_files import GUARDED_MODULES, _probe
 from .code_guard_io import _NO_FILE_CHANGE, WRITTEN_FILES, _guarded_open, note_written, read_refusal, replaceable
 
@@ -43,6 +44,7 @@ DENIED_MODULES = frozenset({
     "site", "setuptools", "pip", "ensurepip", "venv", "distutils", "requests", "urllib3", "httpx", "aiohttp",
     "http.client", "urllib.request", "fileinput", "linecache",
 
+    "genericpath",
 
 
     "ee",
@@ -233,7 +235,9 @@ def in_process_algorithms() -> frozenset:
 
 _PROCESSING_RUNNERS = ("run", "runAndLoadResults")
 
-_MEMORY_OUTPUTS = ("TEMPORARY_OUTPUT", "memory:")
+
+_LAYER_PARAMETERS = frozenset({"source", "vector", "raster", "layer", "multilayer", "file", "mesh",
+                               "pointcloud", "vectortile", "annotation"})
 DENIED_DUNDERS = frozenset({
     "__import__", "__builtins__", "__subclasses__", "__globals__", "__code__", "__closure__", "__loader__",
     "__spec__", "__dict__", "__bases__", "__mro__", "__class__", "__reduce__", "__reduce_ex__",
@@ -298,6 +302,40 @@ def _database_uri(value: str) -> bool:
     return ":" in head[2:] and not os.path.isabs(head)
 
 
+def _static_value(value):
+
+
+
+
+    for attr in ("sink", "source"):
+        prop = getattr(value, attr, None)
+        if hasattr(prop, "staticValue") and hasattr(prop, "propertyType"):
+            if not _static(prop):
+                raise ValueError("not static")
+            return prop.staticValue()
+    if hasattr(value, "staticValue") and hasattr(value, "propertyType") and _static(value):
+        return value.staticValue()
+    return value
+
+
+def _static(prop) -> bool:
+    kind = prop.propertyType()
+    return getattr(kind, "value", kind) == 1
+
+
+def processing_values(parameters: object) -> object:
+
+    if not isinstance(parameters, dict):
+        return parameters
+    out = {}
+    for key, value in parameters.items():
+        try:
+            out[key] = _static_value(value)
+        except Exception:
+            out[key] = value
+    return out
+
+
 def _parameters_refusal(algorithm: str, parameters: object) -> str | None:
 
 
@@ -308,15 +346,19 @@ def _parameters_refusal(algorithm: str, parameters: object) -> str | None:
 
         definition = QgsApplication.processingRegistry().algorithmById(algorithm)
         outputs = {d.name() for d in definition.destinationParameterDefinitions()} if definition else set()
+        kinds = {d.name(): d.type() for d in definition.parameterDefinitions()} if definition else {}
     except Exception:
-        outputs = set()
+        outputs, kinds = set(), {}
+    computed = ("execute_code reads a layer or a path as written, never one an expression or a field "
+                "gives when the algorithm runs; name a path, a layer or TEMPORARY_OUTPUT.")
     for key, value in parameters.items():
-        sink = getattr(value, "sink", None)
-        if sink is not None:
-            try:
-                value = sink.staticValue()
-            except Exception:
-                return f"{key}: execute_code cannot read this output definition; name a path or TEMPORARY_OUTPUT."
+        try:
+            value = _static_value(value)
+        except Exception:
+            return f"{key}: {computed}"
+        if hasattr(value, "propertyType") and (str(key) in outputs or kinds.get(str(key)) in _LAYER_PARAMETERS):
+
+            return f"{key}: {computed}"
         if str(key) not in outputs:
 
             for text in _strings(value):
@@ -329,13 +371,17 @@ def _parameters_refusal(algorithm: str, parameters: object) -> str | None:
         problem = _no_network(value)
         if problem:
             return coded_like(f"{key}: {problem}", problem)
-        if not value.strip() or value.strip().startswith(_MEMORY_OUTPUTS):
+        text = value.strip()
+        if not text or code_tripwire.in_memory(text):
             continue
         if _database_uri(value):
             return f"{key}: {_DATABASE_URI}"
-        error = validate_path(value.split("|", 1)[0], write=True, overwrite=False)
-        if error:
-            return coded_like(f"{key}: {error}", error)
+
+
+        for target in dict.fromkeys((text.split("|", 1)[0], code_tripwire.written_path(text))):
+            error = validate_path(target, write=True, overwrite=False)
+            if error:
+                return coded_like(f"{key}: {error}", error)
     return None
 
 
@@ -416,7 +462,8 @@ def _checked_runner(runner: Callable, runner_name: str = ""):
             _field_check(algorithm, args[0] if args else kwargs.get("parameters"))
 
 
-        code_tripwire.judge_outputs(args[0] if args else kwargs.get("parameters"))
+
+        code_tripwire.judge_outputs(processing_values(args[0] if args else kwargs.get("parameters")))
         INVALID_GEOMETRY.clear()
         try:
             return runner(algorithm, *args, **kwargs)
@@ -598,6 +645,30 @@ _PATH_TESTS = ("exists", "lexists", "isfile", "isdir", "islink", "ismount", "isj
 _PATH_READS = ("getsize", "getmtime", "getatime", "getctime", "realpath")
 
 
+def _no_environment(path):
+
+    raw = os.fspath(path)
+    text = os.fsdecode(raw)
+    if "%" not in text and "$" not in text:
+        return raw
+    home = "%USERPROFILE%"
+    head, tail = text[:len(home)], text[len(home):]
+    if (os.name == "nt" and head.upper() == home and (not tail or tail.startswith(("/", "\\")))
+            and "%" not in tail and "$" not in tail):
+        expanded = os.path.expanduser("~") + tail
+        return os.fsencode(expanded) if isinstance(raw, bytes) else expanded
+    raise PermissionError("execute_code does not read environment variables (expandvars reads them); "
+                          "os.path.expanduser('~') gives the home folder, `exports` the exports folder.")
+
+
+def _guarded_which(cmd, mode=os.F_OK | os.X_OK, path=None):
+
+    for text in [cmd, *(str(path).split(os.pathsep) if path is not None else ())]:
+        if refused_share(local_part(os.fsdecode(text)) or os.fsdecode(text)):
+            raise PermissionError("execute_code does not look at a path on another machine (\\\\host\\share).")
+    return shutil.which(cmd, mode, path)
+
+
 def _safe_path_module(source: types.ModuleType) -> types.ModuleType:
 
     module = types.ModuleType(source.__name__, f"{source.__name__} as exposed to execute_code")
@@ -610,6 +681,7 @@ def _safe_path_module(source: types.ModuleType) -> types.ModuleType:
             setattr(module, name, lambda path, _test=test: bool(path) and _probe(path, _test))
     for name in _PATH_READS:
         setattr(module, name, _guarded_reader(getattr(source, name), scoped=False))
+    module.expandvars = _no_environment
     stat = _guarded_reader(os.stat, scoped=False)
     module.samefile = lambda first, second: source.samestat(stat(first), stat(second))
     return module
@@ -631,6 +703,9 @@ def _safe_os() -> types.ModuleType:
 
 def _safe_shutil() -> types.ModuleType:
     extra = {name: _guarded_copy(getattr(shutil, name)) for name in ("copy", "copy2", "copyfile")}
+
+    extra["disk_usage"] = _guarded_reader(shutil.disk_usage, scoped=False)
+    extra["which"] = _guarded_which
     return _trimmed_module("shutil", shutil, _SHUTIL_ALLOWED, extra, _NO_FILE_CHANGE)
 
 
@@ -687,7 +762,7 @@ def _safe_base64() -> types.ModuleType:
 
 _GDAL_ALLOWED = ("Info", "VersionInfo", "UseExceptions", "DontUseExceptions", "GetLastErrorMsg",
                  "GetDataTypeName", "GetDataTypeSize", "GA_ReadOnly", "OF_READONLY", "OF_RASTER", "OF_VECTOR",
-                 "OF_VERBOSE_ERROR", "GetConfigOption", "GetColorInterpretationName",
+                 "OF_VERBOSE_ERROR", "GetColorInterpretationName",
 
 
                  "InvGeoTransform", "ApplyGeoTransform",
@@ -715,7 +790,11 @@ _GDAL_DRIVER_WRITERS = {"Create": ("utf8_path", ""), "CreateCopy": ("utf8_path",
 
 
 
-_GDAL_HANDLE_WRITERS = ("RasterizeLayer", "Polygonize", "FPolygonize", "SieveFilter")
+
+
+
+_GDAL_HANDLE_WRITERS = {"RasterizeLayer": 7, "Polygonize": 5, "FPolygonize": 5, "SieveFilter": 6,
+                        "ReprojectImage": 7, "ComputeProximity": 3}
 _OGR_DRIVER_WRITERS = {"CreateDataSource": ("utf8_path", "")}
 
 
@@ -724,6 +803,31 @@ def _sources_outside(text: str):
     from ..core import vsi
 
     return vsi.dataset_scope_refusal(text) if text else None
+
+
+
+_UPDATE_DRIVERS = frozenset({"GTiff", "GPKG", "ESRI Shapefile", "GeoJSON", "FlatGeobuf"})
+
+
+def _driver_name(dataset) -> str:
+
+    try:
+        driver = dataset.GetDriver()
+        return str(getattr(driver, "ShortName", "") or driver.GetName())
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _updatable(text: str) -> bool:
+
+
+
+
+    if validate_path(text, write=True, overwrite=None) or not replaceable(text):
+        return False
+    code_tripwire.judge_write(text)
+    note_written(text)
+    return True
 
 
 def _read_only_opener(opener: Callable, update_flag: int):
@@ -735,11 +839,20 @@ def _read_only_opener(opener: Callable, update_flag: int):
         problem = _no_network(text) or validate_path(text, scoped=True) or _sources_outside(text)
         if problem:
             raise PermissionError(problem)
-        mode = args[0] if args else kwargs.get("nOpenFlags", kwargs.get("update", 0))
-        if isinstance(mode, int) and mode & update_flag:
-            raise PermissionError("execute_code opens GDAL datasets read-only; write a new file with "
+        mode = args[0] if args else kwargs.get("nOpenFlags", kwargs.get("eAccess", kwargs.get("update", 0)))
+
+        if type(mode) not in (int, bool) or (mode & update_flag and not _updatable(text)):
+            raise PermissionError("execute_code opens a GDAL dataset for update only when open() could write "
+                                  "over that file (one this run created, or a small one Undo copies "
+                                  "first), with a plain number as the mode; otherwise it writes a new file with "
                                   "gdal.Translate or a driver's CreateCopy.")
         dataset = opener(path, *args, **kwargs)
+        if dataset is not None and mode & update_flag \
+                and _driver_name(dataset) not in _UPDATE_DRIVERS:
+
+            dataset = None
+            raise PermissionError("execute_code opens for update only a GeoTIFF, GeoPackage, shapefile, "
+                                  "GeoJSON or FlatGeobuf file; write a new file with gdal.Translate instead.")
         from ..core import vsi
 
 
@@ -747,7 +860,7 @@ def _read_only_opener(opener: Callable, update_flag: int):
         if problem:
             dataset = None
             raise PermissionError(problem)
-        return dataset
+        return shared_libxml.dataset(dataset)
 
     _open.__name__ = opener.__name__
     return _open
@@ -777,7 +890,7 @@ def _config_refusal(key, value) -> str | None:
         return f"{key} is GDAL's network access; a snippet reads layers and local files only."
 
 
-    if name.startswith("GDAL_PAM_"):
+    if name.startswith("GDAL_PAM_") or name == "GDAL_VRT_RAWRASTERBAND_ALLOWED_SOURCE":
         return f"{key} is a run's GDAL safety option and stays as the guard set it."
     text = "" if value is None else str(value)
     if any(mark in text for mark in ("/", "\\", ":")):
@@ -790,6 +903,7 @@ def _config_refusal(key, value) -> str | None:
 
 def _options_refusal(values) -> str | None:
 
+
     words = [word.strip("'\"") for text in _strings(values) for word in text.split()]
     for index, word in enumerate(words):
         problem = _no_network(word) if word else None
@@ -800,6 +914,38 @@ def _options_refusal(values) -> str | None:
             problem = _config_refusal(key, value)
         if problem:
             return problem
+    return _option_files_refusal(values)
+
+
+def _option_files_refusal(values) -> str | None:
+
+
+
+
+    for text in _strings(values):
+        try:
+            words = shlex.split(text, posix=False)
+        except ValueError:
+            words = text.split()
+        for word in dict.fromkeys([text, *words]):
+            word = word.strip("'\"")
+            word = word[1:] if word.startswith("@") else word
+            head = local_part(word) if word.lower().startswith(("file:", "/vsi")) else word
+            if not head or not (any(sep in head for sep in "/\\") or head.startswith("~")):
+                continue
+            if refused_share(head):
+
+                problem = validate_read(head)
+                if problem:
+                    return problem
+                continue
+            full = os.path.expanduser(anchor(head))
+
+            if not os.path.basename(full.rstrip("/\\")) or not os.path.exists(full):
+                continue
+            problem = validate_read(full) or _sources_outside(full)
+            if problem:
+                return problem
     return None
 
 
@@ -828,7 +974,17 @@ def _gdal_destination(dest) -> tuple[object, str]:
     return target, target
 
 
-def _handle_writer(algorithm: Callable) -> Callable:
+def _window_answering(call: Callable, args, kwargs, before_callback: int):
+
+
+    if before_callback and len(args) <= before_callback and "qgis.core" in sys.modules:
+        from . import code_gdal
+
+        return code_gdal.apart(call, args, kwargs, getattr(call, "__name__", ""))
+    return call(*args, **kwargs)
+
+
+def _handle_writer(algorithm: Callable, before_callback: int) -> Callable:
 
 
     def _run(*args, **kwargs):
@@ -837,13 +993,16 @@ def _handle_writer(algorithm: Callable) -> Callable:
             problem = _no_network(text) or (_config_refusal(key, value) if equals else None)
             if problem:
                 raise PermissionError(problem)
-        return algorithm(*args, **kwargs)
+        return _window_answering(algorithm, args, kwargs, before_callback)
 
     _run.__name__ = getattr(algorithm, "__name__", "gdal_algorithm")
     return _run
 
 
-def _checked_writer(writer: Callable, names: tuple[str, str], supports_callback: bool = False) -> Callable:
+def _checked_writer(writer: Callable, names: tuple[str, str], before_callback: int = 0) -> Callable:
+
+
+
 
     dest_name, source_name = names
 
@@ -902,13 +1061,7 @@ def _checked_writer(writer: Callable, names: tuple[str, str], supports_callback:
             kwargs[dest_key] = target
         else:
             args[0] = target
-
-
-
-        if supports_callback and "callback" not in kwargs and "options" not in kwargs and len(args) <= 2:
-            from . import code_clock
-            kwargs["callback"] = lambda *_cb: 0 if code_clock.clock_ran_out() else 1
-        return writer(*args, **kwargs)
+        return shared_libxml.dataset(_window_answering(writer, args, kwargs, before_callback))
 
     _write.__name__ = getattr(writer, "__name__", "write")
     return _write
@@ -938,7 +1091,8 @@ def _driver_lookup(lookup: Callable, writers: dict) -> Callable:
         if driver is None:
             return None
         members = {attr: getattr(driver, attr) for attr in _DRIVER_READS if hasattr(driver, attr)}
-        members.update({attr: _checked_writer(getattr(driver, attr), names) for attr, names in writers.items()
+        members.update({attr: _checked_writer(getattr(driver, attr), names, 4 if attr == "CreateCopy" else 0)
+                        for attr, names in writers.items()
                         if hasattr(driver, attr)})
         return types.SimpleNamespace(**members)
 
@@ -1001,6 +1155,17 @@ def _set_config_option(key, value, *args, **kwargs):
     return gdal.SetConfigOption(key, value, *args, **kwargs)
 
 
+def _get_config_option(key, default=None):
+
+
+
+    from osgeo import gdal
+
+    if str(key) not in _CONFIG_BEFORE:
+        return default
+    return gdal.GetConfigOption(str(key), default)
+
+
 def restore_gdal_config() -> None:
 
     saved = dict(_CONFIG_BEFORE)
@@ -1026,15 +1191,16 @@ def _safe_osgeo_module(sub: str) -> types.ModuleType:
         extra = {"Open": _read_only_opener(gdal.Open, 1),
                  "OpenEx": _read_only_opener(gdal.OpenEx, gdal.OF_UPDATE),
                  "GetDriverByName": _driver_lookup(gdal.GetDriverByName, _GDAL_DRIVER_WRITERS),
-                 "SetConfigOption": _set_config_option}
+                 "SetConfigOption": _set_config_option,
+                 "GetConfigOption": _get_config_option}
         for name, names in _GDAL_WRITERS.items():
             if hasattr(gdal, name):
-                extra[name] = _checked_writer(getattr(gdal, name), names, supports_callback=True)
+                extra[name] = _checked_writer(getattr(gdal, name), names, before_callback=2)
             if hasattr(gdal, name + "Options"):
                 extra[name + "Options"] = _checked_options(getattr(gdal, name + "Options"))
-        for name in _GDAL_HANDLE_WRITERS:
+        for name, before_callback in _GDAL_HANDLE_WRITERS.items():
             if hasattr(gdal, name):
-                extra[name] = _handle_writer(getattr(gdal, name))
+                extra[name] = _handle_writer(getattr(gdal, name), before_callback)
         return extra
 
     modules = {
@@ -1087,6 +1253,12 @@ def _safe_osgeo(name: str, fromlist) -> types.ModuleType:
 _ATTR_GUARD_REASON = "{name} is not reachable from execute_code."
 
 
+def _attr_name(name: object) -> object:
+
+
+    return str.__str__(name) if isinstance(name, str) else name
+
+
 def _attr_allowed(name: object) -> str | None:
 
     if not isinstance(name, str):
@@ -1105,14 +1277,22 @@ def _attr_allowed(name: object) -> str | None:
     return None
 
 
+
+
+
+_READABLE_DUNDERS = frozenset({"__doc__", "__name__", "__qualname__", "__module__", "__members__"})
+
+
 def _guarded_getattr(obj, name, *default):
-    error = _attr_allowed(name)
+    name = _attr_name(name)
+    error = None if isinstance(name, str) and name in _READABLE_DUNDERS else _attr_allowed(name)
     if error:
         raise PermissionError(error)
     return py_builtins.getattr(obj, name, *default)
 
 
 def _guarded_setattr(obj, name, value):
+    name = _attr_name(name)
     error = _attr_allowed(name)
     if error:
         raise PermissionError(error)
@@ -1120,6 +1300,7 @@ def _guarded_setattr(obj, name, value):
 
 
 def _guarded_delattr(obj, name):
+    name = _attr_name(name)
     error = _attr_allowed(name)
     if error:
         raise PermissionError(error)
@@ -1305,6 +1486,9 @@ def _guarded_import(name, globals=None, locals=None, fromlist=(), level=0):  # n
         return GUARDED_MODULES[name]()
     if top == "osgeo":
         return _safe_osgeo(name, fromlist)
+    if top == "lxml" and "lxml.etree" not in sys.modules:
+        shared_libxml.wake(importing=True)
+    code_tripwire.library_wanted(name, fromlist)
     try:
         module = py_builtins.__import__(name, globals, locals, fromlist, level)
     except ModuleNotFoundError:
@@ -1312,6 +1496,11 @@ def _guarded_import(name, globals=None, locals=None, fromlist=(), level=0):  # n
             raise
         module = _host_qt(name, fromlist)
     _refuse_curves_in_old_shapely()
+    code_tripwire.library_imported()
+    if shared_libxml.shared():
+        from . import code_owners  # noqa: PLC0415
+
+        code_owners.keep_libxml_awake()
     for attr in fromlist or ():
         if attr in DENIED_ATTRS or attr in DENIED_NAMES or _module_denied(f"{name}.{attr}"):
             raise ImportError(f"{name}.{attr} is not available in execute_code")

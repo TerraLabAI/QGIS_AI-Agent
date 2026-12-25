@@ -3,29 +3,32 @@
 
 from __future__ import annotations
 
-from qgis.core import QgsApplication
+import sys
+
+from qgis.core import Qgis, QgsApplication
 
 from ..core.policy import MAX_LIST_CHARS
 from ..core.qgis_plugins import algorithm_refusal
 from ..core.tool_registry import tool_error
 from .processing_decisions import main_thread_facts
-from .processing_destinations import _is_optional, _provider_hint
+from .processing_destinations import _is_optional, _parameter_flag, _provider_hint, _required_input, multiple_layer_type
 
 
-_algorithms: dict = {"rows": [], "count": -1}
+_algorithms: dict = {"rows": [], "ids": ()}
 
 
 def _list_algorithms(args: dict) -> dict:
     registry = QgsApplication.processingRegistry()
     algs = registry.algorithms()
-    if len(algs) != _algorithms["count"]:
+    ids = tuple(a.id() for a in algs)
+    if ids != _algorithms["ids"]:
         _algorithms["rows"] = [(a.id(), a.displayName(), a.group()) for a in algs]
-        _algorithms["count"] = len(algs)
+        _algorithms["ids"] = ids
 
 
     rows = [row for row in _algorithms["rows"] if not algorithm_refusal(row[0], resolve=False)]
 
-    search = (args.get("search") or "").lower()
+    search = (args.get("search") or "").strip().casefold()
     limit = max(int(args.get("limit", 0) or 0), 0)
 
     results = []
@@ -33,7 +36,7 @@ def _list_algorithms(args: dict) -> dict:
     size = 0
     over_budget = False
     for alg_id, name, group in rows:
-        if search and search not in alg_id.lower() and search not in name.lower():
+        if search and search not in alg_id.casefold() and search not in name.casefold():
             continue
         matched += 1
         if over_budget or (limit and len(results) >= limit):
@@ -58,8 +61,24 @@ def _list_algorithms(args: dict) -> dict:
     return out
 
 
+def call_parameters(alg) -> tuple[list[str], list[str]]:
 
-def _parameter_help(param) -> dict:
+    required, outputs, optional = [], [], []
+    for param in alg.parameterDefinitions():
+        if param.isDestination():
+            (optional if _is_optional(param) else outputs).append(param.name())
+        elif _required_input(param):
+            required.append(param.name())
+    return required, outputs or optional
+
+
+def _help_parameters(alg) -> list:
+    definitions = [p for p in alg.parameterDefinitions() if not _parameter_flag(p, "Hidden")]
+    names = {p.name() for p in definitions}
+    return [_parameter_help(p, names) for p in definitions]
+
+
+def _parameter_help(param, names=None) -> dict:
 
 
 
@@ -72,14 +91,44 @@ def _parameter_help(param) -> dict:
         "name": param.name(),
         "description": param.description(),
         "type": param.type(),
+
         "required": not _is_optional(param),
         "default": param.defaultValue(),
     }
-    if getattr(param, "isDestination", lambda: False)():
+    if param.isDestination():
 
 
         answer["destination"] = True
-    if str(param.type()).lower() == "enum":
+    kind = answer["type"]
+    if getattr(param, "allowMultiple", lambda: False)():
+        answer["multiple"] = True
+    if kind == "multilayer":
+        layer_type = multiple_layer_type(param)
+        if layer_type:
+            answer["layer_type"] = layer_type
+        minimum = getattr(param, "minimumNumberInputs", lambda: 0)()
+        if minimum > 0:
+            answer["minimum_inputs"] = minimum
+    if kind in {"number", "distance", "duration", "area", "volume", "field"}:
+        value_type = getattr(getattr(param, "dataType", lambda: None)(), "name", "")
+        if value_type and value_type != "Any":
+            answer["value_type"] = value_type.lower()
+        for bound in ("minimum", "maximum"):
+            value = getattr(param, bound, lambda: None)()
+            if isinstance(value, (int, float)) and abs(value) < sys.float_info.max:
+                answer[bound] = int(value) if value == int(value) else value
+    if kind in {"source", "vector"}:
+        types = getattr(param, "dataTypes", lambda: [])()
+        source_type = getattr(Qgis, "ProcessingSourceType", None)
+        if source_type and types:
+            try:
+                answer["accepts"] = [source_type(t).name for t in types]
+            except (TypeError, ValueError, AttributeError):
+                answer["accepts"] = [str(t) for t in types]
+    parents = getattr(param, "dependsOnOtherParameters", lambda: [])()
+    if parents and (names is None or names.issuperset(parents)):
+        answer["depends_on"] = parents
+    if kind == "enum":
         try:
             choices = list(param.options())
         except (AttributeError, TypeError, RuntimeError):
@@ -118,7 +167,8 @@ def _get_algorithm_help(args: dict) -> dict:
     if refused:
         return tool_error(refused, "PERMISSION_DENIED", hint="algorithm_not_on_list")
 
-    params = [_parameter_help(param) for param in alg.parameterDefinitions()]
+    required, outputs = call_parameters(alg)
+    params = _help_parameters(alg)
 
     out = {
         "id": alg.id(),
@@ -126,22 +176,19 @@ def _get_algorithm_help(args: dict) -> dict:
         "description": alg.shortDescription() or alg.shortHelpString(),
         "parameters": params,
     }
+    declared = {o.name(): o.type() for o in alg.outputDefinitions()}
+    if declared:
+        out["outputs"] = declared
     if read_as:
         out["note"] = f"{algorithm_id} is not in this QGIS; this is {read_as}, the algorithm of that name here."
 
 
 
-    example: dict = {}
-    for param in params:
-        if param.get("destination"):
-            example[param["name"]] = "TEMPORARY_OUTPUT"
-        elif param["required"]:
-            example[param["name"]] = f"<{param['type']}>"
-    out["required"] = [p["name"] for p in params if p["required"] and not p.get("destination")]
+    example = {p["name"]: f"<{p['type']}>" for p in params if p["name"] in required}
+    example.update(dict.fromkeys(outputs, "TEMPORARY_OUTPUT"))
+    out["required"] = required
     arguments: dict = {"algorithm_id": alg.id(), "parameters": example}
-    if any(p.get("destination") for p in params):
-
-
+    if any(p["name"] in outputs and p["type"] not in {"fileDestination", "folderDestination"} for p in params):
         arguments["output_name"] = "<the layer name for the user>"
     out["example_call"] = {"tool": "run_processing", "arguments": arguments}
 

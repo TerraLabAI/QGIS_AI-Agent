@@ -20,14 +20,69 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import site
 import sys
+import threading
 
 from ..core.host_platform import IS_WINDOWS
 from ..core.logger import log_warning
 from ..core.policy import AGENT_HOME
+
+
+class SpareChild:
+
+
+    def __init__(self, name: str):
+        self.name = name
+        self.lock = threading.Lock()
+        self.held: list = []
+        self.generation = object()
+        self._starting = False
+
+    def start(self, create, discard, *, generation=None, background=True) -> None:
+        with self.lock:
+            if self.held or self._starting or (generation is not None and generation is not self.generation):
+                return
+            ticket = self.generation
+            self._starting = True
+
+        def launch():
+            child = None
+            try:
+                child = create(ticket)
+            finally:
+                with self.lock:
+                    if self.generation is ticket:
+                        self._starting = False
+                        if child is not None:
+                            self.held.append(child)
+                            child = None
+
+                if child is not None:
+                    discard(child[0], child[1])
+
+        if not background:
+            launch()
+            return
+        try:
+            threading.Thread(target=launch, name=self.name, daemon=True).start()
+        except (RuntimeError, OSError) as exc:
+            with self.lock:
+                if self.generation is ticket:
+                    self._starting = False
+            log_warning(f"{self.name} did not start: {exc}")
+
+    def take(self, *, generation=None, shutdown=False):
+        with self.lock:
+            if shutdown:
+                self.generation = object()
+                self._starting = False
+            elif generation is not None and generation is not self.generation:
+                return None
+            return self.held.pop() if self.held else None
 
 
 def read_json(path: str) -> dict:
@@ -284,8 +339,63 @@ def _binary_first(entries: list) -> list:
     return [entry for entry in entries if entry not in shadows] + shadows
 
 
+
+
+
+_ALLOWED_ENV_EXACT = frozenset({
+    "PATH", "PATHEXT", "HOME", "USER", "USERNAME", "LOGNAME", "SHELL", "TERM", "TZ",
+    "TMPDIR", "TMP", "TEMP",
+    "LANG", "LANGUAGE",
+    "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "OS",
+    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PUBLIC",
+    "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
+    "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432",
+    "PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432", "NUMBER_OF_PROCESSORS",
+    "COMPUTERNAME", "USERDOMAIN", "ALLUSERSPROFILE",
+    "ONEDRIVE", "ONEDRIVECOMMERCIAL", "ONEDRIVECONSUMER",
+    "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY",
+    "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+    "XDG_DATA_DIRS", "XDG_CONFIG_DIRS",
+    "FONTCONFIG_FILE", "FONTCONFIG_PATH",
+    "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH", "DYLD_FALLBACK_LIBRARY_PATH",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
+    "PYTHONPATH", "PYTHONHOME", "PYTHONIOENCODING", "PYTHONUTF8",
+    "PYTHONNOUSERSITE", "PYTHONDONTWRITEBYTECODE", "PYTHONHASHSEED", "PYTHONWARNINGS",
+    "VIRTUAL_ENV", "CONDA_PREFIX",
+    "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
+    "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
+    "MPLCONFIGDIR", "MPLBACKEND",
+    "OSGEO4W_ROOT", "GISBASE", "GISRC", "PDAL_DRIVER_PATH", "VSI_CACHE", "VSI_CACHE_SIZE",
+    "AI_AGENT_STATE_DIR", "AI_AGENT_CACHE_DIR", "AI_AGENT_MACHINE",
+    "AI_AGENT_MACHINE_PRESSURE", "AI_AGENT_LINK_KBPS",
+})
+_ALLOWED_ENV_PREFIXES = (
+    "QGIS_", "QT_", "GDAL_", "OGR_", "PROJ_", "GEOS_", "CPL_",
+    "LC_", "GRASS_", "SAGA_", "OTB_", "MESA_", "LIBGL_", "GALLIUM_",
+)
+_SECRET_ENV_RE = re.compile(
+    r"(?:SECRET|TOKEN|PASS(?:WORD|WD)?|KEY|CREDENTIAL|AUTH|USERPWD|BEARER|COOKIE|HEADER|"
+    r"PROXY|NETRC|"
+    r"DSN|DATABASE_URL|PGPASS|PRIVATE|SESSION|SIGNING|AWS|AZURE|GOOGLE)",
+    re.IGNORECASE,
+)
+
+
+def _minimal_environment(source=None) -> dict[str, str]:
+
+    raw = os.environ if source is None else source
+    env: dict[str, str] = {}
+    for key, value in raw.items():
+        upper = key.upper()
+        if upper in _ALLOWED_ENV_EXACT or (
+            upper.startswith(_ALLOWED_ENV_PREFIXES) and not _SECRET_ENV_RE.search(upper)
+        ):
+            env[key] = value
+    return env
+
+
 def _child_environment(python_executable: str, work_dir: str) -> dict[str, str]:
-    env = dict(os.environ)
+    env = _minimal_environment()
     env.update({
         "QT_QPA_PLATFORM": _QT_PLATFORM,
         "QGIS_CUSTOM_CONFIG_PATH": os.path.join(work_dir, "qgis-profile"),
@@ -413,7 +523,7 @@ def environment(python: str, work_dir: str) -> dict:
     if "qgis" in python.lower():
         environment = _child_environment(python, work_dir)
     else:
-        environment = dict(os.environ)
+        environment = _minimal_environment()
         environment["QT_QPA_PLATFORM"] = _QT_PLATFORM
         if IS_WINDOWS:
             _windows_child(environment)

@@ -202,6 +202,26 @@ def zone_from_args(args: dict) -> QgsGeometry | None:
     return None
 
 
+def _moves_back(box: QgsRectangle, crs, target) -> bool:
+
+
+    move = QgsCoordinateTransform(crs, target, QgsProject.instance())
+    back = QgsCoordinateTransform(target, crs, QgsProject.instance())
+    slack = max(box.width(), box.height()) * 1e-3
+    try:
+        wgs84 = QgsCoordinateReferenceSystem("EPSG:4326")
+        if QgsCoordinateTransform(crs, wgs84, QgsProject.instance()).transformBoundingBox(box).width() > 90:
+            return False
+        for x in (box.xMinimum(), box.xMaximum()):
+            for y in (box.yMinimum(), box.yMaximum()):
+                again = back.transform(move.transform(QgsPointXY(x, y)))
+                if not (abs(again.x() - x) <= slack and abs(again.y() - y) <= slack):
+                    return False
+    except Exception:  # noqa: BLE001
+        return False
+    return True
+
+
 def _to_canvas_crs(geom: QgsGeometry, crs) -> QgsGeometry | None:
 
     target = _canvas_crs()
@@ -214,8 +234,9 @@ def _to_canvas_crs(geom: QgsGeometry, crs) -> QgsGeometry | None:
 
 
 
+
         use = QgsRectangle(target.bounds())
-        if not use.isNull() and not use.isEmpty():
+        if not use.isNull() and not use.isEmpty() and not _moves_back(geom.boundingBox(), crs, target):
             wgs84 = QgsCoordinateReferenceSystem("EPSG:4326")
             use = QgsCoordinateTransform(wgs84, crs, QgsProject.instance()).transformBoundingBox(use)
             if not use.contains(moved.boundingBox()):

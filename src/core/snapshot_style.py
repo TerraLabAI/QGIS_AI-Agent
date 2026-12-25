@@ -115,6 +115,22 @@ def shutdown() -> None:
     _SESSION = uuid.uuid4().hex[:12]
 
 
+
+
+
+
+_HEAVY_SYMBOLS = 500
+
+
+def is_heavy_style(layer) -> bool:
+
+    from qgis.core import QgsRenderContext
+
+    renderer = layer.renderer() if hasattr(layer, "renderer") else None
+    return (hasattr(renderer, "symbols") and renderer.type() in ("categorizedSymbol", "RuleRenderer")
+            and len(renderer.symbols(QgsRenderContext())) > _HEAVY_SYMBOLS)
+
+
 def cached_style_digest(layer_id: str) -> str | None:
 
 
@@ -172,6 +188,10 @@ def _repainted(layer_id: str) -> None:
     mark = _silent_mark(layer)
     if _SILENT.get(layer_id, mark) != mark:
         _forget_style(layer_id)
+    elif is_heavy_style(layer):
+
+
+        _forget_style(layer_id)
     elif layer_id in _STYLE_CACHE:
 
 
@@ -200,7 +220,8 @@ def _watch(layer, layer_id: str) -> bool:
     signal = getattr(layer, "styleChanged", None)
     if signal is None or not hasattr(signal, "connect"):
         return False
-    forget = lambda *_args, lid=layer_id: _forget_style(lid)  # noqa: E731
+    def forget(*_args, lid: str = layer_id) -> None:
+        _forget_style(lid)
 
 
 
@@ -260,7 +281,17 @@ def held_style(layer) -> str | None:
     return f"{_SESSION}:{_STYLE_MOVES.get(layer_id, 0)}"
 
 
+def _heavy_token(layer, layer_id: str) -> str | None:
+
+
+
+    if not _watch(layer, layer_id):
+        return None
+    return f"{_SESSION}:{_STYLE_MOVES.get(layer_id, 0)}"
+
+
 def same_style(layer, then, now) -> bool:
+
 
 
     if not isinstance(then, (list, tuple)) or not isinstance(now, (list, tuple)):
@@ -269,7 +300,7 @@ def same_style(layer, then, now) -> bool:
         return then[0] is now[0] and then[1] == now[1]
     if then[0] == now[0]:
         return True
-    return then[1] is not None and _style_digest(layer) == then[1]
+    return then[1] is not None and not is_heavy_style(layer) and _style_digest(layer) == then[1]
 
 
 def _style_digest(layer) -> str | None:
@@ -285,6 +316,9 @@ def _style_digest(layer) -> str | None:
         layer_id = layer.id()
     except Exception:  # nosec B110
         return _read_style_digest(layer)
+    token = _heavy_token(layer, layer_id) if is_heavy_style(layer) else None
+    if token is not None:
+        return token
     _verify(layer, layer_id)
     if layer_id in _STYLE_WATCHED and layer_id in _STYLE_CACHE:
         return _STYLE_CACHE[layer_id]

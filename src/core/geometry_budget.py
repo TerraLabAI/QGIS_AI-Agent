@@ -31,10 +31,10 @@ def vertex_count(geom) -> int:
 class VertexBudget:
 
 
-    def __init__(self) -> None:
+    def __init__(self, seconds: float | None = None) -> None:
         self.per_geometry = int(limits.current("GEOMETRY_CHECK_MAX_VERTICES"))
         self.total = int(limits.current("GEOMETRY_CHECK_MAX_TOTAL_VERTICES"))
-        self.seconds = float(limits.current("GEOMETRY_CHECK_SECONDS"))
+        self.seconds = seconds or float(limits.current("GEOMETRY_CHECK_SECONDS"))
         self.deadline = time.monotonic() + self.seconds
         self.walked = 0
 

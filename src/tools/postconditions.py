@@ -44,16 +44,20 @@ from qgis.core import (
 )
 
 from ..core import ground, invariants, tuning
+from ..core.bounded_read import read_rows
 from ..core.feature_requests import feature_request
 from ..core.geometry_budget import VertexBudget
-from ..core.layer_order import extent_known, is_remote_vector, source_gone
+from ..core.layer_order import extent_known, slow_first_rows, source_gone
 from ._layers import _source_key, loaded_feature_count, resolve_layer
 from .processing_crs_checks import _TERRAIN_BY_CELL, is_metric
-from .processing_guards import _INPUT_KEYS
+
+
+_PRIMARY_INPUTS = ("INPUT", "INPUT_LAYER", "LAYER", "SOURCE", "INPUT_VECTOR")
 
 
 
 _GEOMETRY_SAMPLE = 1000
+_CONNECTION_WAIT_MS = 1000
 
 
 
@@ -193,7 +197,7 @@ def _layer_reading(path: str):
 
 def _input_layer(parameters: dict):
 
-    for key in _INPUT_KEYS:
+    for key in _PRIMARY_INPUTS:
         layer = _layer_of(parameters.get(key))
         if layer is not None:
             return layer
@@ -203,7 +207,7 @@ def _input_layer(parameters: dict):
 def _features_read(parameters: dict, layer) -> int | None:
 
 
-    for key in _INPUT_KEYS:
+    for key in _PRIMARY_INPUTS:
         value = parameters.get(key)
         if value is None:
             continue
@@ -788,7 +792,10 @@ def _from_wkb(wkb: bytes):
 
 
 def _request() -> QgsFeatureRequest:
-    return QgsFeatureRequest().setLimit(_GEOMETRY_SAMPLE).setNoAttributes()
+    request = QgsFeatureRequest().setLimit(_GEOMETRY_SAMPLE).setNoAttributes()
+
+    request.setTimeout(_CONNECTION_WAIT_MS)
+    return request
 
 
 def sampled_invalid_geometries(layer) -> dict | None:
@@ -802,12 +809,13 @@ def sampled_invalid_geometries(layer) -> dict | None:
 
 
 
-    if is_remote_vector(layer) or source_gone(layer):
+    if slow_first_rows(layer) or source_gone(layer):
         return None
-    try:
-        return _geometry_sample((feature.id(), feature.geometry()) for feature in layer.getFeatures(_request()))
-    except Exception:
-        return None
+    return read_rows(layer, _request(), _sample_of)
+
+
+def _sample_of(features) -> dict | None:
+    return _geometry_sample((feature.id(), feature.geometry()) for feature in features)
 
 
 def _geometry_sample(rows) -> dict | None:
@@ -876,14 +884,17 @@ def skipped_invalid_inputs(parameters: dict) -> list:
     for value in parameters.values():
         for one in value if isinstance(value, (list, tuple)) else (value,):
             layer = _layer_of(one)
-            if not isinstance(layer, QgsVectorLayer) or layer.id() in seen or is_remote_vector(layer):
+            if not isinstance(layer, QgsVectorLayer) or layer.id() in seen:
                 continue
             seen.add(layer.id())
-            request = _request()
-            if _selection_source(one) is not None:
-                request.setFilterFids(layer.selectedFeatureIds())
             try:
-                sample = _geometry_sample((f.id(), f.geometry()) for f in layer.getFeatures(request))
+                if slow_first_rows(layer) or source_gone(layer):
+                    continue
+
+
+                selected = _selection_source(one) is not None
+                sample = (_sample_of(layer.getSelectedFeatures(_request())) if selected
+                          else read_rows(layer, _request(), _sample_of))
             except Exception:  # noqa: BLE001
                 sample = None
             if sample and sample.get("invalid"):

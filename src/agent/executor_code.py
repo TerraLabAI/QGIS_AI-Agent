@@ -51,33 +51,32 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
-import time
 import uuid
 
 from qgis.PyQt.QtCore import QCoreApplication
 
 from ..core import code_effects as ce
-from ..core import datum_choice, security, tuning
+from ..core import security, tuning
 from ..core.context import _made_here
-from ..core.host_platform import resolved, retry_file_op
+from ..core.host_platform import is_remote_path, is_remote_target, resolved, retry_file_op
 from ..core.layer_release import remove_layers
 from ..core.logger import log, log_warning
 from ..core.plan import org_confirms_every_snippet
 from ..core.protocol import Approval, Decision, Mode
 from ..core.serialization import error_details
-from ..core.snapshot import INLINE_BACKUP_BYTES, RunSnapshot, unsaved_edit_layers
+from ..core.snapshot import INLINE_BACKUP_BYTES
 from ..core.snapshot_files import _backup_size, _copy_files, _sidecars
-from ..core.snapshot_in_place import last_refusal, put_back_in_place
 from ..core.tool_registry import coded_fact
-from ..tools import code_runtime, isolated_code
+from ..tools import code_analysis, code_runtime
 from ..tools.code_guard_runtime import DENIED_NAMES, build_safe_builtins
 from ..tools.code_namespace import PRELUDE, console_names
 from ..tools.code_owners import HELPER
 from ..tools.code_tripwire import is_own, server_target
 from ..tools.guards import file_part
 from ..tools.layer_files import same_file
+from . import chat_yes
+from .chat_yes import CODE_TOOL
 
-CODE_TOOL = "execute_code"
 
 FILE_WRITES_GRANT = "execute_code:file_writes"
 
@@ -90,8 +89,6 @@ FILE_WRITES_GRANT = "execute_code:file_writes"
 
 NO_CARD_BUDGET_S = 60.0
 CARD_BUDGET_S = 120.0
-
-CODE_POINT_SLOW_S = 5.0
 
 
 
@@ -210,6 +207,13 @@ class _ExecutorCode:
         user_layer = self._user_layer_test(run_id)
         own_files = self._own_files_of(run_id)
         servers: list = []
+        ran_tools: list = []
+
+        def tool_class(name: str) -> str | None:
+            cls = self._code_tool_class(name)
+            if cls != ce.R:
+                ran_tools.append(name)
+            return cls
 
         def commit_class(strings: list, deletes: bool = False) -> tuple[str, str]:
             cls, reason, server = self._commit_class(strings, deletes, own_files)
@@ -221,9 +225,10 @@ class _ExecutorCode:
         except Exception as exc:  # noqa: BLE001
             log_warning(f"execute_code kept names not read: {exc}")
             kept = None
-        verdict = ce.classify(code, tool_class=self._code_tool_class, commit_class=commit_class,
-                              user_layer=user_layer, own_names=self._own_kept_names(kept, user_layer),
-                              kept_libraries=self._kept_library_names(kept or {}), kept_names=kept)
+        verdict = code_analysis.analyze(code).effects(
+            tool_class=tool_class, commit_class=commit_class, user_layer=user_layer,
+            own_names=self._own_kept_names(kept, user_layer), kept_libraries=self._kept_library_names(kept or {}),
+            kept_names=kept)
         cls = verdict.cls
         declared = _declared(call)
         if cls == ce.ASK and declared is not None:
@@ -247,9 +252,11 @@ class _ExecutorCode:
                 not verdict.unprovable and ce.RANK[verdict.floor] <= ce.RANK[ce.FP]) else ce.FW
             if remembered:
                 granted = ce.higher(granted, remembered)
-        call["code_plan"] = {"cls": cls, "granted": granted,
+        call["code_plan"] = {"cls": cls, "granted": granted, "own_card": _fingerprint(code) in self._code_own_card,
                              "reasons": reasons, "user": verdict.user, "drops_user": verdict.drops_user,
                              "door": verdict.unprovable,
+
+                             "unread": verdict.cls == ce.ASK, "removes": verdict.removes or bool(ran_tools),
                              "layers": None if verdict.layers is None else sorted(verdict.layers)}
         if servers:
 
@@ -291,19 +298,34 @@ class _ExecutorCode:
         from qgis.core import QgsMapLayer
         from qgis.PyQt.QtCore import QObject
 
+        checked = {}
+
         def no_user_layer(value, depth: int = 0) -> bool:
             if isinstance(value, QgsMapLayer):
+                key = id(value)
+                known = checked.get(key)
+                if known is not None and known[0] is value:
+                    return known[1]
                 try:
-                    return not user_layer(value.id())
+                    own = not user_layer(value.id())
                 except Exception:  # noqa: BLE001
                     return False
+                checked[key] = (value, own)
+                return own
             if isinstance(value, QObject) or depth > 2:
                 return False
-            if isinstance(value, dict):
-                return all(no_user_layer(v, depth + 1) for v in value.values())
-            if isinstance(value, (list, tuple, set, frozenset)):
-                return all(no_user_layer(v, depth + 1) for v in value)
-            return True
+            if not isinstance(value, (dict, list, tuple, set, frozenset)):
+                return True
+
+            key = (id(value), depth)
+            known = checked.get(key)
+            if known is not None and known[0] is value:
+                return known[1]
+            items = value.values() if isinstance(value, dict) else value
+            own = all(no_user_layer(v, depth + 1) for v in items)
+            if type(value) is list or type(value) is tuple or type(value) is dict:
+                checked[key] = (value, own)
+            return own
 
         return {name for name, value in (kept or {}).items() if no_user_layer(value)}
 
@@ -348,17 +370,17 @@ class _ExecutorCode:
 
 
 
-        code = str((call.get("args") or {}).get("code") or "")
+        analysis = code_analysis.analyze(str((call.get("args") or {}).get("code") or ""))
         try:
-            compile(code, "<snippet>", "exec")
-        except SyntaxError as exc:
+            exc = analysis.compile_error
+        except (ValueError, RecursionError, MemoryError):
+            return False
+        if exc is not None:
             self._fail(call, "INVALID_ARGS", f"execute_code raised SyntaxError: {exc.msg} (line {exc.lineno})", "",
                        details=error_details({"hint": "code_syntax_error", "line": exc.lineno, "executed": False}))
             return True
-        except (ValueError, RecursionError, MemoryError):
-            return False
         try:
-            missing = ce.undefined_name(code, self._snippet_names(call))
+            missing = analysis.undefined_name(self._snippet_names(call))
         except Exception as exc:  # noqa: BLE001
             log_warning(f"execute_code name check failed: {exc}")
             return False
@@ -481,12 +503,20 @@ class _ExecutorCode:
 
 
 
+
         plan = call.get("code_plan") or {}
         return (plan.get("cls") != ce.D and not plan.get("door") and not plan.get("drops_user")
                 and not org_confirms_every_snippet())
 
+    def _code_card_covers(self, call: dict, approval: str, danger: str) -> bool:
+
+
+
+
+        return self._code_grantable(call) and not self._asks(approval, danger)
+
     def _code_granted_for_answer(self, call: dict) -> bool:
-        granted = self._run_code_granted.get(str(call.get("run_id") or ""))
+        granted = self._answers.code_class(str(call.get("run_id") or ""))
         cls = (call.get("code_plan") or {}).get("cls", ce.ASK)
         return bool(granted) and self._code_grantable(call) and ce.RANK[cls] <= ce.RANK[granted]
 
@@ -494,7 +524,7 @@ class _ExecutorCode:
 
         plan = call.get("code_plan") or {}
         return bool(plan.get("cls") == ce.FW and not org_confirms_every_snippet()
-                    and self._settings.is_allowed(self._project_path(), FILE_WRITES_GRANT))
+                    and self._answers.project_allows(self._project_path(), FILE_WRITES_GRANT))
 
 
     def _code_context(self, call: dict):
@@ -509,16 +539,31 @@ class _ExecutorCode:
                 card_allowed=bool(call.get("card_allowed"))))
         plan = call.get("code_plan") or {}
         granted = plan.get("granted", ce.D)
-        carded = bool(call.get("carded")) or plan.get("cls", ce.ASK) == ce.ASK
+        carded = bool(call.get("carded") or call.get("chat_yes")) or plan.get("cls", ce.ASK) == ce.ASK
         return code_runtime.calling(code_runtime.CallContext(
             granted=granted, server_ok=plan.get("server_ok") or False,
             chat=self._threads.get(run_id, "") or run_id, own_files=self._own_files_of(run_id),
             timeout_s=(tuning.ceiling("execute_code_card_budget_s", CARD_BUDGET_S, 30.0) if carded
                        else tuning.ceiling("execute_code_no_card_budget_s", NO_CARD_BUDGET_S, 20.0)),
             registry=self._registry, run_id=run_id, stop=lambda: self.stop_requested.emit(run_id),
-            before_in_qgis=lambda: self._code_point_now(call),
+            before_in_qgis=lambda: self._code_mark_start(call),
             keep_project_file=lambda path: self._code_keep_project_file(run_id, path),
-            keep_file=lambda path: self._code_keep_file(call, path)))
+            keep_file=lambda path: self._code_keep_file(call, path),
+            keep_layer=(lambda path, layer_id: self._code_keep_layer(call, path, layer_id))
+            if call.get("chat_yes") else None))
+
+    def _code_keep_layer(self, call: dict, path: str, layer_id: str) -> bool:
+
+
+
+        snapshot = self._snapshots.get(str(call.get("run_id") or ""))
+        if snapshot is None or not snapshot.captured or layer_id in (call.get("code_editing_before") or ()):
+            return False
+        if not snapshot.holds_layer_file(os.path.abspath(path)):
+            return False
+
+        call["chat_saved"] = True
+        return True
 
     def _code_keep_file(self, call: dict, path) -> bool:
 
@@ -529,19 +574,23 @@ class _ExecutorCode:
 
 
 
-        if org_confirms_every_snippet() or self._approval_now() == Approval.CAREFUL:
+
+        if org_confirms_every_snippet() or (self._approval_now() == Approval.CAREFUL and not call.get("chat_yes")):
             return False
         snapshot = self._snapshots.get(str(call.get("run_id") or ""))
         if snapshot is None or not snapshot.captured:
             return False
         try:
-            full = resolved(os.path.abspath(os.fsdecode(path).split("|", 1)[0].strip()))
+            target = os.fsdecode(path).split("|", 1)[0].strip()
+            if is_remote_target(target):
+                return False
+            full = resolved(os.path.abspath(target))
         except (TypeError, ValueError):
             return False
         starts = call.setdefault("code_files_at_start", {})
         if full in starts:
             return True
-        if full.startswith(("\\\\", "//")):
+        if is_remote_path(full):
 
             return False
         if (os.path.splitext(full)[1].lower() in (".qgs", ".qgz") or not os.path.isfile(full)
@@ -603,200 +652,59 @@ class _ExecutorCode:
 
         call["code_editing_before"] = _editing_layer_ids()
 
-    def _code_restore_point(self, call: dict, fresh: bool) -> bool:
+    def _code_restore_point(self, call: dict) -> bool:
 
 
 
-        call.pop("code_point_due", None)
-        call.pop("code_isolated", None)
+
+
+
         plan = call.get("code_plan") or {}
         if ce.RANK[plan.get("granted", ce.D)] < ce.RANK[ce.P]:
             return True
-        run_id = str(call.get("run_id") or "")
-        if fresh:
-
-            snapshot = self._snapshots.get(run_id)
-            if snapshot is not None and snapshot.captured:
-                call["code_point"] = (snapshot, False)
-                return True
+        snapshot = self._snapshots.get(str(call.get("run_id") or ""))
+        if snapshot is None or not snapshot.captured or not snapshot.copy_on_disk():
 
             return bool(call.get("carded"))
-        if self._code_runs_isolated(call):
-
-
-
-            call["code_point_due"] = True
-            return True
-        return self._code_take_point(call)
-
-    def _code_runs_isolated(self, call: dict) -> bool:
-
-
-        try:
-            isolated = bool(isolated_code.runs_isolated(call.get("args") or {}))
-        except Exception as exc:  # noqa: BLE001
-            log_warning(f"execute_code isolation check before its restore point failed: {exc}")
-            isolated = False
-        call["code_isolated"] = isolated
-        return isolated
-
-    def _code_point_now(self, call: dict) -> bool:
-
-
-        if not call.pop("code_point_due", False):
-            return True
-        return self._code_take_point(call)
-
-    def _code_take_point(self, call: dict) -> bool:
-        plan = call.get("code_plan") or {}
-        run_id = str(call.get("run_id") or "")
-        if self._run_capture_s.get(run_id, 0.0) >= tuning.ceiling("execute_code_point_slow_s", CODE_POINT_SLOW_S, 1.0):
-
-
-            from qgis.core import QgsProject
-
-            call["code_layers_before"] = set(QgsProject.instance().mapLayers())
-            return True
-        snapshot = RunSnapshot(f"{run_id or 'run'}-code")
-        started = time.monotonic()
-        try:
-            ok = snapshot.capture(layer_ids=self._code_point_layers(run_id, plan.get("layers")),
-                                  reuse=True, remember=False)
-        except Exception as exc:  # noqa: BLE001
-            log_warning(f"Restore point before execute_code failed: {exc}")
-            ok = False
-        self._note_capture(run_id, time.monotonic() - started)
-        if not ok:
-            return bool(call.get("carded"))
-        call["code_point"] = (snapshot, True)
         return True
 
-    def _note_capture(self, run_id: str, seconds: float) -> None:
-        self._run_capture_s[run_id] = max(self._run_capture_s.get(run_id, 0.0), seconds)
-
-    def _code_point_layers(self, run_id: str, named) -> list | None:
+    @staticmethod
+    def _code_mark_start(call: dict) -> None:
 
 
-
-
-        before = getattr(self._snapshots.get(run_id), "layer_ids", None)
-        if named is None or not before:
-            return None
         from qgis.core import QgsProject
 
-        project = QgsProject.instance()
-        ids = set()
-        for text in named:
-            found = project.mapLayer(text)
-            for layer in [found] if found is not None else project.mapLayersByName(text):
-                if layer.id() in before:
-                    ids.add(layer.id())
-        return sorted(ids)
+        call["code_layers_before"] = set(QgsProject.instance().mapLayers())
 
     @staticmethod
-    def _unsaved_edits() -> list:
+    def _code_undo_new(call: dict) -> None:
 
 
-
-
-
-
-
-
-        return [layer.name() for layer in unsaved_edit_layers()]
-
-    def _code_roll_back(self, call: dict) -> str:
-
-
-        point = call.pop("code_point", None)
-        if point is None:
-            self._code_undo_without_point(call)
-            return ""
-        snapshot, own = point
-
-
-
-        before = call.pop("code_editing_before", None)
-        opened = before is None or bool(_editing_layer_ids() - before)
-        if before is not None:
-            _discard_new_edit_sessions(before)
-        held = self._unsaved_edits()
-        if held:
-            log_warning("execute_code not rolled back: unsaved edits on " + ", ".join(held[:4]))
-            if own:
-                snapshot.discard()
-            return tr("ran with unsaved edits open on {layers}, so nothing was put back").format(
-                layers=", ".join(held[:3]))
-        if not opened and snapshot.unchanged_since_capture():
-
-            log("execute_code stopped before it changed anything, the project is kept as it is")
-            if own:
-                snapshot.discard()
-            return ""
-        tool_call_id = str(call.get("tool_call_id"))
-
-
-
-        self._inflight[tool_call_id] = (str(call.get("run_id") or ""), CODE_TOOL, time.monotonic(), False)
-        failed = None
-        try:
-
-
-
-            with datum_choice.held(choose=False):
-                outcome = put_back_in_place(snapshot)
-                if outcome is None:
-                    _report_whole_restore(str(call.get("run_id") or ""))
-
-                    with self.history.restoring_whole():
-                        outcome = snapshot.restore()
-
-            if isinstance(outcome, dict) and outcome.get("ok") is False:
-                failed = str(outcome.get("message") or "the restore was refused")
-            else:
-                log(f"execute_code rolled back: {outcome.get('message', '') if isinstance(outcome, dict) else ''}")
-        except Exception as exc:  # noqa: BLE001
-            failed = str(exc)
-        finally:
-            self._inflight.pop(tool_call_id, None)
-            self.history.project_restored()
-        if own:
-            snapshot.discard()
-        if failed is None:
-            return ""
-        log_warning(f"execute_code not rolled back: {failed}")
-        return tr("could not be put back, so what it changed is still in the project")
-
-    @staticmethod
-    def _code_undo_without_point(call: dict) -> None:
-
-
-        layers_before = call.pop("code_layers_before", None)
-        if layers_before is None:
-            return
         editing_before = call.pop("code_editing_before", None)
         if editing_before is not None:
             _discard_new_edit_sessions(editing_before)
+        layers_before = call.pop("code_layers_before", None)
+        if layers_before is None:
+            return
         from qgis.core import QgsProject
 
         remove_layers([lid for lid in QgsProject.instance().mapLayers() if lid not in layers_before])
-
-    def _code_release(self, call: dict) -> None:
-        point = call.pop("code_point", None)
-        if point is not None and point[1]:
-            point[0].discard()
 
     def _code_no_point(self, call: dict) -> None:
 
         if self._code_refused_before_card(call):
             return
         plan = call.get("code_plan") or {}
+        plan["own_card"] = True
+        self._drop_chat_yes(call)
         plan["reasons"] = list(plan.get("reasons") or []) + [
             tr("could not be saved first, so Undo could not take it back")]
-        self._code_card(call)
+
+        self._code_card(call, covers=False)
 
 
     def _code_tripped(self, call: dict, result: dict) -> None:
+
 
         tool_call_id = str(call.get("tool_call_id"))
         need = result.get("needs_permission") or {}
@@ -805,16 +713,26 @@ class _ExecutorCode:
         plan = call.setdefault("code_plan", {"reasons": []})
         code = str((call.get("args") or {}).get("code") or "")
         self._code_escalated[_fingerprint(code)] = cls
-        not_put_back = ""
-        if result.get("isolated"):
 
-            self._code_release(call)
-        else:
-            not_put_back = self._code_roll_back(call)
+        ran_under, saved = plan.get("granted", ce.D), call.pop("chat_saved", False)
+        on_chat_yes = self._drop_chat_yes(call)
+        if on_chat_yes:
+            self._code_own_card.add(_fingerprint(code))
+        plan["own_card"] = on_chat_yes or not need.get("layer_edit")
+        left = {}
+        if not result.get("isolated"):
+
+            put_back = set((call.get("code_files_at_start") or {}).keys())
+            self._code_undo_new(call)
             self._code_put_files_back(call)
+            left = _code_left(result, put_back)
+            if not left and (saved or ce.RANK.get(ran_under, 0) >= ce.RANK[ce.FW]):
+
+
+                left = {"execution_state": "unknown"}
         self._executing.discard(tool_call_id)
         reasons = [reason] if reason else list(plan.get("reasons") or [])
-        plan.update({"cls": cls, "granted": cls, "reasons": reasons + ([not_put_back] if not_put_back else [])})
+        plan.update({"cls": cls, "granted": cls, "reasons": reasons})
         if need.get("server"):
 
 
@@ -828,21 +746,39 @@ class _ExecutorCode:
         if mode == Mode.ASK:
             self._fail(call, "READ_ONLY_MODE",
                        tr("Question mode is read only: the snippet {what}.").format(what=reason),
-                       "", details=error_details(coded_fact(hint="question_mode_read_only", reason=reason)))
+                       "", details=error_details({**coded_fact(hint="question_mode_read_only", reason=reason),
+                                                  **left}))
+            return
+        if left:
+            if on_chat_yes:
+
+                self._answers.forget_chat(CODE_TOOL)
+
+
+            self._fail(call, "NEEDS_PERMISSION",
+                       f"The snippet {reason}, which needs the user's permission. It stopped there, and what it "
+                       "had already changed stays in the project (changed); the run's Undo takes it back. A "
+                       "snippet that does this again is checked for that permission before it runs.",
+                       "", details=error_details(left))
             return
         approval = self._approval_now()
         if (not plan.get("server") and not self._code_always(call, False, approval)
                 and not self._asks(approval, call["danger"])):
             self._execute(call)
             return
+        call["chat_key"] = "" if plan.get("server") else chat_yes.chat_key(call, call["danger"], True)
+        if self._answered_for_chat(call, call["danger"], approval):
+            return
         self._code_card(call)
 
-    def _code_card(self, call: dict) -> None:
+    def _code_card(self, call: dict, covers: bool = True) -> None:
         tool_call_id, run_id = str(call.get("tool_call_id")), str(call.get("run_id") or "")
         plan = call.get("code_plan") or {}
         reasons = plan.get("reasons") or []
         call["always"] = True
-        call["per_answer"] = self._code_grantable(call) and not plan.get("server")
+        danger = str(call.get("danger") or "")
+        call["per_answer"] = (covers and not plan.get("server")
+                              and self._code_card_covers(call, self._approval_now(), danger))
         if reasons:
             call["sentence"] = tr("Run Python code ({what}).").format(what=_card_words(reasons))
         self._executing.discard(tool_call_id)
@@ -851,7 +787,9 @@ class _ExecutorCode:
         self.permission_needed.emit(tool_call_id, run_id, str(call.get("sentence") or tr("Run Python code")),
                                     call.get("args") or {})
 
-    def _code_decided(self, call: dict) -> None:
+    def _code_decided(self, call: dict, keep: bool = True) -> None:
+
+
 
 
         call["carded"] = True
@@ -860,21 +798,18 @@ class _ExecutorCode:
 
             plan["server_ok"] = list(plan.get("server_targets") or ()) or True
         run_id = str(call.get("run_id") or "")
-        if run_id and self._code_grantable(call):
-            cls = (call.get("code_plan") or {}).get("cls", ce.ASK)
-            self._run_code_granted[run_id] = ce.higher(self._run_code_granted.get(run_id, ce.R), cls)
+        if keep and run_id and self._code_grantable(call):
+            self._answers.allow_code(run_id, (call.get("code_plan") or {}).get("cls", ce.ASK))
 
 
-def _report_whole_restore(run_id: str) -> None:
+def _code_left(result: dict, put_back: set) -> dict:
 
 
-
-
-
-    try:
-        from ..core.telemetry_errors import track_plugin_error
-
-        track_plugin_error("code_roll_back", "whole_restore_fallback", run_id=run_id,
-                           reason=last_refusal() or "unknown")
-    except Exception:  # nosec B110
-        pass
+    changed = {k: v for k, v in (result.get("changed") or {}).items() if k != "added"}
+    files = [path for path in (result.get("files_written") or []) if resolved(str(path)) not in put_back]
+    left = {}
+    if changed:
+        left["changed"] = changed
+    if files:
+        left["files_written"] = files
+    return left

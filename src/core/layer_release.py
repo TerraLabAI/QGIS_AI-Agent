@@ -15,21 +15,22 @@ import time
 import uuid
 
 from qgis.core import (
-    QgsApplication,
     QgsLayerTree,
     QgsMapLayer,
     QgsProcessingUtils,
     QgsProject,
     QgsProperty,
     QgsTask,
-    QgsTaskManager,
 )
+from qgis.PyQt.QtCore import QTimer
 
 from . import background
-from .host_platform import IS_WINDOWS, release_pooled_handles, remove_quietly, remove_tree
+from .host_platform import IS_WINDOWS, is_remote_path, release_pooled_handles, remove_quietly, remove_tree, resolved
 from .logger import log_warning
 from .policy import AGENT_TMP_DIR
+from .processing_inputs import parameter_sources
 from .qt_compat import disconnect_quietly, enum_member, qt_deleted
+from .task_start import add_task, start_after
 
 PROCESSING_TASKS: dict[str, dict] = {}
 
@@ -40,10 +41,12 @@ def sweep_consumed_tasks():
 
 
 
+
     now = time.time()
     stale = [
         tid for tid, e in PROCESSING_TASKS.items()
-        if e.get("_consumed") and (now - e.get("_consumed_at", now)) > 600 and not e.get("held_layers")
+        if e.get("_consumed") and (now - e.get("_consumed_at", now)) > 600
+        and not e.get("held_layers") and not e.get("writes")
     ]
     for tid in stale:
         PROCESSING_TASKS.pop(tid, None)
@@ -84,11 +87,93 @@ def register_task(task, label: str, connect=None, after=None) -> tuple:
         pass
     if connect is not None:
         connect(task_id, entry)
-    if after is not None:
-        QgsApplication.taskManager().addTask(QgsTaskManager.TaskDefinition(task, [after]))
+    if after is None:
+        submit_registered(task_id, task)
     else:
-        QgsApplication.taskManager().addTask(task)
+        start_after(after, task, lambda: submit_registered(task_id, task))
     return task_id, entry
+
+
+def in_turn(task_id: str, start) -> bool:
+
+
+
+
+
+
+
+
+    entry = PROCESSING_TASKS[task_id]
+    if not _writes_under_way(entry):
+        _begin(task_id, start)
+        return False
+    entry["in_turn"] = (start, entry.get("task"), entry.get("destination_paths"))
+    entry.update(task=entry.get("task") or start, between_tasks=True, destination_paths=[])
+    return True
+
+
+def writes_under_way(files) -> frozenset:
+
+    return files & frozenset().union(*(entry.get("writes") or () for entry in PROCESSING_TASKS.values()))
+
+
+def _writes_under_way(entry: dict) -> bool:
+    for other in PROCESSING_TASKS.values():
+        if other is entry:
+            return False
+        if entry["writes"] & other.get("writes", frozenset()):
+            return True
+    return False
+
+
+def _begin(task_id: str, start) -> None:
+    try:
+        start()
+    except Exception as exc:  # noqa: BLE001
+        on_proc_terminated(task_id, error=f"Processing could not start: {exc}")
+
+
+def _next_turns() -> None:
+
+    for task_id, entry in list(PROCESSING_TASKS.items()):
+        if entry.get("writes") and _ended_unsaid(entry):
+            on_proc_terminated(task_id)
+    for task_id, entry in list(PROCESSING_TASKS.items()):
+        if "in_turn" not in entry or PROCESSING_TASKS.get(task_id) is not entry:
+            continue
+        stopped = entry.get("status") != "running"
+        if not stopped and _writes_under_way(entry):
+            continue
+        start, task, destinations = entry.pop("in_turn")
+        entry.pop("between_tasks", None)
+        if stopped:
+            on_proc_terminated(task_id)
+            continue
+        entry.update(task=task, destination_paths=destinations)
+        _begin(task_id, start)
+
+
+def _ended_unsaid(entry: dict) -> bool:
+
+    task = entry.get("task")
+    if task is None or entry.get("between_tasks"):
+        return False
+    terminated = enum_member(QgsTask, "TaskStatus", "Terminated", None)
+    try:
+        return task.status() == terminated and not task.isActive()
+    except (AttributeError, RuntimeError):
+        return True
+
+
+def submit_registered(task_id: str, task) -> None:
+
+    try:
+        queued = add_task(task)
+    except (RuntimeError, TypeError) as exc:
+        on_proc_terminated(task_id, error=f"QGIS could not queue the task: {exc}")
+    else:
+        if queued == 0:
+            on_proc_terminated(task_id, error="QGIS could not queue the task.")
 
 
 def adopt_running_call(task, label: str) -> tuple:
@@ -157,9 +242,9 @@ def cleanup_canceled_destination(entry: dict) -> None:
     if not isinstance(folder, str) or not folder:
         return
     try:
-        real = os.path.realpath(folder)
+        real = resolved(folder)
 
-        if (os.path.dirname(real) == os.path.realpath(AGENT_TMP_DIR)
+        if (os.path.dirname(real) == resolved(AGENT_TMP_DIR)
                 and os.path.basename(real).startswith("processing-") and os.path.isdir(real)):
             if remove_tree(real):
                 log_warning(f"Partial temporary output {folder} not fully removed after cancel.")
@@ -173,14 +258,19 @@ def canceled_output(path: str) -> bool:
 
 
 
+    if not PROCESSING_TASKS:
+        return False
+
     def key(value: str) -> str:
-        return os.path.normcase(os.path.realpath(value))
+        return os.path.normcase(os.path.normpath(value) if is_remote_path(value) else resolved(value))
 
     try:
-        wanted = key(path)
+        wanted = None
         for entry in list(PROCESSING_TASKS.values()):
             if entry.get("status") != "canceled":
                 continue
+            if wanted is None:
+                wanted = key(path)
             if any(key(other) == wanted for other in entry.get("destination_paths") or ()):
                 return True
             folder = entry.get("temporary_dir")
@@ -191,7 +281,7 @@ def canceled_output(path: str) -> bool:
     return False
 
 
-def on_proc_terminated(task_id: str):
+def on_proc_terminated(task_id: str, *, error: str = ""):
 
 
 
@@ -216,7 +306,9 @@ def on_proc_terminated(task_id: str):
     feedback = entry.get("feedback")
     captured = "; ".join(getattr(feedback, "errors", [])[-5:]) if feedback else ""
     entry["status"] = "error"
-    if captured:
+    if error:
+        entry["error"] = error
+    elif captured:
         entry["error"] = f"The algorithm stopped before it produced anything: {captured}"
     else:
         entry["error"] = "The algorithm stopped before it produced anything."
@@ -253,15 +345,10 @@ def sync_with_qgis(task_id: str) -> None:
 
         entry["sequence"].advance()
         return
-    task = entry.get("task")
-    if task is None:
+    if "in_turn" in entry:
+        _next_turns()
         return
-    terminated = enum_member(QgsTask, "TaskStatus", "Terminated", None)
-    try:
-        over = task.status() == terminated and not task.isActive()
-    except (AttributeError, RuntimeError):
-        over = True
-    if over:
+    if _ended_unsaid(entry):
         on_proc_terminated(task_id)
 
 
@@ -313,9 +400,7 @@ def remove_layers(layers) -> list:
                 if held is None:
                     continue
                 taken = True
-                for entry in readers:
-                    if not any(other is held for other in entry.get("held_layers") or ()):
-                        entry.setdefault("held_layers", []).append(held)
+                _hold(held, readers)
         except Exception as exc:  # noqa: BLE001
             log_warning(f"A layer was not removed from the project: {exc}")
             continue
@@ -364,6 +449,9 @@ def _unhook_layouts(project, layer) -> None:
             if atlas is not None and atlas.coverageLayer() is layer:
                 atlas.setEnabled(False)
                 atlas.setCoverageLayer(None)
+            for table in layout.multiFrames():
+                if type(table).__name__ == "QgsLayoutItemAttributeTable" and table.vectorLayer() is layer:
+                    table.setVectorLayer(None)
             for item in layout.items():
                 if type(item).__name__ != "QgsLayoutItemElevationProfile":
                     continue
@@ -373,6 +461,15 @@ def _unhook_layouts(project, layer) -> None:
                     item.setLayers(kept)
         except Exception as exc:  # noqa: BLE001
             log_warning(f"A layout kept a reference to a removed layer: {exc}")
+
+
+def _hold(layer, readers) -> None:
+
+
+    for entry in readers:
+        if not any(held is layer for held in entry.get("held_layers") or ()):
+            layer._terralab_readers = getattr(layer, "_terralab_readers", 0) + 1
+            entry.setdefault("held_layers", []).append(layer)
 
 
 def hold_on_removal(removed) -> None:
@@ -392,9 +489,7 @@ def hold_on_removal(removed) -> None:
             if not readers:
                 continue
             layer.setParent(None)
-            for entry in readers:
-                if not any(held is layer for held in entry.get("held_layers") or ()):
-                    entry.setdefault("held_layers", []).append(layer)
+            _hold(layer, readers)
         except Exception as exc:  # noqa: BLE001
             log_warning(f"A removed layer was not kept for its task: {exc}")
 
@@ -414,7 +509,9 @@ def watch_removals() -> None:
 def unwatch_if_idle() -> None:
 
     global _WATCHING
-    if not _WATCHING or any(entry.get("task") is not None for entry in PROCESSING_TASKS.values()):
+    if not _WATCHING or any(entry.get("parameters") for entry in CANCELED_AT_UNLOAD.values()):
+        return
+    if any(entry.get("task") is not None for entry in PROCESSING_TASKS.values()):
         return
     disconnect_quietly(QgsProject.instance(), "layersWillBeRemoved", hold_on_removal)
     _WATCHING = False
@@ -442,6 +539,7 @@ def readers_of(layer) -> list:
 
     runs = [entry for entry in PROCESSING_TASKS.values()
             if entry.get("task") is not None and entry.get("parameters") and not entry.get("separate_qgis")]
+    runs.extend(entry for entry in CANCELED_AT_UNLOAD.values() if entry.get("parameters"))
     if not runs:
         return []
     names = {layer.id(), layer.name()}
@@ -456,9 +554,7 @@ def readers_of(layer) -> list:
         return isinstance(value, str) and bool(value) and (
             value in names or QgsProcessingUtils.normalizeLayerSource(value) == source)
 
-    return [entry for entry in runs
-            if any(names_it(item) for value in entry["parameters"].values()
-                   for item in (value if isinstance(value, (list, tuple)) else [value]))]
+    return [entry for entry in runs if any(names_it(item) for item in parameter_sources(entry["parameters"]))]
 
 
 def release_held(entry: dict) -> None:
@@ -466,11 +562,14 @@ def release_held(entry: dict) -> None:
 
 
     for layer in entry.pop("held_layers", None) or ():
-        holders = list(PROCESSING_TASKS.values()) + list(CANCELED_AT_UNLOAD.values())
-        if any(other is layer for holder in holders for other in holder.get("held_layers") or ()):
-            continue
         try:
-            if not qt_deleted(layer) and QgsProject.instance().mapLayer(layer.id()) is not layer:
+            if qt_deleted(layer):
+                continue
+            layer._terralab_readers -= 1
+            if layer._terralab_readers:
+                continue
+            del layer._terralab_readers
+            if QgsProject.instance().mapLayer(layer.id()) is not layer:
                 background.delete_here(layer)
         except Exception as exc:  # noqa: BLE001
             log_warning(f"A removed layer was not deleted after its task: {exc}")
@@ -483,6 +582,12 @@ def let_go(entry: dict) -> None:
         entry.pop(heavy, None)
     release_held(entry)
     unwatch_if_idle()
+    if entry.pop("writes", None):
+        QTimer.singleShot(0, _next_turns)
+    settled = entry.pop("when_settled", None)
+    if settled is not None:
+
+        QTimer.singleShot(0, settled)
 
 
 _CLEARING = False
@@ -521,7 +626,8 @@ def _release_leaving(removed) -> None:
             path = (layer.source() or "").split("|", 1)[0]
             key = os.path.normcase(os.path.normpath(path)) if path else ""
             if (not key or key in done or path.startswith(("\\\\", "//", "/vsi")) or "://" in path
-                    or not os.path.isabs(path) or layer.isEditable() or readers_of(layer)):
+                    or not os.path.isabs(path) or not os.path.exists(path)
+                    or layer.isEditable() or readers_of(layer)):
                 continue
             done.add(key)
             release_pooled_handles(layer)

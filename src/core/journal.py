@@ -21,11 +21,13 @@ from __future__ import annotations
 
 import os
 import time
+from itertools import islice
 
 from qgis.core import QgsVectorLayer
 
 from . import tuning
-from .snapshot import _keeps_count, _sidecars, _stamp, source_path
+from .context_layers import count_is_cheap
+from .snapshot import _sidecars, _stamp, source_path
 from .snapshot_files import _Listing, _listing, _name_key
 
 
@@ -76,7 +78,7 @@ class _Disk:
 
 
 
-    def __init__(self, paths, stamps: bool = True):
+    def __init__(self, paths):
 
         self._files: dict[str, list[str] | None] = {}
         self._stamps: dict[str, tuple | None] = {}
@@ -99,8 +101,6 @@ class _Disk:
                 self._files[path] = _sidecars(path, names)
             else:
                 self._files[path] = None
-        if not stamps:
-            return
         wanted = list(dict.fromkeys(name for group in self._files.values() for name in group or ()))
         if len(wanted) <= _STAT_ALONE:
             stamps = [_stamp(name) for name in wanted]
@@ -121,12 +121,10 @@ class _Disk:
         return [list(stamp) if stamp else None for stamp in stamps] if any(stamps) else None
 
 
-def _paths(layers, files: bool) -> dict:
+def _paths(layers) -> dict:
 
 
     paths = {}
-    if not files:
-        return paths
     for lid, layer in layers:
         try:
             paths[lid] = source_path(layer)
@@ -135,8 +133,7 @@ def _paths(layers, files: bool) -> dict:
     return paths
 
 
-def layer_state(layer, files: bool = True, disk: _Disk | None = None) -> dict:
-
+def layer_state(layer, path, disk: _Disk | None) -> dict:
 
 
 
@@ -148,18 +145,11 @@ def layer_state(layer, files: bool = True, disk: _Disk | None = None) -> dict:
         state["provider"] = str(layer.providerType() or "")
     except Exception:  # noqa: BLE001
         state["provider"] = ""
-    try:
-        path = source_path(layer)
-    except Exception:  # noqa: BLE001
+    if path and disk is not None and not disk.is_file(path):
         path = None
-    if path and files:
-        if disk is None:
-            disk = _Disk([path])
-        if not disk.is_file(path):
-            path = None
     if path:
         state["path"] = path
-    if path and files:
+    if path and disk is not None:
 
 
         state["stamp"] = disk.stamps(path)
@@ -183,13 +173,13 @@ def layer_state(layer, files: bool = True, disk: _Disk | None = None) -> dict:
 
 
         try:
-            if (state["provider"] == "memory" or path) and _keeps_count(layer):
+            if (state["provider"] == "memory" or path) and count_is_cheap(layer):
                 count = int(layer.featureCount())
                 state["count"] = count if count >= 0 else None
         except Exception:  # noqa: BLE001
             state["count"] = None
         try:
-            state["fields"] = [str(field.name()) for field in layer.fields()][:500]
+            state["fields"] = [str(field.name()) for field in islice(layer.fields(), 500)]
         except Exception:  # noqa: BLE001
             state["fields"] = []
     return state
@@ -248,30 +238,7 @@ def backup_check(snapshot):
     return backed_up
 
 
-def watched_layer_ids(project, files: bool = True) -> list:
-
-
-
-
-
-
-
-
-    layers = list(project.mapLayers().items())
-    paths = _paths(layers, files)
-    disk = _Disk(paths.values(), stamps=False) if files else None
-    ids = []
-    for lid, layer in layers:
-        try:
-            path = paths.get(lid) if files else source_path(layer)
-            if layer.providerType() == "memory" or (path and (disk is None or disk.is_file(path))):
-                ids.append(lid)
-        except Exception:  # noqa: BLE001  # nosec B112
-            continue
-    return ids
-
-
-def before_call(project, layer_ids, paths, snapshot=None, files: bool = True) -> dict:
+def before_call(project, layer_ids, paths, snapshot=None, files: bool = True, *, watch_all: bool = False) -> dict:
 
 
 
@@ -285,13 +252,21 @@ def before_call(project, layer_ids, paths, snapshot=None, files: bool = True) ->
     layers = project.mapLayers()
     backed_up = backup_check(snapshot)
     named = {}
-    walked = [(lid, layers[lid]) for lid in _unique(layer_ids) if layers.get(lid) is not None]
-    disk = _Disk(_paths(walked, files).values()) if files else None
-    for lid, layer in walked:
-        if layer is not None:
-            state = layer_state(layer, files, disk)
-            state["backup"] = backed_up(lid, state.get("path") or "") if files else False
-            named[lid] = state
+    explicit = dict.fromkeys(lid for lid in layer_ids if layers.get(lid) is not None)
+    walked = _unique([*explicit, *layers]) if watch_all else list(explicit)
+    sources = _paths((lid, layers[lid]) for lid in walked)
+    disk = _Disk(sources.values()) if files else None
+    for lid in walked:
+        layer, path = layers[lid], sources[lid]
+        if lid not in explicit:
+            try:
+                if layer.providerType() != "memory" and not (path and (disk is None or disk.is_file(path))):
+                    continue
+            except Exception:  # noqa: BLE001  # nosec B112
+                continue
+        state = layer_state(layer, path, disk)
+        state["backup"] = backed_up(lid, state.get("path") or "") if files else False
+        named[lid] = state
     return {"ids": {lid: _text(layer.name()) for lid, layer in layers.items()},
             "layers": named, "files_read": files,
             "files": {path: {"existed": os.path.isfile(path), "backup": backed_up("", path)}
@@ -312,10 +287,10 @@ def after_call(project, tool: str, args, before: dict, layer_ids, paths, ok: boo
              if (before.get("layers") or {}).get(lid) is not None and lid in layers]
 
 
-    disk = _Disk([*_paths([(lid, layers[lid]) for lid in added], True).values(),
-                  *_paths([(lid, layers[lid]) for lid in named], files_read).values()])
+    sources = _paths((lid, layers[lid]) for lid in [*added, *named])
+    disk = _Disk(sources.values() if files_read else (sources[lid] for lid in added))
     for lid in added:
-        now = layer_state(layers[lid], True, disk)
+        now = layer_state(layers[lid], sources[lid], disk)
         items.append({"id": lid, "name": now["name"], "what": "added", "after": now.get("count"),
                       "provider": now.get("provider", ""), "path": now.get("path") or ""})
     for lid in [lid for lid in ids_before if lid not in layers][:_items()]:
@@ -324,20 +299,19 @@ def after_call(project, tool: str, args, before: dict, layer_ids, paths, ok: boo
                       "before": then.get("count"), "provider": then.get("provider", ""),
                       "path": then.get("path") or ""})
     touched = fields_named(args)
-    for lid in _unique([*(before.get("layers") or {}), *layer_ids]):
+    for lid in named:
         if len(items) >= _items():
             break
-        then = (before.get("layers") or {}).get(lid)
-        if then is None or lid not in layers:
-            continue
-        now = layer_state(layers[lid], files_read, disk)
+        then = before["layers"][lid]
+        now = layer_state(layers[lid], sources[lid], disk if files_read else None)
         item = {"id": lid, "name": now["name"], "what": "changed", "provider": now.get("provider", ""),
                 "path": now.get("path") or ""}
         if then.get("count") is not None and now.get("count") is not None and then["count"] != now["count"]:
             item.update(what="features", before=then["count"], after=now["count"])
         was, has = then.get("fields") or [], now.get("fields") or []
-        fields = _unique([*[f for f in has if f not in was], *[f for f in was if f not in has],
-                          *[f for f in touched if f in has or f in was]])[:_fields()]
+        old, new = set(was), set(has)
+        fields = _unique([*[f for f in has if f not in old], *[f for f in was if f not in new],
+                          *[f for f in touched if f in new or f in old]])[:_fields()]
         if fields:
             item["fields"] = fields
             if item["what"] == "changed":

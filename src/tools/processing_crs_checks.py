@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 
 from qgis.core import (
@@ -24,7 +25,10 @@ from qgis.core import (
 )
 
 from ..core import ground, tool_rules, tuning
+from ..core.invariants import metres_per_map_unit
 from ..core.layer_order import extent_known
+from ..core.processing_inputs import interpolation_sources
+from ..core.qt_compat import enum_member
 from ..core.tool_registry import tool_error
 from ._compat import enum_value
 from ._layers import resolve_layer
@@ -34,6 +38,14 @@ def _rules(section: str):
 
 
     return (tuning.service_doc("processing_rules") or {}).get(section)
+
+
+
+
+_WEB_MERCATOR_AUTHIDS = frozenset({"EPSG:3857", "EPSG:900913", "EPSG:3785"})
+
+
+_FALLBACK_METRIC_CRS = "EPSG:6933"
 
 
 def _distance_names() -> frozenset:
@@ -67,6 +79,14 @@ _INTEGER = enum_value((Qgis, "ProcessingNumberParameterType.Integer"), (QgsProce
 
 
 
+def _is_web_mercator(crs) -> bool:
+
+    try:
+        return str(crs.authid() or "").strip().upper() in _WEB_MERCATOR_AUTHIDS
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _utm_authid(lon: float, lat: float) -> str:
 
     lon = max(-180.0, min(180.0, float(lon)))
@@ -85,8 +105,79 @@ def _centre_lonlat(layer) -> tuple[float, float] | None:
         wgs84 = QgsCoordinateReferenceSystem("EPSG:4326")
         if not crs.isValid() or crs == wgs84:
             return centre.x(), centre.y()
+        if _is_web_mercator(crs):
+
+            x, y = float(centre.x()), float(centre.y())
+            if abs(x) > 180.0 or abs(y) > 90.0:
+                with contextlib.suppress(Exception):
+                    moved = QgsCoordinateTransform(crs, wgs84, QgsProject.instance()).transform(centre)
+                    if abs(moved.x()) <= 180.0 and abs(moved.y()) <= 90.0:
+                        return moved.x(), moved.y()
+                earth_r = 6378137.0
+                lon = math.degrees(x / earth_r)
+                lat = math.degrees(2.0 * math.atan(math.exp(y / earth_r)) - math.pi / 2.0)
+                return lon, lat
         moved = QgsCoordinateTransform(crs, wgs84, QgsProject.instance()).transform(centre)
         return moved.x(), moved.y()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _distorted_crs_scale(layer) -> float | None:
+
+
+
+
+
+
+
+
+    if layer is None or not hasattr(layer, "crs"):
+        return None
+    crs = layer.crs()
+    if not crs.isValid() or crs.isGeographic():
+        return None
+    scale = ground.layer_metres_per_unit(layer)
+    if scale is None and _is_web_mercator(crs):
+        centre = _centre_lonlat(layer)
+        if centre is not None:
+            lat = max(-85.05112878, min(85.05112878, float(centre[1])))
+            scale = math.cos(math.radians(lat))
+    if scale is None:
+        return None
+    nominal = metres_per_map_unit(crs)
+    if nominal is None or nominal <= 0:
+        nominal = 1.0
+    if abs(scale / nominal - 1.0) > ground.TOLERANCE:
+        return scale
+    return None
+
+
+def requires_local_metric_crs(layer) -> tuple[bool, float | None]:
+
+    if layer is None or not hasattr(layer, "crs"):
+        return False, None
+    crs = layer.crs()
+    if not crs.isValid():
+        return False, None
+    if crs.isGeographic():
+        return True, None
+    scale = _distorted_crs_scale(layer)
+    return (True, scale) if scale is not None else (False, None)
+
+
+def _regional_bounds_utm(crs) -> str | None:
+
+    try:
+        if crs is None or not crs.isValid() or _is_web_mercator(crs):
+            return None
+        bounds = crs.bounds()
+        if bounds is None or bounds.isEmpty():
+            return None
+        if bounds.width() >= 180.0 or bounds.height() >= 140.0:
+            return None
+        centre = bounds.center()
+        return _utm_authid(centre.x(), centre.y())
     except Exception:  # noqa: BLE001
         return None
 
@@ -100,17 +191,20 @@ def _suggest_metric_crs(layer) -> str:
 
 
 
-
-
     project_crs = QgsProject.instance().crs()
-    if project_crs.isValid() and not project_crs.isGeographic():
-        scale = ground.layer_metres_per_unit(_ProjectCrsProbe(project_crs, layer))
+    if project_crs.isValid() and not project_crs.isGeographic() and not _is_web_mercator(project_crs):
+        probe = _ProjectCrsProbe(project_crs, layer)
+        scale = ground.layer_metres_per_unit(probe)
         if scale is None or abs(scale - 1.0) <= ground.TOLERANCE:
             return project_crs.authid()
     centre = _centre_lonlat(layer)
-    if centre is None:
-        return "EPSG:3857"
-    return _utm_authid(centre[0], centre[1])
+    if centre is not None:
+        return _utm_authid(centre[0], centre[1])
+    for candidate in (getattr(layer, "crs", lambda: None)(), project_crs):
+        regional = _regional_bounds_utm(candidate)
+        if regional:
+            return regional
+    return _FALLBACK_METRIC_CRS
 
 
 class _ProjectCrsProbe:
@@ -164,9 +258,7 @@ def _geographic_distance_check(alg, parameters: dict, confirmed: bool) -> tuple[
         if counted or (not typed_distance and name.upper() not in _distance_names()):
             continue
         value = parameters.get(name)
-        degrees_allowed = _checks("degrees_allowed")
-        if degrees_allowed is None or isinstance(value, bool) or not isinstance(value, (int, float)) \
-                or abs(float(value)) < degrees_allowed:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or float(value) == 0.0:
             continue
         parent = ""
         if hasattr(definition, "parentParameterName"):
@@ -190,12 +282,23 @@ def _geographic_distance_check(alg, parameters: dict, confirmed: bool) -> tuple[
 
 
 
+            distorted = _distorted_crs_scale(layer)
+            if distorted is not None:
+                suggested = _suggest_metric_crs(layer)
+                notes.append(f"{name} {value:g} on layer '{layer.name()}' in {crs.authid()} covers "
+                             f"{float(value) * distorted:.4g} m on the ground: one {crs.authid()} unit is "
+                             f"{distorted:.4g} m where this layer sits. Reproject to {suggested} for true "
+                             "ground metres.")
+                continue
             scale = ground.layer_metres_per_unit(layer)
             if scale is None or abs(scale - 1.0) <= ground.TOLERANCE:
                 continue
             notes.append(f"{name} {value:g} on layer '{layer.name()}' in {crs.authid()} covers "
                          f"{float(value) * scale:.4g} m on the ground: one {crs.authid()} unit is {scale:.4g} m "
                          "where this layer sits.")
+            continue
+        degrees_allowed = _checks("degrees_allowed")
+        if degrees_allowed is None or abs(float(value)) < degrees_allowed:
             continue
         if confirmed:
             continue
@@ -213,6 +316,7 @@ def _geographic_distance_check(alg, parameters: dict, confirmed: bool) -> tuple[
 
 
 
+
 _TERRAIN_BY_CELL = frozenset()
 
 
@@ -224,23 +328,43 @@ def _terrain_on_degrees_check(algorithm_id: str, parameters: dict) -> dict | Non
 
 
 
-
-
-    if algorithm_id not in tuning.check_algs("terrain_by_cell", _TERRAIN_BY_CELL):
+    algs = {a.casefold() for a in tuning.check_algs("terrain_by_cell", _TERRAIN_BY_CELL)}
+    if str(algorithm_id or "").casefold() not in algs:
         return None
     source = parameters.get("INPUT")
     layer = source if hasattr(source, "crs") else (resolve_layer(source) if isinstance(source, str) else None)
     if layer is None or not hasattr(layer, "crs"):
         return None
     crs = layer.crs()
-    if not crs.isValid() or not crs.isGeographic():
+    if not crs.isValid():
+        return None
+    if crs.isGeographic():
+        suggested = _suggest_metric_crs(layer)
+        return tool_error(
+            f"TERRAIN_ON_DEGREES: '{layer.name()}' is in {crs.authid()}, so its cells are degrees while its "
+            f"heights are not; {algorithm_id} on this grid is wrong on at least one axis, whatever SCALE is.",
+            "CRS_GUARD", hint="processing_terrain_degrees", layer_crs=crs.authid(), suggested_crs=suggested,
+            algorithm=str(algorithm_id),
+        )
+
+
+    if not is_metric(crs) and not _is_web_mercator(crs):
+        return None
+    scale = _distorted_crs_scale(layer)
+    if scale is None:
+        return None
+    try:
+        factor = scale * float(parameters.get("Z_FACTOR") or 1.0) / float(parameters.get("SCALE") or 1.0)
+    except (TypeError, ValueError, ZeroDivisionError):
+        factor = scale
+    if abs(factor - 1.0) <= ground.TOLERANCE:
         return None
     suggested = _suggest_metric_crs(layer)
     return tool_error(
-        f"TERRAIN_ON_DEGREES: '{layer.name()}' is in {crs.authid()}, so its cells are degrees while its "
-        f"heights are not; {algorithm_id} on this grid is wrong on at least one axis, whatever SCALE is.",
+        f"TERRAIN_DISTORTED_CRS: '{layer.name()}' is in {crs.authid()}, where one CRS unit is {scale:.4g} m "
+        f"on the ground while heights are in metres; {algorithm_id} will distort slope and relief.",
         "CRS_GUARD", hint="processing_terrain_degrees", layer_crs=crs.authid(), suggested_crs=suggested,
-        algorithm=str(algorithm_id),
+        metres_per_unit=round(scale, 4), algorithm=str(algorithm_id),
     )
 
 
@@ -253,10 +377,8 @@ def _terrain_on_degrees_check(algorithm_id: str, parameters: dict) -> dict | Non
 
 def _interpolation_source(value):
 
-    if not isinstance(value, str) or not value:
-        return None
-    first = value.split("::|::", 1)[0].split("::~::", 1)[0]
-    return resolve_layer(first) if first else None
+    first = next(interpolation_sources(value), None)
+    return resolve_layer(first) if isinstance(first, str) and first else None
 
 
 def _metric_grid_on_degrees_check(algorithm_id: str, parameters: dict, confirmed: bool) -> dict | None:
@@ -273,7 +395,10 @@ def _metric_grid_on_degrees_check(algorithm_id: str, parameters: dict, confirmed
     if layer is None or not hasattr(layer, "crs"):
         return None
     crs = layer.crs()
-    if not crs.isValid() or not crs.isGeographic():
+    if not crs.isValid():
+        return None
+    distorted_scale = None if crs.isGeographic() else _distorted_crs_scale(layer)
+    if not crs.isGeographic() and distorted_scale is None:
         return None
     suggested = _suggest_metric_crs(layer)
     reproject = ("gdal:warpreproject" if isinstance(layer, QgsRasterLayer) else "native:reprojectlayer")
@@ -283,6 +408,14 @@ def _metric_grid_on_degrees_check(algorithm_id: str, parameters: dict, confirmed
         value = row.get("default")
     facts = {"parameter": parameter, "value": value} if parameter and value is not None else {}
     said = f" {parameter} is {value}." if facts else ""
+    if distorted_scale is not None:
+        return tool_error(
+            f"CRS_DISTORTED: '{layer.name()}' is in {crs.authid()}, where one unit is {distorted_scale:.4g} m "
+            f"on the ground, and {algorithm_id} reads distances and cells in layer units.{said}",
+            "CRS_GUARD", hint="processing_grid_degrees", layer_crs=crs.authid(), suggested_crs=suggested,
+            reproject=reproject, algorithm=str(algorithm_id),
+            metres_per_unit=round(distorted_scale, 4), **facts,
+        )
     return tool_error(
         f"CRS_ON_DEGREES: '{layer.name()}' is in {crs.authid()}, a CRS in degrees, and {algorithm_id} reads "
         f"its distances and cells in the layer's units.{said}",
@@ -350,17 +483,29 @@ def _flow_dem(alg, algorithm_id: str, parameters: dict):
 
 def _flow_in_degrees_check(alg, algorithm_id: str, parameters: dict) -> dict | None:
 
+
     layer = _flow_dem(alg, algorithm_id, parameters)
     if layer is None:
         return None
     crs = layer.crs()
-    if crs.isValid() and crs.isGeographic():
+    if not crs.isValid():
+        return None
+    if crs.isGeographic():
         suggested = _suggest_metric_crs(layer)
         return tool_error(
             f"CRS_ON_DEGREES: '{layer.name()}' is in {crs.authid()}, so its cells are degrees while "
             f"its heights are metres: {algorithm_id} routes water on slopes it cannot measure.",
             "CRS_GUARD", hint="processing_flow_degrees", layer_crs=crs.authid(), suggested_crs=suggested,
             algorithm=str(algorithm_id),
+        )
+    scale = _distorted_crs_scale(layer)
+    if scale is not None:
+        suggested = _suggest_metric_crs(layer)
+        return tool_error(
+            f"CRS_DISTORTED: '{layer.name()}' is in {crs.authid()}, where one CRS unit is {scale:.4g} m "
+            f"on the ground: {algorithm_id} routes water on distorted slopes and cell areas.",
+            "CRS_GUARD", hint="processing_flow_degrees", layer_crs=crs.authid(), suggested_crs=suggested,
+            metres_per_unit=round(scale, 4), algorithm=str(algorithm_id),
         )
     return None
 
@@ -515,8 +660,11 @@ def _outside_area_of_use(layer, new_crs, extent) -> dict | None:
 
 def is_metric(crs) -> bool:
     try:
-        from qgis.core import Qgis
+        from qgis.core import Qgis, QgsUnitTypes
 
-        return crs.mapUnits() == Qgis.DistanceUnit.Meters
+        meters = enum_member(Qgis, "DistanceUnit", "Meters", None)
+        if meters is None:
+            meters = enum_member(QgsUnitTypes, "DistanceUnit", "DistanceMeters")
+        return crs.mapUnits() == meters
     except Exception:  # noqa: BLE001
         return False

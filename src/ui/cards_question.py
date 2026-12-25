@@ -76,7 +76,6 @@ from .style import (
     ACCENT_TINT,
     CARD_PADDING,
     EASE_ENTER,
-    FIELD,
     FONT_BASE,
     FONT_HINT,
     HAIRLINE,
@@ -93,7 +92,7 @@ from .style import (
     SPACE_CARD,
     SPACE_OUTER,
     SPACE_TIGHT,
-    USER_PILL_LINE,
+    USER_PILL_FILL,
     qcolor,
     repolish,
 )
@@ -186,7 +185,7 @@ _ADVANCE_MS = 320
 
 _SUMMARY_RADIUS = 18
 _SUMMARY_QSS = scale_qss_font_px(
-    f"QFrame#roundSummary {{ background: {FIELD}; border: 1px solid {USER_PILL_LINE};"
+    f"QFrame#roundSummary {{ background: {USER_PILL_FILL}; border: none;"
     f" border-radius: {_SUMMARY_RADIUS}px; }}"
     f"QFrame#roundSummary QLabel {{ background: transparent; border: none; font-size: {FONT_BASE}px; }}"
     f"QFrame#roundSummary QLabel#summaryHead {{ color: {INK_3}; font-size: {FONT_HINT}px; }}"

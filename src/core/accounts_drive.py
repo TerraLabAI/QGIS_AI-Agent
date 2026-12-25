@@ -139,8 +139,6 @@ def admin_consent_url() -> str:
     return ADMIN_CONSENT.format(client=client_id) if client_id else ""
 
 
-
-
 class LoopbackSignIn(QgsTask):
 
 
@@ -221,7 +219,7 @@ class LoopbackSignIn(QgsTask):
                         "picked": [p for p in str(params.get("picked_file_ids") or "").split(",") if p]}
         return True
 
-    def finished(self, ok: bool) -> None:  # noqa: D401
+    def finished(self, ok: bool) -> None:
         if not ok:
             self._result = {}
         self.done.emit(bool(ok), "" if ok else (self.reason or "cancelled"))
@@ -318,8 +316,6 @@ def _revoke(provider: str, refresh_token: str) -> None:
     url = _ENDPOINTS.get(provider, {}).get("revoke")
     if url and refresh_token:
         accounts_oauth.send("POST", url, {"token": refresh_token})
-
-
 
 
 def _keep_access(provider: str, token: str, expires_in: int) -> None:

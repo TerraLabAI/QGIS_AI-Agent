@@ -123,10 +123,6 @@
             <translation>أضف طبقة ArcGIS[ {name}]</translation>
         </message>
         <message>
-            <source>Add the Earth Engine dataset[ {name}]</source>
-            <translation>أضف مجموعة بيانات Earth Engine[ {name}]</translation>
-        </message>
-        <message>
             <source>Add the WFS layer[ {name}]</source>
             <translation>أضف طبقة WFS[ {name}]</translation>
         </message>
@@ -329,10 +325,6 @@
         <message>
             <source>Compute a route</source>
             <translation>احسب مسارًا</translation>
-        </message>
-        <message>
-            <source>Compute an index with Earth Engine</source>
-            <translation>احسب مؤشرًا باستخدام Earth Engine</translation>
         </message>
         <message>
             <source>Compute relief images[ of {dem}]</source>
@@ -539,10 +531,6 @@
             <translation>أصلح الهندسة في {INPUT}</translation>
         </message>
         <message>
-            <source>Flow lines from {origin_field} to {destination_field} of {table_layer}</source>
-            <translation>خطوط التدفق من {origin_field} إلى {destination_field} في {table_layer}</translation>
-        </message>
-        <message>
             <source>Georeference {raster}</source>
             <translation>إسناد مرجع جغرافي إلى {raster}</translation>
         </message>
@@ -577,6 +565,10 @@
         <message>
             <source>Import {layer_name} into PostGIS[ table {table}]</source>
             <translation>استورد {layer_name} إلى PostGIS[ في الجدول {table}]</translation>
+        </message>
+        <message>
+            <source>Replace PostGIS table[ {table}][ in schema {schema}] with {layer_name}</source>
+            <translation>استبدل جدول PostGIS[ {table}][ في المخطط {schema}] بـ {layer_name}</translation>
         </message>
         <message>
             <source>In an empty box</source>
@@ -899,10 +891,6 @@
             <translation>قراءة شجرة الطبقات</translation>
         </message>
         <message>
-            <source>Read the map scale</source>
-            <translation>قراءة مقياس الخريطة</translation>
-        </message>
-        <message>
             <source>Read the map view</source>
             <translation>قراءة عرض الخريطة</translation>
         </message>
@@ -995,10 +983,6 @@
             <translation>حفظ مراجعة AI Segmentation</translation>
         </message>
         <message>
-            <source>Save the custom CRS {name}</source>
-            <translation>حفظ CRS المخصص {name}</translation>
-        </message>
-        <message>
             <source>Save the layout as a template</source>
             <translation>حفظ التصميم كقالب</translation>
         </message>
@@ -1065,10 +1049,6 @@
         <message>
             <source>Set NoData on {layer_name}</source>
             <translation>ضبط NoData على {layer_name}</translation>
-        </message>
-        <message>
-            <source>Set legend image for {layer_name}</source>
-            <translation>ضبط صورة المفتاح لـ {layer_name}</translation>
         </message>
         <message>
             <source>Set the CRS of {layer_name} to {crs}</source>
@@ -1523,10 +1503,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>منتهي</translation>
         </message>
         <message>
-            <source>Flow lines: {}</source>
-            <translation>خطوط التدفق: {}</translation>
-        </message>
-        <message>
             <source>Voice dictation</source>
             <translation>الإملاء الصوتي</translation>
         </message>
@@ -1711,8 +1687,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>ليس رابط صفحة ويب، لذا لم يُفتح.</translation>
         </message>
         <message>
-            <source>Real tasks done from one sentence.</source>
-            <translation>مهام حقيقية تُنجز من جملة واحدة.</translation>
+            <source>Pick one: its sentence goes into your chat.</source>
+            <translation>اختر مثالًا: تنتقل جملته إلى محادثتك.</translation>
         </message>
         <message>
             <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
@@ -1990,6 +1966,67 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Map notes</source>
             <translation>ملاحظات الخريطة</translation>
         </message>
+        <message>
+            <source>{n} features read</source>
+            <translation>الميزات المقروءة: {n}</translation>
+        </message>
+        <message>
+            <source>QGIS stopped responding during a step and was closed. Your saved work is safe.</source>
+            <translation>توقف QGIS عن الاستجابة أثناء خطوة وأُغلق. عملك المحفوظ بأمان.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may freeze QGIS again: try a smaller area or fewer layers.</source>
+            <translation>لم تكتمل هذه الخطوة. الملفات المكتوبة تبقى على القرص؛ أما الطبقات غير المحفوظة والمؤقتة فقد ضاعت. قد يتوقف QGIS عن الاستجابة مجدداً: جرّب مساحة أصغر أو طبقات أقل.</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>المهارات</translation>
+        </message>
+        <message>
+            <location filename="src/ui/library/parts.py" />
+            <source>Back</source>
+            <translation>رجوع</translation>
+        </message>
+        <message>
+            <source>Save as skill</source>
+            <translation>حفظ كمهارة</translation>
+        </message>
+        <message>
+            <source>On your layers</source>
+            <translation>على طبقاتك</translation>
+        </message>
+        <message>
+            <source>Run on</source>
+            <translation>تشغيل على</translation>
+        </message>
+        <message>
+            <source>The example's data</source>
+            <translation>بيانات المثال</translation>
+        </message>
+        <message>
+            <source>Your project</source>
+            <translation>مشروعك</translation>
+        </message>
+        <message>
+            <source>First in an empty message</source>
+            <translation>في بداية رسالة فارغة</translation>
+        </message>
+        <message>
+            <source>Move to chat</source>
+            <translation>نقل إلى المحادثة</translation>
+        </message>
+        <message>
+            <source>Open skills and commands</source>
+            <translation>فتح المهارات والأوامر</translation>
+        </message>
+        <message>
+            <source>Search chats</source>
+            <translation>بحث في المحادثات</translation>
+        </message>
+        <message>
+            <source>This looks like a map task for AI Agent, not a bug report.</source>
+            <translation>تبدو هذه مهمة خرائط لـ AI Agent، وليست بلاغ خطأ.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentContext</name>
@@ -2243,6 +2280,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>{name} is hidden in the Layers panel.</source>
             <translation>{name} مخفية في لوحة الطبقات.</translation>
         </message>
+        <message>
+            <source>QGIS could not load SQLite. Restart QGIS. If the problem persists, repair your QGIS installation.</source>
+            <translation>تعذّر على QGIS تحميل SQLite. أعد تشغيل QGIS. إذا استمرت المشكلة، فأصلح تثبيت QGIS.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentStreamFallback</name>
@@ -2251,7 +2292,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>{day} UTC، توقف المصدر على الإنترنت عن الاستجابة ({error})؛ تقرأ الطبقة الآن نسخة محلية من {box} (EPSG:4326) مأخوذة من {source}</translation>
         </message>
         <message>
-            <source>{name} could not be read online, and a local copy of the area on view failed too: {reason}</source>
+            <source>{name} could not be read online, and a local copy of the area in view failed too: {reason}</source>
             <translation>تعذّرت قراءة {name} عبر الإنترنت، وفشلت أيضًا النسخة المحلية للمنطقة المعروضة: {reason}</translation>
         </message>
         <message>
@@ -2259,7 +2300,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>تعذّرت قراءة {name} عبر الإنترنت، ولم تُفتح نسخته المحلية.</translation>
         </message>
         <message>
-            <source>{name} could not be read online: it now shows a local copy of the area on view.</source>
+            <source>{name} could not be read online: it now shows a local copy of the area in view.</source>
             <translation>تعذّرت قراءة {name} عبر الإنترنت: يعرض الآن نسخة محلية للمنطقة المعروضة.</translation>
         </message>
     </context>
@@ -2346,8 +2387,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>محاولات كثيرة جدًا. انتظر {n} ثوانٍ، ثم حاول مرة أخرى.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
-            <translation>استجابة غير متوقعة من الخادم. يُرجى المحاولة مرة أخرى.</translation>
+            <source>Unexpected server response. Try again.</source>
+            <translation>استجابة غير متوقعة من الخادم. حاول مرة أخرى.</translation>
         </message>
         <message>
             <source>Waiting for the sign-in page in your browser...</source>
@@ -2632,6 +2673,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Yes</source>
             <translation>نعم</translation>
         </message>
+        <message>
+            <source>Copied</source>
+            <translation>تم النسخ</translation>
+        </message>
+        <message>
+            <source>Copy answer</source>
+            <translation>نسخ الإجابة</translation>
+        </message>
     </context>
     <context>
         <name>AgentController</name>
@@ -2828,7 +2877,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>طبقات العمل</translation>
         </message>
         <message>
-            <source>You have used every task of this period.</source>
+            <source>You have used all your tasks for this period.</source>
             <translation>استخدمت كل مهام هذه الفترة.</translation>
         </message>
         <message>
@@ -2872,8 +2921,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>تعذّر حفظ نسختك من {file} في سجل الخريطة، لذلك لم تتم استعادة أي شيء.</translation>
         </message>
         <message>
-            <source>{n} more files are in the same case.</source>
-            <translation>هناك {n} ملفات أخرى في الحالة نفسها.</translation>
+            <source>{n} more files have the same problem.</source>
+            <translation>هناك {n} ملفات أخرى بها المشكلة نفسها.</translation>
         </message>
         <message>
             <source>Stopped: AI Agent was updated or turned off during this run.</source>
@@ -2908,8 +2957,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>لم تُرسل الرسالة: الاتصال بـ TerraLab منقطع.</translation>
         </message>
         <message>
-            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
-            <translation>غير متصل بـ TerraLab، ولم يُرسل شيء. تتم إعادة الاتصال؛ إعادة المحاولة ترسل رسالتك المحفوظة عند العودة.</translation>
+            <source>Not connected to TerraLab, so nothing was sent. Reconnecting; once back, Retry sends your message.</source>
+            <translation>غير متصل بـ TerraLab، لذا لم يُرسل شيء. تتم إعادة الاتصال؛ بعد العودة، تُرسل إعادة المحاولة رسالتك.</translation>
         </message>
         <message>
             <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
@@ -2974,6 +3023,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Markdown (*.md)</source>
             <translation>Markdown (*.md)</translation>
+        </message>
+        <message>
+            <source>Mode changed. It applies from your next message.</source>
+            <translation>تم تغيير الوضع. يسري بدءًا من رسالتك التالية.</translation>
         </message>
     </context>
     <context>
@@ -3385,6 +3438,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Working</source>
             <translation>جارٍ العمل</translation>
         </message>
+        <message>
+            <source>Prompt loaded from project file. Review and press Enter to run.</source>
+            <translation>تم تحميل الموجّه من ملف المشروع. راجعه واضغط Enter للتشغيل.</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3698,10 +3755,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>{n} طبقات</translation>
         </message>
         <message>
-            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
-            <translation>أضف ملفات أو طبقات. اسحب طبقة من لوحة الطبقات؛ Ctrl+V يلصق صورة.</translation>
-        </message>
-        <message>
             <source>Attachments too large for one message. Remove {name} or another.</source>
             <translation>المرفقات كبيرة جداً لرسالة واحدة. أزل {name} أو غيره.</translation>
         </message>
@@ -3741,6 +3794,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Stop dictation and send</source>
             <translation>إيقاف الإملاء والإرسال</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; {keys} pastes a picture.</source>
+            <translation>أضف ملفات أو طبقات. اسحب طبقة من لوحة الطبقات؛ {keys} يلصق صورة.</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -3765,8 +3822,16 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>الأدوات</translation>
         </message>
         <message>
-            <source>Type to search layers, tools, data sources and plugins</source>
-            <translation>اكتب للبحث في الطبقات والأدوات ومصادر البيانات والإضافات</translation>
+            <source>Type to find more</source>
+            <translation>اكتب للعثور على المزيد</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>المهارات</translation>
+        </message>
+        <message>
+            <source>Commands</source>
+            <translation>الأوامر</translation>
         </message>
     </context>
     <context>
@@ -3860,10 +3925,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>الوصول</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>انقر على أي مجموعة بيانات لتحميلها في المحادثة</translation>
-        </message>
-        <message>
             <source>Datasets ({shown} of {total})</source>
             <translation>مجموعات البيانات ({shown} من {total})</translation>
         </message>
@@ -3918,6 +3979,106 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>{n} datasets</source>
             <translation>{n} مجموعة بيانات</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Agriculture</source>
+            <translation>الزراعة</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Basemaps</source>
+            <translation>خرائط الأساس</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Boundaries</source>
+            <translation>الحدود</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Buildings</source>
+            <translation>المباني</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Cadastre &amp; planning</source>
+            <translation>السجل العقاري والتخطيط</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Climate &amp; weather</source>
+            <translation>المناخ والطقس</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Economy</source>
+            <translation>الاقتصاد</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Elevation</source>
+            <translation>الارتفاعات</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Energy &amp; utilities</source>
+            <translation>الطاقة والمرافق</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Geology &amp; soil</source>
+            <translation>الجيولوجيا والتربة</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Hazards</source>
+            <translation>الأخطار</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Health</source>
+            <translation>الصحة</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Imagery</source>
+            <translation>المرئيات</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Land cover</source>
+            <translation>الغطاء الأرضي</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Nature</source>
+            <translation>الطبيعة</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Other</source>
+            <translation>أخرى</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Places &amp; addresses</source>
+            <translation>الأماكن والعناوين</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Population</source>
+            <translation>السكان</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Transport</source>
+            <translation>النقل</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Water</source>
+            <translation>المياه</translation>
         </message>
     </context>
     <context>
@@ -4003,10 +4164,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>حسب البلد</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>انقر على أي مجموعة بيانات لتحميلها في المحادثة</translation>
-        </message>
-        <message>
             <source>Elevation &amp; terrain</source>
             <translation>الارتفاع والتضاريس</translation>
         </message>
@@ -4027,10 +4184,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>لا يوجد مصدر مطابق. قد يجد AI Agent البيانات مع ذلك.</translation>
         </message>
         <message>
-            <source>Nothing to connect or configure. Just ask for what you need in chat.</source>
-            <translation>لا شيء للربط أو الإعداد. اطلب ما تحتاجه في المحادثة فقط.</translation>
-        </message>
-        <message>
             <source>Open catalogs</source>
             <translation>فهارس مفتوحة</translation>
         </message>
@@ -4043,20 +4196,24 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>الأقمار الصناعية والصور</translation>
         </message>
         <message>
-            <source>Search {n} datasets, sources or a country</source>
-            <translation>ابحث في {n} مجموعة بيانات أو مصدر أو بلد</translation>
-        </message>
-        <message>
-            <source>See all (%n)</source>
-            <translation>عرض الكل (%n)</translation>
-        </message>
-        <message>
             <source>Worldwide</source>
             <translation>حول العالم</translation>
         </message>
         <message>
             <source>{n} datasets</source>
             <translation>{n} مجموعة بيانات</translation>
+        </message>
+        <message>
+            <source>Publishers</source>
+            <translation>الناشرون</translation>
+        </message>
+        <message>
+            <source>Show more</source>
+            <translation>عرض المزيد</translation>
+        </message>
+        <message>
+            <source>{publishers} publishers, {datasets} datasets</source>
+            <translation>{publishers} ناشر، {datasets} مجموعة بيانات</translation>
         </message>
     </context>
     <context>
@@ -4554,6 +4711,10 @@ Click to show it in the Layers panel.</source>
             <translation>أداة AI Agent</translation>
         </message>
         <message>
+            <source>Skill</source>
+            <translation>مهارة</translation>
+        </message>
+        <message>
             <source>QGIS plugin</source>
             <translation>إضافة QGIS</translation>
         </message>
@@ -4582,13 +4743,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Videos, guides and the other TerraLab plugins. Links open in your browser.</source>
             <translation>فيديوهات وأدلة ومكوّنات TerraLab الإضافية الأخرى. تُفتح الروابط في متصفحك.</translation>
-        </message>
-    </context>
-    <context>
-        <name>LibraryRail</name>
-        <message>
-            <source>Home</source>
-            <translation>الرئيسية</translation>
         </message>
     </context>
     <context>
@@ -4694,8 +4848,8 @@ Click to show it in the Layers panel.</source>
             <translation>فشل تسجيل الدخول بشكل غير متوقع. انقر على تسجيل الدخول للمحاولة مجددًا.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
-            <translation>استجابة غير متوقعة من الخادم. يُرجى المحاولة مرة أخرى.</translation>
+            <source>Unexpected server response. Try again.</source>
+            <translation>استجابة غير متوقعة من الخادم. حاول مرة أخرى.</translation>
         </message>
         <message>
             <source>Can't reach TerraLab. Check your connection, then click Sign in.</source>
@@ -5071,6 +5225,26 @@ Click to show it in the Layers panel.</source>
             <source>{n} s</source>
             <translation>{n} ثانية</translation>
         </message>
+        <message>
+            <source>Allow: later steps of this kind in this answer will not ask.</source>
+            <translation>سماح: لن يُطلب إذنك للخطوات اللاحقة من هذا النوع في هذه الإجابة.</translation>
+        </message>
+        <message>
+            <source>For this chat</source>
+            <translation>لهذه المحادثة</translation>
+        </message>
+        <message>
+            <source>For this chat: later scripts that save files or layer edits will not ask. Deleting still asks.</source>
+            <translation>لهذه المحادثة: لن يُطلب إذنك للسكربتات اللاحقة التي تحفظ ملفات أو تعديلات على الطبقات. الحذف ما زال يتطلب إذنك.</translation>
+        </message>
+        <message>
+            <source>For this chat: later steps of this kind will not ask. Deleting still asks.</source>
+            <translation>لهذه المحادثة: لن يُطلب إذنك للخطوات اللاحقة من هذا النوع. الحذف ما زال يتطلب إذنك.</translation>
+        </message>
+        <message>
+            <source>Undo cannot bring back the file this replaces</source>
+            <translation>لا يمكن لزر تراجع استعادة الملف الذي سيُستبدل</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5081,10 +5255,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Ask first</source>
             <translation>اسأل أولًا</translation>
-        </message>
-        <message>
-            <source>Asks before deleting, overwriting, installing or reaching an unknown site.</source>
-            <translation>يسأل قبل الحذف أو الاستبدال أو التثبيت أو الوصول إلى موقع غير معروف.</translation>
         </message>
         <message>
             <source>Asks your permission for every change.</source>
@@ -5131,10 +5301,6 @@ Click to show it in the Layers panel.</source>
             <translation>ما يمكن لـ AI Agent فعله دون سؤال</translation>
         </message>
         <message>
-            <source>Works on its own. Asks only about credits, installs, other plugins and unknown sites.</source>
-            <translation>يعمل بمفرده. يسأل فقط عن الرصيد وعمليات التثبيت والإضافات الأخرى والمواقع غير المعروفة.</translation>
-        </message>
-        <message>
             <source>{mode}: what AI Agent may do without asking</source>
             <translation>{mode}: ما يمكن لـ AI Agent فعله دون سؤال</translation>
         </message>
@@ -5151,14 +5317,6 @@ Click to show it in the Layers panel.</source>
             <translation>يسأل فقط قبل التغييرات الخطرة.</translation>
         </message>
         <message>
-            <source>It brings your project back. Files on disk are not covered.</source>
-            <translation>يعيد مشروعك كما كان. الملفات على القرص غير مشمولة.</translation>
-        </message>
-        <message>
-            <source>Spending credits or reaching an unknown site.</source>
-            <translation>إنفاق الرصيد أو الوصول إلى موقع مجهول.</translation>
-        </message>
-        <message>
             <source>Still asks for what matters</source>
             <translation>لا يزال يسأل عما يهم</translation>
         </message>
@@ -5171,12 +5329,40 @@ Click to show it in the Layers panel.</source>
             <translation>يعمل بمفرده</translation>
         </message>
         <message>
-            <source>Works on its own and rarely asks.</source>
-            <translation>يعمل بمفرده وناذرًا ما يسأل.</translation>
+            <source>Asks before deleting, unbacked overwrites, outside folders, remote edits, installs or unknown sites.</source>
+            <translation>يسأل قبل الحذف أو الاستبدال دون نسخة احتياطية أو المجلدات الخارجية أو التعديلات البعيدة أو التثبيت أو المواقع غير المعروفة.</translation>
         </message>
         <message>
-            <source>Every step runs without asking, even deleting a layer or running code.</source>
-            <translation>تُنفَّذ كل خطوة دون سؤال، حتى حذف طبقة أو تشغيل شيفرة.</translation>
+            <source>Credits, installs, other plugins, unknown sites, folders outside your project, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>الرصيد والتثبيت والإضافات الأخرى والمواقع غير المعروفة والمجلدات خارج مشروعك وتعديلات قواعد البيانات البعيدة وحفظ المشروع دون نسخة احتياطية وفحوص الشيفرة التي تفرضها المؤسسة.</translation>
+        </message>
+        <message>
+            <source>Inspects layers and answers questions without changing your project or files.</source>
+            <translation>يفحص الطبقات ويجيب عن الأسئلة دون تغيير مشروعك أو ملفاتك.</translation>
+        </message>
+        <message>
+            <source>It brings your project and backed-up local files back. Large files, network shares and remote databases are not covered.</source>
+            <translation>يعيد مشروعك وملفاتك المحلية المنسوخة احتياطيًا. لا يشمل ذلك الملفات الكبيرة ومشاركات الشبكة وقواعد البيانات البعيدة.</translation>
+        </message>
+        <message>
+            <source>Project edits, deletes and allowed local writes run without asking.</source>
+            <translation>تعديلات المشروع والحذف والكتابة المحلية المسموح بها تُنفَّذ دون سؤال.</translation>
+        </message>
+        <message>
+            <source>Read-only</source>
+            <translation>للقراءة فقط</translation>
+        </message>
+        <message>
+            <source>Reads and answers only; changes nothing.</source>
+            <translation>يقرأ ويجيب فقط؛ لا يغيّر شيئًا.</translation>
+        </message>
+        <message>
+            <source>Works on its own and asks only on hard limits.</source>
+            <translation>يعمل بمفرده ولا يسأل إلا عند الحدود الصارمة.</translation>
+        </message>
+        <message>
+            <source>Works on its own. Still asks about credits, installs, other plugins, unknown sites, outside folders, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>يعمل بمفرده. ويظل يسأل عن الرصيد والتثبيت والإضافات الأخرى والمواقع غير المعروفة والمجلدات الخارجية وتعديلات قواعد البيانات البعيدة وحفظ المشروع دون نسخة احتياطية وفحوص الشيفرة التي تفرضها المؤسسة.</translation>
         </message>
     </context>
     <context>
@@ -5446,26 +5632,6 @@ Click to show it in the Layers panel.</source>
             <translation>AI Agent لفريقك</translation>
         </message>
         <message>
-            <source>How many people work at your company?</source>
-            <translation>كم شخصًا يعمل في شركتك؟</translation>
-        </message>
-        <message>
-            <source>1 to 10</source>
-            <translation>من 1 إلى 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>من 11 إلى 50</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>من 51 إلى 250</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>ما نوع المؤسسة؟</translation>
         </message>
@@ -5490,44 +5656,8 @@ Click to show it in the Layers panel.</source>
             <translation>رجوع</translation>
         </message>
         <message>
-            <source>Your company</source>
-            <translation>شركتك</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>البريد المهني (اختياري)</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>إرسال</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>أدخل اسم شركتك.</translation>
-        </message>
-        <message>
-            <source>This email address is not valid.</source>
-            <translation>عنوان البريد الإلكتروني هذا غير صالح.</translation>
-        </message>
-        <message>
-            <source>Request sent</source>
-            <translation>تم إرسال الطلب</translation>
-        </message>
-        <message>
-            <source>We reply within one working day.</source>
-            <translation>نرد خلال يوم عمل واحد.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>عرض مجاني أو تدريب للفريق، 20 دقيقة</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>مع Grégoire Bruneau، لكل المهتمين في شركتك</translation>
-        </message>
-        <message>
-            <source>Book a time</source>
-            <translation>احجز موعدًا</translation>
         </message>
         <message>
             <source>Opens in your browser</source>
@@ -6112,10 +6242,6 @@ Click to show it in the Layers panel.</source>
             <translation>تعذّر تحميل استهلاكك</translation>
         </message>
         <message>
-            <source>Every task, day by day, on terra-lab.ai</source>
-            <translation>كل مهمة، يوماً بيوم، على terra-lab.ai</translation>
-        </message>
-        <message>
             <source>Everything else here works without an account.</source>
             <translation>كل ما عدا ذلك هنا يعمل دون حساب.</translation>
         </message>
@@ -6246,10 +6372,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Try another card</source>
             <translation>جرّب بطاقة أخرى</translation>
-        </message>
-        <message>
-            <source>Update card</source>
-            <translation>تحديث البطاقة</translation>
         </message>
         <message>
             <source>You're out of tasks this month</source>
@@ -6514,6 +6636,14 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Reset settings?</source>
             <translation>إعادة تعيين الإعدادات؟</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>المهارات</translation>
+        </message>
+        <message>
+            <source>Write a skill for </source>
+            <translation>كتابة مهارة لـ </translation>
         </message>
     </context>
     <context>
@@ -6839,10 +6969,6 @@ Click to show it in the Layers panel.</source>
             <translation>لا يمكن عرض تغييراته على مشروعك قبل التشغيل</translation>
         </message>
         <message>
-            <source>ran with unsaved edits open on {layers}, so nothing was put back</source>
-            <translation>عمل مع وجود تعديلات غير محفوظة مفتوحة على {layers}، لذا لم يُعَد شيء</translation>
-        </message>
-        <message>
             <source>running in the background (task {id})</source>
             <translation>يعمل في الخلفية (المهمة {id})</translation>
         </message>
@@ -6879,10 +7005,6 @@ Click to show it in the Layers panel.</source>
             <translation>تم تسجيل الدخول</translation>
         </message>
         <message>
-            <source>could not be put back, so what it changed is still in the project</source>
-            <translation>تعذّر إعادته، لذا لا تزال التغييرات التي أجراها موجودة في المشروع</translation>
-        </message>
-        <message>
             <source>Stopped after this step had finished: its changes are in the project.</source>
             <translation>توقف التشغيل بعد انتهاء هذه الخطوة: تغييراتها موجودة في المشروع.</translation>
         </message>
@@ -6913,6 +7035,10 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>saves the edit to '{layer}' on its server ({provider})</source>
             <translation>يحفظ التعديل في '{layer}' على خادمها ({provider})</translation>
+        </message>
+        <message>
+            <source>{name}: the download that was still running did not finish; nothing was added.</source>
+            <translation>{name}: التنزيل الذي كان لا يزال جاريًا لم يكتمل، ولم تتم إضافة أي شيء.</translation>
         </message>
     </context>
     <context>
@@ -6996,10 +7122,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>يضع هذا الطلب في مربع الدردشة جاهزاً للتعديل.</translation>
-        </message>
-        <message>
-            <source>Click to load this dataset with AI Agent.</source>
-            <translation>انقر لتحميل مجموعة البيانات هذه عبر AI Agent.</translation>
         </message>
     </context>
     <context>
@@ -7272,6 +7394,18 @@ Click to show it in the Layers panel.</source>
             <translation>لم يتم حفظ مواضع التسميات</translation>
         </message>
         <message>
+            <source>Project not saved</source>
+            <translation>لم يُحفظ المشروع</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the whole file: the disk may be full. The file you saved before is back. Free some space, then save again.</source>
+            <translation>لم يتمكن QGIS من كتابة الملف كاملًا: ربما امتلأ القرص. عاد الملف الذي حفظته سابقًا إلى مكانه. أفرغ بعض المساحة ثم احفظ من جديد.</translation>
+        </message>
+        <message>
+            <source>The project's file is damaged or gone. What is left of the last save is in {folder}</source>
+            <translation>ملف المشروع تالف أو مفقود. ما تبقى من آخر حفظ موجود في {folder}</translation>
+        </message>
+        <message>
             <source>AI Agent is still saving layers</source>
             <translation>لا يزال AI Agent يحفظ الطبقات</translation>
         </message>
@@ -7290,6 +7424,10 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
             <translation>{n} طبقة (طبقات) مؤقتة ({names}) ليست على القرص: ستضيع عند إغلاق المشروع.</translation>
+        </message>
+        <message>
+            <source>Finish editing the layers you want to keep, then try again.</source>
+            <translation>أنهِ تحرير الطبقات التي تريد الاحتفاظ بها، ثم أعد المحاولة.</translation>
         </message>
     </context>
     <context>
@@ -8002,136 +8140,32 @@ Click to show it in the Layers panel.</source>
     <context>
         <name>EarthEngineConnect</name>
         <message>
-            <source>A non-commercial Earth Engine project is not for commercial work.</source>
-            <translation>مشروع Earth Engine غير التجاري غير مخصص للأعمال التجارية.</translation>
-        </message>
-        <message>
             <source>Cancel</source>
             <translation>إلغاء</translation>
-        </message>
-        <message>
-            <source>Change project</source>
-            <translation>تغيير المشروع</translation>
-        </message>
-        <message>
-            <source>Choose project</source>
-            <translation>اختيار مشروع</translation>
-        </message>
-        <message>
-            <source>Choose your Earth Engine project</source>
-            <translation>اختر مشروع Earth Engine الخاص بك</translation>
         </message>
         <message>
             <source>Connect</source>
             <translation>ربط</translation>
         </message>
         <message>
-            <source>Connect Earth Engine</source>
-            <translation>ربط Earth Engine</translation>
-        </message>
-        <message>
             <source>Connected</source>
             <translation>متصل</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused your project {project}.</source>
-            <translation>رفض Earth Engine مشروعك {project}.</translation>
-        </message>
-        <message>
-            <source>Earth Engine runs on one of your Google Cloud projects.</source>
-            <translation>يعمل Earth Engine على أحد مشاريع Google Cloud الخاصة بك.</translation>
-        </message>
-        <message>
-            <source>Finish signing in to Google in your browser.</source>
-            <translation>أكمل تسجيل الدخول إلى Google في المتصفح.</translation>
-        </message>
-        <message>
-            <source>Google refused the sign-in ({error}).</source>
-            <translation>رفضت Google تسجيل الدخول ({error}).</translation>
-        </message>
-        <message>
-            <source>Google refused your saved sign-in.</source>
-            <translation>رفضت Google تسجيل الدخول المحفوظ لديك.</translation>
         </message>
         <message>
             <source>Install</source>
             <translation>تثبيت</translation>
         </message>
         <message>
-            <source>Installing earthengine-api...</source>
-            <translation>جارٍ تثبيت earthengine-api...</translation>
-        </message>
-        <message>
-            <source>Open the sign-in page again</source>
-            <translation>افتح صفحة تسجيل الدخول مرة أخرى</translation>
-        </message>
-        <message>
-            <source>Project refused</source>
-            <translation>تم رفض المشروع</translation>
-        </message>
-        <message>
-            <source>Register a project</source>
-            <translation>تسجيل مشروع</translation>
-        </message>
-        <message>
             <source>Sign in again</source>
             <translation>تسجيل الدخول مرة أخرى</translation>
-        </message>
-        <message>
-            <source>Sign in with Google</source>
-            <translation>تسجيل الدخول باستخدام Google</translation>
-        </message>
-        <message>
-            <source>Sign in with Google and pick your own Cloud project.</source>
-            <translation>سجّل الدخول باستخدام Google واختر مشروع Cloud الخاص بك.</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish ({error}).</source>
-            <translation>لم يكتمل تسجيل الدخول ({error}).</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish within 5 minutes.</source>
-            <translation>لم يكتمل تسجيل الدخول خلال 5 دقائق.</translation>
         </message>
         <message>
             <source>Sign-in expired</source>
             <translation>انتهت صلاحية تسجيل الدخول</translation>
         </message>
         <message>
-            <source>The Earth Engine API is off in your project {project}.</source>
-            <translation>واجهة Earth Engine API متوقفة في مشروعك {project}.</translation>
-        </message>
-        <message>
             <source>Try again</source>
             <translation>حاول مرة أخرى</translation>
-        </message>
-        <message>
-            <source>Turn on the Earth Engine API</source>
-            <translation>تشغيل Earth Engine API</translation>
-        </message>
-        <message>
-            <source>Use this project</source>
-            <translation>استخدام هذا المشروع</translation>
-        </message>
-        <message>
-            <source>Your Earth Engine sign-in expired.</source>
-            <translation>انتهت صلاحية تسجيل دخولك إلى Earth Engine.</translation>
-        </message>
-        <message>
-            <source>Your project {project} is not registered for Earth Engine.</source>
-            <translation>مشروعك {project} غير مسجل في Earth Engine.</translation>
-        </message>
-        <message>
-            <source>earthengine-api did not install: {error}</source>
-            <translation>تعذّر تثبيت earthengine-api: {error}</translation>
-        </message>
-        <message>
-            <source>Cloud project ID</source>
-            <translation>معرّف مشروع Cloud</translation>
-        </message>
-        <message>
-            <source>Open the Cloud console</source>
-            <translation>افتح Cloud console</translation>
         </message>
         <message>
             <source>You're signed in</source>
@@ -8142,10 +8176,6 @@ Click to show it in the Layers panel.</source>
             <translation>يمكنك إغلاق هذا التبويب والعودة إلى QGIS.</translation>
         </message>
         <message>
-            <source>In QGIS, pick the Cloud project Earth Engine runs on.</source>
-            <translation>في QGIS، اختر مشروع Cloud الذي يعمل عليه Earth Engine.</translation>
-        </message>
-        <message>
             <source>Sign-in didn't finish</source>
             <translation>لم يكتمل تسجيل الدخول</translation>
         </message>
@@ -8154,44 +8184,8 @@ Click to show it in the Layers panel.</source>
             <translation>أغلق هذا التبويب وحاول مرة أخرى من QGIS.</translation>
         </message>
         <message>
-            <source>Checking {project} with Earth Engine...</source>
-            <translation>جارٍ فحص {project} مع Earth Engine...</translation>
-        </message>
-        <message>
-            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
-            <translation>يحتاج Earth Engine إلى earthengine-api من Google. يتم تثبيته في نحو دقيقة، ثم تسجّل الدخول عبر Google.</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
-            <translation>رفض Earth Engine المشروع {project} ({error}). تحقق من المعرّف ودورك.</translation>
-        </message>
-        <message>
-            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
-            <translation>تعذر الوصول إلى Earth Engine ({error}). تحقق من اتصالك أو من الخادم الوسيط في QGIS (الإعدادات &gt; الخيارات &gt; الشبكة).</translation>
-        </message>
-        <message>
-            <source>Next to the project name at the top of console.cloud.google.com.</source>
-            <translation>بجانب اسم المشروع أعلى console.cloud.google.com.</translation>
-        </message>
-        <message>
-            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
-            <translation>لم يُحفظ: بقيت خزنة QGIS مقفلة. اتصل مجدداً واضبط كلمة المرور الرئيسية.</translation>
-        </message>
-        <message>
             <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
             <translation>يطلب QGIS كلمة مرور رئيسية. فهي تقفل كل تسجيلات الدخول المحفوظة ولا يمكن استرجاعها: احفظها جيداً.</translation>
-        </message>
-        <message>
-            <source>The Google Cloud project ID Earth Engine runs on.</source>
-            <translation>معرّف مشروع Google Cloud الذي يعمل عليه Earth Engine.</translation>
-        </message>
-        <message>
-            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
-            <translation>يبقى تسجيل دخولك إلى Google مشفّراً في QGIS. لا يُرسل أبداً إلى TerraLab أو وكيل الذكاء الاصطناعي.</translation>
-        </message>
-        <message>
-            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
-            <translation>يفتح متصفحك صفحة تسجيل الدخول إلى Google. ثم يعمل Earth Engine على مشروع Google Cloud الخاص بك، وفق شروطه.</translation>
         </message>
     </context>
     <context>
@@ -8649,6 +8643,20 @@ Click to show it in the Layers panel.</source>
         </message>
     </context>
     <context>
+        <name>CodeLibraryCalls</name>
+        <message>
+            <source>the image save</source>
+            <translation>حفظ الصورة</translation>
+        </message>
+    </context>
+    <context>
+        <name>CodeVectorWrite</name>
+        <message>
+            <source>the layer export</source>
+            <translation>تصدير الطبقة</translation>
+        </message>
+    </context>
+    <context>
         <name>ComposerDictation</name>
         <message>
             <source>Cancel (Esc)</source>
@@ -8691,7 +8699,7 @@ Click to show it in the Layers panel.</source>
             <translation>فتح الإعدادات</translation>
         </message>
         <message>
-            <source>Stopped at {n} minutes, the longest one recording can be.</source>
+            <source>Stopped at {n} minutes, the longest a recording can be.</source>
             <translation>توقف التسجيل عند {n} دقيقة، وهي أطول مدة ممكنة للتسجيل الواحد.</translation>
         </message>
         <message>
@@ -8758,6 +8766,14 @@ Click to show it in the Layers panel.</source>
             <source>Stop, keep the words</source>
             <translation>إيقاف مع الاحتفاظ بالكلمات</translation>
         </message>
+        <message>
+            <source>The microphone did not start. Check that one is plugged in and allowed in your system's privacy settings, then press again.</source>
+            <translation>لم يبدأ الميكروفون. تأكد من توصيل ميكروفون والسماح به في إعدادات الخصوصية بنظامك، ثم اضغط مرة أخرى.</translation>
+        </message>
+        <message>
+            <source>macOS is asking to use the microphone for "AI Agent for QGIS". Allow it to start.</source>
+            <translation>يطلب macOS إذن استخدام الميكروفون لـ "AI Agent for QGIS". اسمح به للبدء.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -8805,10 +8821,6 @@ Click to show it in the Layers panel.</source>
             <translation>تنتقل الطبقة {layer} من {source} إلى {target} عبر {operation}، بدقة تقارب {accuracy}.</translation>
         </message>
         <message>
-            <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
-            <translation>تنتقل الطبقة {layer} من {source} إلى {target} عبر {operation}، بدقة غير معروفة.</translation>
-        </message>
-        <message>
             <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
             <translation>التحويل الأدق ({accuracy}) يحتاج ملف شبكة لا يملكه QGIS.</translation>
         </message>
@@ -8847,6 +8859,34 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Transformations</source>
             <translation>التحويلات</translation>
+        </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks ({grids}).</source>
+            <translation>تحويل أدق ({accuracy}) يحتاج ملف شبكة لا يملكه QGIS ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks ({grids}).</source>
+            <translation>الإزاحة الدقيقة تحتاج ملف شبكة لا يملكه QGIS ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks.</source>
+            <translation>الإزاحة الدقيقة تحتاج ملف شبكة لا يملكه QGIS.</translation>
+        </message>
+        <message>
+            <source>Approximate shift</source>
+            <translation>إزاحة تقريبية</translation>
+        </message>
+        <message>
+            <source>Missing grid</source>
+            <translation>شبكة مفقودة</translation>
+        </message>
+        <message>
+            <source>approximate</source>
+            <translation>تقريبي</translation>
+        </message>
+        <message>
+            <source>{layer} goes from {source} to {target} through {operation}, using an approximate shift of unknown accuracy (positions may be off by 1 to 2 m or more).</source>
+            <translation>تنتقل {layer} من {source} إلى {target} عبر {operation} باستخدام إزاحة تقريبية غير معروفة الدقة (قد تنحرف المواقع بمقدار 1 إلى 2 م أو أكثر).</translation>
         </message>
     </context>
     <context>
@@ -9498,8 +9538,8 @@ Click to show it in the Layers panel.</source>
             <translation>مضمّن وجاهز للاستخدام</translation>
         </message>
         <message>
-            <source>Just ask in chat</source>
-            <translation>اطلب في المحادثة فقط</translation>
+            <source>Ask in chat</source>
+            <translation>اطلب في المحادثة</translation>
         </message>
         <message>
             <source>Output</source>
@@ -9530,8 +9570,8 @@ Click to show it in the Layers panel.</source>
             <translation>جرّبه في المحادثة</translation>
         </message>
         <message>
-            <source>Just ask in chat, or type @{name}</source>
-            <translation>اطلب في المحادثة فقط، أو اكتب @{name}</translation>
+            <source>Ask in chat, or type @{name}</source>
+            <translation>اطلب في المحادثة، أو اكتب @{name}</translation>
         </message>
     </context>
     <context>
@@ -9544,22 +9584,6 @@ Click to show it in the Layers panel.</source>
     <context>
         <name>TeamQuestions</name>
         <message>
-            <source>1 to 10</source>
-            <translation>من 1 إلى 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>من 11 إلى 50</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>من 51 إلى 250</translation>
-        </message>
-        <message>
             <source>AI Agent for your team</source>
             <translation>AI Agent لفريقك</translation>
         </message>
@@ -9568,24 +9592,8 @@ Click to show it in the Layers panel.</source>
             <translation>رجوع</translation>
         </message>
         <message>
-            <source>Book a time</source>
-            <translation>احجز موعدًا</translation>
-        </message>
-        <message>
             <source>Engineering firm</source>
             <translation>مكتب هندسي</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>أدخل اسم شركتك.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>عرض مجاني أو تدريب للفريق، 20 دقيقة</translation>
-        </message>
-        <message>
-            <source>How many people work at your company?</source>
-            <translation>كم شخصًا يعمل في شركتك؟</translation>
         </message>
         <message>
             <source>NGO or research</source>
@@ -9604,10 +9612,6 @@ Click to show it in the Layers panel.</source>
             <translation>جهة حكومية</translation>
         </message>
         <message>
-            <source>Request sent</source>
-            <translation>تم إرسال الطلب</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>إرسال</translation>
         </message>
@@ -9616,32 +9620,12 @@ Click to show it in the Layers panel.</source>
             <translation>جارٍ إرسال طلب فريقك</translation>
         </message>
         <message>
-            <source>This email address is not valid.</source>
-            <translation>عنوان البريد الإلكتروني هذا غير صالح.</translation>
-        </message>
-        <message>
             <source>We opened our contact form in your browser.</source>
             <translation>فتحنا نموذج الاتصال الخاص بنا في متصفحك.</translation>
         </message>
         <message>
-            <source>We reply within one working day.</source>
-            <translation>نرد خلال يوم عمل واحد.</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>ما نوع المؤسسة؟</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>مع Grégoire Bruneau، لكل المهتمين في شركتك</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>البريد المهني (اختياري)</translation>
-        </message>
-        <message>
-            <source>Your company</source>
-            <translation>شركتك</translation>
         </message>
         <message>
             <source>Your request did not go through. Try again.</source>
@@ -9652,8 +9636,100 @@ Click to show it in the Layers panel.</source>
             <translation>{n}/3</translation>
         </message>
         <message>
-            <source>Last step: where can we reach you?</source>
-            <translation>الخطوة الأخيرة: كيف نتواصل معك؟</translation>
+            <source>2 to 5</source>
+            <translation>من 2 إلى 5</translation>
+        </message>
+        <message>
+            <source>6 to 20</source>
+            <translation>من 6 إلى 20</translation>
+        </message>
+        <message>
+            <source>Choose a time</source>
+            <translation>اختر وقتًا</translation>
+        </message>
+        <message>
+            <source>Choose your slot</source>
+            <translation>اختر موعدك</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>متابعة</translation>
+        </message>
+        <message>
+            <source>Enter your work email or your organization's website.</source>
+            <translation>أدخل بريدك المهني أو موقع مؤسستك.</translation>
+        </message>
+        <message>
+            <source>How many people use or could use QGIS at your organization?</source>
+            <translation>كم عدد الأشخاص الذين يستخدمون QGIS أو يمكنهم استخدامه في مؤسستك؟</translation>
+        </message>
+        <message>
+            <source>Just me</source>
+            <translation>أنا فقط</translation>
+        </message>
+        <message>
+            <source>Let's find a time to train your team on AI Agent.</source>
+            <translation>لنحدد وقتًا لتدريب فريقك على AI Agent.</translation>
+        </message>
+        <message>
+            <source>Let's go through security and what happens to your data.</source>
+            <translation>لنستعرض الأمان وما يحدث لبياناتك.</translation>
+        </message>
+        <message>
+            <source>Let's set up AI Agent for your team.</source>
+            <translation>لنُعِدّ AI Agent لفريقك.</translation>
+        </message>
+        <message>
+            <source>Let's sort out your quote or invoice together.</source>
+            <translation>لنرتّب عرض السعر أو الفاتورة معًا.</translation>
+        </message>
+        <message>
+            <source>Let's work out how many tasks your team needs.</source>
+            <translation>لنحسب عدد المهام التي يحتاجها فريقك.</translation>
+        </message>
+        <message>
+            <source>More tasks for the team</source>
+            <translation>مهام أكثر للفريق</translation>
+        </message>
+        <message>
+            <source>More than 20</source>
+            <translation>أكثر من 20</translation>
+        </message>
+        <message>
+            <source>Pay by invoice or quote</source>
+            <translation>الدفع بفاتورة أو عرض سعر</translation>
+        </message>
+        <message>
+            <source>Pick a time to talk it through on video with someone from our team.</source>
+            <translation>اختر وقتًا لمناقشة الأمر عبر الفيديو مع أحد أعضاء فريقنا.</translation>
+        </message>
+        <message>
+            <source>Security and data use</source>
+            <translation>الأمان واستخدام البيانات</translation>
+        </message>
+        <message>
+            <source>Train the team</source>
+            <translation>تدريب الفريق</translation>
+        </message>
+        <message>
+            <source>Using AI Agent at work? We set it up with you and your team. What do you need?</source>
+            <translation>هل تستخدم AI Agent في العمل؟ نُعِدّه معك ومع فريقك. ما الذي تحتاجه؟</translation>
+        </message>
+        <message>
+            <source>We could not find this work email or website. Check it, or use the address you use at work.</source>
+            <translation>لم نعثر على هذا البريد المهني أو الموقع. تحقق منه، أو استخدم عنوانك في العمل.</translation>
+        </message>
+        <message>
+            <source>Work email or website</source>
+            <translation>البريد المهني أو الموقع</translation>
+        </message>
+        <message>
+            <source>Your work email or your organization's website, so we know who we are talking to.</source>
+            <translation>بريدك المهني أو موقع مؤسستك، لنعرف مع من نتحدث.</translation>
+        </message>
+        <message>
+            <source>name@company.com or company.com</source>
+            <translation>name@company.com أو company.com</translation>
         </message>
     </context>
     <context>
@@ -9709,6 +9785,305 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>All</source>
             <translation>الكل</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataOsmGeometry</name>
+        <message>
+            <source>lines</source>
+            <translation>خطوط</translation>
+        </message>
+        <message>
+            <source>points</source>
+            <translation>نقاط</translation>
+        </message>
+        <message>
+            <source>polygons</source>
+            <translation>مضلعات</translation>
+        </message>
+    </context>
+    <context>
+        <name>_MineRow</name>
+        <message>
+            <source>More</source>
+            <translation>المزيد</translation>
+        </message>
+    </context>
+    <context>
+        <name>SkillsSettingsPage</name>
+        <message>
+            <source>Add</source>
+            <translation>إضافة</translation>
+        </message>
+        <message>
+            <source>Commune report, our template</source>
+            <translation>تقرير البلدية، قالبنا</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>حذف</translation>
+        </message>
+        <message>
+            <source>Delete this skill?</source>
+            <translation>هل تريد حذف هذه المهارة؟</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>استخدم في المحادثة</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>تعديل</translation>
+        </message>
+        <message>
+            <source>Export the skill</source>
+            <translation>تصدير المهارة</translation>
+        </message>
+        <message>
+            <source>Import a skill</source>
+            <translation>استيراد مهارة</translation>
+        </message>
+        <message>
+            <source>Instructions</source>
+            <translation>التعليمات</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>الاسم</translation>
+        </message>
+        <message>
+            <source>Search skills</source>
+            <translation>بحث في المهارات</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md)</source>
+            <translation>ملفات المهارات (*.md)</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>المهارات</translation>
+        </message>
+        <message>
+            <source>When I ask for a commune report</source>
+            <translation>عندما أطلب تقرير البلدية</translation>
+        </message>
+        <message>
+            <source>Write a skill</source>
+            <translation>كتابة مهارة</translation>
+        </message>
+        <message>
+            <source>Your skills</source>
+            <translation>مهاراتك</translation>
+        </message>
+        <message>
+            <source>Back to Skills</source>
+            <translation>العودة إلى المهارات</translation>
+        </message>
+        <message>
+            <source>Create with the AI agent</source>
+            <translation>إنشاء باستخدام وكيل الذكاء الاصطناعي</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>تصدير…</translation>
+        </message>
+        <message>
+            <source>Import a file…</source>
+            <translation>استيراد ملف…</translation>
+        </message>
+        <message>
+            <source>Leave</source>
+            <translation>مغادرة</translation>
+        </message>
+        <message>
+            <source>Leave without saving?</source>
+            <translation>المغادرة دون حفظ؟</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>المزيد</translation>
+        </message>
+        <message>
+            <source>More about {name}</source>
+            <translation>المزيد عن {name}</translation>
+        </message>
+        <message>
+            <source>No skill matches this search.</source>
+            <translation>لا توجد مهارة تطابق هذا البحث.</translation>
+        </message>
+        <message>
+            <source>No skill yet. Write how you do a task once: the AI agent follows it.</source>
+            <translation>لا توجد مهارة بعد. اكتب كيف تنفذ مهمة مرة واحدة: يتبعها وكيل الذكاء الاصطناعي.</translation>
+        </message>
+        <message>
+            <source>QGIS could not read this file.</source>
+            <translation>تعذر على QGIS قراءة هذا الملف.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save the skill in its profile folder.</source>
+            <translation>تعذر على QGIS حفظ المهارة في مجلد الملف الشخصي.</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the file. Choose another folder.</source>
+            <translation>تعذر على QGIS كتابة الملف. اختر مجلدًا آخر.</translation>
+        </message>
+        <message>
+            <source>QGIS could not delete the skill. Close the programs that have its file open.</source>
+            <translation>تعذر على QGIS حذف المهارة. أغلق البرامج التي تفتح ملفها.</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>حفظ</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md *.txt)</source>
+            <translation>ملفات المهارات (*.md *.txt)</translation>
+        </message>
+        <message>
+            <source>The AI agent reads {count} skills at a time: the first {count} that are on.</source>
+            <translation>يقرأ وكيل الذكاء الاصطناعي {count} مهارات في كل مرة: أول {count} مهارات مفعّلة.</translation>
+        </message>
+        <message>
+            <source>This file holds no instructions.</source>
+            <translation>لا يحتوي هذا الملف على تعليمات.</translation>
+        </message>
+        <message>
+            <source>This file is too large to be a skill.</source>
+            <translation>هذا الملف كبير جدًا ليكون مهارة.</translation>
+        </message>
+        <message>
+            <source>Use this skill</source>
+            <translation>استخدام هذه المهارة</translation>
+        </message>
+        <message>
+            <source>When to use</source>
+            <translation>متى تُستخدم</translation>
+        </message>
+        <message>
+            <source>Write the instructions…</source>
+            <translation>اكتب التعليمات…</translation>
+        </message>
+        <message>
+            <source>You lose your changes to this skill.</source>
+            <translation>ستفقد تغييراتك على هذه المهارة.</translation>
+        </message>
+        <message>
+            <source>Your ways of working, which the AI agent follows.</source>
+            <translation>طرق عملك التي يتبعها وكيل الذكاء الاصطناعي.</translation>
+        </message>
+        <message>
+            <source>Type / in an empty message to use one.</source>
+            <translation>اكتب / في رسالة فارغة لاستخدام إحدى المهارات.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DatasetCard</name>
+        <message>
+            <source>Content</source>
+            <translation>المحتوى</translation>
+        </message>
+        <message>
+            <source>Covers</source>
+            <translation>يغطي</translation>
+        </message>
+        <message>
+            <source>Date</source>
+            <translation>التاريخ</translation>
+        </message>
+        <message>
+            <source>Licence</source>
+            <translation>الترخيص</translation>
+        </message>
+        <message>
+            <source>Lines</source>
+            <translation>خطوط</translation>
+        </message>
+        <message>
+            <source>Map image</source>
+            <translation>صورة خريطة</translation>
+        </message>
+        <message>
+            <source>Points</source>
+            <translation>نقاط</translation>
+        </message>
+        <message>
+            <source>Polygons</source>
+            <translation>مضلعات</translation>
+        </message>
+        <message>
+            <source>Publisher's page</source>
+            <translation>صفحة الناشر</translation>
+        </message>
+        <message>
+            <source>Raster</source>
+            <translation>نقطية</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>استخدم في المحادثة</translation>
+        </message>
+        <message>
+            <source>{n} lines</source>
+            <translation>{n} خط</translation>
+        </message>
+        <message>
+            <source>{n} points</source>
+            <translation>{n} نقطة</translation>
+        </message>
+        <message>
+            <source>{n} polygons</source>
+            <translation>{n} مضلع</translation>
+        </message>
+    </context>
+    <context>
+        <name>SourceFilters</name>
+        <message>
+            <source>Country</source>
+            <translation>البلد</translation>
+        </message>
+        <message>
+            <source>Europe</source>
+            <translation>أوروبا</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>جارٍ التحميل...</translation>
+        </message>
+        <message>
+            <source>Nothing found.</source>
+            <translation>لا توجد نتائج.</translation>
+        </message>
+        <message>
+            <source>Publisher</source>
+            <translation>الناشر</translation>
+        </message>
+        <message>
+            <source>Remove this filter</source>
+            <translation>إزالة عامل التصفية هذا</translation>
+        </message>
+        <message>
+            <source>Search a country</source>
+            <translation>ابحث عن بلد</translation>
+        </message>
+        <message>
+            <source>Search a publisher</source>
+            <translation>ابحث عن ناشر</translation>
+        </message>
+        <message>
+            <source>Search a theme</source>
+            <translation>ابحث عن موضوع</translation>
+        </message>
+        <message>
+            <source>The list could not be loaded. Close it and try again.</source>
+            <translation>تعذر تحميل القائمة. أغلقها وحاول مرة أخرى.</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>الموضوع</translation>
+        </message>
+        <message>
+            <source>Worldwide</source>
+            <translation>حول العالم</translation>
         </message>
     </context>
 </TS>

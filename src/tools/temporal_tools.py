@@ -56,7 +56,7 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP, QDate, QDateTime, Qt, QTime, QTimeZone
 
 from ..core import net
-from ..core.background import run_on_main_thread
+from ..core.background import run_cleanup_on_main_thread, run_on_main_thread
 from ..core.context import _temporal_range
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
@@ -851,7 +851,7 @@ def _set_layer_temporal(args: dict) -> dict:
                     if run_on_main_thread(_read, state, timeout=120):
                         break
             finally:
-                run_on_main_thread(_close, state, timeout=30)
+                run_cleanup_on_main_thread(_close, state, timeout=30)
         setting = _decide(state)
         if "_error" in setting:
             return setting

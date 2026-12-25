@@ -22,6 +22,8 @@
 
 
 
+
+
 from __future__ import annotations
 
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QSize, Qt, pyqtSignal
@@ -37,7 +39,9 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from ..core.i18n import layout_direction
 from ..core.plan import autopilot_open
+from ..core.protocol import Approval, Mode
 from ..core.served_state import get_pro_offer
 from .cards_click import PressSurface
 from .confirm_dialog import ask_confirm
@@ -78,8 +82,29 @@ from .style import (
 )
 from .widgets import ElidedLabel, paint_keyboard_ring
 
-CAREFUL, ASK, AUTO = "careful", "ask", "auto"
-MODES = (CAREFUL, ASK, AUTO)
+
+
+
+
+READ_ONLY = "read_only"
+CAREFUL = Approval.CAREFUL
+BALANCED = Approval.ASK
+ASK = BALANCED
+AUTO = Approval.AUTO
+MODES = (READ_ONLY, CAREFUL, BALANCED, AUTO)
+
+
+
+AUTOPILOT_HARD_GATES = (
+    "credits",
+    "installs",
+    "other_plugins",
+    "unknown_sites",
+    "write_folder",
+    "server_write",
+    "no_undo_copy",
+    "org_confirms_every_snippet",
+)
 
 
 def autopilot_pickable(paid: bool) -> bool:
@@ -95,14 +120,16 @@ def autopilot_pickable(paid: bool) -> bool:
     return autopilot_open(paid)
 
 
-DEFAULT_MODE = ASK
+DEFAULT_MODE = BALANCED
+
 
 
 
 
 MODE_VISUALS = {
+    READ_ONLY: ("eye", TAGS["neutral"][1]),
     CAREFUL: ("shield", TAGS["info"][1]),
-    ASK: ("shield_check", ACCENT_INK),
+    BALANCED: ("shield_check", ACCENT_INK),
     AUTO: ("bolt", RED),
 }
 _TILE_SIZE = 26
@@ -123,7 +150,12 @@ _CHEVRON_SIZE = 12
 _CTA_PX = 24
 _SHIELD_SIZE = 16
 
-_CHIP_GLYPHS = {CAREFUL: "lu.shield", ASK: "lu.shield-check", AUTO: "lu.zap"}
+_CHIP_GLYPHS = {
+    READ_ONLY: "lu.eye",
+    CAREFUL: "lu.shield",
+    BALANCED: "lu.shield-check",
+    AUTO: "lu.zap",
+}
 
 
 def mode_visual(approval: str) -> tuple:
@@ -167,7 +199,7 @@ def select_qss(name: str) -> str:
 
 
         f"QToolButton#{name} {{ border-color: transparent; color: {INK_2};"
-        f" padding: 0 {_CHEVRON_SIZE + 8}px 0 8px; font-size: {FONT_HINT}px; }}"
+        f" padding: 0 {_CHEVRON_SIZE + 8}px 0 8px; font-size: {FONT_BODY}px; font-weight: 400; }}"
         f"QToolButton#{name}:hover {{ color: {INK}; }}"
         f'QToolButton#{name}:pressed, QToolButton#{name}[active="true"] {{ color: {INK}; }}'
         f"QToolButton#{name}:disabled {{ color: {INK_2}; background: transparent; }}"
@@ -207,6 +239,26 @@ _POPOVER_QSS = scale_qss_font_px(
 def normalize_mode(approval: str) -> str:
     approval = str(approval or "")
     return approval if approval in MODES else DEFAULT_MODE
+
+
+def chip_mode_for(mode: str, approval: str) -> str:
+
+    if mode == Mode.ASK:
+        return READ_ONLY
+    return normalize_mode(approval)
+
+
+def settings_for_chip(choice: str) -> tuple[str, str]:
+
+
+
+
+
+
+    picked = normalize_mode(choice)
+    if picked == READ_ONLY:
+        return Mode.ASK, ""
+    return Mode.AGENT, picked
 
 
 class _ModeRow(PressSurface):
@@ -426,6 +478,7 @@ class PermissionPopover(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.setLayoutDirection(layout_direction())
         round_popup_corners(self)
         self.setObjectName("permissionPopover")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -524,9 +577,10 @@ def mode_lines() -> dict:
 
 
     return {
+        READ_ONLY: QCoreApplication.translate("PermissionChip", "Reads and answers only; changes nothing."),
         CAREFUL: QCoreApplication.translate("PermissionChip", "Asks before every change."),
-        ASK: QCoreApplication.translate("PermissionChip", "Asks only before risky changes."),
-        AUTO: QCoreApplication.translate("PermissionChip", "Works on its own and rarely asks."),
+        BALANCED: QCoreApplication.translate("PermissionChip", "Asks only before risky changes."),
+        AUTO: QCoreApplication.translate("PermissionChip", "Works on its own and asks only on hard limits."),
     }
 
 
@@ -537,15 +591,21 @@ def mode_texts(widget: QWidget | None = None) -> tuple:
 
 
     return (
+        (READ_ONLY, QCoreApplication.translate("PermissionChip", "Read-only"),
+         QCoreApplication.translate(
+             "PermissionChip",
+             "Inspects layers and answers questions without changing your project or files.")),
         (CAREFUL, QCoreApplication.translate("PermissionChip", "Ask first"),
          QCoreApplication.translate("PermissionChip", "Asks your permission for every change.")),
-        (ASK, QCoreApplication.translate("PermissionChip", "Balanced"),
+        (BALANCED, QCoreApplication.translate("PermissionChip", "Balanced"),
          QCoreApplication.translate(
-             "PermissionChip", "Asks before deleting, overwriting, installing or reaching an unknown site.")),
+             "PermissionChip",
+             "Asks before deleting, unbacked overwrites, outside folders, remote edits, installs or unknown sites.")),
         (AUTO, QCoreApplication.translate("PermissionChip", "Autopilot"),
          QCoreApplication.translate(
              "PermissionChip",
-             "Works on its own. Asks only about credits, installs, other plugins and unknown sites.")),
+             "Works on its own. Still asks about credits, installs, other plugins, unknown sites, "
+             "outside folders, remote database edits, unbacked project saves and org-required code checks.")),
     )
 
 
@@ -603,7 +663,6 @@ class PermissionChip(QToolButton):
         return {approval: name for approval, name, _note in mode_texts(self)}
 
     def set_compact(self, compact: bool) -> None:
-
 
 
 
@@ -751,11 +810,13 @@ class PermissionChip(QToolButton):
             title=self.tr("Turn on Autopilot?"),
             points=(
                 ("lu.navigation", self.tr("Works on its own") + "\n" + self.tr(
-                    "Every step runs without asking, even deleting a layer or running code."), accent),
+                    "Project edits, deletes and allowed local writes run without asking."), accent),
                 ("shield_check", self.tr("Still asks for what matters") + "\n" + self.tr(
-                    "Spending credits or reaching an unknown site."), ACCENT),
+                    "Credits, installs, other plugins, unknown sites, folders outside your project, "
+                    "remote database edits, unbacked project saves and org-required code checks."), ACCENT),
                 ("undo", self.tr("Undo is there") + "\n" + self.tr(
-                    "It brings your project back. Files on disk are not covered."), ACCENT_INK),
+                    "It brings your project and backed-up local files back. "
+                    "Large files, network shares and remote databases are not covered."), ACCENT_INK),
             ),
             cancel_text=self.tr("Cancel"),
             confirm_text=self.tr("Turn on Autopilot"),

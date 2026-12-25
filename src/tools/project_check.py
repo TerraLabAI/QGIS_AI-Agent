@@ -45,7 +45,16 @@ def _verdict(report: dict, path: str) -> dict:
                for item in (layout.get("items_outside_page") or ())]
     out = {"project": path, "reopened": True, **{key: value for key, value in report.items()
                                                  if key != "ok"}}
-    if broken:
+    not_opened = str(report.get("layers_not_opened") or "")
+    if not_opened:
+
+
+        out["verdict"] = "not_checked"
+        out["note"] = (f"Reopened in a separate QGIS without opening its layers, since {not_opened}: "
+                       f"{report.get('layer_count', 0)} layer(s) not checked, "
+                       f"{report.get('layout_count', 0)} layout(s).")
+        out["note_hint"] = "project_layers_not_opened"
+    elif broken:
         out["verdict"] = "problem"
         names = [str(name) for name in broken[:6]]
         out["note"] = "Reopened in a separate QGIS, and " + ", ".join(names) + " did not come back."

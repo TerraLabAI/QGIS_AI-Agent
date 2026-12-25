@@ -9,19 +9,21 @@ from __future__ import annotations
 
 import time
 
-from qgis.PyQt.QtCore import QCoreApplication, QEvent, Qt, QTimer, QUrl
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, Qt, QTimer, QUrl, pyqtSignal
 
 from ..core import openui, telemetry, tuning
 from ..core import telemetry_events as ev
 from ..core.qt_compat import one_shot, qt_deleted
 from ..core.snapshot_report import run_change_items
+from ..core.threads import now_iso
+from .blocks import SKILLS_PAGE_LINK
 from .bubbles import AgentBubble, StatusLine, UserBubble, take_stream_stats
 from .cards_run import RunSummaryCard
 from .cards_tool import ToolCard
 from .chat_panel_shared import CompactionDivider, _is_nothing_changed, _Run
 from .external_links import open_local_path
 from .feedback_dialog import send_answer_words
-from .file_card import FileCardStack
+from .file_card import FileCardStack, in_layers_panel
 from .file_links import (
     SOURCE_SCHEME,
     gis_data_path,
@@ -40,6 +42,9 @@ from .trace import RunTrace
 from .transform_row import TransformationRow
 
 
+REPORT_BUILT_CALLS = 20
+
+
 YEARLY_NOTICE_ID = "yearly_offer_2026_11"
 
 
@@ -49,8 +54,12 @@ def _worth_a_report(run: _Run) -> bool:
 
 
 
+
+
     text = run.bubble.text().strip() if run.bubble is not None else ""
     if not text or text.endswith("?") or not run.tools or run.wrote_page:
+        return False
+    if run.produced and len(run.tools) > REPORT_BUILT_CALLS:
         return False
     if openui.FENCE_TAG in text:
         return True
@@ -79,6 +88,8 @@ def _track(event: str, run_id: str, **props) -> None:
 
 
 class _ChatPanelRuns:
+
+    regenerate_requested = pyqtSignal(str)
 
     def _run(self, run_id: str) -> _Run:
         run = self._runs.get(run_id)
@@ -152,7 +163,7 @@ class _ChatPanelRuns:
 
 
 
-        last = next((w for w in reversed(self.message_list.widgets())
+        last = next((w for w in self.message_list.reverse_widgets()
                      if w is run.trace or not self._leaves_block_last(run, w)), None)
         if run.trace is None or last is not run.trace:
             self._drop_status()
@@ -359,7 +370,8 @@ class _ChatPanelRuns:
             return
         self._last_run = run_id or self._last_run
         self._queue_row_opened(text)
-        bubble = UserBubble(text, list(chips or []), list(attachments or []), selection=selection)
+        bubble = UserBubble(text, list(chips or []), list(attachments or []), selection=selection,
+                            sent_at=now_iso())
         bubble.run_id = str(run_id or "")
         self._add_user(bubble)
         if run_id == self._current_run:
@@ -558,7 +570,7 @@ class _ChatPanelRuns:
         run = self._runs.get(block.run_id)
         if run is None:
             return False
-        for w in reversed(self.message_list.widgets()):
+        for w in self.message_list.reverse_widgets():
             if w is block:
                 return True
             if not self._leaves_block_last(run, w):
@@ -629,7 +641,7 @@ class _ChatPanelRuns:
         if self._current_run:
             self.composer.set_text(text)
             return
-        self.send_requested.emit(text, "", "", [], [], None)
+        self.regenerate_requested.emit(text)
 
     def set_call_progress(self, tool_call_id: str, done, total=None, stage: str = "") -> None:
 
@@ -802,7 +814,9 @@ class _ChatPanelRuns:
 
 
 
-                run.bubble = self.answer_row(run_id)
+
+
+                run.bubble = self.answer_row(run_id, animate=False)
             if run is not None and run.bubble is not None:
                 run.bubble.finish_streaming()
             self._add_layer_links(run_id)
@@ -838,6 +852,10 @@ class _ChatPanelRuns:
 
         if href.startswith(SOURCE_SCHEME):
             return
+        if href == SKILLS_PAGE_LINK:
+
+            self.composer.open_skills()
+            return
         layer_id = layer_id_from_url(href)
         if layer_id:
             self.layer_action_requested.emit(layer_id, "show")
@@ -862,7 +880,7 @@ class _ChatPanelRuns:
         run = self._runs.get(run_id)
         if run is not None and run.bubble is not None:
             return run.bubble
-        for widget in reversed(self.message_list.widgets()):
+        for widget in self.message_list.reverse_widgets():
             if isinstance(widget, AgentBubble):
                 return widget
         return None
@@ -879,6 +897,7 @@ class _ChatPanelRuns:
         bubble.rating_words.connect(
             lambda rating, code, text: self._send_rating_words(bubble, run_id, rating, code, text))
         bubble.report_clicked.connect(lambda: self._on_report_offer(run_id))
+        bubble.copied.connect(lambda: _track(ev.AGENT_ANSWER_COPIED, run_id))
         bubble.ask_answered.connect(lambda answer: self._end_feedback_ask(run_id, str(answer)))
 
     def ask_feedback(self, run_id: str) -> None:
@@ -998,8 +1017,10 @@ class _ChatPanelRuns:
         for entry in data.get("files") or ():
             if isinstance(entry, dict) and entry.get("written") is True:
                 note_written_page(str(entry.get("path") or ""))
-        stack = FileCardStack(data.get("files"), objects=data.get("objects"))
         row = RunChangesRow(data)
+        files = [x for x in data.get("files") or () if isinstance(x, dict)]
+        in_layers = [x for x in files if in_layers_panel(x, row.layers())]
+        stack = FileCardStack([x for x in files if x not in in_layers], objects=data.get("objects"))
         transforms = TransformationRow(data.get("transformations"), project_crs=data.get("project_crs"))
         if row.is_empty() and stack.is_empty() and transforms.is_empty():
             row.deleteLater()
@@ -1011,6 +1032,7 @@ class _ChatPanelRuns:
         if run is not None:
             run.produced = True
         on_disk = [card.path for card in stack.cards() if getattr(card, "on_disk", False)]
+        on_disk += [x["path"] for x in in_layers if x.get("exists")]
         if run is not None and any(str(path).lower().endswith((".html", ".htm")) for path in on_disk):
             run.wrote_page = True
             if bubble is not None:

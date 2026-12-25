@@ -449,7 +449,9 @@ def _portal_page(parts, host: str, segments: list) -> Resolved | None:
                             f"#layer={layer}", "listing",
                             "An ArcGIS Hub dataset: its item says which service it is.", listing="arcgis_item")
         if "::" in slug:
-            return Resolved("https://hub.arcgis.com/api/v3/datasets?filter%5Bslug%5D=" + urllib.parse.quote(slug),
+
+            words = urllib.parse.quote(slug.partition("::")[2].replace("-", " "))
+            return Resolved(f"{base}/api/search/v1/collections/dataset/items?limit=5&q={words}",
                             "listing", "An ArcGIS Hub dataset: Hub names the layer it stands for.", listing="hub")
     if "dataset" in segments and host not in ("github.com", "zenodo.org"):
         index = segments.index("dataset")
@@ -597,12 +599,12 @@ def listing_files(listing: str, api_url: str, payload) -> list[dict]:
     elif listing == "arcgis_webmap" and isinstance(payload, dict):
         files.extend(_webmap_layers(payload.get("operationalLayers")))
     elif listing == "hub" and isinstance(payload, dict):
-        for row in _kind(payload.get("data"), list):
+        for row in _kind(payload.get("features"), list):
             if not isinstance(row, dict):
                 continue
-            attributes = _kind(row.get("attributes"), dict)
+            attributes = _kind(row.get("properties"), dict)
             if attributes.get("url"):
-                files.append(dict(_file(attributes.get("name") or row.get("id") or "", attributes["url"]),
+                files.append(dict(_file(attributes.get("title") or row.get("id") or "", attributes["url"]),
                                   service=str(attributes.get("type") or "")))
     return files[:_MAX_FILES]
 

@@ -7,16 +7,18 @@ import contextlib
 import os
 import re
 
-from qgis.core import Qgis, QgsApplication, QgsProject
+from qgis.core import Qgis, QgsApplication, QgsProcessingOutputLayerDefinition, QgsProject
 
 from ..core import security, tool_rules
+from ..core.host_platform import resolved
 from ..core.layer_release import remove_layers
 from ..core.logger import log_warning
 from ..core.output_paths import gpkg_sink_uri, gpkg_table_target
+from ..core.processing_inputs import parameter_sources
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import tool_error
 from ._layers import resolve_layer
-from .layer_files import same_file
+from .layer_files import same_file, source_file
 from .processing_decisions import _LAYER_ERROR_RE
 
 
@@ -57,8 +59,6 @@ def fid_keyed_destinations(alg, plans, run_parameters: dict, layer_ids) -> list:
 
 
 
-
-    from qgis.core import QgsProcessingOutputLayerDefinition
 
     try:
         provider = alg.provider().id() if alg.provider() is not None else ""
@@ -254,7 +254,67 @@ def _output_names(alg, parameters, label: str) -> tuple:
                                       **({"variant": variant} if variant else {}), **facts)
 
 
-_LAYER_INPUT_TYPES = frozenset({"source", "vector", "raster", "layer", "mesh", "pointcloud", "multilayer"})
+_LAYER_LIST_TYPES = frozenset({"multilayer", "dxflayers"})
+_LAYER_INPUT_TYPES = _LAYER_LIST_TYPES | {"source", "vector", "raster", "layer", "mesh", "pointcloud", "annotation"}
+
+
+def _definitions(alg):
+    try:
+        return list(alg.parameterDefinitions()) if alg is not None else []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _type_of(definition) -> str:
+    try:
+        return str(definition.type() or "").casefold()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def multiple_layer_type(definition) -> str:
+    try:
+        layer_type = definition.layerType()
+    except (AttributeError, RuntimeError, TypeError):
+        return ""
+    return getattr(layer_type, "name", "").removeprefix("Type").lower()
+
+
+def _layer_input_type(definition) -> str:
+    kind = _type_of(definition)
+    if kind not in _LAYER_INPUT_TYPES or getattr(definition, "isDestination", lambda: False)():
+        return ""
+
+    if kind == "multilayer" and multiple_layer_type(definition) == "file":
+        return ""
+    return kind
+
+
+def layer_input_types(alg) -> dict[str, str]:
+
+    inputs = {}
+    for definition in _definitions(alg):
+        kind = _layer_input_type(definition)
+        if kind:
+            inputs[definition.name()] = kind
+    return inputs
+
+
+def input_kinds(alg) -> dict[str, str]:
+
+    return {definition.name(): "layer input" if _layer_input_type(definition) else _type_of(definition)
+            for definition in _definitions(alg)}
+
+
+def _required_input(param) -> bool:
+    if _is_optional(param):
+        return False
+
+
+    try:
+        return not param.checkValueIsAcceptable(None)
+    except (AttributeError, TypeError, ValueError, RuntimeError):
+        return getattr(param, "defaultValue", lambda: None)() is None
 
 
 def _missing_inputs(alg, parameters, layers_only: bool = False) -> list:
@@ -266,11 +326,7 @@ def _missing_inputs(alg, parameters, layers_only: bool = False) -> list:
 
 
     missing = []
-    try:
-        definitions = list(alg.parameterDefinitions())
-    except Exception:  # noqa: BLE001
-        return missing
-    for definition in definitions:
+    for definition in _definitions(alg):
         name = _required_input_name(definition, layers_only)
         value = (parameters or {}).get(name) if name else True
         if value is None or (isinstance(value, (str, list, tuple)) and not value):
@@ -283,8 +339,8 @@ def _required_input_name(definition, layers_only: bool) -> str:
     name = ""
     try:
         required = (hasattr(definition, "flags") and not getattr(definition, "isDestination", lambda: False)()
-                    and not _is_optional(definition) and definition.defaultValue() is None
-                    and (not layers_only or str(definition.type()) in _LAYER_INPUT_TYPES))
+                    and _required_input(definition)
+                    and (not layers_only or _layer_input_type(definition)))
         name = definition.name() if required else ""
     except Exception as exc:  # noqa: BLE001
         log_warning(f"Processing parameter not checked for a missing value: {exc}")
@@ -319,20 +375,18 @@ def _input_file_paths(parameters: dict, destination_names: set) -> set:
 
 
     paths = set()
-    for key, value in (parameters or {}).items():
-        if key in destination_names:
+    for item in parameter_sources({k: v for k, v in (parameters or {}).items() if k not in destination_names}):
+        if not isinstance(item, str) or not item:
             continue
-        for item in (value if isinstance(value, (list, tuple)) else [value]):
-            if not isinstance(item, str) or not item:
-                continue
-            candidate = gpkg_table_target(item)
-            candidate = candidate[0] if candidate else item.split("|", 1)[0]
-            try:
-                if (candidate and not candidate.lstrip().startswith(("\\\\", "//"))
-                        and os.path.isfile(candidate)):
-                    paths.add(candidate)
-            except (OSError, ValueError):
-                continue
+        candidate = gpkg_table_target(item)
+
+        candidate = candidate[0] if candidate else source_file(re.sub(r"^(?:delimitedtext|ogr|gdal)://", "", item))
+        try:
+            if (candidate and not candidate.lstrip().startswith(("\\\\", "//"))
+                    and os.path.isfile(candidate)):
+                paths.add(candidate)
+        except (OSError, ValueError):
+            continue
     return paths
 
 
@@ -559,6 +613,24 @@ def written_path_for(path: str) -> str:
     return ""
 
 
+def _named_files(alg, parameters: dict):
+
+    try:
+        definitions = alg.parameterDefinitions()
+    except Exception:  # noqa: BLE001
+        return
+    for definition in definitions:
+        if not getattr(definition, "isDestination", lambda: False)():
+            continue
+        value = parameters.get(definition.name())
+        if not isinstance(value, str) or value in ("", "memory:", "TEMPORARY_OUTPUT"):
+            continue
+        target = gpkg_table_target(value)
+        path = target[0] if target else value.split("|", 1)[0]
+        if os.path.isabs(path):
+            yield definition.name(), path, bool(target)
+
+
 def destination_report(alg, parameters: dict) -> tuple:
 
 
@@ -568,30 +640,30 @@ def destination_report(alg, parameters: dict) -> tuple:
 
     missing: list = []
     written: dict = {}
-    try:
-        definitions = alg.parameterDefinitions()
-    except Exception:  # noqa: BLE001
-        return missing, written
-    for definition in definitions:
-        if not getattr(definition, "isDestination", lambda: False)():
-            continue
-        value = parameters.get(definition.name())
-        if not isinstance(value, str) or value in ("", "memory:", "TEMPORARY_OUTPUT"):
-            continue
-        target = gpkg_table_target(value)
-        path = target[0] if target else value.split("|", 1)[0]
-        if not os.path.isabs(path):
-            continue
+    for name, path, table in _named_files(alg, parameters):
 
 
-        real = path if (target and os.path.exists(path)) else ("" if target else written_path_for(path))
+        real = path if (table and os.path.exists(path)) else ("" if table else written_path_for(path))
         if real:
-            written[definition.name()] = real
+            written[name] = real
         else:
 
 
-            missing.append(f"{definition.name()} ({path})")
+            missing.append(f"{name} ({path})")
     return missing, written
+
+
+def files_written(alg, parameters: dict) -> dict:
+
+    given = {name: value.sink.staticValue() if isinstance(value, QgsProcessingOutputLayerDefinition) else value
+             for name, value in parameters.items()}
+    return {file_key(path): path for _name, path, _table in _named_files(alg, given)
+            if not security.refused_share(path)}
+
+
+def file_key(path: str) -> str:
+
+    return os.path.normcase(resolved(path))
 
 
 def _missing_destinations(alg, parameters: dict) -> list:
@@ -641,7 +713,8 @@ def output_evidence_problem(alg, parameters: dict, outputs: dict) -> str:
         if isinstance(summary, dict) and summary.get("readable") is True:
             continue
         value = parameters.get(name)
-        if value in (None, "") and summary is None and _is_optional(definition):
+        if value in (None, "") and summary in (None, "") and _is_optional(definition):
+
 
 
             continue
@@ -676,14 +749,13 @@ def _inputs_as_layers(alg, parameters: dict, message: str) -> dict | None:
     if not _LAYER_ERROR_RE.search(message or ""):
         return None
     try:
-        destinations = {d.name() for d in alg.parameterDefinitions()
-                        if getattr(d, "isDestination", lambda: False)()}
+        inputs = layer_input_types(alg)
     except Exception:  # noqa: BLE001
         return None
     out = dict(parameters)
     changed = False
     for key, value in parameters.items():
-        if key in destinations or not isinstance(value, str):
+        if key not in inputs or inputs[key] in _LAYER_LIST_TYPES or not isinstance(value, str):
             continue
         layer = resolve_layer(value)
         if layer is None:
@@ -693,24 +765,22 @@ def _inputs_as_layers(alg, parameters: dict, message: str) -> dict | None:
     return out if changed else None
 
 
-def _is_optional(param) -> bool:
+def _parameter_flag(param, name: str) -> bool:
 
-
-
-
-
-
-
-    flag = enum_member(Qgis, "ProcessingParameterFlag", "Optional", None)
+    flag = enum_member(Qgis, "ProcessingParameterFlag", name, None)
     if flag is None:
-        flag = enum_member(type(param), "Flag", "Optional", None)
+        flag = enum_member(type(param), "Flag", name, None)
     if flag is None:
-        flag = enum_member(type(param), "Flag", "FlagOptional", None)
+        flag = enum_member(type(param), "Flag", "Flag" + name, None)
     if flag is None:
-        flag = getattr(param, "FlagOptional", None)
+        flag = getattr(param, "Flag" + name, None)
     if flag is None:
         return False
     try:
         return bool(param.flags() & flag)
     except (TypeError, ValueError, AttributeError):
         return False
+
+
+def _is_optional(param) -> bool:
+    return _parameter_flag(param, "Optional")

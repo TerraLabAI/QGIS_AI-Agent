@@ -7,10 +7,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import unicodedata
+import urllib.parse
 
 from qgis.core import (
     QgsCoordinateReferenceSystem,
@@ -23,7 +25,7 @@ from qgis.core import (
     QgsWkbTypes,
 )
 
-from ..core import ground, limits, text_encoding
+from ..core import ground, limits, net, text_encoding
 from ..core.attribute_tables import tables_closed
 from ..core.background import (
     delete_here,
@@ -35,19 +37,21 @@ from ..core.background import (
 )
 from ..core.crs_ref import crs_ref
 from ..core.host_platform import IS_WINDOWS, release_pooled_handles, remove_quietly, remove_tree
-from ..core.layer_order import feature_count_of, is_remote_vector
-from ..core.layer_release import register_task
+from ..core.layer_order import canvas_frozen, feature_count_of, is_remote_vector
+from ..core.layer_release import let_go, register_task, watch_removals
 from ..core.logger import log_warning
-from ..core.net_stream import STREAM_KEEP_FREE_BYTES, free_disk_bytes
+from ..core.net_stream import room_to_write
+from ..core.output_paths import file_stem
 from ..core.policy import create_managed_temp_dir
 from ..core.qt_compat import enum_member
 from ..core.security import validate_path
 from ..core.snapshot_files import _sqlite_copy
+from ..core.task_start import add_task
 from ..core.tool_registry import coded_fact, tool_error
 from ..core.vsi import thread_options
-from . import vector_write
+from . import archive_io, vector_write
 from ._compat import FIELD_TYPES, QVAR_LIST, QVAR_MAP, QVAR_STRING
-from ._layers import layer_not_found, resolve_layer
+from ._layers import layer_not_found, resolve_layer, unreadable_error
 from .crs_at_load import _VERDICT_FACT, normalise_crs, verdict
 from .csv_loader import CSV_EXTENSIONS, add_csv
 from .data_common import (
@@ -58,6 +62,7 @@ from .data_common import (
     query_sublayers,
     raster_variables,
     read_through,
+    translate_gpkg,
     worker_options,
 )
 from .elevation_style import apply_elevation_style, elevation_stretch
@@ -65,6 +70,8 @@ from .layer_files import (
     companions,
     detach_vector_layers_at_path,
     discard_staged_write,
+    gpkg_revision,
+    layers_reading,
     publish_staged_write,
     release_layers_at_path,
     restore_detached_layers,
@@ -561,11 +568,12 @@ def _gml_to_gpkg(path: str) -> str:
         from osgeo import gdal
 
         gdal.UseExceptions()
-        translated = gdal.VectorTranslate(gpkg, path, format="GPKG")
-        if translated is None:
-            raise RuntimeError("GDAL returned no output dataset")
-        del translated
+        translate_gpkg(gdal, gpkg, path)
+    except InterruptedError:
+        remove_tree(os.path.dirname(gpkg))
+        raise
     except Exception as exc:  # noqa: BLE001
+        remove_tree(os.path.dirname(gpkg))
         log_warning(f"GML not copied to a GeoPackage, read as it is: {exc}")
         return ""
     return gpkg
@@ -666,12 +674,13 @@ def _add_cad_to_gpkg(path: str, name: str, crs: str | None) -> dict:
 
 
         assigned_crs = target.authid() or target.toWkt()
-        translated = gdal.VectorTranslate(gpkg, path, format="GPKG", srcSRS=assigned_crs,
-                                           dstSRS=assigned_crs, layerName=_safe_cad_stem(name))
-        if translated is None:
-            raise RuntimeError("GDAL returned no output dataset")
-        del translated
+        translate_gpkg(gdal, gpkg, path, srcSRS=assigned_crs, dstSRS=assigned_crs,
+                       layerName=_safe_cad_stem(name))
+    except InterruptedError:
+        remove_tree(directory)
+        raise
     except Exception as exc:  # noqa: BLE001
+        remove_tree(directory)
         return tool_error(f"Could not convert {os.path.basename(path)} to GeoPackage: {exc}",
                           "EXECUTION_FAILED", hint="cad_convert_failed")
     table = _safe_cad_stem(name)
@@ -973,6 +982,11 @@ def _add_vector_layer(args: dict) -> dict:
 
         members, tables = archive_datasets(names, lambda name: _zip_member_uri(path, name))
         gdbs = gdb_folders(names)
+        rasters = [n for n in names if is_archive_raster(n)]
+        if wanted and rasters:
+            selected = members_matching(rasters, wanted)
+            if selected and not members_matching(members + gdbs + tables, wanted):
+                return _add_zipped_rasters(path, selected, args)
         if gdbs and not members and len(gdbs) == 1:
 
 
@@ -984,17 +998,17 @@ def _add_vector_layer(args: dict) -> dict:
 
 
 
+
+
         if wanted:
             table = [n for n in tables if wanted.casefold() in (n.casefold(), os.path.basename(n).casefold())][:1]
         else:
-            table = tables if not members and len(tables) == 1 else []
+            table = tables if not members and not rasters and len(tables) == 1 else []
         if table:
-            import shutil
-            import zipfile
-
-            local = os.path.join(create_managed_temp_dir("unzipped"), os.path.basename(table[0]))
-            with zipfile.ZipFile(path) as archive, archive.open(table[0]) as source, open(local, "wb") as sink:
-                shutil.copyfileobj(source, sink)
+            unpacked = _unpack_local(path, table)
+            if isinstance(unpacked, dict):
+                return unpacked
+            local = unpacked[1][0]
             return add_csv(local, args.get("name") or os.path.splitext(os.path.basename(table[0]))[0],
                            args.get("crs"), encoding=encoding)
         sublayer = ""
@@ -1013,13 +1027,8 @@ def _add_vector_layer(args: dict) -> dict:
 
 
             return _add_inner_zips(path, inner, args)
-        if not members and not tables:
-
-            rasters = [n for n in names if is_archive_raster(n) and not n.startswith("__MACOSX/")]
-            if wanted:
-                rasters = members_matching(rasters, wanted)
-            if rasters:
-                return _add_zipped_rasters(path, rasters, args)
+        if not members and rasters and not wanted:
+            return _add_zipped_rasters(path, rasters, args)
         if not members:
             return tool_error(f"{os.path.basename(path)} holds no vector file QGIS reads.",
                               hint="archive_no_vector_file", files=names[:50])
@@ -1168,6 +1177,8 @@ _ARCHIVE_RASTER_EXTENSIONS = (".tif", ".tiff", ".img", ".jp2", ".asc", ".nc", ".
 def is_archive_raster(name: str) -> bool:
 
 
+    if name.startswith("__MACOSX/") or os.path.basename(name).startswith("._"):
+        return False
     lowered = name.lower()
     return lowered.endswith(_ARCHIVE_RASTER_EXTENSIONS) or os.path.basename(lowered) == "hdr.adf"
 
@@ -1198,27 +1209,50 @@ def load_unpacked_raster(tmp_dir: str, url: str, paths: list, layer_name) -> dic
     return loaded
 
 
+def _unpack_local(path: str, names: list, *, sidecars: bool = False) -> tuple[str, list[str]] | dict:
+
+    import zipfile
+    import zlib
+
+    folder = create_managed_temp_dir("unzipped")
+    room = limits.current("MAX_STREAM_BYTES")
+    keep = False
+    try:
+        on_disk = room_to_write(folder)
+        if on_disk is not None:
+            room = min(room, on_disk)
+        with zipfile.ZipFile(path) as archive:
+            members = ([info for info in archive.infolist() if not info.flag_bits & 0x1]
+                       if sidecars else [archive.getinfo(name) for name in names])
+            size = sum(info.file_size for info in members)
+            if size > room:
+                raise archive_io.TooLarge
+            paths = archive_io.unpack(archive, members, folder, room)
+        selected = [paths[name] for name in names]
+        keep = True
+        return folder, selected
+    except net.FetchCancelled:
+        return tool_error("The run was stopped while the archive was being unpacked.", "CANCELLED")
+    except archive_io.TooLarge:
+        return tool_error(f"{os.path.basename(path)} unpacks to {size / 2 ** 20:,.0f} MB, over the "
+                          f"{max(room, 0) / 2 ** 20:,.0f} MB this computer can unpack now.",
+                          hint="archive_too_large", files=names[:50])
+    except (zipfile.BadZipFile, KeyError, RuntimeError, OSError, EOFError, zlib.error) as exc:
+        return tool_error(f"Could not read the archive {os.path.basename(path)}: {exc}", hint="archive_unreadable")
+    finally:
+        if not keep:
+            remove_tree(folder)
+
+
 def _add_zipped_rasters(path: str, rasters: list, args: dict) -> dict:
 
 
 
 
-    import zipfile
-
-    with zipfile.ZipFile(path) as archive:
-        readable = [info for info in archive.infolist() if not info.flag_bits & 0x1]
-        size = sum(info.file_size for info in readable)
-        folder = create_managed_temp_dir("unzipped")
-        free = free_disk_bytes(folder)
-        room = limits.current("MAX_STREAM_BYTES")
-        if free is not None:
-            room = min(room, free - STREAM_KEEP_FREE_BYTES)
-        if size > room:
-            return tool_error(f"{os.path.basename(path)} unpacks to {size / 2 ** 20:,.0f} MB, over the "
-                              f"{max(room, 0) / 2 ** 20:,.0f} MB this computer can unpack now.",
-                              hint="archive_too_large", files=rasters[:50])
-        archive.extractall(folder, readable)
-    paths = [os.path.join(folder, *name.split("/")) for name in rasters]
+    unpacked = _unpack_local(path, rasters, sidecars=True)
+    if isinstance(unpacked, dict):
+        return unpacked
+    folder, paths = unpacked
     loaded = load_unpacked_raster(folder, path, paths, args.get("name"))
     if isinstance(loaded, dict):
         loaded.pop("url", None)
@@ -1229,17 +1263,10 @@ def _add_zipped_rasters(path: str, rasters: list, args: dict) -> dict:
 def _add_inner_zips(path: str, inner: list, args: dict) -> dict:
 
 
-    import shutil
-    import zipfile
-
-    folder = create_managed_temp_dir("unzipped")
-    local = []
-    with zipfile.ZipFile(path) as archive:
-        for member in inner[:_INNER_ZIPS]:
-            target = os.path.join(folder, f"{len(local)}_{os.path.basename(member)}")
-            with archive.open(member) as source, open(target, "wb") as sink:
-                shutil.copyfileobj(source, sink)
-            local.append(target)
+    unpacked = _unpack_local(path, inner[:_INNER_ZIPS])
+    if isinstance(unpacked, dict):
+        return unpacked
+    _, local = unpacked
     if len(local) == 1:
         added = _add_vector_layer({**args, "path": local[0]})
         if isinstance(added, dict):
@@ -1423,6 +1450,7 @@ def _add_raster_layer(args: dict) -> dict:
 
 
 
+
 _REMOTE_POINT_CLOUD_PROVIDERS = ("copc", "ept", "vpc")
 
 
@@ -1453,6 +1481,37 @@ def _provider_available(key: str) -> bool:
         return key in QgsProviderRegistry.instance().providerList()
     except Exception:  # noqa: BLE001
         return True
+
+
+def _local_vpc(url: str, name: str) -> str | dict:
+
+
+    from .data_inspect import http_refusal
+
+    try:
+        document = json.loads(net.fetch(url, timeout=60, max_bytes=limits.current("MAX_DOWNLOAD_BYTES"),
+                                        total_timeout=120).body)
+        assets = [asset for tile in document["features"] for asset in tile["assets"].values()]
+        hosts = {}
+        for asset in assets:
+            asset["href"] = urllib.parse.urljoin(url, asset["href"])
+            hosts.setdefault(urllib.parse.urlsplit(asset["href"])[:2], asset["href"])
+    except net.FetchCancelled:
+        return tool_error("The run was stopped.", "CANCELLED")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return tool_error(f"{url} is not a virtual point cloud: it lists no tile.", "INVALID_ARGS",
+                          hint="point_cloud_load_failed")
+    except (OSError, net.FetchTooLarge, net.FetchDeadline) as exc:
+        return http_refusal(url, exc) or tool_error(f"Could not fetch {url}: {net.failure_text(exc)}", "NETWORK_ERROR")
+    for (scheme, _host), href in hosts.items():
+        if scheme not in ("http", "https"):
+            return tool_error(f"{url} lists a tile that is not on the web: {href}", "INVALID_ARGS",
+                              hint="point_cloud_load_failed")
+        net.check_url(href)
+    path = os.path.join(create_managed_temp_dir("extract"), f"{file_stem(name, 'cloud')}.vpc")
+    with open(path, "w", encoding="utf-8") as sink:
+        json.dump(document, sink)
+    return path
 
 
 def _add_point_cloud_layer(args: dict) -> dict:
@@ -1488,12 +1547,37 @@ def _add_point_cloud_layer(args: dict) -> dict:
         return tool_error("This QGIS version has no point cloud support.", hint="point_cloud_qgis_version")
 
     name = args.get("name") or os.path.splitext(os.path.basename(source.split("?", 1)[0]))[0] or "point cloud"
-    layer = QgsPointCloudLayer(source, name, provider)
+    address = source
+    if remote and provider == "vpc":
+        source = _local_vpc(address, name)
+        if isinstance(source, dict):
+            return source
+
+    def make():
+        options = worker_options(QgsPointCloudLayer)
+
+        options.skipStatisticsCalculation = True
+        return QgsPointCloudLayer(source, name, provider, options)
+
+    def add(layer) -> dict:
+        return _point_cloud_added(layer, address, provider, remote)
+
+    if not remote:
+        return _on_main_with(None, lambda: QgsPointCloudLayer(source, name, provider), add)
+
+    return _on_main_with(built_here(make), make, add)
+
+
+def _point_cloud_added(layer, source: str, provider: str, remote: bool) -> dict:
+
     if not layer.isValid():
         return tool_error(f"Failed to load point cloud from: {source}", hint="point_cloud_load_failed")
 
-    from .pointcloud_style import give_3d_renderer
+    from .pointcloud_style import give_3d_renderer, style_first_time
 
+    styled = style_first_time(layer) if remote and provider != "vpc" else ""
+    if not still_awaited():
+        return dict(_NOT_AWAITED)
     give_3d_renderer(layer)
     QgsProject.instance().addMapLayer(layer)
     out = {
@@ -1501,6 +1585,7 @@ def _add_point_cloud_layer(args: dict) -> dict:
         "layer_id": layer.id(),
         "provider": provider,
         "crs": crs_ref(layer.crs()),
+        **({"styled": styled} if styled else {}),
     }
     try:
         out["point_count"] = int(layer.pointCount())
@@ -1514,6 +1599,8 @@ def _add_point_cloud_layer(args: dict) -> dict:
     if remote:
         out["_note"] = ("Read in place over HTTP range requests: nothing was downloaded, and only the octree "
                         "nodes the view needs are fetched.")
+        if provider == "vpc":
+            out["_note"] += " QGIS outlines the tiles until the map is zoomed in on a few of them."
     return out
 
 
@@ -1571,21 +1658,48 @@ def _style_into_export(layer, path: str, driver: str, table: str) -> dict:
             "note": "the table opens with this layer's style in any QGIS project (its default style)"}
 
 
-def _publish_export(staging: str, path: str, driver: str) -> tuple[dict, list[str]]:
+def _unsaved_edits_at(path: str, skip_ids=()) -> dict:
 
-    if driver != "GPKG" or not os.path.exists(path):
-        written = publish_staged_write(staging, path)
-        return (_export_failure(path, written, lead="") if written else {}), []
-    states, detach_error = detach_vector_layers_at_path(path)
-    if detach_error:
-        return detach_error, []
-    try:
-        written = publish_staged_write(staging, path)
-    finally:
-        failed = restore_detached_layers(states)
+    for reading in layers_reading(path):
+        if isinstance(reading, QgsVectorLayer) and reading.id() not in skip_ids and reading.isModified():
+            return tool_error(f"Layer '{reading.name()}' has unsaved edits in {os.path.basename(path)}. "
+                              f"The file is unchanged.", hint="export_target_unsaved_edits",
+                              layer=reading.name(), file=os.path.basename(path))
+    return {}
+
+
+def _publish_export(layer, staging: str, path: str, driver: str, expected: tuple) -> tuple[dict, dict]:
+
+
+
+
+
+
+    lead = f"Could not put the export in place at {path}: "
+    if driver != "GPKG" or not expected:
+
+        edited = _unsaved_edits_at(path, {layer.id()})
+        if edited:
+            return edited, {}
+        released = [] if driver == "GPKG" else release_layers_at_path(path, skip_ids={layer.id()})
+        left = {"replaced_layers": released} if released else {}
+        written = publish_staged_write(staging, path, gpkg_before=expected if driver == "GPKG" else None)
+        return ({**_export_failure(path, written, lead=lead), **left} if written else {}), left
+
+    with canvas_frozen():
+        states, detach_error = detach_vector_layers_at_path(path)
+        if detach_error:
+            return detach_error, {}
+        try:
+            written = publish_staged_write(staging, path, gpkg_before=expected)
+        finally:
+            failed = restore_detached_layers(states)
     if failed:
-        return tool_error(f"The export was written, but these layers could not be refreshed: {', '.join(failed)}"), []
-    return (_export_failure(path, written, lead="") if written else {}), [state["name"] for state in states]
+        outcome = lead + written if written else f"The export was saved to {path}."
+        return tool_error(f"{outcome} Could not restore these layers: {', '.join(failed)}"), {}
+    if written:
+        return _export_failure(path, written, lead=lead), {}
+    return {}, {"refreshed_layers": [state["name"] for state in states]} if states else {}
 
 
 
@@ -1602,7 +1716,8 @@ def _export_failure(path: str, error_msg: str, lead: str = "Export failed: ") ->
 
 
 
-    if IS_WINDOWS and os.path.exists(path) and "already exists" in (error_msg or "").lower():
+    if IS_WINDOWS and os.path.exists(path) and any(
+            word in (error_msg or "").lower() for word in ("already exists", "[winerror 32]")):
         return tool_error(f"{lead}{error_msg}", hint="export_file_held", file=os.path.basename(path))
     collapsed, repeats = vector_write.collapse_repeats(error_msg)
     if _NON_FINITE_PHRASE in (error_msg or ""):
@@ -1691,7 +1806,8 @@ def _copy_into_staging(_task, source: str, staging: str) -> bool:
     return True
 
 
-def _export_in_background(layer, path: str, staging: str, driver: str, options, count: int, released: list,
+def _export_in_background(layer, path: str, staging: str, driver: str, options, count: int, *,
+                          expected: tuple,
                           extra: dict | None = None, stage_from: str | None = None):
 
 
@@ -1717,15 +1833,12 @@ def _export_in_background(layer, path: str, staging: str, driver: str, options, 
         try:
             copy = QgsTask.fromFunction(f"Copy {os.path.basename(stage_from)} before the export",
                                         _copy_into_staging, stage_from, staging)
-            task.addSubTask(copy, [], enum_member(QgsTask, "SubTaskDependency", "ParentDependsOnSubTask"))
         except (AttributeError, TypeError, ValueError):
             discard_staged_write(staging)
             return None
     done = {"exported": path, "format": driver, "feature_count": count,
             "selected_only": options.onlySelectedFeatures}
     done.update(extra or {})
-    if released:
-        done["replaced_layers"] = released
 
     def wire(_task_id: str, entry: dict) -> None:
 
@@ -1735,6 +1848,10 @@ def _export_in_background(layer, path: str, staging: str, driver: str, options, 
         entry["staged_for"] = path
 
 
+        entry["parameters"] = {"INPUT": layer}
+        watch_removals()
+
+
 
 
         def complete(_name: str) -> None:
@@ -1742,54 +1859,70 @@ def _export_in_background(layer, path: str, staging: str, driver: str, options, 
 
 
 
-            if entry.get("status") != "running":
-                discard_staged_write(staging)
-                entry.pop("partial_file", None)
-                entry["note"] = (f"The export was stopped. {os.path.basename(path)} was not touched: the "
-                                 f"write went to a file of its own, which has been removed.")
-                return
-            publish_error, refreshed = _publish_export(staging, path, driver)
-            if publish_error:
-                discard_staged_write(staging)
-                entry["status"] = "error"
-                entry["error"] = (f"The export was written but could not be put in place at {path}: "
-                                  f"{publish_error}. The file that was there is unchanged.")
-                return
-            if refreshed:
-                done["refreshed_layers"] = refreshed
             try:
-                done.update(_style_into_export(layer, path, driver, options.layerName))
-            except RuntimeError:
-                pass
-            entry.pop("partial_file", None)
-            entry.pop("staged_for", None)
-            entry["status"] = "complete"
-            entry["progress"] = 100
-            entry["outputs"] = done
+                if entry.get("status") != "running":
+                    discard_staged_write(staging)
+                    entry.pop("partial_file", None)
+                    entry["note"] = (f"The export was stopped. {os.path.basename(path)} was not touched: the "
+                                     f"write went to a file of its own, which has been removed.")
+                    return
+                publish_error, facts = _publish_export(layer, staging, path, driver, expected)
+                if publish_error:
+                    discard_staged_write(staging)
+                    entry.pop("partial_file", None)
+                    entry.pop("staged_for", None)
+                    entry["status"] = "error"
+                    entry["error"] = publish_error["_error"]
+                    for key in ("code", "suggestion", "hint", "layer", "replaced_layers"):
+                        if key in publish_error:
+                            entry[key] = publish_error[key]
+                    return
+                done.update(facts)
+                try:
+                    done.update(_style_into_export(layer, path, driver, options.layerName))
+                except RuntimeError:
+                    pass
+                entry.pop("partial_file", None)
+                entry.pop("staged_for", None)
+                entry["status"] = "complete"
+                entry["progress"] = 100
+                entry["outputs"] = done
+            finally:
+                let_go(entry)
 
         def failed(_code, message) -> None:
-            discard_staged_write(staging)
-            entry.pop("partial_file", None)
-            if entry.get("status") != "running":
-                return
-            entry["status"] = "error"
-            entry["error"] = (f"Export failed: {message}. {os.path.basename(path)} is unchanged: the write "
-                              f"went to a file of its own.")
+            try:
+                discard_staged_write(staging)
+                entry.pop("partial_file", None)
+                if entry.get("status") != "running":
+                    return
+                entry["status"] = "error"
+                entry["error"] = (f"Export failed: {message}. {os.path.basename(path)} is unchanged: the write "
+                                  f"went to a file of its own.")
+            finally:
+                let_go(entry)
 
         def stopped() -> None:
 
 
 
-            discard_staged_write(staging)
-            entry.pop("partial_file", None)
-            failed_copy = getattr(copy, "exception", None) if copy is not None else None
-            if failed_copy is not None and entry.get("status") == "running":
-                entry["status"] = "error"
-                entry["error"] = (f"Could not prepare the export beside {os.path.basename(path)}: {failed_copy}. "
-                                  f"{os.path.basename(path)} is unchanged.")
-                return
-            entry.setdefault("note", (f"The export was stopped. {os.path.basename(path)} was not touched: "
-                                      f"the write went to a file of its own, which has been removed."))
+            try:
+                if copy is not None:
+                    with contextlib.suppress(RuntimeError):
+                        copy.cancel()
+                discard_staged_write(staging)
+                entry.pop("partial_file", None)
+                failed_copy = getattr(copy, "exception", None) if copy is not None else None
+                if failed_copy is not None and entry.get("status") != "canceled":
+                    entry["status"] = "error"
+                    entry.pop("hint", None)
+                    entry["error"] = (f"Could not prepare the export beside {os.path.basename(path)}: {failed_copy}. "
+                                      f"{os.path.basename(path)} is unchanged.")
+                    return
+                entry.setdefault("note", (f"The export was stopped. {os.path.basename(path)} was not touched: "
+                                          f"the write went to a file of its own, which has been removed."))
+            finally:
+                let_go(entry)
 
         task.writeComplete.connect(complete)
         task.errorOccurred.connect(failed)
@@ -1799,7 +1932,17 @@ def _export_in_background(layer, path: str, staging: str, driver: str, options, 
             pass
 
     try:
-        task_id, _entry = register_task(task, f"export_layer {driver}", connect=wire)
+        task_id, entry = register_task(task, f"export_layer {driver}", connect=wire, after=copy)
+        if copy is not None:
+            def copied() -> None:
+
+                if entry.get("status") != "running":
+                    discard_staged_write(staging)
+
+            copy.taskCompleted.connect(copied)
+            copy.taskTerminated.connect(copied)
+            if add_task(copy) == 0:
+                task.cancel()
     except Exception:  # noqa: BLE001
         discard_staged_write(staging)
         return None
@@ -1814,7 +1957,7 @@ def _folder_letters(folder: str) -> str:
     return re.sub(r"[\W_]+", "", folder.casefold())
 
 
-def _misspelt_folder(path: str) -> dict | None:
+def misspelt_folder(path: str) -> dict | None:
 
 
 
@@ -1998,6 +2141,9 @@ def _export_layer(args: dict) -> dict:
     layer = resolve_layer(args["layer_name"])
     if not layer:
         return layer_not_found(args["layer_name"])
+    invalid = unreadable_error(layer)
+    if invalid is not None:
+        return invalid
 
     path = args["path"]
     path_error = validate_path(path, write=True)
@@ -2006,7 +2152,7 @@ def _export_layer(args: dict) -> dict:
 
 
     path = os.path.abspath(os.path.expanduser(path))
-    misspelt = _misspelt_folder(path)
+    misspelt = misspelt_folder(path)
     if misspelt:
         return misspelt
     if isinstance(layer, QgsRasterLayer):
@@ -2056,10 +2202,9 @@ def _export_layer(args: dict) -> dict:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
 
 
-
-
-
-    released = [] if driver == "GPKG" else release_layers_at_path(path, skip_ids={layer.id()})
+    edited = _unsaved_edits_at(path, () if driver == "GPKG" else (layer.id(),))
+    if edited:
+        return edited
 
     options = QgsVectorFileWriter.SaveVectorOptions()
     options.driverName = driver
@@ -2095,6 +2240,7 @@ def _export_layer(args: dict) -> dict:
 
 
     staging = staging_path(path)
+    expected = ()
     if driver == "GPKG":
 
 
@@ -2109,7 +2255,11 @@ def _export_layer(args: dict) -> dict:
                 primary_key = f"_export_fid_{suffix}"
                 suffix += 1
             options.layerOptions = [f"FID={primary_key}"]
-        if os.path.exists(path):
+        try:
+            expected = gpkg_revision(path)
+        except OSError as exc:
+            return _staging_failure(path, exc)
+        if expected:
 
 
 
@@ -2161,7 +2311,8 @@ def _export_layer(args: dict) -> dict:
 
 
     if remote or stage_from or count > limits.current("SYNC_FEATURE_LOOP_MAX"):
-        started = _export_in_background(layer, path, staging, driver, options, count, released,
+        started = _export_in_background(layer, path, staging, driver, options, count,
+                                        expected=expected,
                                         extra={"geometry_written": geometry_written} if geometry_written else None,
                                         stage_from=stage_from)
         if started is not None:
@@ -2186,15 +2337,14 @@ def _export_layer(args: dict) -> dict:
         discard_staged_write(staging)
         return _export_failure(path, error_msg)
 
-    publish_failure, refreshed = _publish_export(staging, path, driver)
+    publish_failure, facts = _publish_export(layer, staging, path, driver, expected)
     if publish_failure:
         discard_staged_write(staging)
-        publish_failure["_error"] = (f"The export was written but could not be put in place at {path}: "
-                                     f"{publish_failure['_error']}")
         return publish_failure
 
     if shapefile_mapping:
-        expected_names = [shapefile_mapping[field.name()] for field in layer.fields()]
+
+        expected_names = safe_names
         written = QgsVectorLayer(path, "shapefile export verification", "ogr")
         actual_names = written.fields().names() if written.isValid() else []
         if actual_names != expected_names:
@@ -2214,10 +2364,7 @@ def _export_layer(args: dict) -> dict:
         out.update(_style_into_export(layer, path, driver, options.layerName))
         if replaced_layer_in_place:
             out["kept_other_tables"] = True
-        if refreshed:
-            out["refreshed_layers"] = refreshed
-    if released:
-        out["replaced_layers"] = released
+    out.update(facts)
     return out
 
 

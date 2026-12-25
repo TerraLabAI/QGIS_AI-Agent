@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 
 from qgis.core import QgsDatumTransform, QgsProject, QgsSettings
 
@@ -67,6 +68,59 @@ def restore_after_crash() -> None:
             _put_back(settings)
 
 
+def _missing_grids(operations) -> list[str]:
+
+    names: list[str] = []
+    for op in operations:
+        for grid in getattr(op, "grids", None) or ():
+            if getattr(grid, "isAvailable", True):
+                continue
+            raw = str(getattr(grid, "shortName", "") or getattr(grid, "fullName", "") or "").strip()
+
+            name = os.path.basename(raw.replace("\\", "/")) if raw else ""
+            if name and name not in names:
+                names.append(name)
+    return names
+
+
+def _is_ballpark_op(op) -> bool:
+
+    if op is None:
+        return True
+    if bool(getattr(op, "isBallpark", False)) or bool(getattr(op, "hasBallparkDefinition", False)):
+        return True
+    accuracy = getattr(op, "accuracy", None)
+    if accuracy is None or accuracy < 0:
+        return True
+    return "ballpark" in str(getattr(op, "name", "") or "").lower()
+
+
+def _strictly_better_unavailable(operations: list, chosen, is_ballpark: bool) -> list:
+
+    chosen_idx = operations.index(chosen) if chosen is not None else len(operations)
+    chosen_acc = (
+        chosen.accuracy
+        if (chosen is not None and isinstance(getattr(chosen, "accuracy", None), (int, float))
+            and chosen.accuracy >= 0)
+        else None
+    )
+    better = []
+    for idx, op in enumerate(operations):
+        if getattr(op, "isAvailable", True):
+            continue
+        if chosen is None or is_ballpark:
+            better.append(op)
+            continue
+        op_acc = getattr(op, "accuracy", None)
+        if isinstance(op_acc, (int, float)) and op_acc >= 0:
+            if chosen_acc is None or op_acc < chosen_acc:
+                better.append(op)
+        elif idx < chosen_idx:
+
+            better.append(op)
+    return better
+
+
 def _on_crs_changed() -> None:
     if _choosing <= 0 or _suppressed > 0:
         return
@@ -77,6 +131,7 @@ def _on_crs_changed() -> None:
     context = project.transformContext()
     seen: set[str] = set()
     added = []
+    context_changed = False
     for layer in project.mapLayers().values():
         source = layer.crs()
         key = source.toWkt()
@@ -85,27 +140,52 @@ def _on_crs_changed() -> None:
         seen.add(key)
         if context.hasTransform(source, target):
             continue
-        operations = QgsDatumTransform.operations(source, target)
+        operations = list(QgsDatumTransform.operations(source, target) or ())
+        if not operations:
+            continue
+        chosen = next((op for op in operations if getattr(op, "isAvailable", True)), None)
+        is_ballpark = _is_ballpark_op(chosen)
+        better_unavailable = _strictly_better_unavailable(operations, chosen, is_ballpark)
+        missing_grids = _missing_grids(better_unavailable)
+        missing_grid = bool(better_unavailable)
 
-        if len(operations) < 2:
+
+        if len(operations) < 2 and not is_ballpark and not missing_grid:
             continue
-        chosen = next((op for op in operations if op.isAvailable), None)
-        if chosen is None:
-            continue
-        context.addCoordinateOperation(source, target, chosen.proj, True)
-        added.append({
+        if chosen is not None and getattr(chosen, "proj", ""):
+            context.addCoordinateOperation(source, target, chosen.proj, True)
+            context_changed = True
+        op_name = (
+            (str(getattr(chosen, "name", "") or "").strip() if chosen is not None else "")
+            or str(getattr(operations[0], "name", "") or "").strip()
+            or "Ballpark transformation"
+        )
+        accuracy = (chosen.accuracy if (chosen is not None and isinstance(chosen.accuracy, (int, float))
+                                        and chosen.accuracy >= 0) else None)
+        best_accuracy = min(
+            (op.accuracy for op in operations if isinstance(getattr(op, "accuracy", None), (int, float))
+             and op.accuracy >= 0),
+            default=None,
+        )
+        entry = {
             "layer": layer.name(),
             "from": source.authid() or source.description(),
             "from_name": source.description(),
             "to": target.authid() or target.description(),
             "to_name": target.description(),
-            "operation": chosen.name,
-            "accuracy_m": chosen.accuracy if chosen.accuracy >= 0 else None,
+            "operation": op_name,
+            "accuracy_m": accuracy,
             "candidates": len(operations),
-            "best_accuracy_m": min((op.accuracy for op in operations if op.accuracy >= 0), default=None),
-        })
+            "best_accuracy_m": best_accuracy,
+            "is_ballpark": is_ballpark,
+            "missing_grid": missing_grid,
+        }
+        if missing_grids:
+            entry["missing_grids"] = missing_grids
+        added.append(entry)
     if added:
-        project.setTransformContext(context)
+        if context_changed:
+            project.setTransformContext(context)
         _chosen.extend(added)
 
 

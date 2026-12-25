@@ -143,20 +143,10 @@ def _snapping_mode(value):
 
 
 def _snapping_units(value):
-    names = {
-        "pixels": ("Pixels",),
-        "map_units": ("MapUnits", "ProjectUnits"),
-        "layer_units": ("LayerUnits",),
-        "millimeters": ("Millimeters", "Millimeter"),
-        "points": ("Points", "Point"),
-        "inches": ("Inches", "Inch"),
-    }
-    try:
-        return enum_member(QgsTolerance, "UnitType", *names[value])
-    except KeyError:
-        raise ValueError("units must be pixels, map_units, layer_units, millimeters, points, or inches") from None
-    except AttributeError:
-        raise ValueError(f"QGIS does not support snapping units '{value}'") from None
+    names = {"pixels": "Pixels", "map_units": "ProjectUnits", "layer_units": "LayerUnits"}
+    if value not in names:
+        raise ValueError("units must be pixels, map_units or layer_units")
+    return enum_member(QgsTolerance, "UnitType", names[value])
 
 
 def _snapping_type(value):
@@ -691,33 +681,6 @@ def _merge_features(args: dict) -> dict:
             "note": "kept the first fid's attributes; others removed.", **_validity(layer, keep)}
 
 
-def _add_part(args: dict) -> dict:
-    layer, err = require_vector(args["layer_name"])
-    if err:
-        return err
-    err = _require_editable(layer)
-    if err:
-        return err
-    fid = args["fid"]
-    if not layer.getFeature(fid).isValid():
-        return tool_error(f"No feature with fid {fid} in layer '{layer.name()}'.", "INVALID_ARGS")
-    part = QgsGeometry.fromWkt(args["part_wkt"])
-    if part.isNull():
-        return tool_error(f"Invalid WKT: {args['part_wkt'][:100]}", "INVALID_ARGS")
-    geometry = QgsGeometry(layer.getFeature(fid).geometry())
-    result = geometry.addPartGeometry(part)
-    code = int(getattr(result, "value", result))
-    if code != 0:
-        return tool_error(f"addPartGeometry returned code {code} (0=Success).", "EXECUTION_FAILED",
-                          hint="digitize_addpart", part_added=False, result_code=code,
-                          layer=layer.name(), fid=fid)
-    if not layer.changeGeometry(fid, geometry):
-        return tool_error(f"changeGeometry failed for fid {fid}.", "EXECUTION_FAILED")
-    layer.triggerRepaint()
-    return {"part_added": True, "layer": layer.name(), "fid": fid, "committed": False,
-            **_validity(layer, fid)}
-
-
 def _undo_saved(layer) -> dict:
 
 
@@ -773,7 +736,7 @@ def register_edit_tools(registry: ToolRegistry):
                 "enabled": {"type": "boolean"},
                 "tolerance": {"type": "number", "minimum": 0, "maximum": 1000000},
                 "units": {"type": "string",
-                          "enum": ["pixels", "map_units", "layer_units", "millimeters", "points", "inches"]},
+                          "enum": ["pixels", "map_units", "layer_units"]},
                 "mode": {"type": "string", "enum": ["active", "all", "advanced"]},
                 "types": {"type": "string", "enum": ["vertex", "segment", "both"]},
                 "topological_editing": {"type": "boolean"},
@@ -786,8 +749,7 @@ def register_edit_tools(registry: ToolRegistry):
                             "layer_name": {"type": "string"},
                             "enabled": {"type": "boolean"},
                             "tolerance": {"type": "number", "minimum": 0, "maximum": 1000000},
-                            "units": {"type": "string", "enum": ["pixels", "map_units", "layer_units",
-                                                                "millimeters", "points", "inches"]},
+                            "units": {"type": "string", "enum": ["pixels", "map_units", "layer_units"]},
                             "types": {"type": "string", "enum": ["vertex", "segment", "both"]},
                         },
                         "required": ["layer_name"],
@@ -915,21 +877,6 @@ def register_edit_tools(registry: ToolRegistry):
             "required": ["layer_name", "fids"],
         },
         handler=_merge_features,
-    ))
-
-    registry.register(Tool(
-        name="qgis_add_part",
-        danger="write",
-        input_schema={
-            "type": "object",
-            "properties": {
-                "layer_name": {"type": "string"},
-                "fid": {"type": "integer"},
-                "part_wkt": {"type": "string"},
-            },
-            "required": ["layer_name", "fid", "part_wkt"],
-        },
-        handler=_add_part,
     ))
 
     registry.register(Tool(

@@ -146,13 +146,6 @@ def attempt(name: str, function, *args, default=None):
         return default
 
 
-def off_names() -> tuple:
-
-    if not _kept_read:
-        _read_kept()
-    return tuple(sorted(_OFF | _TRIPPED))
-
-
 def reset() -> None:
 
     global _OFF, _TRIPPED, _kept_read

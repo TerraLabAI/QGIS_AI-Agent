@@ -157,6 +157,19 @@ _SSL_CONTEXT = None
 _SSL_CA_PEM: bytes | None = None
 
 
+def _host_context(host: str, shared):
+
+
+    from .missing_roots import host_root
+
+    root = host_root(host)
+    if not root:
+        return shared
+    context = _new_ssl_context()
+    context.load_verify_locations(cadata=root)
+    return context
+
+
 def _ssl_context():
 
 
@@ -164,28 +177,46 @@ def _ssl_context():
 
     global _SSL_CONTEXT
     if _SSL_CONTEXT is None:
-        _SSL_CONTEXT = ssl.create_default_context()
-
-
-
-        try:
-            _SSL_CONTEXT.set_ciphers(
-                "@SECLEVEL=2:ECDH+AESGCM:ECDH+CHACHA20:ECDH+AES:DHE+AES:kRSA+AESGCM"
-                ":!aNULL:!eNULL:!aDSS:!SHA1:!AESCCM")
-        except ssl.SSLError as exc:
-            log_warning(f"TLS suites left as Python's default: {exc}")
-        if _SSL_CA_PEM:
-            try:
-
-                _SSL_CONTEXT.load_verify_locations(
-                    cadata=_SSL_CA_PEM.decode("ascii", "ignore"))
-            except Exception as exc:  # noqa: BLE001
-                from .ws_protocol import _load_pem_certs
-                try:
-                    _load_pem_certs(_SSL_CONTEXT, _SSL_CA_PEM)
-                except Exception:  # noqa: BLE001
-                    log_warning(f"QGIS trusted certificates not added to tool fetches: {exc}")
+        _SSL_CONTEXT = _new_ssl_context()
     return _SSL_CONTEXT
+
+
+def _new_ssl_context():
+
+    context = ssl.create_default_context()
+
+
+    context.verify_flags &= ~getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0)
+
+
+
+    try:
+        context.set_ciphers(
+            "@SECLEVEL=2:ECDH+AESGCM:ECDH+CHACHA20:ECDH+AES:DHE+AES:kRSA+AESGCM"
+            ":!aNULL:!eNULL:!aDSS:!SHA1:!AESCCM")
+    except ssl.SSLError as exc:
+        log_warning(f"TLS suites left as Python's default: {exc}")
+    if _SSL_CA_PEM:
+        try:
+
+            context.load_verify_locations(
+                cadata=_SSL_CA_PEM.decode("ascii", "ignore"))
+        except Exception as exc:  # noqa: BLE001
+            from .ws_protocol import _load_pem_certs
+            try:
+                _load_pem_certs(context, _SSL_CA_PEM)
+            except Exception:  # noqa: BLE001
+                log_warning(f"QGIS trusted certificates not added to tool fetches: {exc}")
+
+    from .missing_roots import linkable
+
+    try:
+        links = linkable(context)
+        if links:
+            context.load_verify_locations(cadata=links)
+    except (ssl.SSLError, ValueError) as exc:
+        log_warning(f"Bundled intermediates not added to tool fetches: {exc}")
+    return context
 
 
 def set_trust(ca_pem: bytes | None) -> bool:
@@ -279,7 +310,12 @@ class _GuardedConnection:
         self._create_connection = timed
         try:
             pinned = self._pinned_addresses()
-            if pinned == _RESOLVE_AT_CONNECT:
+            if pinned == _RESOLVE_AT_CONNECT or (
+                    not pinned and not getattr(self, "_tunnel_host", None)
+                    and not getattr(_CONNECT_LOCAL, "via_proxy", False)
+                    and _as_address(str(self.host or "")) is None):
+
+
                 pinned = self._resolve_and_vet()
             if pinned:
                 self._connect_pinned(pinned)
@@ -349,7 +385,13 @@ class _GuardedHTTPS(_GuardedConnection, http.client.HTTPSConnection):
 
 class _GuardedHTTPHandler(urllib.request.HTTPHandler):
     def http_open(self, req):
-        return self.do_open(_GuardedHTTP, req)
+
+
+        _CONNECT_LOCAL.via_proxy = str(req.selector or "").lower().startswith(("http://", "https://"))
+        try:
+            return self.do_open(_GuardedHTTP, req)
+        finally:
+            _CONNECT_LOCAL.via_proxy = False
 
 
 
@@ -541,7 +583,8 @@ class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
 
     def https_open(self, req):
         if getattr(req, "_tunnel_host", None):
-            return self.do_open(_GuardedHTTPS, req, context=self._context)
+            target = urllib.parse.urlsplit("//" + req._tunnel_host).hostname
+            return self.do_open(_GuardedHTTPS, req, context=_host_context(target, self._context))
         return self._pooled_open(req)
 
     def _pooled_open(self, req):
@@ -552,7 +595,8 @@ class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
         headers = dict(req.unredirected_hdrs)
         headers.update({k: v for k, v in req.headers.items() if k not in headers})
         headers = {name.title(): value for name, value in headers.items()}
-        fresh = _PooledHTTPS(req.host, timeout=req.timeout, context=self._context)
+        target = urllib.parse.urlsplit("//" + req.host).hostname
+        fresh = _PooledHTTPS(req.host, timeout=req.timeout, context=_host_context(target, self._context))
         fresh.set_debuglevel(self._debuglevel)
         key = (str(fresh.host or "").strip("[]").lower(), fresh.port)
         reused = self.pool.take(key, method)

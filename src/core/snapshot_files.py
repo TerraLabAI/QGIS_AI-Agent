@@ -23,7 +23,7 @@ import urllib.parse
 
 from qgis.core import QgsProject
 
-from . import tuning
+from . import file_opens, tuning
 from .host_platform import IS_WINDOWS, THIS_PROCESS, file_holders, remove_quietly, remove_tree, resolved, retry_file_op
 from .logger import log, log_warning
 from .security import MAX_PATH, fits_path, long_paths_ok
@@ -247,6 +247,8 @@ def _backup_size(path: str) -> int:
 _SQLITE_MAGIC = b"SQLite format 3\x00"
 _SQLITE_SIDECARS = ("-wal", "-shm", "-journal")
 _SQLITE_COPY_CHUNK = 1 << 20
+
+_COPY_ATTEMPTS = 3
 
 
 def _read_sqlite_header(path: str) -> bytes:
@@ -688,7 +690,7 @@ def _write_refusal(pairs: list, layer_reads: bool = False):
     return None, []
 
 
-def write_blockers(groups: list, freed=frozenset(), wait: bool = True) -> list[tuple[list, BaseException, list]]:
+def write_blockers(groups: list, freed=frozenset()) -> list[tuple[list, BaseException, list]]:
 
 
 
@@ -703,8 +705,17 @@ def write_blockers(groups: list, freed=frozenset(), wait: bool = True) -> list[t
 
     def ask() -> list:
         blocked = []
+        seen = set()
         for pairs in groups:
+
+
+            key = tuple((original, copy) for original, copy in pairs)
+            if key in seen:
+                continue
+            seen.add(key)
             changed = [(original, copy) for original, copy in pairs if not _same_content(copy, original)]
+            if not changed:
+                continue
             reads = any(os.path.normcase(os.path.abspath(original)) in freed
                         or os.path.normcase(resolved(original)) in freed for original, _copy in pairs)
             error, programs = _write_refusal(changed, reads)
@@ -713,9 +724,9 @@ def write_blockers(groups: list, freed=frozenset(), wait: bool = True) -> list[t
         return blocked
 
     blocked = ask()
-    if wait and any(programs != [THIS_PROCESS]
-                    and (isinstance(error, sqlite3.Error) or getattr(error, "winerror", None) == 32)
-                    for _pairs, error, programs in blocked):
+    if any(programs != [THIS_PROCESS]
+           and (isinstance(error, sqlite3.Error) or getattr(error, "winerror", None) == 32)
+           for _pairs, error, programs in blocked):
         time.sleep(_HOLD_WAIT_S)
         blocked = ask()
     return blocked
@@ -727,11 +738,20 @@ def _copy_files(folder: str, copies: list, label: str) -> str:
     src = folder
     try:
         os.makedirs(folder, exist_ok=True)
-        for src, dst in copies:
-            if _is_sqlite_file(src):
-                _sqlite_copy(src, dst)
-            else:
-                shutil.copy2(src, dst)
+        plain = [src for src, _dst in copies if not _is_sqlite_file(src)]
+        for attempt in range(_COPY_ATTEMPTS):
+            try:
+
+                with file_opens.reading(plain) as check:
+                    for src, dst in copies:
+                        if _is_sqlite_file(src):
+                            _sqlite_copy(src, dst)
+                        else:
+                            file_opens.copy_file(src, dst, check, _current_cancel())
+                break
+            except file_opens.FileSaved:
+                if attempt == _COPY_ATTEMPTS - 1:
+                    raise
     except (OSError, sqlite3.Error) as exc:
 
         reason = f"{type(exc).__name__}: {exc}"

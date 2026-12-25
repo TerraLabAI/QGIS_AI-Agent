@@ -161,14 +161,31 @@ class _ExecutorRuns:
             calls = ""
         send = getattr(self._session, "send_busy", None)
         if send is not None:
-            send(seconds, where, calls)
+            send(seconds, self._with_background(where, calls), calls)
+
+    def _with_background(self, where: str, calls: str) -> str:
+
+        try:
+
+
+            behind = sorted({entry[1] for entry in list(self._inflight.values()) if entry[3]})
+        except Exception:  # noqa: BLE001
+            behind = []
+        if behind and not calls:
+            where = f"{where}; background: {', '.join(behind[:3])}"
+        return where
 
     def _on_main_thread_thawed(self, seconds: float) -> None:
 
 
         send = getattr(self._session, "send_busy", None)
         if send is not None:
-            send(seconds, "", "", True)
+            held_in = self.watchdog.held_in
+            try:
+                calls = self._inflight_description()
+            except Exception:  # noqa: BLE001
+                calls = ""
+            send(seconds, self._with_background(held_in, calls) if held_in else "", "", True)
 
     def _sweep_deadlines(self, now: float | None = None) -> None:
 
@@ -506,7 +523,7 @@ class _ExecutorRuns:
         self._run_mode.pop(run_id, None)
         self._touched.pop(run_id, None)
         self._budgets.pop(run_id, None)
-        self._refused_costly.pop(run_id, None)
+        self._answers.end_run(run_id)
         self._blocked.pop(run_id, None)
         written = self._written.pop(run_id, None)
         self._own_files.pop(run_id, None)
@@ -515,10 +532,6 @@ class _ExecutorRuns:
         outputs = self._output_files.pop(run_id, None)
         objects = self._objects.pop(run_id, None)
         transformations = self._transformations.pop(run_id, None)
-        self._run_allowed.pop(run_id, None)
-        self._run_code_granted.pop(run_id, None)
-        self._run_capture_s.pop(run_id, None)
-        self._run_denied.pop(run_id, None)
         self._task_ids.pop(run_id, None)
         snapshot = self._snapshots.pop(run_id, None)
         if snapshot is not None and snapshot.captured and run_id in self._replaced:
@@ -613,6 +626,20 @@ class _ExecutorRuns:
         with stalls.probe("executor.record_after"):
             return self._capture_after(run_id, thread_id, run_index, snapshot, changed, items, prompt)
 
+    def when_files_copied(self, then=None) -> bool:
+
+
+        after = self._after_copies
+        if after is not None and after.when_copied(then):
+            return True
+        self._after_copies = None
+        return False
+
+    def files_in_copy(self) -> list[str]:
+
+        after = self._after_copies
+        return after.copying_now() if after is not None else []
+
     def drop_pending_after(self) -> None:
 
         self._after_pending = None
@@ -644,7 +671,8 @@ class _ExecutorRuns:
 
 
             try:
-                after.keep_files_of(snapshot)
+                after.keep_files_of(snapshot, lambda: self.history.files_copied(thread_id, after))
+                self._after_copies = after
             except Exception as exc:  # noqa: BLE001
                 log_warning(f"After-run file copies failed: {exc}")
             self.history.add(thread_id, KIND_AFTER, run_id, run_index, after, changed,

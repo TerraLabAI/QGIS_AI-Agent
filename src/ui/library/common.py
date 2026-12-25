@@ -4,26 +4,6 @@
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 import sys as _sys
@@ -63,18 +43,18 @@ class Palette:
 
 
 LIGHT = Palette(
-    bg="#ffffff", rail="#f9f9f9", text="#0d0d0d", text_2="#5d5d5d",
+    bg="#ffffff", rail="#f5f6f8", text="#0d0d0d", text_2="#5d5d5d",
     hover="#f3f3f3", selected="#ececec", press="#e3e3e3", border="#e5e5e5",
-    tile="#f3f3f3", shimmer="#fafafa", bubble="#f4f4f4",
+    tile="#f3f3f3", shimmer="#fafafa", bubble="#f4f5f7",
     primary="#0d0d0d", on_primary="#ffffff", primary_hover="#2f2f2f", shade=0.08,
 )
 DARK_PALETTE = Palette(
-    bg="#212121", rail="#181818", text="#ececec", text_2="#b4b4b4",
-    hover="#2f2f2f", selected="#303030", press="#3a3a3a", border="#383838",
-    tile="#2a2a2a", shimmer="#343434", bubble="#303030",
+    bg="#1c1d1f", rail="#17181a", text="#f2f3f4", text_2="#b0b4ba",
+    hover="#292b2e", selected="#34363a", press="#3d4045", border="#35373b",
+    tile="#27292c", shimmer="#313338", bubble="#27292c",
     primary="#ffffff", on_primary="#0d0d0d", primary_hover="#dcdcdc", shade=0.16,
 
-    mark_bg="#f4f4f4", hairline="#383838", panel="#2a2a2a",
+    mark_bg="#f4f4f4", hairline="#35373b", panel="#242629",
 )
 
 
@@ -106,6 +86,7 @@ LINE_GLYPHS = {
     "measure": "lu.ruler", "layout": "lu.printer", "points": "lu.leaf", "person": "lu.user",
     "pin": "lu.map-pin", "book": "lu.book-open", "external": "lu.external-link",
     "chevron_right": "lu.chevron-right", "chevron_down": "lu.chevron-down",
+    "chevron_up": "lu.chevron-up",
     "copy": "lu.copy", "check": "lu.check", "expand": "lu.maximize-2", "close": "lu.x",
 }
 
@@ -127,14 +108,13 @@ SPACE_1, SPACE_2, SPACE_3, SPACE_4, SPACE_5 = 8, 16, 24, 32, 40
 
 
 EDGE = 8
-
-
-TITLE_PX, SECTION_PX, NAME_PX, BODY_PX, SMALL_PX = 24, 18, 16, 14, 13
-HERO_PX = 30
-
-READ_PX, CAPTION_PX, LINE_HEIGHT, MEASURE_W = 16, 15, 155, 680
+TITLE_PX, SECTION_PX, NAME_PX, BODY_PX = 26, 18, 15, 14
+READ_PX, CAPTION_PX, SMALL_PX = NAME_PX, NAME_PX, BODY_PX
+LINE_HEIGHT, MEASURE_W = 150, 680
 TOP_BAR_H = 48
-LEAD_PX = NAME_PX
+LIST_GAP = 4
+ROW_HEIGHT = 64
+MARK_PX = 36
 
 
 MEDIUM = 600 if IS_WINDOWS else 500
@@ -160,14 +140,14 @@ def weight_css(weight: int) -> str:
 RADIUS_TILE, RADIUS_HERO, RADIUS_ROW = 12, 16, 10
 
 DIALOG_W, DIALOG_H = 1080, 720
-RAIL_W = 232
+RAIL_W = 222
 
 
-COLUMN_W = 820
+COLUMN_W = 880
 TILE_MIN_W = 200
-TILE_GAP = SPACE_2
+TILE_GAP = 20
 
-TILE_TEXT_H = 96
+TILE_TEXT_H = 104
 
 
 def px(value: int) -> int:
@@ -211,62 +191,55 @@ def keep_gutter(area) -> None:
 
 def ui_locale():
 
+    from ...core.i18n import words_locale
 
-    from qgis.PyQt.QtCore import QLocale
-
-    try:
-        from qgis.core import QgsApplication
-
-        name = str(QgsApplication.locale() or "")
-    except Exception:  # noqa: BLE001
-        name = ""
-    return QLocale(name or "en")
+    return words_locale()
 
 
-def search_qss(name: str, height: int = 36, filled: bool = False) -> str:
+def column(viewport: int) -> tuple[int, int]:
+
+    padding = px(SPACE_4 if viewport >= px(580) else SPACE_2)
+    width = max(px(TILE_MIN_W), min(viewport - 2 * padding, px(COLUMN_W)))
+    return width, max(padding, (viewport - width) // 2) - px(EDGE)
 
 
+SEARCH_H = 40
+BUTTON_H = 36
 
-    scaled = px(height)
-    inner = scaled - 2
-    ground, edge = (T.bubble, "transparent") if filled else (T.bg, T.border)
+
+def search_qss(name: str) -> str:
     return qss(
-        f"QLineEdit#{name} {{ background: {ground}; border: 1px solid {edge};"
-        f" border-radius: {scaled // 2}px; padding: 0 14px 0 40px; font-size: {BODY_PX}px;"
-        f" color: {T.text}; selection-background-color: {T.selected};"
-        f" selection-color: {T.text}; min-height: {inner}px; max-height: {inner}px; }}"
+        f"QLineEdit#{name} {{ background: {T.bubble}; border: 1px solid {T.border};"
+        f" border-radius: {px(RADIUS_ROW)}px; padding: 0 {px(12)}px 0 {px(38)}px;"
+        f" font-size: {BODY_PX}px; color: {T.text}; selection-background-color: {T.primary};"
+        f" selection-color: {T.on_primary}; }}"
         f"QLineEdit#{name}:focus {{ border-color: {T.text_2}; }}"
     )
 
 
-BUTTON_H = 36
+def _button_qss(primary: bool) -> str:
+    bg, ink = (T.primary, T.on_primary) if primary else (T.bg, T.text)
+    edge = bg if primary else T.border
+    hover = T.primary_hover if primary else T.hover
+    pressed = T.text_2 if primary else T.press
+    return qss(
+        f"QPushButton {{ background: {bg}; color: {ink}; border: 1px solid {edge};"
+        f" border-radius: {px(RADIUS_ROW)}px; padding: 0 {px(14)}px;"
+        f" min-height: {px(BUTTON_H) - 2}px; max-height: {px(BUTTON_H) - 2}px;"
+        f" font-size: {BODY_PX}px;{weight_css(MEDIUM)} }}"
+        f"QPushButton:hover {{ background: {hover}; }}"
+        f"QPushButton:pressed {{ background: {pressed}; }}"
+        f"QPushButton:focus {{ border-color: {T.text_2}; outline: none; }}"
+        f"QPushButton:disabled {{ background: {T.bubble}; color: {T.text_2}; border-color: {T.border}; }}"
+    )
 
 
 def primary_qss() -> str:
-
-    h = px(BUTTON_H)
-    return qss(
-        f"QPushButton {{ background: {T.primary}; color: {T.on_primary}; border: 2px solid transparent;"
-        f" border-radius: {h // 2}px; padding: 0 14px; min-height: {h - 4}px;"
-        f" max-height: {h - 4}px; font-size: {BODY_PX}px;{weight_css(MEDIUM)} }}"
-        f"QPushButton:hover {{ background: {T.primary_hover}; }}"
-        f"QPushButton:pressed {{ background: {T.text_2}; }}"
-        f"QPushButton:focus {{ border: 2px solid {T.text_2}; outline: none; }}"
-    )
+    return _button_qss(True)
 
 
 def secondary_qss() -> str:
-
-    h = px(BUTTON_H)
-    return qss(
-        f"QPushButton {{ background: {T.bg}; color: {T.text}; border: 1px solid {T.border};"
-        f" border-radius: {h // 2}px; padding: 0 15px; min-height: {h - 2}px;"
-        f" max-height: {h - 2}px; font-size: {BODY_PX}px;{weight_css(MEDIUM)} }}"
-        f"QPushButton:hover {{ background: {T.hover}; }}"
-        f"QPushButton:pressed {{ background: {T.press}; }}"
-        f"QPushButton:focus {{ border: 2px solid {T.text}; padding: 0 14px; min-height: {h - 4}px;"
-        f" max-height: {h - 4}px; outline: none; }}"
-    )
+    return _button_qss(False)
 
 
 def page_qss(name: str) -> str:

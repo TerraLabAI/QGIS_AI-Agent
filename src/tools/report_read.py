@@ -10,6 +10,7 @@ import time
 
 from qgis.core import QgsLayoutItemMap, QgsReportSectionFieldGroup
 
+from ..core.report_layouts import report_layouts
 from .layout_facts import _page_text
 
 
@@ -21,22 +22,10 @@ _INFO_WALK_SECONDS = 2.0
 def _parts(report) -> list:
 
     out = []
-
-    def visit(section, depth):
-        label = f"level {depth}" if depth else "report"
-        for role, enabled, getter in (("header", "headerEnabled", "header"),
-                                      ("body", "bodyEnabled", "body"),
-                                      ("footer", "footerEnabled", "footer")):
-            has = getattr(section, enabled, None)
-            layout = getattr(section, getter, lambda: None)()
-            if layout is not None and (has is None or has()):
-                name = {"report header": "cover", "report footer": "closing"}.get(f"{label} {role}",
-                                                                                 f"{label} {role}")
-                out.append((name, layout))
-        for child in section.childSections():
-            visit(child, depth + 1)
-
-    visit(report, 0)
+    for depth, role, layout in report_layouts(report):
+        label = f"level {depth} {role}" if depth else f"report {role}"
+        name = {"report header": "cover", "report footer": "closing"}.get(label, label)
+        out.append((name, layout))
     return out
 
 

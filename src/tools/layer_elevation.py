@@ -55,7 +55,7 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 
 from ..core import background, limits, net
-from ..core.background import run_on_main_thread
+from ..core.background import run_cleanup_on_main_thread, run_on_main_thread
 from ..core.geometry_budget import VertexBudget
 from ..core.layer_order import is_remote_vector
 from ..core.numbers import as_float
@@ -902,7 +902,7 @@ def _set_layer_elevation(args: dict) -> dict:
                     if run_on_main_thread(_read, state, timeout=120):
                         break
             finally:
-                run_on_main_thread(_close, state, timeout=30)
+                run_cleanup_on_main_thread(_close, state, timeout=30)
         if state.get("rings"):
             meet = _rings_meet(state.pop("rings"), cancelled)
             if meet["count"]:

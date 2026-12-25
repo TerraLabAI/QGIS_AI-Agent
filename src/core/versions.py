@@ -30,7 +30,7 @@ def read_version(text: object) -> tuple[int, int, int] | None:
     match = _VERSION_RE.match(text.strip())
     if match is None:
         return None
-    return tuple(int(g or 0) for g in match.groups())   # type: ignore[return-value]
+    return (int(match.group(1)), int(match.group(2) or 0), int(match.group(3) or 0))
 
 
 def is_newer(candidate: object, installed: object) -> bool:

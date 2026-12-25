@@ -105,6 +105,13 @@ def _memory_project(renew: bool = False) -> str:
         return ""
 
 
+
+
+
+_RESOLVED: dict[str, tuple[str, float]] = {}
+_RESOLVED_FOR_S = 5.0
+
+
 def _resolved(path: str) -> str:
 
 
@@ -112,7 +119,16 @@ def _resolved(path: str) -> str:
 
 
 
-    return os.path.normcase(resolved(path))
+
+    now = time.monotonic()
+    known = _RESOLVED.get(path)
+    if known is not None and now - known[1] < _RESOLVED_FOR_S:
+        return known[0]
+    if len(_RESOLVED) >= 256:
+        _RESOLVED.clear()
+    value = os.path.normcase(resolved(path))
+    _RESOLVED[path] = (value, now)
+    return value
 
 
 def _same_file(a: str, b: str) -> bool:
@@ -484,7 +500,7 @@ class Checkpoint:
     def available(self) -> bool:
 
         snapshot = self.snapshot
-        return bool(snapshot is not None and snapshot.captured and os.path.isfile(snapshot.project_path))
+        return bool(snapshot is not None and snapshot.captured and snapshot.has_copy)
 
     @property
     def not_restored(self) -> list:
@@ -1234,6 +1250,14 @@ class CheckpointHistory:
         entry.log = _clean_log(log)
         self._save(thread_id)
 
+
+    def files_copied(self, thread_id: str, snapshot: RunSnapshot) -> None:
+
+
+        entry = next((e for e in self._entries.get(thread_id, []) if e.snapshot is snapshot), None)
+        if entry is not None:
+            self._save(thread_id)
+            self._trim_soon(thread_id, self._current.get(thread_id) or entry.id)
 
     def own_saves_after(self, thread_id: str, entry: Checkpoint) -> list[dict]:
 

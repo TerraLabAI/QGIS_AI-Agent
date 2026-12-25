@@ -145,6 +145,9 @@ class ClientErrorCode:
     NETWORK_ERROR = "NETWORK_ERROR"
 
 
+    QUERY_TOO_HEAVY = "QUERY_TOO_HEAVY"
+
+
 
 
 
@@ -187,6 +190,7 @@ class Decision:
     ALLOW_PROJECT = "allow_project"
     DENY = "deny"
     PENDING = "pending"
+    ALLOW_CHAT = "allow_chat"
     ALL = frozenset({ALLOW, ALLOW_PROJECT, DENY, PENDING})
 
 
@@ -298,11 +302,15 @@ def hello(activation_key: str, device_hash: str, plugin_version: str, qgis_versi
 
 
 
+
+
+
         "renders": [word for word in (
             "openui", "memory_silent", "ask_round", "link_handles", "mascot", "memory_open", "next_prompt",
             "crash_comment", "crash_comment_ack", "feedback_ask", "report_offer", "compaction",
-            "transcript_delta", "bbox_antimeridian")
+            "transcript_delta", "bbox_antimeridian", "skill_block")
             if switches.on("render." + ("crash_comment" if word == "crash_comment_ack" else word))]
+        + (["next_prompt_choices"] if switches.on("render.next_prompt") else [])
         + (["tasks"] if tasks_mode.on() else []),
     }
     if tool_manifest is not None:

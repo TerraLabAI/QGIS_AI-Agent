@@ -12,7 +12,8 @@ import os
 import time
 import uuid
 
-from qgis.core import QgsProject, QgsVectorLayer, QgsWkbTypes
+from qgis.core import QgsProject, QgsVectorLayer, QgsVirtualLayerDefinition, QgsWkbTypes
+from qgis.PyQt.QtCore import QUrl
 
 from ..core import security
 from ..core.attribute_tables import close_tables, reopen_tables
@@ -55,6 +56,66 @@ def companions(path: str) -> list:
     return _sidecars(path)[1:] + [path + tail for tail in _READ_WITH_THE_FILE if os.path.isfile(path + tail)]
 
 
+def saves_the_open_project(path) -> bool:
+
+    full, open_file = os.path.abspath(os.path.expanduser(os.fsdecode(path))), QgsProject.instance().fileName()
+    return same_file(full, open_file) if open_file else not os.path.exists(full)
+
+
+def source_file(source: str) -> str:
+
+
+    source = source or ""
+    return QUrl(source).toLocalFile() if source[:5].lower() == "file:" else source.split("|", 1)[0]
+
+
+def layers_reading(path: str) -> list:
+
+    found = []
+    for layer in QgsProject.instance().mapLayers().values():
+        file_part = source_file(layer.source())
+        if file_part and same_file(file_part, path):
+            found.append(layer)
+    return found
+
+
+def sources_behind(layer) -> list:
+
+
+
+
+
+
+    project, found, seen, waiting = QgsProject.instance(), [], {layer.id()}, [layer]
+    while waiting:
+        current = waiting.pop()
+        ids = []
+        if isinstance(current, QgsVectorLayer):
+
+            provider = current.dataProvider()
+            ids = [dependency.layerId() for dependency in provider.dependencies()] if provider is not None else []
+            ids += [join.joinLayerId() for join in current.vectorJoins()]
+            if current.providerType() == "virtual":
+                definition = QgsVirtualLayerDefinition.fromUrl(QUrl.fromEncoded(current.source().encode("utf-8")))
+                for table in definition.sourceLayers():
+                    if table.isReferenced():
+                        ids.append(table.reference())
+                    elif table.source():
+                        found.append(table.source())
+        for behind in (project.mapLayer(one) for one in ids if one not in seen):
+            if behind is not None and behind.id() not in seen:
+                seen.add(behind.id())
+                waiting.append(behind)
+                found.append(behind.source() or "")
+    return found
+
+
+def reads_file(layer, path: str) -> bool:
+
+    return any(file and same_file(file, path)
+               for file in map(source_file, [layer.source(), *sources_behind(layer)]))
+
+
 def release_layers_at_path(path: str, skip_ids=None, delete_existing: bool = False) -> list:
 
 
@@ -71,14 +132,9 @@ def release_layers_at_path(path: str, skip_ids=None, delete_existing: bool = Fal
         return []
     removed = []
     skip_ids = set(skip_ids or ())
-    project = QgsProject.instance()
-    for layer_id, layer in list(project.mapLayers().items()):
+    for layer in layers_reading(path):
+        layer_id = layer.id()
         if layer_id in skip_ids:
-            continue
-        source = layer.source() or ""
-
-        file_part = source.split("|", 1)[0]
-        if not file_part or not same_file(file_part, path):
             continue
 
 
@@ -95,12 +151,7 @@ def release_layers_at_path(path: str, skip_ids=None, delete_existing: bool = Fal
 
 
 
-    still_loaded = any(
-        (lyr.source() or "").split("|", 1)[0]
-        and same_file((lyr.source() or "").split("|", 1)[0], path)
-        for lyr in project.mapLayers().values()
-    )
-    if not still_loaded:
+    if not layers_reading(path):
         left = companions(path)
         if delete_with_retry(path):
             for part in left:
@@ -171,7 +222,23 @@ def _staged_files(staging: str) -> list:
             if os.path.splitext(name)[0] == stem and os.path.isfile(os.path.join(directory, name))]
 
 
-def publish_staged_write(staging: str, path: str) -> str:
+def gpkg_revision(path: str) -> tuple:
+
+    parts = []
+    for suffix in ("", "-wal", "-journal"):
+        try:
+            info = os.stat(path + suffix)
+        except FileNotFoundError:
+            continue
+
+        if not suffix or info.st_size:
+            parts.append((suffix, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns))
+    if parts and parts[0][0]:
+        raise OSError("A journal remains without its GeoPackage. Recover the file before exporting.")
+    return tuple(parts)
+
+
+def publish_staged_write(staging: str, path: str, *, gpkg_before: tuple | None = None) -> str:
 
 
 
@@ -182,6 +249,30 @@ def publish_staged_write(staging: str, path: str) -> str:
         return f"the writer produced no file at {os.path.basename(staging)}"
 
     produced = _staged_files(staging) or [staging]
+    if gpkg_before is not None:
+        try:
+
+            if gpkg_revision(path) != gpkg_before:
+                return "The GeoPackage changed during export. Retry from the updated file."
+            if not gpkg_before:
+                if len(produced) != 1 or companions(path):
+                    return "The new GeoPackage has companion files. Choose a different name."
+                if IS_WINDOWS:
+                    retry_file_op(os.rename, staging, path)
+                else:
+
+                    try:
+                        os.link(staging, path)
+                    except OSError as exc:
+
+
+                        if exc.errno not in (errno.EPERM, errno.EOPNOTSUPP, errno.ENOSYS) or os.path.lexists(path):
+                            raise
+                        return swap_in([(staging, path)])
+                    remove_quietly(staging)
+                return ""
+        except OSError as exc:
+            return _refusal(exc)
     target_stem = os.path.splitext(path)[0]
     moves = [(part, f"{target_stem}{os.path.splitext(part)[1]}") for part in produced]
     written = {os.path.normcase(final) for _part, final in moves}
@@ -238,12 +329,19 @@ def swap_in(moves: list, stale: list = ()) -> str:
 
 
 
-        journal = os.path.join(os.path.dirname(moves[0][1]) or ".", f".ai-{tag}.swap")
-        if asides and security.fits_path(journal):
+        journal = os.path.join(_swap_notes(), f".ai-{tag}.swap") if asides else ""
+        if journal and security.fits_path(journal):
             were = {os.path.normcase(final) for final in leaving}
-            with open(journal, "w", encoding="utf-8") as handle:
-                json.dump({"back": [[aside, final] for final, aside in asides],
-                           "new": [final for _new, final in moves if os.path.normcase(final) not in were]}, handle)
+            try:
+                os.makedirs(os.path.dirname(journal), exist_ok=True)
+                with open(journal, "w", encoding="utf-8") as handle:
+                    json.dump({"folder": _folder_key(os.path.dirname(moves[0][1])),
+                               "back": [[aside, final] for final, aside in asides],
+                               "new": [final for _new, final in moves if os.path.normcase(final) not in were]},
+                              handle)
+            except OSError:
+                remove_quietly(journal)
+                journal = ""
         else:
             journal = ""
         for final, aside in asides:
@@ -279,6 +377,20 @@ _SWAP_ABANDONED_S = 60
 _STAGED_ABANDONED_S = 600
 
 
+def _swap_notes() -> str:
+
+
+
+
+    from ..core.policy import state_dir
+
+    return os.path.join(state_dir(), "swaps")
+
+
+def _folder_key(folder: str) -> str:
+    return os.path.normcase(os.path.abspath(folder or "."))
+
+
 def finish_interrupted(directory: str) -> None:
 
 
@@ -287,33 +399,44 @@ def finish_interrupted(directory: str) -> None:
 
 
 
+    now = time.time()
+    notes = _swap_notes()
+    try:
+        journals = [name for name in os.listdir(notes) if name.startswith(".ai-") and name.endswith(".swap")]
+    except OSError:
+        journals = []
+    folder = _folder_key(directory)
+    for name in journals:
+        full = os.path.join(notes, name)
+        try:
+            if now - os.path.getmtime(full) <= _SWAP_ABANDONED_S:
+                continue
+            with open(full, encoding="utf-8") as handle:
+                note = json.load(handle)
+            if note["folder"] != folder:
+                continue
+            for aside, final in note["back"]:
+                if os.path.lexists(aside):
+                    retry_file_op(os.replace, aside, final)
+            for final in note["new"]:
+                remove_quietly(final)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            log_warning(f"{name}: an interrupted export could not be put back: {exc}")
+            continue
+        remove_quietly(full)
     try:
         names = os.listdir(directory)
     except OSError:
         return
-    now = time.time()
     for name in names:
-        if not name.startswith("."):
+        if not name.startswith(".") or ".partial" not in name or not (name.startswith(".ai-") or ".ai-agent-" in name):
             continue
         full = os.path.join(directory, name)
         try:
             age = now - os.path.getmtime(full)
         except OSError:
             continue
-        if name.startswith(".ai-") and name.endswith(".swap") and age > _SWAP_ABANDONED_S:
-            try:
-                with open(full, encoding="utf-8") as handle:
-                    note = json.load(handle)
-                for aside, final in note["back"]:
-                    if os.path.lexists(aside):
-                        retry_file_op(os.replace, aside, final)
-                for final in note["new"]:
-                    remove_quietly(final)
-            except (OSError, ValueError, KeyError, TypeError) as exc:
-                log_warning(f"{name} in {directory}: an interrupted export could not be put back: {exc}")
-                continue
-            remove_quietly(full)
-        elif ".partial" in name and (name.startswith(".ai-") or ".ai-agent-" in name) and age > _STAGED_ABANDONED_S:
+        if age > _STAGED_ABANDONED_S:
             remove_quietly(full)
 
 
@@ -355,24 +478,32 @@ def detach_vector_layers_at_path(path: str) -> tuple[list[dict], dict]:
         })
 
     detached = []
-    with canvas_frozen():
+    try:
         for state in matches:
             layer = state["layer"]
             if qt_deleted(layer):
                 continue
-            geometry = QgsWkbTypes.displayString(layer.wkbType()) or "None"
+
             crs = layer.crs().authid()
-            temporary = geometry + (f"?crs={crs}" if crs else "")
+            parts = [f"crs={crs}"] if crs else []
+            parts += [f"field={bytes(QUrl.toPercentEncoding(field.name())).decode('ascii')}:string"
+                      for field in layer.dataProvider().fields()]
+            temporary = f"{QgsWkbTypes.displayString(layer.wkbType()) or 'None'}?{'&'.join(parts)}"
+            state["tables"] = close_tables(layer)
             detached.append(state)
 
 
             release_pooled_handles(layer)
-            state["tables"] = close_tables(layer)
             layer.setDataSource(temporary, state["name"], "memory")
             if not layer.isValid() or layer.providerType() != "memory":
-                restore_detached_layers(detached)
-                return [], tool_error(f"Could not release layer '{state['name']}' before replacing "
-                                      f"{os.path.basename(path)}.")
+                raise RuntimeError("The temporary provider did not open")
+    except Exception:
+
+        failed = restore_detached_layers(detached)
+        message = f"Could not release layer '{state['name']}' before replacing {os.path.basename(path)}."
+        if failed:
+            message += f" Could not restore: {', '.join(failed)}."
+        return [], tool_error(message)
     return detached, {}
 
 
@@ -396,7 +527,7 @@ def restore_detached_layers(states: list[dict]) -> list[str]:
                     layer.selectByIds(state["selection"])
                 layer.triggerRepaint()
                 reopen_tables(layer, state.get("tables") or [])
-            except RuntimeError:
+            except Exception:
                 failed.append(state["name"])
     return failed
 

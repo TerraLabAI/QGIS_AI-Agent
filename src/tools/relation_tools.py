@@ -37,10 +37,14 @@ try:
 except ImportError:
     Qgis = None
 
-from ..core import limits
+from ..core import background, limits, net
+from ..core.feature_requests import feature_request
+from ..core.layer_order import is_web_vector
+from ..core.snapshot_features import expression_fields
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
 from ._layers import layer_not_found, resolve_layer
-from .layer_lookup import _field_not_found_error, require_vector
+from .layer_lookup import _field_not_found_error, require_vector, safe_feature_source
+from .whole_file import costly
 
 _ACTIONS = ("add", "list", "remove")
 _STRENGTHS = ("association", "composition")
@@ -73,10 +77,21 @@ def register_relation_tools(registry: ToolRegistry):
             "required": ["action"],
         },
         handler=_configure_relations,
+        background=True,
     ))
 
 
 def _configure_relations(args: dict) -> dict:
+
+
+    checks: list = []
+    out = background.run_on_main_thread(_configured, args, checks, timeout=120)
+    for answer, job in checks:
+        answer.update(_keys_compared(**job))
+    return out
+
+
+def _configured(args: dict, checks: list) -> dict:
     action = str(args.get("action") or "").strip().lower()
     if action not in _ACTIONS:
         return tool_error(f"Unknown action {action!r}.", "INVALID_ARGS", hint="relation_actions")
@@ -84,7 +99,7 @@ def _configure_relations(args: dict) -> dict:
         return _list_relations(args)
     if action == "remove":
         return _remove_relation(args)
-    return _add_relation(args)
+    return _add_relation(args, checks)
 
 
 def _manager():
@@ -239,18 +254,55 @@ def _same_relation(parent_layer, parent_field: str, child_layer, child_field: st
     return None
 
 
-def _key_checks(parent_layer, parent_field, child_layer, child_field) -> dict:
+def _key_checks(answer: dict, later: list, parent_layer, parent_field, child_layer, child_field) -> None:
+
 
     ceiling = limits.current("MAX_FEATURES_MATERIALISED")
-    counts = [parent_layer.featureCount(), child_layer.featureCount()]
-    if any(not isinstance(c, int) or c < 0 or c > ceiling for c in counts):
-        return {"key_check": f"skipped: a layer is past {ceiling:,} features or cannot count them"}
-    parent_index = parent_layer.fields().indexOf(parent_field.name())
-    child_index = child_layer.fields().indexOf(child_field.name())
-    parent_keys = {v for v in parent_layer.uniqueValues(parent_index) if not _is_null(v)}
-    child_keys = {v for v in child_layer.uniqueValues(child_index) if not _is_null(v)}
+    sides = ((parent_layer, parent_field), (child_layer, child_field))
+    if any(not costly(layer) and not 0 <= layer.featureCount() <= ceiling for layer, _field in sides):
+        answer["key_check"] = _past(ceiling)
+        return
+    indexes = [layer.fields().indexOf(field.name()) for layer, field in sides]
+
+
+    stored = all(not is_web_vector(layer) and index < layer.dataProvider().fields().count()
+                 and not {index} & set(expression_fields(layer.fields()))
+                 for (layer, _field), index in zip(sides, indexes))
+    sources = [safe_feature_source(layer)[0] for layer, _field in sides] if stored else []
+    if sources and None not in sources:
+        later.append((answer, {"sources": sources, "indexes": indexes, "ceiling": ceiling}))
+        return
+    parent_keys, child_keys = ({v for v in layer.uniqueValues(index) if not _is_null(v)}
+                               for (layer, _field), index in zip(sides, indexes))
+    answer.update(_key_report(parent_keys, _non_null_count(parent_layer, parent_field.name()), child_keys))
+
+
+def _past(ceiling: int) -> str:
+    return f"skipped: a layer is past {ceiling:,} features or cannot count them"
+
+
+def _keys_compared(sources, indexes, ceiling: int) -> dict:
+
+    stopped = net.current_cancel_check()
+    keys, filled = [], []
+    for source, index in zip(sources, indexes):
+        values, count = set(), 0
+        for row, feature in enumerate(source.getFeatures(feature_request(attributes=[index], geometry=False)), 1):
+            if row > ceiling:
+                return {"key_check": _past(ceiling)}
+            if row % 1024 == 0 and stopped is not None and stopped():
+                return {"key_check": "skipped: the call was stopped"}
+            value = feature.attribute(index)
+            if not _is_null(value):
+                values.add(value)
+                count += 1
+        keys.append(values)
+        filled.append(count)
+    return _key_report(keys[0], filled[0], keys[1])
+
+
+def _key_report(parent_keys: set, parent_rows: int | None, child_keys: set) -> dict:
     out = {}
-    parent_rows = _non_null_count(parent_layer, parent_field.name())
     if parent_rows is not None and parent_rows > len(parent_keys):
         out["parent_key_repeated"] = (
             f"{parent_rows - len(parent_keys):,} parent rows repeat a key already used: a child with that "
@@ -348,7 +400,11 @@ def _reference_widget(child_layer, field_name: str, relation) -> None:
     }))
 
 
-def _add_relation(args: dict) -> dict:
+def _given_up() -> dict:
+    return tool_error("The call ended before the relation was changed. The project is as it was.", "CANCELLED")
+
+
+def _add_relation(args: dict, later: list) -> dict:
     strength = str(args.get("strength") or "association").strip().lower()
     if strength not in _STRENGTHS:
         return tool_error(f"Unknown strength {strength!r}.", "INVALID_ARGS",
@@ -390,17 +446,21 @@ def _add_relation(args: dict) -> dict:
         if not relation.isValid():
             return tool_error(f"QGIS refused the relation: {_invalid_reason(relation)}", "EXECUTION_FAILED",
                               hint="relation_refused_two")
-        checks = _key_checks(parent_layer, parent_field, child_layer, child_field)
+        out = {"added": True, "cardinality": "1:n"}
+        _key_checks(out, later, parent_layer, parent_field, child_layer, child_field)
+        if not background.still_awaited():
+            return _given_up()
         _manager().addRelation(relation)
         _show_on_form(parent_layer, relation)
         if child_widget:
             _reference_widget(child_layer, child_field.name(), relation)
         QgsProject.instance().setDirty(True)
-        return {"added": True, "cardinality": "1:n", "relation": _describe(relation), **checks,
-                "child_widget": "RelationReference" if child_widget else "unchanged",
-                "count_expression": (f"relation_aggregate('{relation.id()}', 'count', "
-                                     f"{QgsExpression.quotedColumnRef(child_field.name())})"),
-                "note": "Saved with the project: save_project keeps it."}
+        out.update({"relation": _describe(relation),
+                    "child_widget": "RelationReference" if child_widget else "unchanged",
+                    "count_expression": (f"relation_aggregate('{relation.id()}', 'count', "
+                                         f"{QgsExpression.quotedColumnRef(child_field.name())})"),
+                    "note": "Saved with the project: save_project keeps it."})
+        return out
 
 
     link_layer, error = _vector(link_name, "link_layer")
@@ -430,8 +490,12 @@ def _add_relation(args: dict) -> dict:
         if not relation.isValid():
             return tool_error(f"QGIS refused the relation: {_invalid_reason(relation)}", "EXECUTION_FAILED",
                               hint="relation_refused_three")
-    parent_checks = _key_checks(parent_layer, parent_field, link_layer, link_parent)
-    child_checks = _key_checks(child_layer, child_field, link_layer, link_child)
+    parent_checks: dict = {}
+    child_checks: dict = {}
+    _key_checks(parent_checks, later, parent_layer, parent_field, link_layer, link_parent)
+    _key_checks(child_checks, later, child_layer, child_field, link_layer, link_child)
+    if not background.still_awaited():
+        return _given_up()
     added = []
     for relation in (first, second):
         if relation.id() not in _manager().relations():
@@ -480,6 +544,8 @@ def _remove_relation(args: dict) -> dict:
     if relation is None:
         return tool_error(f"No relation {key!r} in this project.", "INVALID_ARGS",
                           "Relations: " + ", ".join(f"{r.id()} ({r.name()})" for r in relations.values())[:600])
+    if not background.still_awaited():
+        return _given_up()
     described = _describe(relation)
     child = relation.referencingLayer()
     reset = []

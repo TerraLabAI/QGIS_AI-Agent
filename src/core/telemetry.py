@@ -33,7 +33,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from qgis.core import QgsApplication, QgsTask
+from qgis.core import QgsTask
 from qgis.PyQt.QtCore import QTimer
 
 from . import telemetry_events as ev
@@ -43,6 +43,7 @@ from .privacy_notice import has_accepted_privacy_notice
 from .qt_compat import task_flags
 from .served_state import PRODUCT_ID
 from .settings import profile_settings
+from .task_start import add_task
 
 SOURCE = "qgis_plugin"
 TELEMETRY_ENABLED_KEY = "TerraLab/telemetry_enabled"
@@ -208,7 +209,11 @@ def upsell_context() -> dict:
 _ROUTE = re.compile(r"/[A-Za-z0-9_{}.\-/]{0,119}")
 
 
-def clean(properties: dict | None) -> dict:
+_STACK_LINE = re.compile(r"[A-Za-z0-9_]{1,60}\.py:[0-9]{1,8}:"
+                         r"(?:[A-Za-z0-9_]{1,80}|<(?:lambda|module|listcomp|dictcomp|setcomp|genexpr)>)")
+
+
+def clean(properties: dict | None, *, event: str = "") -> dict:
 
 
 
@@ -226,6 +231,12 @@ def clean(properties: dict | None) -> dict:
                 continue
             out[key] = value
         elif isinstance(value, str):
+            if key == "stack":
+                lines = value.split("\n", 8)
+                if (event == ev.PLUGIN_ERROR and len(lines) <= 8 and all(_STACK_LINE.fullmatch(line) for line in lines)
+                        and scrub_secrets(value) == value):
+                    out[key] = value
+                continue
             text = value.strip()
 
             max_len = 160 if key == "where" else STRING_MAX
@@ -271,7 +282,7 @@ def track(event: str, properties: dict | None = None, flush_now: bool = False) -
 
             from .background import main_thread_invoker
             if QCoreApplication.instance() is not None:
-                props = clean(properties)
+                props = clean(properties, event=event)
                 main_thread_invoker().invoke(lambda: track(event, props, flush_now))
         except Exception:  # nosec B110
             pass
@@ -282,7 +293,8 @@ def track(event: str, properties: dict | None = None, flush_now: bool = False) -
         global _last_upsell
         _last_upsell = (str((properties or {}).get("where") or "")[:32], time.monotonic())
     try:
-        record = {"event": event, "timestamp": _now_iso(), "properties": {**_base_properties(), **clean(properties)}}
+        record = {"event": event, "timestamp": _now_iso(),
+                  "properties": {**_base_properties(), **clean(properties, event=event)}}
         record["properties"]["product_id"] = PRODUCT_ID
     except Exception:  # noqa: BLE001
         return
@@ -449,7 +461,7 @@ def _start_flush_task(events: list, auth: dict, final: bool = False) -> None:
     try:
         task = _TelemetryFlushTask(events, auth, final)
         _inflight.append(task)
-        if not QgsApplication.taskManager().addTask(task):
+        if not add_task(task):
             _inflight.remove(task)
     except Exception:  # nosec B110
         if task in _inflight:

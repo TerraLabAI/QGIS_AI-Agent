@@ -46,7 +46,7 @@ from .cross_plugin_discovery import open_sibling
 from .external_links import open_external_url
 from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
-from .image_guard import read_bounded_image
+from .image_guard import cover_image, read_bounded_image
 from .logo_tile import logo_pixmap
 from .settings_pages import (
     GHOST_BTN_QSS,
@@ -79,10 +79,11 @@ from .thumbnail_cache import (
     NETWORK_NO_ERROR,
     NO_LESS_SAFE,
     REDIRECT_POLICY,
+    cache_picture,
     cached_thumbnail,
     drop_reply,
     is_picture_url_usable,
-    store_thumbnail,
+    thumbnail_cache_path,
 )
 
 
@@ -179,7 +180,7 @@ class ThumbnailLoader(QObject):
         image = read_bounded_image(data, 16 * 1024 * 1024)
         if image is None:
             return
-        store_thumbnail(self._url, data)
+        cache_picture(thumbnail_cache_path(self._url), data)
         self.loaded.emit(image)
 
 
@@ -196,6 +197,7 @@ class Thumbnail(QLabel):
         self._glyph = glyph
         self._accent = QColor(accent)
         self._image: QImage | None = None
+        self._scaled = None
         self._placeholder: QPixmap | None = None
 
         self.play_mark = False
@@ -216,6 +218,7 @@ class Thumbnail(QLabel):
         return QSize(w, self.heightForWidth(w))
 
     def set_image(self, image: QImage) -> None:
+        self._scaled = None
         self._image = image if image is not None and not image.isNull() else None
         self.update()
 
@@ -254,20 +257,19 @@ class Thumbnail(QLabel):
         path_rect = rect.adjusted(0, 0, -1, -1)
         if self._image is not None:
             ratio = float(self.devicePixelRatioF())
-            target = QSize(max(1, int(rect.width() * ratio)), max(1, int(rect.height() * ratio)))
-            scaled = self._image.scaled(target, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                                        Qt.TransformationMode.SmoothTransformation)
-            pixmap = QPixmap.fromImage(scaled)
-            pixmap.setDevicePixelRatio(ratio)
+            key = (rect.size(), ratio, self._image.cacheKey())
+            if self._scaled is None or self._scaled[0] != key:
+                scaled = cover_image(self._image, max(1, round(rect.width() * ratio)),
+                                     max(1, round(rect.height() * ratio)))
+                pixmap = QPixmap.fromImage(scaled)
+                pixmap.setDevicePixelRatio(ratio)
+                self._scaled = (key, pixmap)
 
 
             clip = QPainterPath()
             clip.addRoundedRect(QRectF(path_rect), radius, radius)
             painter.setClipPath(clip)
-            painter.drawPixmap(
-                rect.x() - max(0, (int(scaled.width() / ratio) - rect.width())) // 2,
-                rect.y() - max(0, (int(scaled.height() / ratio) - rect.height())) // 2,
-                pixmap)
+            painter.drawPixmap(rect.topLeft(), self._scaled[1])
             painter.setClipping(False)
             hairline = QColor(255, 255, 255, 26) if DARK_UI else QColor(0, 0, 0, 22)
             painter.setPen(QPen(hairline, 1))

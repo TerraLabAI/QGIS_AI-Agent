@@ -35,6 +35,11 @@ CLOCK_OUT: list = []
 CLOCK_LOCK = threading.Lock()
 
 
+
+
+CLOCK_DUE: dict = {}
+
+
 def clock_ran_out() -> bool:
 
     return bool(CLOCK_OUT) and CLOCK_OUT[-1].is_set()
@@ -47,25 +52,28 @@ def _call(fn: Callable[[], Any]) -> Any:
 
 
 
+
+
 _DEFER_BASENAMES = frozenset({
     "<snippet-owner>", "code_owners.py", "code_tripwire.py", "code_guard_runtime.py",
     "save_guard.py", "layer_order.py", "crash_note.py", "telemetry_errors.py",
-    "snapshot.py", "snapshot_in_place.py", "snapshot_files.py", "designer_guard.py",
+    "snapshot.py", "snapshot_files.py", "designer_guard.py", "native_mark.py", "code_lethal_args.py",
 })
 
 
-def _running(thread_id: int) -> bool:
-    frame = sys._current_frames().get(thread_id)
-    if frame is None:
-        return False
-    top_file = os.path.basename(frame.f_code.co_filename or "")
-    if top_file in _DEFER_BASENAMES:
-        return False
-    while frame is not None:
-        if frame.f_code is _call.__code__:
-            return True
+_DEFER_WHOLE = frozenset({"qgz_hold.py", "save_guard.py"})
+
+
+def _where(thread_id: int) -> str:
+
+    top = frame = sys._current_frames().get(thread_id)
+    whole = False
+    while frame is not None and frame.f_code is not _call.__code__:
+        whole = whole or os.path.basename(frame.f_code.co_filename or "") in _DEFER_WHOLE
         frame = frame.f_back
-    return False
+    if frame is None:
+        return "out"
+    return "deferred" if whole or os.path.basename(top.f_code.co_filename or "") in _DEFER_BASENAMES else "in"
 
 
 def run_with_timeout(fn: Callable[[], Any], seconds: float) -> Any:
@@ -99,9 +107,13 @@ def run_with_timeout(fn: Callable[[], Any], seconds: float) -> Any:
             with CLOCK_LOCK:
                 if done.is_set():
                     return
+                where = _where(thread_id)
+                CLOCK_DUE.pop(thread_id, None)
                 if TASK_WAITS:
                     TASK_WAITS[-1]()
-                elif _running(thread_id):
+                elif where == "deferred":
+                    CLOCK_DUE[thread_id] = True
+                elif where == "in":
 
 
                     armed = ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread_id),
@@ -123,6 +135,7 @@ def run_with_timeout(fn: Callable[[], Any], seconds: float) -> Any:
             done.set()
             if expired in CLOCK_OUT:
                 CLOCK_OUT.remove(expired)
+            CLOCK_DUE.pop(thread_id, None)
             if expired.is_set():
 
                 ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread_id), None)

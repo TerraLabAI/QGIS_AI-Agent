@@ -98,6 +98,12 @@ _SHAPES_CHECK_EVERY = 20_000
 
 
 _MAX_FREQUENCY_DEPARTURES_PER_WINDOW = 20_000
+
+
+_WHOLE_FILE_MAX_CHARS = 512 * 1024 * 1024
+
+
+_WHOLE_FILE_MAX_ROWS = 20_000_000
 _VALID_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -197,7 +203,8 @@ class _GtfsSource:
             return opener
         return None
 
-    def rows(self, name: str):
+    def rows(self, name: str, max_chars: int = 0):
+
 
 
 
@@ -206,7 +213,7 @@ class _GtfsSource:
         opener = self._opener_for(name)
         if opener is None:
             return iter(())
-        return _decoded_rows(opener, name)
+        return _decoded_rows(opener, name, max_chars)
 
     def read_raw_csv(self, name: str, consume):
 
@@ -222,6 +229,46 @@ class _GtfsSource:
     def close(self) -> None:
         if self._zip is not None:
             self._zip.close()
+
+
+class _GtfsTooLarge(Exception):
+
+
+    def __init__(self, name: str):
+        self.name = name
+        super().__init__(name)
+
+
+def _read_whole(gtfs: _GtfsSource, name: str, cancel) -> list:
+
+
+
+
+
+
+    max_rows = _WHOLE_FILE_MAX_ROWS
+    out = []
+    for row in gtfs.rows(name, _WHOLE_FILE_MAX_CHARS):
+        out.append(row)
+        if len(out) > max_rows:
+            raise _GtfsTooLarge(name)
+        if len(out) % _STOP_TIMES_CHECK_EVERY == 0 and net.is_cancelled(cancel):
+            raise net.FetchCancelled("Stopped while reading the feed.")
+    return out
+
+
+def _bounded_lines(text, name: str, max_chars: int):
+
+
+    left = max_chars
+    while True:
+        line = text.readline(left + 1)
+        if not line:
+            return
+        left -= len(line)
+        if left < 0:
+            raise _GtfsTooLarge(name)
+        yield line
 
 
 class _GtfsEncodingError(Exception):
@@ -273,7 +320,7 @@ def _read_raw_csv(opener, name: str, consume):
     return None
 
 
-def _decoded_rows(opener, name: str):
+def _decoded_rows(opener, name: str, max_chars: int = 0):
 
 
 
@@ -297,7 +344,7 @@ def _decoded_rows(opener, name: str):
     encoding = "utf-8-sig" if guess == "UTF-8" else python_codec(guess)
     text = io.TextIOWrapper(raw, encoding=encoding, newline="")
     try:
-        yield from csv.DictReader(text)
+        yield from csv.DictReader(_bounded_lines(text, name, max_chars) if max_chars else text)
         return
     except UnicodeDecodeError:
         pass
@@ -308,7 +355,7 @@ def _decoded_rows(opener, name: str):
     raw = opener()
     text = io.TextIOWrapper(raw, encoding=fallback, newline="")
     try:
-        yield from csv.DictReader(text)
+        yield from csv.DictReader(_bounded_lines(text, name, max_chars) if max_chars else text)
     except UnicodeDecodeError as exc:
         raise _GtfsEncodingError(name, (encoding, fallback)) from exc
 
@@ -376,7 +423,7 @@ def _human_bytes(n: int) -> str:
 def _feed_validity(calendar_rows: list, calendar_dates_rows: list) -> tuple[str | None, str | None]:
     starts = [r["start_date"] for r in calendar_rows if r.get("start_date")]
     ends = [r["end_date"] for r in calendar_rows if r.get("end_date")]
-    dates = [r["date"] for r in calendar_dates_rows if r.get("date")]
+    dates = [r["date"] for r in calendar_dates_rows if r.get("date") and r.get("exception_type") != "2"]
     los = starts + dates
     his = ends + dates
     return (min(los) if los else None), (max(his) if his else None)
@@ -386,7 +433,16 @@ def _yyyymmdd(text: str) -> datetime.date:
     return datetime.date(int(text[0:4]), int(text[4:6]), int(text[6:8]))
 
 
-def _resolve_date(args: dict, calendar_rows: list, calendar_dates_rows: list) -> tuple[str | None, str, dict | None]:
+def _dashed(day: datetime.date) -> str:
+    return day.isoformat()
+
+
+def _resolve_date(args: dict, trip_rows: list, calendar_rows: list,
+                  calendar_dates_rows: list) -> tuple[str | None, str, dict | None]:
+
+
+
+
 
     asked_date = str(args.get("date") or "").strip()
     if asked_date:
@@ -401,41 +457,53 @@ def _resolve_date(args: dict, calendar_rows: list, calendar_dates_rows: list) ->
         return None, "", tool_error(
             "This feed names no service date in calendar.txt or calendar_dates.txt.", "INVALID_ARGS",
             hint="gtfs_no_service_dates")
-    lo_date = _yyyymmdd(lo)
-    hi_date = _yyyymmdd(hi) if hi else None
+    first = _yyyymmdd(lo)
+    last = max(first, _yyyymmdd(hi)) if hi else first
     asked_weekday = str(args.get("weekday") or "").strip().lower()
-    if asked_weekday in _WEEKDAYS:
-        target_wd = _WEEKDAYS.index(asked_weekday)
-        why = f"the next {asked_weekday.capitalize()} inside the feed's service dates, as asked"
-    else:
-        target_wd = _busiest_weekday(calendar_rows, calendar_dates_rows)
-        if target_wd is None:
-            return lo, f"the first date this feed names ({lo}); no weekday pattern could be read", None
-        why = (f"a representative {_WEEKDAYS[target_wd].capitalize()}, the weekday with the most scheduled "
-               f"service in this feed, inside its {lo} to {hi or lo} service dates")
-    delta = (target_wd - lo_date.weekday()) % 7
-    candidate = lo_date + datetime.timedelta(days=delta)
-    if hi_date is not None and candidate > hi_date:
-        candidate = lo_date
-        why = f"the first date this feed names ({lo}); it is too short to reach a {_WEEKDAYS[target_wd]}"
-    return candidate.strftime("%Y%m%d"), why, None
+    wanted = _WEEKDAYS.index(asked_weekday) if asked_weekday in _WEEKDAYS else None
+    trips = Counter(row.get("service_id") for row in trip_rows)
+
+    for span in (28, 366):
+        start = max(first, min(datetime.date.today(), last - datetime.timedelta(days=span - 1)))
+        days = [start + datetime.timedelta(days=n) for n in range(min(span, (last - start).days + 1))]
+        runs = _trips_by_day(days, trips, calendar_rows, calendar_dates_rows)
+        by_weekday: Counter = Counter()
+        for day, count in runs.items():
+            by_weekday[day.weekday()] += count
+        weekday = wanted if wanted is not None else by_weekday.most_common(1)[0][0]
+        most = max((count for day, count in runs.items() if day.weekday() == weekday), default=0)
+        if most:
+            day = next(day for day in days if day.weekday() == weekday and runs[day] >= 0.8 * most)
+            name = _WEEKDAYS[weekday].capitalize()
+            why = (f"a {name} with its usual service, as asked" if wanted is not None else
+                   f"a {name} with its usual service, the weekday with the most trips")
+            return day.strftime("%Y%m%d"), f"{why}; the feed runs from {_dashed(first)} to {_dashed(last)}", None
+    return None, "", tool_error(
+        f"No trip runs {'on a ' + asked_weekday.capitalize() if wanted is not None else 'on any day'} of this feed, "
+        f"which runs from {_dashed(first)} to {_dashed(last)}.", "INVALID_ARGS",
+        hint="gtfs_no_trip_on_date", date=_dashed(first))
 
 
-def _busiest_weekday(calendar_rows: list, calendar_dates_rows: list) -> int | None:
-    tally: Counter = Counter()
-    for row in calendar_rows:
-        for index, day in enumerate(_WEEKDAYS):
-            if row.get(day) == "1":
-                tally[index] += 1
-    if tally:
-        return tally.most_common(1)[0][0]
+def _trips_by_day(days: list, trips: Counter, calendar_rows: list, calendar_dates_rows: list) -> dict:
+
+    changes = {day.strftime("%Y%m%d"): [] for day in days}
     for row in calendar_dates_rows:
-        if row.get("exception_type") == "1" and row.get("date"):
-            try:
-                tally[_yyyymmdd(row["date"]).weekday()] += 1
-            except (ValueError, KeyError):
-                continue
-    return tally.most_common(1)[0][0] if tally else None
+        if row.get("date") in changes:
+            changes[row["date"]].append(row)
+    return {day: sum(trips[service] for service in
+                     _active_services(compact, calendar_rows, changes[compact]))
+            for day, compact in zip(days, changes)}
+
+
+def _timetable_age(calendar_rows: list, calendar_dates_rows: list) -> str:
+
+    lo, hi = _feed_validity(calendar_rows, calendar_dates_rows)
+    today = datetime.date.today().strftime("%Y%m%d")
+    if hi and hi < today:
+        return f"This timetable ended on {_dashed(_yyyymmdd(hi))}: the map shows past service."
+    if lo and lo > today:
+        return f"This timetable starts on {_dashed(_yyyymmdd(lo))}: the map shows future service."
+    return ""
 
 
 def _active_services(date_compact: str, calendar_rows: list, calendar_dates_rows: list) -> set:
@@ -689,7 +757,11 @@ def _frequency_windows(freq_rows: list, active_trip_route: dict) -> dict:
     return windows
 
 
-def _apply_frequencies(windows_by_trip: dict, stream: dict, active_trip_route: dict) -> tuple[int, Counter, int, int]:
+def _apply_frequencies(windows_by_trip: dict, stream: dict, active_trip_route: dict, cancel,
+                       max_stop_visits: int) -> tuple[int, Counter, int, int, bool]:
+
+
+
 
 
 
@@ -704,7 +776,11 @@ def _apply_frequencies(windows_by_trip: dict, stream: dict, active_trip_route: d
     route_extra: Counter = Counter()
     matched = 0
     unmatched = 0
+    visits_left = max_stop_visits
+    cut = False
     for trip_id, windows in windows_by_trip.items():
+        if net.is_cancelled(cancel):
+            raise net.FetchCancelled("Stopped while expanding frequencies.txt.")
         pattern = stream["freq_patterns"].get(trip_id)
         if not pattern:
             unmatched += 1
@@ -715,7 +791,12 @@ def _apply_frequencies(windows_by_trip: dict, stream: dict, active_trip_route: d
         route_id = active_trip_route.get(trip_id)
         trip_added = 0
         for start, end, headway in windows:
-            count = min((end - start + headway - 1) // headway, _MAX_FREQUENCY_DEPARTURES_PER_WINDOW)
+            wanted = min((end - start + headway - 1) // headway, _MAX_FREQUENCY_DEPARTURES_PER_WINDOW)
+            count = min(wanted, visits_left // len(offsets))
+            cut = cut or count < wanted
+            visits_left -= count * len(offsets)
+            if net.is_cancelled(cancel):
+                raise net.FetchCancelled("Stopped while expanding frequencies.txt.")
             for i in range(count):
                 departure_start = start + i * headway
                 for stop_id, offset in offsets:
@@ -734,7 +815,7 @@ def _apply_frequencies(windows_by_trip: dict, stream: dict, active_trip_route: d
             added += trip_added
             if route_id:
                 route_extra[route_id] += trip_added - 1
-    return added, route_extra, matched, unmatched
+    return added, route_extra, matched, unmatched, cut
 
 
 def _merge_stops(stop_rows: list, stream: dict, merge_distance_m: float | None) -> tuple[list, int, bool]:
@@ -1172,24 +1253,25 @@ def _load_gtfs(args: dict) -> dict:
         if net.is_cancelled(cancel):
             return _stopped()
 
-        stop_rows = list(gtfs.rows("stops.txt"))
-        route_rows = list(gtfs.rows("routes.txt"))
-        trip_rows = list(gtfs.rows("trips.txt"))
-        calendar_rows = list(gtfs.rows("calendar.txt"))
-        calendar_dates_rows = list(gtfs.rows("calendar_dates.txt"))
-        freq_rows = list(gtfs.rows("frequencies.txt")) if gtfs.has("frequencies.txt") else []
+        stop_rows = _read_whole(gtfs, "stops.txt", cancel)
+        route_rows = _read_whole(gtfs, "routes.txt", cancel)
+        trip_rows = _read_whole(gtfs, "trips.txt", cancel)
+        calendar_rows = _read_whole(gtfs, "calendar.txt", cancel)
+        calendar_dates_rows = _read_whole(gtfs, "calendar_dates.txt", cancel)
+        freq_rows = _read_whole(gtfs, "frequencies.txt", cancel) if gtfs.has("frequencies.txt") else []
 
-        date_compact, why, refusal = _resolve_date(args, calendar_rows, calendar_dates_rows)
+        date_compact, why, refusal = _resolve_date(args, trip_rows, calendar_rows, calendar_dates_rows)
         if refusal:
             return refusal
         active_services = _active_services(date_compact, calendar_rows, calendar_dates_rows)
         active_trips = [row for row in trip_rows if row.get("service_id") in active_services]
         active_trip_route = {row["trip_id"]: row["route_id"] for row in active_trips
                              if row.get("trip_id") and row.get("route_id")}
+        age = _timetable_age(calendar_rows, calendar_dates_rows)
         if not active_trip_route:
             return tool_error(
                 f"No trip runs on {date_compact[:4]}-{date_compact[4:6]}-{date_compact[6:]} "
-                f"({why}).", "INVALID_ARGS",
+                f"({why}). {age}".rstrip(), "INVALID_ARGS",
                 hint="gtfs_no_trip_on_date", date=f"{date_compact[:4]}-{date_compact[4:6]}-{date_compact[6:]}")
 
         if net.is_cancelled(cancel):
@@ -1218,8 +1300,8 @@ def _load_gtfs(args: dict) -> dict:
             return _stopped()
         max_rows = limits.current("GTFS_STOP_TIMES_MAX_ROWS")
         stream = _stream_stop_times(gtfs, active_trip_route, want_sequence_for, freq_trip_ids, cancel, max_rows)
-        frequency_trips_added, freq_route_extra, freq_matched, freq_unmatched = _apply_frequencies(
-            freq_windows_by_trip, stream, active_trip_route)
+        frequency_trips_added, freq_route_extra, freq_matched, freq_unmatched, freq_cut = _apply_frequencies(
+            freq_windows_by_trip, stream, active_trip_route, cancel, max_rows)
 
         merge_distance_m = args.get("merge_distance_m")
         stops, merged_away, used_parent_station = _merge_stops(stop_rows, stream, merge_distance_m)
@@ -1255,6 +1337,11 @@ def _load_gtfs(args: dict) -> dict:
         return tool_error(
             f"{exc.name} is not readable as {' or '.join(exc.tried)}.", "INVALID_ARGS",
             hint="gtfs_encoding_unreadable", file=exc.name, tried=" or ".join(exc.tried))
+    except _GtfsTooLarge as exc:
+        return tool_error(f"{exc.name} in this feed is larger than this tool reads.", "INVALID_ARGS",
+                          hint="gtfs_feed_too_large", file=exc.name)
+    except net.FetchCancelled:
+        return _stopped()
     finally:
         if gtfs is not None:
             gtfs.close()
@@ -1307,7 +1394,7 @@ def _load_gtfs(args: dict) -> dict:
         result["frequency_trips_expanded_from"] = freq_matched
         if freq_unmatched:
             result["frequency_trips_unmatched"] = freq_unmatched
-    warnings = []
+    warnings = [age] if age else []
     if stream["cut"]:
         warnings.append(f"stop_times.txt was cut at {max_rows:,} rows: trip counts may be "
                         "incomplete for stops reached late in the file.")
@@ -1317,6 +1404,9 @@ def _load_gtfs(args: dict) -> dict:
     if freq_unmatched:
         warnings.append(f"{freq_unmatched} frequencies.txt trip(s) named no usable stop_times.txt "
                         "time and were left out of the trip counts.")
+    if freq_cut:
+        warnings.append(f"frequencies.txt was expanded up to {max_rows:,} stop visits: trip counts of the "
+                        "headway-based lines may be incomplete.")
     if warnings:
         result["warning"] = " ".join(warnings)
     result.update(added)

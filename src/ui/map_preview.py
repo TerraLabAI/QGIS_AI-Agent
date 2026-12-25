@@ -101,13 +101,21 @@ def call_target(name: str, args, result=None) -> dict | None:
         layer = layer or layer_of(args.get(key))
     if layer is None:
         return None
+
+
+    if _is_vector(layer) and _remote(layer):
+        return {"layer_id": layer.id(), "fids": None}
     fids = None
     if from_args or layer_of(args.get("layer_name")) is layer:
         named = _ids(args.get("fids")) or _ids([u.get("fid") for u in args.get("updates") or []
                                                  if isinstance(u, dict)])
         fids = named or None
     if fids is None and "select" in str(name or "") and _is_vector(layer):
-        fids = list(layer.selectedFeatureIds())[:COUNT_MAX] or None
+
+
+        if layer.selectedFeatureCount() > COUNT_MAX:
+            return {"layer_id": layer.id(), "selection": True}
+        fids = layer.selectedFeatureIds() or None
     if fids is not None and _is_vector(layer):
         fids = _existing(layer, fids)
         if not fids:
@@ -140,12 +148,14 @@ def proposal_of(name: str, args) -> dict | None:
     layer = layer_of(args.get("layer_name"))
     if layer is None:
         return None
+    from ..core.layer_order import is_remote_vector
+
     if kind == "remove":
         vector = _is_vector(layer)
-        count = int(layer.featureCount()) if vector and not _remote(layer) else -1
+        count = int(layer.featureCount()) if vector and not is_remote_vector(layer) else -1
         return {"kind": kind, "layer_id": layer.id(), "layer_name": layer.name(), "fids": None,
                 "count": count, "memory": vector and layer.providerType() == "memory"}
-    if not _is_vector(layer) or _remote(layer):
+    if not _is_vector(layer) or is_remote_vector(layer):
         return None
     expression = str(args.get("expression") or "") if kind == "delete" else ""
     if expression and not args.get("fids"):
@@ -165,9 +175,12 @@ def proposal_of(name: str, args) -> dict | None:
 
 
 def _remote(layer) -> bool:
+    from ..core.host_platform import is_remote_path
     from ..core.layer_order import is_remote_vector
 
-    return is_remote_vector(layer)
+    source = (layer.source() or "").casefold()
+    return (is_remote_vector(layer) or is_remote_path(source)
+            or any(prefix in source for prefix in ("/vsicurl", "/vsis3", "/vsigs", "/vsiaz")))
 
 
 def _geometries(layer, fids, limit: int = OUTLINE_MAX, in_view: bool = True) -> list:
@@ -216,7 +229,9 @@ class Outline:
         self.hide()
         canvas = _canvas()
         layer = _project().mapLayer(target["layer_id"]) if target else None
-        if canvas is None or layer is None:
+        if canvas is None or layer is None or target.get("selection"):
+            return False
+        if self.style == "peek" and _is_vector(layer) and _remote(layer):
             return False
         geoms = _geometries(layer, target.get("fids"), in_view=self.style == "peek") \
             if _is_vector(layer) else []
@@ -516,7 +531,7 @@ def target_box(target: dict):
     if layer is None:
         return None
     fids = target.get("fids")
-    if fids is not None and _is_vector(layer):
+    if fids is not None and _is_vector(layer) and not _remote(layer):
         box = QgsRectangle()
         box.setMinimal()
         request = QgsFeatureRequest().setFilterFids(list(fids)[:COUNT_MAX]).setNoAttributes()
@@ -540,6 +555,14 @@ def show_on_map(target: dict | None, geoms=None, crs=None, colour: str = "") -> 
 
 
 
+    if target and target.get("selection"):
+        layer = _project().mapLayer(target["layer_id"])
+        if layer is None or not _is_vector(layer) or _remote(layer):
+            return ""
+        fids = layer.selectedFeatureIds()[:COUNT_MAX]
+        if not fids:
+            return ""
+        target = {"layer_id": layer.id(), "fids": fids}
     box = target_box(target) if target else None
     if box is None:
         return ""

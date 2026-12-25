@@ -14,14 +14,15 @@ from qgis.core import (
 )
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 
-from ..core import layer_order
-from ..core.feature_requests import matching_ids
+from ..core import background, layer_order, net
+from ..core.feature_requests import feature_request, matching_ids
 from ..core.geometry_budget import VertexBudget
 from ..core.qt_compat import enum_member
 from ..core.serialization import size_budget
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
 from . import vector_write
-from .layer_lookup import _field_not_found_error, require_vector
+from .layer_lookup import _field_not_found_error, require_vector, safe_feature_source
+from .whole_file import costly
 
 
 
@@ -173,6 +174,7 @@ def register_feature_tools(registry: ToolRegistry):
             "required": ["layer_name", "field_name", "operator", "value"],
         },
         handler=_select_by_attribute,
+        background=_select_apart,
     ))
 
     registry.register(Tool(
@@ -384,6 +386,34 @@ def _write_refused(layer, action: str, count: int) -> dict:
     return error
 
 
+def _update_rows(layer, updates):
+
+    if (len(updates) == 1 or layer.providerType() not in ("memory", "ogr")
+            or layer_order.is_remote_vector(layer) or layer.vectorJoins()
+            or any(field.defaultValueDefinition().applyOnUpdate() for field in layer.fields())):
+        for update in updates:
+            yield update, layer.getFeature(update["fid"])
+        return
+
+
+
+    block_size = 128
+    for offset in range(0, len(updates), block_size):
+        block = updates[offset:offset + block_size]
+        fields = layer.fields()
+        names = {name for update in block for name in update["attributes"]}
+        columns = [idx for idx in map(fields.indexOf, names) if idx >= 0]
+        request = QgsFeatureRequest().setFilterFids([update["fid"] for update in block])
+        request.setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
+        request.setSubsetOfAttributes(columns)
+        rows = {feat.id(): feat for feat in layer.getFeatures(request)}
+        for update in block:
+            fid = update["fid"]
+
+            feat = rows.pop(fid, None)
+            yield update, feat if feat is not None else layer.getFeature(fid)
+
+
 def _update_features(args: dict) -> dict:
     layer, error = _feature_layer(args["layer_name"])
     if error:
@@ -418,6 +448,9 @@ def _update_features(args: dict) -> dict:
     if unknown:
         return _unknown_fields_error(layer, unknown)
 
+    if layer.isEditCommandActive():
+        return tool_error(f"Layer {layer.name()!r} has an active QGIS edit command.",
+                          code="INVALID_ARGS", hint="edit_command_active")
     started, error = vector_write.open_edit(layer, "change attributes")
     if error:
         return error
@@ -428,10 +461,10 @@ def _update_features(args: dict) -> dict:
     not_found: list = []
     refused: list = []
     unknown_fields: dict = {}
+    command = False
     try:
-        for update in updates:
+        for update, feat in _update_rows(layer, updates):
             fid = update["fid"]
-            feat = layer.getFeature(fid)
             if not feat.isValid():
 
                 not_found.append(fid)
@@ -449,7 +482,12 @@ def _update_features(args: dict) -> dict:
                 if idx < 0:
                     unknown_fields.setdefault(field_name, [])
                     unknown_fields[field_name].append(fid)
-                elif layer.changeAttributeValue(fid, idx, value):
+                    continue
+
+                if not command:
+                    layer.beginEditCommand("Update features")
+                    command = True
+                if layer.changeAttributeValue(fid, idx, value, vector_write.old_value(feat, idx)):
                     wrote += 1
                 else:
                     refused.append({"fid": fid, "field": field_name})
@@ -459,9 +497,17 @@ def _update_features(args: dict) -> dict:
                 updated += 1
             elif wrote:
                 partial.append(fid)
+        if command:
+            if updated or partial:
+                layer.endEditCommand()
+            else:
+                layer.destroyEditCommand()
     except Exception:
-
-        vector_write.abort_edit(layer, started)
+        try:
+            if command and layer.isEditCommandActive():
+                layer.destroyEditCommand()
+        finally:
+            vector_write.abort_edit(layer, started)
         raise
 
     failure = vector_write.finish_edit(layer, started, f"The {updated + len(partial)} attribute change(s)")
@@ -686,9 +732,8 @@ def _get_selection(args: dict) -> dict:
 
 
 
-    all_ids = list(layer.selectedFeatureIds())
-    total = len(all_ids)
-    sample_ids = all_ids[:50]
+    total = layer.selectedFeatureCount()
+    sample_ids = layer.selectedFeatureIds()[:50] if total else []
 
     features = []
     if sample_ids:
@@ -744,7 +789,42 @@ def _field_is_text(layer, index: int) -> bool:
         return False
 
 
+
+_SELECT_APART_ROWS = 20_000
+
+
+def _select_apart(args: dict) -> bool:
+
+    from ..core.snapshot_features import expression_fields
+
+    layer, error = require_vector(str(args.get("layer_name") or ""))
+    if error or layer_order.is_web_vector(layer) or layer_order.source_gone(layer):
+        return False
+    index = layer.fields().indexOf(str(args.get("field_name") or ""))
+    return (0 <= index < layer.dataProvider().fields().count() and not expression_fields(layer.fields())
+            and (costly(layer) or layer.featureCount() >= _SELECT_APART_ROWS))
+
+
 def _select_by_attribute(args: dict) -> dict:
+
+    if background.on_main_thread():
+        return _selected_where(args)
+    ready = background.run_on_main_thread(_selected_where, args, True, timeout=60)
+    if "rows" not in ready:
+        return ready
+    request = feature_request(attributes=[args["field_name"]], fields=ready["rows"].fields(), geometry=False)
+    request.setFilterExpression(ready["expression"])
+    stopped, ids = net.current_cancel_check(), []
+    for feature in ready["rows"].getFeatures(request):
+        ids.append(feature.id())
+        if len(ids) % 1024 == 0 and stopped is not None and stopped():
+            return tool_error("Stopped before the selection was made.", "CANCELLED")
+    return background.run_on_main_thread(_selected_where, args, False, ids, timeout=60)
+
+
+def _selected_where(args: dict, plan: bool = False, ids: list = None) -> dict:
+
+
     layer, error = _feature_layer(args["layer_name"])
     if error:
         return error
@@ -808,8 +888,16 @@ def _select_by_attribute(args: dict) -> dict:
                           f"({expr_str}): {expr.parserErrorString()}",
                           "INVALID_ARGS", hint="select_expression_unparsable", expression=expr_str)
 
+    if plan:
+        rows, refused = safe_feature_source(layer)
+        return refused or {"rows": rows, "expression": expr_str}
     previously = layer.selectedFeatureCount()
-    _select_expression(layer, expr_str, behavior)
+    if ids is None:
+        _select_expression(layer, expr_str, behavior)
+    elif behavior is None:
+        layer.selectByIds(ids)
+    else:
+        layer.selectByIds(ids, behavior)
 
     field = layer.fields().at(field_index)
     if field_is_text:

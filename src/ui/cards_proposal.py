@@ -26,7 +26,6 @@ from qgis.PyQt.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QMenu,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -53,7 +52,7 @@ from .card_controls import (
 from .cards_click import PressSurface
 from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import pixmap_for
-from .shared import AGENT_ACTION, AGENT_CARD_KIND, AGENT_REQUEST_ID, event_pos, popup_menu, tr
+from .shared import AGENT_ACTION, AGENT_CARD_KIND, AGENT_REQUEST_ID, PanelMenu, event_pos, popup_menu, tr
 from .style import (
     _MENU_QSS,
     CHIP_PX,
@@ -389,7 +388,7 @@ class RecommendationCard(_DecidedCard):
         button = self._alternatives_btn
         if button is None or self.decision is not None:
             return
-        menu = QMenu(button)
+        menu = PanelMenu(button)
         menu.setStyleSheet(_ALTERNATIVES_QSS)
         for text in self.alternatives:
 

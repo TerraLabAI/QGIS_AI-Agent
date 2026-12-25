@@ -6,10 +6,12 @@
 
 
 
+
 from __future__ import annotations
 
 import builtins as py_builtins
 import errno
+import io
 import os
 
 from ..core.security import anchor, note_own_paths, refused_share, validate_path
@@ -28,6 +30,8 @@ WRITTEN_FILES: list[str] = []
 
 
 MAX_WRITTEN_FILES = 20
+
+MAX_OUTPUT_CHARS = 200_000
 
 
 def note_written(path) -> None:
@@ -128,3 +132,28 @@ def _guarded_open(file, mode="r", *args, **kwargs):
         if new_csv and len(args) < 4:
             kwargs.setdefault("newline", "")
     return py_builtins.open(file, mode, *args, **kwargs)
+
+
+class CappedOutput(io.TextIOBase):
+
+
+    def __init__(self, cap: int = MAX_OUTPUT_CHARS):
+        self._cap = cap
+        self._parts: list[str] = []
+        self._kept = 0
+        self.dropped = 0
+
+    def write(self, text) -> int:
+        text = str(text)
+        room = self._cap - self._kept
+        if room > 0:
+            self._parts.append(text[:room])
+            self._kept += min(len(text), room)
+        self.dropped += max(0, len(text) - room)
+        return len(text)
+
+    def getvalue(self) -> str:
+        out = "".join(self._parts)
+        if self.dropped:
+            out += f"\n\n[TRUNCATED: {self.dropped:,} more characters were printed, showing the first {self._cap:,}]"
+        return out

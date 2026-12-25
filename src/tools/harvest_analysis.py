@@ -8,8 +8,9 @@
 from __future__ import annotations
 
 import contextlib
+import heapq
 import math
-import os
+import re
 import threading
 import time
 
@@ -38,14 +39,16 @@ from ..core.background import run_on_main_thread
 from ..core.context_layers import crs_units
 from ..core.crs_ref import crs_ref
 from ..core.feature_requests import feature_request
+from ..core.file_opens import building_sql_layer
 from ..core.invariants import metres_per_map_unit
 from ..core.layer_order import feature_count_of, is_remote_vector, source_gone
 from ..core.qt_compat import enum_member
+from ..core.security import expand_path as _expand  # noqa: F401
 from ..core.serialization import size_budget
 from ..core.tool_registry import Tool, ToolRegistry, coded_fact, tool_error
 from . import guards, kml_description, vector_write
 from ._compat import FIELD_TYPES, QVAR_DOUBLE, WKB_NO_GEOMETRY, is_raster, is_vector, py_value
-from ._layers import error_summary, layer_not_found, resolve_layer, source_gone_error
+from ._layers import error_summary, layer_not_found, resolve_layer, source_gone_error, unreadable_error
 from .danger import sql_mutates
 from .layer_lookup import _field_not_found_error, require_vector
 
@@ -241,10 +244,6 @@ def register_harvest_analysis_tools(registry: ToolRegistry):
     ))
 
 
-def _expand(path: str) -> str:
-    return os.path.normpath(os.path.abspath(os.path.expanduser(os.path.expandvars(path))))
-
-
 def _sql_table_name(name: str, used: set) -> str:
     base = name or "layer"
     table = base
@@ -302,6 +301,21 @@ def _classify_sql_error(detail: str) -> str:
         if needle in lowered:
             return code
     return "SQL_SYNTAX"
+
+
+_LOST_AT_BUILD = ("no such module: qgsvlayer", "no such function: initspatialmetadata")
+
+
+def _sql_layer(definition: str, name: str):
+
+
+    for _ in range(5):
+        with building_sql_layer():
+            layer = QgsVectorLayer(definition, name, "virtual")
+        detail = "" if layer.isValid() else _sql_error_detail(layer).lower()
+        if not any(lost in detail for lost in _LOST_AT_BUILD):
+            break
+    return layer
 
 
 def _capped_count(layer, cap: int):
@@ -401,6 +415,9 @@ def _execute_sql(args: dict) -> dict:
 
 
         if table.lower() in lowered or layer.name().lower() in lowered:
+            unreadable = unreadable_error(layer)
+            if unreadable is not None:
+                return unreadable
 
 
 
@@ -412,6 +429,25 @@ def _execute_sql(args: dict) -> dict:
                 unmeasured.append(layer.name())
             else:
                 counts.append(max(counted, 0))
+
+
+
+    declared = {layer.id() for layer in sources}
+
+    table_clauses = re.findall(r"\bfrom\b.*?(?=\bwhere\b|\bgroup\b|\border\b|\bhaving\b|\blimit\b|"
+                               r"\bunion\b|\bselect\b|\bon\b|\)|;|$)", lowered, flags=re.DOTALL)
+    table_clauses += re.findall(r"\bjoin\s+\S+", lowered)
+    for layer in project.mapLayers().values():
+        if layer.id() in declared or not is_vector(layer):
+            continue
+        if not any(re.search(r"(?:\bfrom|\bjoin|,)\s*[\"'`\[]?" + re.escape(word.lower()) + r"(?![\w])", clause)
+                   for word in (layer.name(), layer.id()) if word for clause in table_clauses):
+            continue
+        counted = feature_count_of(layer)
+        if counted is None:
+            unmeasured.append(layer.name())
+        else:
+            counts.append(max(counted, 0))
 
 
 
@@ -435,7 +471,7 @@ def _execute_sql(args: dict) -> dict:
             "native:extractbyextent narrows the big layer before the query.",
             code="TOO_MANY_FEATURES")
     _describe_result(definition, query, args, has_tables=bool(sources))
-    vlayer = QgsVectorLayer(definition.toString(), args.get("layer_name") or "sql_result", "virtual")
+    vlayer = _sql_layer(definition.toString(), args.get("layer_name") or "sql_result")
     if not vlayer.isValid():
         detail = _sql_error_detail(vlayer)
         return tool_error(
@@ -821,16 +857,27 @@ def _by_kind_then_value(value) -> tuple:
     return str(type(value)), value
 
 
-def _ordered_values(raw) -> list:
+def _ordered_values(raw, limit: int | None = None) -> list:
 
 
 
 
     plain = [converted for converted in map(py_value, raw) if converted is not None]
     try:
+
+        if limit is not None and 4 * limit < len(plain) and all(
+            type(v) in _DIRECT_KEY_TYPES or (type(v) is float and not math.isnan(v)) for v in plain
+        ):
+            return heapq.nsmallest(limit, plain, key=_by_kind_then_value)
         return sorted(plain, key=_by_kind_then_value)
     except TypeError:
         return plain
+
+
+def _top_counts(entries) -> list[dict]:
+
+    ranked = heapq.nsmallest(_COUNTED_VALUES_MAX, entries, key=lambda e: (-e[1], str(e[0])))
+    return [{"value": py_value(value), "count": count} for value, count in ranked]
 
 
 def _unique_limit(args: dict) -> tuple[int, dict | None]:
@@ -868,20 +915,6 @@ def _unique_values_off_main(args: dict) -> bool:
     return is_vector(layer) and (is_remote_vector(layer) or bool(args.get("with_counts")))
 
 
-def _invalid_layer_error(layer) -> dict | None:
-
-
-
-
-
-    if layer.isValid():
-        return None
-    return tool_error(
-        f"Layer {layer.name()!r} is not valid: its data source could not be opened.",
-        "LAYER_INVALID",
-        hint="layer_invalid", layer=layer.name())
-
-
 _DIRECT_KEY_TYPES = (str, int, bool)
 
 
@@ -901,9 +934,6 @@ def _count_key(value):
 def _unique_values_plan(args: dict) -> dict:
 
     layer, error = require_vector(args["layer_name"])
-    if error:
-        return error
-    error = _invalid_layer_error(layer)
     if error:
         return error
     field = args["field"]
@@ -992,7 +1022,8 @@ def _unique_values_off_thread(args: dict) -> dict:
         return tool_error("Stopped while the values were read.", "CANCELLED")
     if failure:
         raise failure[0]
-    values = _ordered_values([entry[0] for entry in seen.values()])
+
+    values = _ordered_values((entry[0] for entry in seen.values()), plan["limit"] + 1)
     kept, omitted = size_budget(values[:plan["limit"]], 4_000)
     out = {"layer_id": plan["layer_id"], "name": plan["name"], "field": plan["field"], "values": kept,
            "count": min(len(values), plan["limit"]), "count_units": "distinct values",
@@ -1002,9 +1033,7 @@ def _unique_values_off_thread(args: dict) -> dict:
     if not state["complete"]:
         out["read_note"] = f"read the first {state['scanned']} features of the layer"
     if with_counts:
-        ranked = sorted(seen.values(), key=lambda entry: (-entry[1], str(entry[0])))
-        out["counts"] = [{"value": py_value(value), "count": count}
-                         for value, count in ranked[:_COUNTED_VALUES_MAX]]
+        out["counts"] = _top_counts(seen.values())
         out["counts_order"] = "most frequent first"
         out["counted_features"] = state["scanned"]
     return out
@@ -1070,9 +1099,6 @@ def _get_unique_values(args: dict) -> dict:
     layer, error = require_vector(args["layer_name"])
     if error:
         return error
-    error = _invalid_layer_error(layer)
-    if error:
-        return error
     field = args["field"]
     idx = layer.fields().indexOf(field)
     if idx < 0:
@@ -1099,11 +1125,7 @@ def _get_unique_values(args: dict) -> dict:
 
 
         counts, scanned = _value_frequencies(layer, idx, limits.current("MAX_FEATURES_MATERIALISED"))
-        ranked = sorted(counts.values(), key=lambda entry: (-entry[1], str(entry[0])))
-
-
-        out["counts"] = [{"value": py_value(value), "count": count}
-                         for value, count in ranked[:_COUNTED_VALUES_MAX]]
+        out["counts"] = _top_counts(counts.values())
         out["counts_order"] = "most frequent first"
         out["counted_features"] = scanned
 

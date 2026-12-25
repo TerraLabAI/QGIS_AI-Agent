@@ -29,6 +29,7 @@ from .core.logger import log, log_warning, start_log_capture, stop_log_capture
 from .core.qt_compat import disconnect_quietly, enum_member, qt_deleted
 from .core.served_state import PRODUCT_ID, set_server_config
 from .core.settings import Settings
+from .core.task_start import add_task
 from .ui.shared import TOGGLE_DOCK_OBJECT, TOGGLE_PANEL_KEYS
 from .ui.terralab_menu import (
     add_plugin_to_menu,
@@ -65,6 +66,9 @@ _CONFIG_MIN_GAP_S = 60.0
 
 _CONFIG_REFRESH_MS_RANGE = (60_000, 24 * 60 * 60 * 1000)
 _CONFIG_MIN_GAP_S_RANGE = (5.0, 3600.0)
+
+
+_CARD_RECALL_S = 60
 
 _RELEASE_READ_DELAY_MS = 3000
 
@@ -120,6 +124,8 @@ class AIAgentPlugin:
         self._config_again = False
         self._shortcut_registered = False
         self._config_refresh_timer = None
+        self._approval_waits = False
+        self._recall_timer = None
         self._shown_update_version = ""
         self._suppressed_update_versions: set[str] = set()
         self._update_refresh_requested = False
@@ -637,7 +643,7 @@ class AIAgentPlugin:
             task.succeeded.connect(self._on_server_config_loaded)
             task.failed.connect(self._on_server_config_failed)
             self._config_task = task
-            QgsApplication.taskManager().addTask(task)
+            add_task(task)
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Could not refresh AI Agent settings: {exc}")
 
@@ -775,15 +781,11 @@ class AIAgentPlugin:
         scan = sys.modules.get(f"{__package__}.tools.scratch_scan")
         return len(scan.writing()) if scan is not None else 0
 
-    def _keep_layers(self, layers=()) -> dict:
+    def _keep_layers(self, layers, then) -> dict:
+        from .tools.persist_tools import store_in_background
 
 
-
-        from .tools.persist_tools import _make_layers_permanent, store_in_background
-
-        if layers and store_in_background(list(layers), self._run_open, save=True):
-            return {}
-        return _make_layers_permanent({})
+        return store_in_background(layers, self._run_open, save=True, then=then)
 
 
 
@@ -794,8 +796,20 @@ class AIAgentPlugin:
         ("layer removal watch", "core.layer_release", "watch_layer_removals", "stop_watching_layer_removals"),
         ("layout designer guard", "core.designer_guard", "install", "shutdown"),
 
+        ("layout repair", "core.layout_repair", "install", "shutdown"),
+
+        ("Processing run holds", "core.processing_holds", "install", "shutdown"),
+
+        ("scratch layer fields", "core.memory_fields", "install", "shutdown"),
+
+        ("half-way saves", "core.failed_save", "install", "shutdown"),
+
+        ("CSV reads before a save", "core.file_opens", "install", "shutdown"),
+
         ("project read watch", "core.project_read", "install", "shutdown"),
         ("streamed raster fallback", "tools.stream_fallback", "install", "shutdown"),
+
+        ("vector tile scale limit", "core.vector_tile_scale", "install", "shutdown"),
 
 
         ("data key", "core.data_access", "install", "uninstall"),
@@ -803,8 +817,6 @@ class AIAgentPlugin:
         ("fetch timings", "core.net_timing", "install", "uninstall"),
 
         ("account paths in GDAL", "core.accounts", "forget_gdal", "forget_gdal"),
-
-        ("Earth Engine session", "core.earthengine_account", "forget_session", "forget_session"),
     )
 
     def _install_host_hooks(self) -> None:
@@ -963,9 +975,6 @@ class AIAgentPlugin:
 
             from .core import canvas_glide
             canvas_glide.stop()
-        with contextlib.suppress(Exception):
-            from .geoai import progress
-            progress.stop()
         try:
             from .core import crash_note
 
@@ -1410,7 +1419,12 @@ class AIAgentPlugin:
                     dock.deleteLater()
                 except RuntimeError:
                     pass
-            self._push(tr("AI Agent could not open its panel: {error}").format(error=exc), "warning")
+            if isinstance(exc, ImportError) and exc.name == "_sqlite3":
+                message = tr("QGIS could not load SQLite. Restart QGIS. "
+                             "If the problem persists, repair your QGIS installation.")
+            else:
+                message = tr("AI Agent could not open its panel: {error}").format(error=exc)
+            self._push(message, "warning")
 
     def _add_dock(self, dock) -> None:
 
@@ -1487,7 +1501,9 @@ class AIAgentPlugin:
             return None
         return main_window, window_active, dock_seen
 
-    def _call_user(self, attr: str, message: str, level, sound: str, kind: str, run_id: str = "") -> None:
+    def _call_user(self, attr: str, message: str, level, sound: str, kind: str, run_id: str = "",
+                   again: bool = False) -> None:
+
 
 
 
@@ -1504,7 +1520,7 @@ class AIAgentPlugin:
             with contextlib.suppress(RuntimeError, AttributeError):
                 QApplication.alert(main_window, 0)
         player = "none"
-        if mode == "sound" and not window_active:
+        if mode == "sound" and (again or not window_active):
             from .core import notify_sound
 
             player = notify_sound.play(sound)
@@ -1514,7 +1530,7 @@ class AIAgentPlugin:
         if run_id:
             props["run_id"] = run_id
         telemetry.track(ev.AGENT_NOTIFICATION_FIRED, props)
-        if dock_seen or getattr(self, attr, None) is not None:
+        if (dock_seen and not again) or getattr(self, attr, None) is not None:
             return
         try:
             from qgis.PyQt.QtWidgets import QPushButton
@@ -1522,11 +1538,16 @@ class AIAgentPlugin:
             bar = self.iface.messageBar()
             item = bar.createMessage(PLUGIN_NAME, message)
             button = QPushButton(tr("Show"), item)
-            button.clicked.connect(lambda _=False, attr=attr: (self._drop_bar_item(attr), self._show_dock()))
+            button.clicked.connect(lambda _=False, attr=attr: (self._drop_bar_item(attr), self._show_dock(),
+                                                               self._show_waiting_card()))
             item.layout().addWidget(button)
             setattr(self, attr, bar.pushWidget(item, level, 0) or item)
         except (RuntimeError, AttributeError, TypeError) as exc:
             log_warning(f"Reminder not shown: {exc}")
+
+    def _show_waiting_card(self) -> None:
+        if self.panel is not None and self._approval_waits:
+            self.panel.show_pending_card()
 
     def _drop_bar_item(self, attr: str) -> None:
         bar_item = getattr(self, attr, None)
@@ -1545,14 +1566,33 @@ class AIAgentPlugin:
 
 
 
+
+
+
+
+        self._approval_waits = waiting
+        if self._recall_timer is not None:
+            self._recall_timer.stop()
         if not waiting:
             self._drop_bar_item("_approval_bar_item")
             return
         self._drop_bar_item("_finished_bar_item")
+        self._call_for_answer("waiting")
+        if self._recall_timer is None:
+            self._recall_timer = QTimer(self.dock)
+            self._recall_timer.setSingleShot(True)
+            self._recall_timer.timeout.connect(self._call_again)
+        self._recall_timer.start(1000 * tuning.threshold("card_recall_s", _CARD_RECALL_S, 20, 600))
+
+    def _call_again(self) -> None:
+        if self._approval_waits:
+            self._call_for_answer("waiting_again", again=True)
+
+    def _call_for_answer(self, kind: str, again: bool = False) -> None:
         run = getattr(getattr(self.controller, "_runs", None), "current", None) or {}
         self._call_user("_approval_bar_item", tr("The AI agent is waiting for your answer."),
                         Qgis.MessageLevel.Warning, (self._settings or Settings()).notify_sound_waiting,
-                        "waiting", str(run.get("run_id") or ""))
+                        kind, str(run.get("run_id") or ""), again)
 
     def _on_run_finished(self, status: str, run_id: str = "") -> None:
 

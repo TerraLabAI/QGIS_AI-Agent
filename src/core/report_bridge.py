@@ -33,6 +33,8 @@
 
 
 
+
+
 from __future__ import annotations
 
 import hmac
@@ -216,7 +218,9 @@ class ReportBridge(QObject):
             return 404, {"ok": False, "error": "no such layer"}
         fids = _fids(str(query.get("fids") or ""))
         _reveal(layer, fids, zoom=verb == "zoom")
-        return 200, {"ok": True, "layer": layer.name(), "features": len(fids)}
+
+
+        return 200, {"ok": True, "features": len(fids)}
 
 
 _BRIDGE: ReportBridge | None = None

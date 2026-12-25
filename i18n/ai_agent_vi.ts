@@ -123,10 +123,6 @@
             <translation>Thêm lớp ArcGIS[ {name}]</translation>
         </message>
         <message>
-            <source>Add the Earth Engine dataset[ {name}]</source>
-            <translation>Thêm bộ dữ liệu Earth Engine[ {name}]</translation>
-        </message>
-        <message>
             <source>Add the WFS layer[ {name}]</source>
             <translation>Thêm lớp WFS[ {name}]</translation>
         </message>
@@ -329,10 +325,6 @@
         <message>
             <source>Compute a route</source>
             <translation>Tính toán một tuyến đường</translation>
-        </message>
-        <message>
-            <source>Compute an index with Earth Engine</source>
-            <translation>Tính một chỉ số bằng Earth Engine</translation>
         </message>
         <message>
             <source>Compute relief images[ of {dem}]</source>
@@ -539,10 +531,6 @@
             <translation>Sửa hình học của {INPUT}</translation>
         </message>
         <message>
-            <source>Flow lines from {origin_field} to {destination_field} of {table_layer}</source>
-            <translation>Đường luồng từ {origin_field} đến {destination_field} của {table_layer}</translation>
-        </message>
-        <message>
             <source>Georeference {raster}</source>
             <translation>Định vị địa lý {raster}</translation>
         </message>
@@ -577,6 +565,10 @@
         <message>
             <source>Import {layer_name} into PostGIS[ table {table}]</source>
             <translation>Nhập {layer_name} vào PostGIS[ bảng {table}]</translation>
+        </message>
+        <message>
+            <source>Replace PostGIS table[ {table}][ in schema {schema}] with {layer_name}</source>
+            <translation>Thay bảng PostGIS[ {table}][ trong lược đồ {schema}] bằng {layer_name}</translation>
         </message>
         <message>
             <source>In an empty box</source>
@@ -899,10 +891,6 @@
             <translation>Đọc cây lớp</translation>
         </message>
         <message>
-            <source>Read the map scale</source>
-            <translation>Đọc tỷ lệ bản đồ</translation>
-        </message>
-        <message>
             <source>Read the map view</source>
             <translation>Đọc khung nhìn bản đồ</translation>
         </message>
@@ -995,10 +983,6 @@
             <translation>Lưu bản duyệt AI Segmentation</translation>
         </message>
         <message>
-            <source>Save the custom CRS {name}</source>
-            <translation>Lưu HTCTĐ tùy chỉnh {name}</translation>
-        </message>
-        <message>
             <source>Save the layout as a template</source>
             <translation>Lưu trình bày làm mẫu</translation>
         </message>
@@ -1065,10 +1049,6 @@
         <message>
             <source>Set NoData on {layer_name}</source>
             <translation>Đặt NoData cho {layer_name}</translation>
-        </message>
-        <message>
-            <source>Set legend image for {layer_name}</source>
-            <translation>Đặt ảnh chú giải cho {layer_name}</translation>
         </message>
         <message>
             <source>Set the CRS of {layer_name} to {crs}</source>
@@ -1523,10 +1503,6 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>đã hết hạn</translation>
         </message>
         <message>
-            <source>Flow lines: {}</source>
-            <translation>Đường luồng: {}</translation>
-        </message>
-        <message>
             <source>Voice dictation</source>
             <translation>Đọc chính tả bằng giọng nói</translation>
         </message>
@@ -1711,8 +1687,8 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>Không phải liên kết trang web nên không được mở.</translation>
         </message>
         <message>
-            <source>Real tasks done from one sentence.</source>
-            <translation>Việc thật, làm từ một câu.</translation>
+            <source>Pick one: its sentence goes into your chat.</source>
+            <translation>Chọn một ví dụ: câu của nó vào cuộc trò chuyện của bạn.</translation>
         </message>
         <message>
             <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
@@ -1990,6 +1966,67 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <source>Map notes</source>
             <translation>Ghi chú bản đồ</translation>
         </message>
+        <message>
+            <source>{n} features read</source>
+            <translation>Đã đọc {n} đối tượng</translation>
+        </message>
+        <message>
+            <source>QGIS stopped responding during a step and was closed. Your saved work is safe.</source>
+            <translation>QGIS ngừng phản hồi trong một bước và đã bị đóng. Công việc đã lưu của bạn vẫn an toàn.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may freeze QGIS again: try a smaller area or fewer layers.</source>
+            <translation>Bước đó chưa hoàn tất. Tệp đã ghi vẫn nằm trên ổ đĩa; lớp chưa lưu và lớp tạm đã mất. Nó có thể làm QGIS ngừng phản hồi lần nữa: thử vùng nhỏ hơn hoặc ít lớp hơn.</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Kỹ năng</translation>
+        </message>
+        <message>
+            <location filename="src/ui/library/parts.py" />
+            <source>Back</source>
+            <translation>Quay lại</translation>
+        </message>
+        <message>
+            <source>Save as skill</source>
+            <translation>Lưu thành kỹ năng</translation>
+        </message>
+        <message>
+            <source>On your layers</source>
+            <translation>Trên các lớp của bạn</translation>
+        </message>
+        <message>
+            <source>Run on</source>
+            <translation>Chạy trên</translation>
+        </message>
+        <message>
+            <source>The example's data</source>
+            <translation>Dữ liệu của ví dụ</translation>
+        </message>
+        <message>
+            <source>Your project</source>
+            <translation>Dự án của bạn</translation>
+        </message>
+        <message>
+            <source>First in an empty message</source>
+            <translation>Đứng đầu một tin nhắn trống</translation>
+        </message>
+        <message>
+            <source>Move to chat</source>
+            <translation>Chuyển sang trò chuyện</translation>
+        </message>
+        <message>
+            <source>Open skills and commands</source>
+            <translation>Mở kỹ năng và lệnh</translation>
+        </message>
+        <message>
+            <source>Search chats</source>
+            <translation>Tìm cuộc trò chuyện</translation>
+        </message>
+        <message>
+            <source>This looks like a map task for AI Agent, not a bug report.</source>
+            <translation>Đây có vẻ là một tác vụ bản đồ cho AI Agent, không phải báo lỗi.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentContext</name>
@@ -2243,6 +2280,10 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <source>{name} is hidden in the Layers panel.</source>
             <translation>{name} đang bị ẩn trong bảng Lớp.</translation>
         </message>
+        <message>
+            <source>QGIS could not load SQLite. Restart QGIS. If the problem persists, repair your QGIS installation.</source>
+            <translation>QGIS không thể tải SQLite. Hãy khởi động lại QGIS. Nếu sự cố vẫn tiếp diễn, hãy sửa chữa bản cài đặt QGIS.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentStreamFallback</name>
@@ -2251,7 +2292,7 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>{day} UTC, nguồn trực tuyến ngừng phản hồi ({error}); lớp hiện đọc một bản sao cục bộ của {box} (EPSG:4326) lấy từ {source}</translation>
         </message>
         <message>
-            <source>{name} could not be read online, and a local copy of the area on view failed too: {reason}</source>
+            <source>{name} could not be read online, and a local copy of the area in view failed too: {reason}</source>
             <translation>Không thể đọc {name} trực tuyến, và bản sao cục bộ của khu vực đang xem cũng thất bại: {reason}</translation>
         </message>
         <message>
@@ -2259,7 +2300,7 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>Không thể đọc {name} trực tuyến, và bản sao cục bộ của nó không mở được.</translation>
         </message>
         <message>
-            <source>{name} could not be read online: it now shows a local copy of the area on view.</source>
+            <source>{name} could not be read online: it now shows a local copy of the area in view.</source>
             <translation>Không thể đọc {name} trực tuyến: hiện nó hiển thị một bản sao cục bộ của khu vực đang xem.</translation>
         </message>
     </context>
@@ -2346,8 +2387,8 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>Quá nhiều lần thử. Hãy chờ {n} giây, rồi thử lại.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
-            <translation>Máy chủ trả về phản hồi không mong đợi. Vui lòng thử lại.</translation>
+            <source>Unexpected server response. Try again.</source>
+            <translation>Máy chủ trả về phản hồi không mong đợi. Hãy thử lại.</translation>
         </message>
         <message>
             <source>Waiting for the sign-in page in your browser...</source>
@@ -2632,6 +2673,14 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <source>Yes</source>
             <translation>Có</translation>
         </message>
+        <message>
+            <source>Copied</source>
+            <translation>Đã sao chép</translation>
+        </message>
+        <message>
+            <source>Copy answer</source>
+            <translation>Sao chép câu trả lời</translation>
+        </message>
     </context>
     <context>
         <name>AgentController</name>
@@ -2828,7 +2877,7 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>Lớp đang làm việc</translation>
         </message>
         <message>
-            <source>You have used every task of this period.</source>
+            <source>You have used all your tasks for this period.</source>
             <translation>Bạn đã dùng hết mọi tác vụ của kỳ này.</translation>
         </message>
         <message>
@@ -2872,8 +2921,8 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>Không thể lưu phiên bản {file} của bạn vào Lịch sử bản đồ, nên không có gì được khôi phục.</translation>
         </message>
         <message>
-            <source>{n} more files are in the same case.</source>
-            <translation>Còn {n} tập tin khác trong cùng trường hợp.</translation>
+            <source>{n} more files have the same problem.</source>
+            <translation>Còn {n} tập tin khác gặp cùng vấn đề.</translation>
         </message>
         <message>
             <source>Stopped: AI Agent was updated or turned off during this run.</source>
@@ -2908,8 +2957,8 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>Chưa gửi tin nhắn: kết nối tới TerraLab đang gián đoạn.</translation>
         </message>
         <message>
-            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
-            <translation>Chưa kết nối tới TerraLab, chưa gửi gì. Đang kết nối lại; Thử lại sẽ gửi tin nhắn đã giữ khi có mạng.</translation>
+            <source>Not connected to TerraLab, so nothing was sent. Reconnecting; once back, Retry sends your message.</source>
+            <translation>Chưa kết nối tới TerraLab nên chưa gửi gì. Đang kết nối lại; khi có mạng, Thử lại sẽ gửi tin nhắn của bạn.</translation>
         </message>
         <message>
             <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
@@ -2974,6 +3023,10 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
         <message>
             <source>Markdown (*.md)</source>
             <translation>Markdown (*.md)</translation>
+        </message>
+        <message>
+            <source>Mode changed. It applies from your next message.</source>
+            <translation>Đã đổi chế độ. Áp dụng từ tin nhắn tiếp theo của bạn.</translation>
         </message>
     </context>
     <context>
@@ -3385,6 +3438,10 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <source>Working</source>
             <translation>Đang xử lý</translation>
         </message>
+        <message>
+            <source>Prompt loaded from project file. Review and press Enter to run.</source>
+            <translation>Đã tải câu lệnh từ tệp dự án. Xem lại rồi nhấn Enter để chạy.</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3698,10 +3755,6 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>{n} lớp</translation>
         </message>
         <message>
-            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
-            <translation>Thêm tệp hoặc lớp. Kéo một lớp từ bảng Lớp; Ctrl+V dán một ảnh.</translation>
-        </message>
-        <message>
             <source>Attachments too large for one message. Remove {name} or another.</source>
             <translation>Tệp đính kèm quá lớn cho một tin nhắn. Gỡ {name} hoặc tệp khác.</translation>
         </message>
@@ -3741,6 +3794,10 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <source>Stop dictation and send</source>
             <translation>Dừng đọc chính tả và gửi</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; {keys} pastes a picture.</source>
+            <translation>Thêm tệp hoặc lớp. Kéo một lớp từ bảng Lớp; {keys} dán một ảnh.</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -3765,8 +3822,16 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>Công cụ</translation>
         </message>
         <message>
-            <source>Type to search layers, tools, data sources and plugins</source>
-            <translation>Nhập để tìm lớp, công cụ, nguồn dữ liệu và plugin</translation>
+            <source>Type to find more</source>
+            <translation>Nhập để tìm thêm</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Kỹ năng</translation>
+        </message>
+        <message>
+            <source>Commands</source>
+            <translation>Lệnh</translation>
         </message>
     </context>
     <context>
@@ -3860,10 +3925,6 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>Truy cập</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>Nhấp vào một bộ dữ liệu bất kỳ để tải trong cuộc trò chuyện</translation>
-        </message>
-        <message>
             <source>Datasets ({shown} of {total})</source>
             <translation>Bộ dữ liệu ({shown} trên {total})</translation>
         </message>
@@ -3918,6 +3979,106 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
         <message>
             <source>{n} datasets</source>
             <translation>{n} bộ dữ liệu</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Agriculture</source>
+            <translation>Nông nghiệp</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Basemaps</source>
+            <translation>Bản đồ nền</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Boundaries</source>
+            <translation>Ranh giới</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Buildings</source>
+            <translation>Tòa nhà</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Cadastre &amp; planning</source>
+            <translation>Địa chính và quy hoạch</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Climate &amp; weather</source>
+            <translation>Khí hậu và thời tiết</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Economy</source>
+            <translation>Kinh tế</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Elevation</source>
+            <translation>Độ cao</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Energy &amp; utilities</source>
+            <translation>Năng lượng và hạ tầng kỹ thuật</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Geology &amp; soil</source>
+            <translation>Địa chất và đất</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Hazards</source>
+            <translation>Hiểm họa</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Health</source>
+            <translation>Y tế</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Imagery</source>
+            <translation>Tư liệu ảnh</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Land cover</source>
+            <translation>Lớp phủ mặt đất</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Nature</source>
+            <translation>Thiên nhiên</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Other</source>
+            <translation>Khác</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Places &amp; addresses</source>
+            <translation>Địa điểm và địa chỉ</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Population</source>
+            <translation>Dân số</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Transport</source>
+            <translation>Giao thông</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Water</source>
+            <translation>Nước</translation>
         </message>
     </context>
     <context>
@@ -4003,10 +4164,6 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>Theo quốc gia</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>Nhấp vào một bộ dữ liệu bất kỳ để tải trong cuộc trò chuyện</translation>
-        </message>
-        <message>
             <source>Elevation &amp; terrain</source>
             <translation>Độ cao &amp; địa hình</translation>
         </message>
@@ -4027,10 +4184,6 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>Không có nguồn nào khớp. AI Agent vẫn có thể tìm thấy dữ liệu.</translation>
         </message>
         <message>
-            <source>Nothing to connect or configure. Just ask for what you need in chat.</source>
-            <translation>Không cần kết nối hay cấu hình gì. Chỉ cần nói bạn cần gì trong cuộc trò chuyện.</translation>
-        </message>
-        <message>
             <source>Open catalogs</source>
             <translation>Danh mục mở</translation>
         </message>
@@ -4043,20 +4196,24 @@ Việc xóa là không thể hoàn tác khi thời gian chờ kết thúc. Cho �
             <translation>Vệ tinh &amp; ảnh</translation>
         </message>
         <message>
-            <source>Search {n} datasets, sources or a country</source>
-            <translation>Tìm trong {n} bộ dữ liệu, nguồn hoặc một quốc gia</translation>
-        </message>
-        <message>
-            <source>See all (%n)</source>
-            <translation>Xem tất cả (%n)</translation>
-        </message>
-        <message>
             <source>Worldwide</source>
             <translation>Toàn cầu</translation>
         </message>
         <message>
             <source>{n} datasets</source>
             <translation>{n} bộ dữ liệu</translation>
+        </message>
+        <message>
+            <source>Publishers</source>
+            <translation>Nhà xuất bản</translation>
+        </message>
+        <message>
+            <source>Show more</source>
+            <translation>Hiện thêm</translation>
+        </message>
+        <message>
+            <source>{publishers} publishers, {datasets} datasets</source>
+            <translation>{publishers} nhà xuất bản, {datasets} bộ dữ liệu</translation>
         </message>
     </context>
     <context>
@@ -4554,6 +4711,10 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Công cụ AI Agent</translation>
         </message>
         <message>
+            <source>Skill</source>
+            <translation>Kỹ năng</translation>
+        </message>
+        <message>
             <source>QGIS plugin</source>
             <translation>Plugin QGIS</translation>
         </message>
@@ -4582,13 +4743,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
         <message>
             <source>Videos, guides and the other TerraLab plugins. Links open in your browser.</source>
             <translation>Video, hướng dẫn và các plugin khác của TerraLab. Liên kết mở trong trình duyệt của bạn.</translation>
-        </message>
-    </context>
-    <context>
-        <name>LibraryRail</name>
-        <message>
-            <source>Home</source>
-            <translation>Trang chủ</translation>
         </message>
     </context>
     <context>
@@ -4694,8 +4848,8 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Đăng nhập thất bại ngoài dự kiến. Nhấn Đăng nhập để thử lại.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
-            <translation>Máy chủ trả về phản hồi không mong đợi. Vui lòng thử lại.</translation>
+            <source>Unexpected server response. Try again.</source>
+            <translation>Máy chủ trả về phản hồi không mong đợi. Hãy thử lại.</translation>
         </message>
         <message>
             <source>Can't reach TerraLab. Check your connection, then click Sign in.</source>
@@ -5071,6 +5225,26 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <source>{n} s</source>
             <translation>{n} giây</translation>
         </message>
+        <message>
+            <source>Allow: later steps of this kind in this answer will not ask.</source>
+            <translation>Cho phép: các bước sau cùng loại trong câu trả lời này sẽ không hỏi.</translation>
+        </message>
+        <message>
+            <source>For this chat</source>
+            <translation>Cho cuộc trò chuyện này</translation>
+        </message>
+        <message>
+            <source>For this chat: later scripts that save files or layer edits will not ask. Deleting still asks.</source>
+            <translation>Cho cuộc trò chuyện này: những tập lệnh chạy sau đó để lưu tệp hoặc chỉnh sửa lớp sẽ không hỏi. Việc xóa vẫn sẽ hỏi.</translation>
+        </message>
+        <message>
+            <source>For this chat: later steps of this kind will not ask. Deleting still asks.</source>
+            <translation>Cho cuộc trò chuyện này: các bước sau cùng loại sẽ không hỏi. Việc xóa vẫn sẽ hỏi.</translation>
+        </message>
+        <message>
+            <source>Undo cannot bring back the file this replaces</source>
+            <translation>Hoàn tác không thể khôi phục tệp bị thay thế</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5081,10 +5255,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
         <message>
             <source>Ask first</source>
             <translation>Hỏi trước</translation>
-        </message>
-        <message>
-            <source>Asks before deleting, overwriting, installing or reaching an unknown site.</source>
-            <translation>Hỏi trước khi xóa, ghi đè, cài đặt hoặc truy cập một trang web lạ.</translation>
         </message>
         <message>
             <source>Asks your permission for every change.</source>
@@ -5131,10 +5301,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Những việc AI Agent được làm mà không cần hỏi</translation>
         </message>
         <message>
-            <source>Works on its own. Asks only about credits, installs, other plugins and unknown sites.</source>
-            <translation>Tự làm việc. Chỉ hỏi về tín dụng, cài đặt, plugin khác và các trang web lạ.</translation>
-        </message>
-        <message>
             <source>{mode}: what AI Agent may do without asking</source>
             <translation>{mode}: những việc AI Agent được làm mà không cần hỏi</translation>
         </message>
@@ -5151,14 +5317,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Chỉ hỏi trước các thay đổi rủi ro.</translation>
         </message>
         <message>
-            <source>It brings your project back. Files on disk are not covered.</source>
-            <translation>Nó khôi phục dự án của bạn. Các tệp trên ổ đĩa không được bao gồm.</translation>
-        </message>
-        <message>
-            <source>Spending credits or reaching an unknown site.</source>
-            <translation>Tiêu tín dụng hoặc truy cập một trang web lạ.</translation>
-        </message>
-        <message>
             <source>Still asks for what matters</source>
             <translation>Vẫn hỏi những việc quan trọng</translation>
         </message>
@@ -5171,12 +5329,40 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Tự làm việc</translation>
         </message>
         <message>
-            <source>Works on its own and rarely asks.</source>
-            <translation>Tự làm việc và hiếm khi hỏi.</translation>
+            <source>Asks before deleting, unbacked overwrites, outside folders, remote edits, installs or unknown sites.</source>
+            <translation>Hỏi trước khi xóa, ghi đè không sao lưu, thư mục bên ngoài, sửa từ xa, cài đặt hoặc trang web lạ.</translation>
         </message>
         <message>
-            <source>Every step runs without asking, even deleting a layer or running code.</source>
-            <translation>Mọi bước chạy không hỏi, kể cả xóa một lớp hay chạy mã.</translation>
+            <source>Credits, installs, other plugins, unknown sites, folders outside your project, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>Tín dụng, cài đặt, plugin khác, trang web lạ, thư mục ngoài dự án, sửa cơ sở dữ liệu từ xa, lưu dự án không sao lưu và kiểm tra mã theo yêu cầu của tổ chức.</translation>
+        </message>
+        <message>
+            <source>Inspects layers and answers questions without changing your project or files.</source>
+            <translation>Xem xét các lớp và trả lời câu hỏi mà không thay đổi dự án hay tệp của bạn.</translation>
+        </message>
+        <message>
+            <source>It brings your project and backed-up local files back. Large files, network shares and remote databases are not covered.</source>
+            <translation>Khôi phục dự án và các tệp cục bộ đã sao lưu. Không bao gồm tệp lớn, thư mục chia sẻ mạng và cơ sở dữ liệu từ xa.</translation>
+        </message>
+        <message>
+            <source>Project edits, deletes and allowed local writes run without asking.</source>
+            <translation>Sửa dự án, xóa và ghi cục bộ được phép sẽ chạy mà không hỏi.</translation>
+        </message>
+        <message>
+            <source>Read-only</source>
+            <translation>Chỉ đọc</translation>
+        </message>
+        <message>
+            <source>Reads and answers only; changes nothing.</source>
+            <translation>Chỉ đọc và trả lời; không thay đổi gì.</translation>
+        </message>
+        <message>
+            <source>Works on its own and asks only on hard limits.</source>
+            <translation>Tự làm việc và chỉ hỏi khi chạm giới hạn cứng.</translation>
+        </message>
+        <message>
+            <source>Works on its own. Still asks about credits, installs, other plugins, unknown sites, outside folders, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>Tự làm việc. Vẫn hỏi về tín dụng, cài đặt, plugin khác, trang web lạ, thư mục bên ngoài, sửa cơ sở dữ liệu từ xa, lưu dự án không sao lưu và kiểm tra mã theo yêu cầu của tổ chức.</translation>
         </message>
     </context>
     <context>
@@ -5446,26 +5632,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>AI Agent cho đội nhóm của bạn</translation>
         </message>
         <message>
-            <source>How many people work at your company?</source>
-            <translation>Công ty bạn có bao nhiêu người?</translation>
-        </message>
-        <message>
-            <source>1 to 10</source>
-            <translation>1 đến 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11 đến 50</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51 đến 250</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>Bạn thuộc loại tổ chức nào?</translation>
         </message>
@@ -5490,44 +5656,8 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Quay lại</translation>
         </message>
         <message>
-            <source>Your company</source>
-            <translation>Công ty của bạn</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>Email công việc (không bắt buộc)</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Gửi</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>Hãy nhập tên công ty của bạn.</translation>
-        </message>
-        <message>
-            <source>This email address is not valid.</source>
-            <translation>Địa chỉ email này không hợp lệ.</translation>
-        </message>
-        <message>
-            <source>Request sent</source>
-            <translation>Đã gửi yêu cầu</translation>
-        </message>
-        <message>
-            <source>We reply within one working day.</source>
-            <translation>Chúng tôi phản hồi trong vòng một ngày làm việc.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>Demo miễn phí hoặc đào tạo cho đội nhóm, 20 phút</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>Cùng Grégoire Bruneau, dành cho mọi người quan tâm trong công ty bạn</translation>
-        </message>
-        <message>
-            <source>Book a time</source>
-            <translation>Đặt lịch</translation>
         </message>
         <message>
             <source>Opens in your browser</source>
@@ -6112,10 +6242,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Không thể tải mức sử dụng của bạn</translation>
         </message>
         <message>
-            <source>Every task, day by day, on terra-lab.ai</source>
-            <translation>Mọi tác vụ, từng ngày, trên terra-lab.ai</translation>
-        </message>
-        <message>
             <source>Everything else here works without an account.</source>
             <translation>Mọi thứ khác ở đây hoạt động mà không cần tài khoản.</translation>
         </message>
@@ -6246,10 +6372,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
         <message>
             <source>Try another card</source>
             <translation>Thử thẻ khác</translation>
-        </message>
-        <message>
-            <source>Update card</source>
-            <translation>Cập nhật thẻ</translation>
         </message>
         <message>
             <source>You're out of tasks this month</source>
@@ -6514,6 +6636,14 @@ Nhấn để hiện trong bảng Lớp.</translation>
         <message>
             <source>Reset settings?</source>
             <translation>Đặt lại cài đặt?</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Kỹ năng</translation>
+        </message>
+        <message>
+            <source>Write a skill for </source>
+            <translation>Viết kỹ năng cho </translation>
         </message>
     </context>
     <context>
@@ -6839,10 +6969,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>không thể hiện các thay đổi của nó đối với dự án của bạn trước khi chạy</translation>
         </message>
         <message>
-            <source>ran with unsaved edits open on {layers}, so nothing was put back</source>
-            <translation>đã chạy khi còn các chỉnh sửa chưa lưu trên {layers}, nên không có gì được khôi phục</translation>
-        </message>
-        <message>
             <source>running in the background (task {id})</source>
             <translation>đang chạy nền (tác vụ {id})</translation>
         </message>
@@ -6879,10 +7005,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Đã đăng nhập</translation>
         </message>
         <message>
-            <source>could not be put back, so what it changed is still in the project</source>
-            <translation>không thể được khôi phục, vì vậy những gì nó đã thay đổi vẫn còn trong dự án</translation>
-        </message>
-        <message>
             <source>Stopped after this step had finished: its changes are in the project.</source>
             <translation>Đã dừng sau khi bước này hoàn tất: các thay đổi của bước đã nằm trong dự án.</translation>
         </message>
@@ -6913,6 +7035,10 @@ Nhấn để hiện trong bảng Lớp.</translation>
         <message>
             <source>saves the edit to '{layer}' on its server ({provider})</source>
             <translation>lưu chỉnh sửa vào '{layer}' trên máy chủ của nó ({provider})</translation>
+        </message>
+        <message>
+            <source>{name}: the download that was still running did not finish; nothing was added.</source>
+            <translation>{name}: lượt tải xuống vẫn đang chạy đã không hoàn tất; không có gì được thêm vào.</translation>
         </message>
     </context>
     <context>
@@ -6996,10 +7122,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
         <message>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>Đưa yêu cầu này vào ô trò chuyện, sẵn sàng để chỉnh sửa.</translation>
-        </message>
-        <message>
-            <source>Click to load this dataset with AI Agent.</source>
-            <translation>Nhấp để tải bộ dữ liệu này bằng AI Agent.</translation>
         </message>
     </context>
     <context>
@@ -7272,6 +7394,18 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Chưa lưu vị trí nhãn</translation>
         </message>
         <message>
+            <source>Project not saved</source>
+            <translation>Chưa lưu được dự án</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the whole file: the disk may be full. The file you saved before is back. Free some space, then save again.</source>
+            <translation>QGIS không ghi được toàn bộ tệp: có thể đĩa đã đầy. Tệp bạn lưu trước đó đã được đưa trở lại. Hãy giải phóng dung lượng rồi lưu lại.</translation>
+        </message>
+        <message>
+            <source>The project's file is damaged or gone. What is left of the last save is in {folder}</source>
+            <translation>Tệp dự án bị hỏng hoặc đã mất. Phần còn lại của lần lưu gần nhất nằm trong {folder}</translation>
+        </message>
+        <message>
             <source>AI Agent is still saving layers</source>
             <translation>AI Agent vẫn đang lưu các lớp</translation>
         </message>
@@ -7290,6 +7424,10 @@ Nhấn để hiện trong bảng Lớp.</translation>
         <message>
             <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
             <translation>{n} lớp tạm ({names}) không có trên ổ đĩa: chúng mất khi dự án đóng.</translation>
+        </message>
+        <message>
+            <source>Finish editing the layers you want to keep, then try again.</source>
+            <translation>Hãy hoàn tất chỉnh sửa các lớp bạn muốn giữ, rồi thử lại.</translation>
         </message>
     </context>
     <context>
@@ -8002,136 +8140,32 @@ Nhấn để hiện trong bảng Lớp.</translation>
     <context>
         <name>EarthEngineConnect</name>
         <message>
-            <source>A non-commercial Earth Engine project is not for commercial work.</source>
-            <translation>Dự án Earth Engine phi thương mại không dùng cho công việc thương mại.</translation>
-        </message>
-        <message>
             <source>Cancel</source>
             <translation>Hủy</translation>
-        </message>
-        <message>
-            <source>Change project</source>
-            <translation>Đổi dự án</translation>
-        </message>
-        <message>
-            <source>Choose project</source>
-            <translation>Chọn dự án</translation>
-        </message>
-        <message>
-            <source>Choose your Earth Engine project</source>
-            <translation>Chọn dự án Earth Engine của bạn</translation>
         </message>
         <message>
             <source>Connect</source>
             <translation>Kết nối</translation>
         </message>
         <message>
-            <source>Connect Earth Engine</source>
-            <translation>Kết nối Earth Engine</translation>
-        </message>
-        <message>
             <source>Connected</source>
             <translation>Đã kết nối</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused your project {project}.</source>
-            <translation>Earth Engine đã từ chối dự án {project} của bạn.</translation>
-        </message>
-        <message>
-            <source>Earth Engine runs on one of your Google Cloud projects.</source>
-            <translation>Earth Engine chạy trên một trong các dự án Google Cloud của bạn.</translation>
-        </message>
-        <message>
-            <source>Finish signing in to Google in your browser.</source>
-            <translation>Hãy hoàn tất đăng nhập Google trong trình duyệt của bạn.</translation>
-        </message>
-        <message>
-            <source>Google refused the sign-in ({error}).</source>
-            <translation>Google đã từ chối đăng nhập ({error}).</translation>
-        </message>
-        <message>
-            <source>Google refused your saved sign-in.</source>
-            <translation>Google đã từ chối thông tin đăng nhập đã lưu của bạn.</translation>
         </message>
         <message>
             <source>Install</source>
             <translation>Cài đặt</translation>
         </message>
         <message>
-            <source>Installing earthengine-api...</source>
-            <translation>Đang cài earthengine-api...</translation>
-        </message>
-        <message>
-            <source>Open the sign-in page again</source>
-            <translation>Mở lại trang đăng nhập</translation>
-        </message>
-        <message>
-            <source>Project refused</source>
-            <translation>Dự án bị từ chối</translation>
-        </message>
-        <message>
-            <source>Register a project</source>
-            <translation>Đăng ký dự án</translation>
-        </message>
-        <message>
             <source>Sign in again</source>
             <translation>Đăng nhập lại</translation>
-        </message>
-        <message>
-            <source>Sign in with Google</source>
-            <translation>Đăng nhập bằng Google</translation>
-        </message>
-        <message>
-            <source>Sign in with Google and pick your own Cloud project.</source>
-            <translation>Đăng nhập bằng Google và chọn dự án Cloud của riêng bạn.</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish ({error}).</source>
-            <translation>Đăng nhập chưa hoàn tất ({error}).</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish within 5 minutes.</source>
-            <translation>Đăng nhập chưa hoàn tất trong vòng 5 phút.</translation>
         </message>
         <message>
             <source>Sign-in expired</source>
             <translation>Đăng nhập đã hết hạn</translation>
         </message>
         <message>
-            <source>The Earth Engine API is off in your project {project}.</source>
-            <translation>API Earth Engine đang tắt trong dự án {project} của bạn.</translation>
-        </message>
-        <message>
             <source>Try again</source>
             <translation>Thử lại</translation>
-        </message>
-        <message>
-            <source>Turn on the Earth Engine API</source>
-            <translation>Bật API Earth Engine</translation>
-        </message>
-        <message>
-            <source>Use this project</source>
-            <translation>Dùng dự án này</translation>
-        </message>
-        <message>
-            <source>Your Earth Engine sign-in expired.</source>
-            <translation>Đăng nhập Earth Engine của bạn đã hết hạn.</translation>
-        </message>
-        <message>
-            <source>Your project {project} is not registered for Earth Engine.</source>
-            <translation>Dự án {project} của bạn chưa được đăng ký cho Earth Engine.</translation>
-        </message>
-        <message>
-            <source>earthengine-api did not install: {error}</source>
-            <translation>Không cài được earthengine-api: {error}</translation>
-        </message>
-        <message>
-            <source>Cloud project ID</source>
-            <translation>ID dự án Cloud</translation>
-        </message>
-        <message>
-            <source>Open the Cloud console</source>
-            <translation>Mở Cloud console</translation>
         </message>
         <message>
             <source>You're signed in</source>
@@ -8142,10 +8176,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Bạn có thể đóng tab này và quay lại QGIS.</translation>
         </message>
         <message>
-            <source>In QGIS, pick the Cloud project Earth Engine runs on.</source>
-            <translation>Trong QGIS, hãy chọn dự án Cloud mà Earth Engine chạy trên đó.</translation>
-        </message>
-        <message>
             <source>Sign-in didn't finish</source>
             <translation>Đăng nhập chưa hoàn tất</translation>
         </message>
@@ -8154,44 +8184,8 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Hãy đóng tab này và thử lại từ QGIS.</translation>
         </message>
         <message>
-            <source>Checking {project} with Earth Engine...</source>
-            <translation>Đang kiểm tra {project} với Earth Engine...</translation>
-        </message>
-        <message>
-            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
-            <translation>Earth Engine cần earthengine-api của Google. Nó cài trong khoảng một phút, rồi bạn đăng nhập bằng Google.</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
-            <translation>Earth Engine từ chối {project} ({error}). Kiểm tra ID và vai trò của bạn.</translation>
-        </message>
-        <message>
-            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
-            <translation>Không truy cập được Earth Engine ({error}). Kiểm tra kết nối hoặc proxy của QGIS (Cài đặt &gt; Tùy chọn &gt; Mạng).</translation>
-        </message>
-        <message>
-            <source>Next to the project name at the top of console.cloud.google.com.</source>
-            <translation>Cạnh tên dự án ở đầu trang console.cloud.google.com.</translation>
-        </message>
-        <message>
-            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
-            <translation>Chưa lưu: kho của QGIS vẫn bị khóa. Kết nối lại và đặt mật khẩu chính.</translation>
-        </message>
-        <message>
             <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
             <translation>QGIS yêu cầu một mật khẩu chính. Nó khóa mọi thông tin đăng nhập đã lưu và không thể khôi phục: hãy giữ cẩn thận.</translation>
-        </message>
-        <message>
-            <source>The Google Cloud project ID Earth Engine runs on.</source>
-            <translation>ID dự án Google Cloud mà Earth Engine chạy trên đó.</translation>
-        </message>
-        <message>
-            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
-            <translation>Thông tin đăng nhập Google của bạn vẫn được mã hóa trong QGIS. Không bao giờ gửi tới TerraLab hay tác nhân AI.</translation>
-        </message>
-        <message>
-            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
-            <translation>Trình duyệt của bạn mở trang đăng nhập Google. Sau đó Earth Engine chạy trên dự án Google Cloud của riêng bạn, theo điều khoản của nó.</translation>
         </message>
     </context>
     <context>
@@ -8649,6 +8643,20 @@ Nhấn để hiện trong bảng Lớp.</translation>
         </message>
     </context>
     <context>
+        <name>CodeLibraryCalls</name>
+        <message>
+            <source>the image save</source>
+            <translation>việc lưu hình ảnh</translation>
+        </message>
+    </context>
+    <context>
+        <name>CodeVectorWrite</name>
+        <message>
+            <source>the layer export</source>
+            <translation>việc xuất lớp</translation>
+        </message>
+    </context>
+    <context>
         <name>ComposerDictation</name>
         <message>
             <source>Cancel (Esc)</source>
@@ -8691,7 +8699,7 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Mở cài đặt</translation>
         </message>
         <message>
-            <source>Stopped at {n} minutes, the longest one recording can be.</source>
+            <source>Stopped at {n} minutes, the longest a recording can be.</source>
             <translation>Đã dừng ở {n} phút, độ dài tối đa của một bản ghi âm.</translation>
         </message>
         <message>
@@ -8758,6 +8766,14 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <source>Stop, keep the words</source>
             <translation>Dừng, giữ lại nội dung</translation>
         </message>
+        <message>
+            <source>The microphone did not start. Check that one is plugged in and allowed in your system's privacy settings, then press again.</source>
+            <translation>Micrô chưa khởi động. Hãy kiểm tra micrô đã được cắm và cho phép trong cài đặt quyền riêng tư của hệ thống, rồi nhấn lại.</translation>
+        </message>
+        <message>
+            <source>macOS is asking to use the microphone for "AI Agent for QGIS". Allow it to start.</source>
+            <translation>macOS đang hỏi quyền dùng micrô cho "AI Agent for QGIS". Hãy cho phép để bắt đầu.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -8805,10 +8821,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>{layer} được chuyển từ {source} sang {target} qua {operation}, độ chính xác khoảng {accuracy}.</translation>
         </message>
         <message>
-            <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
-            <translation>{layer} được chuyển từ {source} sang {target} qua {operation}, không rõ độ chính xác.</translation>
-        </message>
-        <message>
             <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
             <translation>Một phép chính xác hơn ({accuracy}) cần tệp lưới mà QGIS không có.</translation>
         </message>
@@ -8847,6 +8859,34 @@ Nhấn để hiện trong bảng Lớp.</translation>
         <message>
             <source>Transformations</source>
             <translation>Phép chuyển đổi</translation>
+        </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks ({grids}).</source>
+            <translation>Một phép chính xác hơn ({accuracy}) cần tệp lưới mà QGIS không có ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks ({grids}).</source>
+            <translation>Phép chuyển chính xác cần tệp lưới mà QGIS không có ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks.</source>
+            <translation>Phép chuyển chính xác cần tệp lưới mà QGIS không có.</translation>
+        </message>
+        <message>
+            <source>Approximate shift</source>
+            <translation>Phép chuyển gần đúng</translation>
+        </message>
+        <message>
+            <source>Missing grid</source>
+            <translation>Thiếu lưới</translation>
+        </message>
+        <message>
+            <source>approximate</source>
+            <translation>gần đúng</translation>
+        </message>
+        <message>
+            <source>{layer} goes from {source} to {target} through {operation}, using an approximate shift of unknown accuracy (positions may be off by 1 to 2 m or more).</source>
+            <translation>{layer} được chuyển từ {source} sang {target} qua {operation}, dùng phép chuyển gần đúng không rõ độ chính xác (vị trí có thể lệch 1 đến 2 m trở lên).</translation>
         </message>
     </context>
     <context>
@@ -9498,8 +9538,8 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Đã đi kèm, sẵn sàng dùng</translation>
         </message>
         <message>
-            <source>Just ask in chat</source>
-            <translation>Chỉ cần hỏi trong cuộc trò chuyện</translation>
+            <source>Ask in chat</source>
+            <translation>Hãy hỏi trong cuộc trò chuyện</translation>
         </message>
         <message>
             <source>Output</source>
@@ -9530,8 +9570,8 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Thử trong cuộc trò chuyện</translation>
         </message>
         <message>
-            <source>Just ask in chat, or type @{name}</source>
-            <translation>Chỉ cần hỏi trong cuộc trò chuyện, hoặc nhập @{name}</translation>
+            <source>Ask in chat, or type @{name}</source>
+            <translation>Hãy hỏi trong cuộc trò chuyện, hoặc nhập @{name}</translation>
         </message>
     </context>
     <context>
@@ -9544,22 +9584,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
     <context>
         <name>TeamQuestions</name>
         <message>
-            <source>1 to 10</source>
-            <translation>1 đến 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11 đến 50</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51 đến 250</translation>
-        </message>
-        <message>
             <source>AI Agent for your team</source>
             <translation>AI Agent cho đội nhóm của bạn</translation>
         </message>
@@ -9568,24 +9592,8 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Quay lại</translation>
         </message>
         <message>
-            <source>Book a time</source>
-            <translation>Đặt lịch</translation>
-        </message>
-        <message>
             <source>Engineering firm</source>
             <translation>Công ty kỹ thuật</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>Hãy nhập tên công ty của bạn.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>Demo miễn phí hoặc đào tạo cho đội nhóm, 20 phút</translation>
-        </message>
-        <message>
-            <source>How many people work at your company?</source>
-            <translation>Công ty bạn có bao nhiêu người?</translation>
         </message>
         <message>
             <source>NGO or research</source>
@@ -9604,10 +9612,6 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Cơ quan nhà nước</translation>
         </message>
         <message>
-            <source>Request sent</source>
-            <translation>Đã gửi yêu cầu</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Gửi</translation>
         </message>
@@ -9616,32 +9620,12 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>Đang gửi yêu cầu của đội nhóm bạn</translation>
         </message>
         <message>
-            <source>This email address is not valid.</source>
-            <translation>Địa chỉ email này không hợp lệ.</translation>
-        </message>
-        <message>
             <source>We opened our contact form in your browser.</source>
             <translation>Chúng tôi đã mở biểu mẫu liên hệ trong trình duyệt của bạn.</translation>
         </message>
         <message>
-            <source>We reply within one working day.</source>
-            <translation>Chúng tôi phản hồi trong vòng một ngày làm việc.</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>Bạn thuộc loại tổ chức nào?</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>Cùng Grégoire Bruneau, dành cho mọi người quan tâm trong công ty bạn</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>Email công việc (không bắt buộc)</translation>
-        </message>
-        <message>
-            <source>Your company</source>
-            <translation>Công ty của bạn</translation>
         </message>
         <message>
             <source>Your request did not go through. Try again.</source>
@@ -9652,8 +9636,100 @@ Nhấn để hiện trong bảng Lớp.</translation>
             <translation>{n}/3</translation>
         </message>
         <message>
-            <source>Last step: where can we reach you?</source>
-            <translation>Bước cuối: chúng tôi liên hệ bạn ở đâu?</translation>
+            <source>2 to 5</source>
+            <translation>2 đến 5</translation>
+        </message>
+        <message>
+            <source>6 to 20</source>
+            <translation>6 đến 20</translation>
+        </message>
+        <message>
+            <source>Choose a time</source>
+            <translation>Chọn thời gian</translation>
+        </message>
+        <message>
+            <source>Choose your slot</source>
+            <translation>Chọn khung giờ của bạn</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>Tiếp tục</translation>
+        </message>
+        <message>
+            <source>Enter your work email or your organization's website.</source>
+            <translation>Nhập email công việc hoặc trang web của tổ chức bạn.</translation>
+        </message>
+        <message>
+            <source>How many people use or could use QGIS at your organization?</source>
+            <translation>Có bao nhiêu người trong tổ chức của bạn dùng hoặc có thể dùng QGIS?</translation>
+        </message>
+        <message>
+            <source>Just me</source>
+            <translation>Chỉ mình tôi</translation>
+        </message>
+        <message>
+            <source>Let's find a time to train your team on AI Agent.</source>
+            <translation>Hãy tìm thời gian để đào tạo đội nhóm của bạn về AI Agent.</translation>
+        </message>
+        <message>
+            <source>Let's go through security and what happens to your data.</source>
+            <translation>Hãy cùng xem về bảo mật và dữ liệu của bạn được xử lý ra sao.</translation>
+        </message>
+        <message>
+            <source>Let's set up AI Agent for your team.</source>
+            <translation>Hãy thiết lập AI Agent cho đội nhóm của bạn.</translation>
+        </message>
+        <message>
+            <source>Let's sort out your quote or invoice together.</source>
+            <translation>Hãy cùng giải quyết báo giá hoặc hóa đơn của bạn.</translation>
+        </message>
+        <message>
+            <source>Let's work out how many tasks your team needs.</source>
+            <translation>Hãy cùng tính xem đội nhóm của bạn cần bao nhiêu tác vụ.</translation>
+        </message>
+        <message>
+            <source>More tasks for the team</source>
+            <translation>Thêm tác vụ cho đội nhóm</translation>
+        </message>
+        <message>
+            <source>More than 20</source>
+            <translation>Hơn 20</translation>
+        </message>
+        <message>
+            <source>Pay by invoice or quote</source>
+            <translation>Trả theo hóa đơn hoặc báo giá</translation>
+        </message>
+        <message>
+            <source>Pick a time to talk it through on video with someone from our team.</source>
+            <translation>Chọn thời gian để trao đổi qua video với một người trong đội ngũ của chúng tôi.</translation>
+        </message>
+        <message>
+            <source>Security and data use</source>
+            <translation>Bảo mật và sử dụng dữ liệu</translation>
+        </message>
+        <message>
+            <source>Train the team</source>
+            <translation>Đào tạo đội nhóm</translation>
+        </message>
+        <message>
+            <source>Using AI Agent at work? We set it up with you and your team. What do you need?</source>
+            <translation>Bạn dùng AI Agent trong công việc? Chúng tôi thiết lập cùng bạn và đội nhóm. Bạn cần gì?</translation>
+        </message>
+        <message>
+            <source>We could not find this work email or website. Check it, or use the address you use at work.</source>
+            <translation>Chúng tôi không tìm thấy email công việc hoặc trang web này. Hãy kiểm tra lại, hoặc dùng địa chỉ bạn dùng trong công việc.</translation>
+        </message>
+        <message>
+            <source>Work email or website</source>
+            <translation>Email công việc hoặc trang web</translation>
+        </message>
+        <message>
+            <source>Your work email or your organization's website, so we know who we are talking to.</source>
+            <translation>Email công việc hoặc trang web của tổ chức bạn, để chúng tôi biết đang trao đổi với ai.</translation>
+        </message>
+        <message>
+            <source>name@company.com or company.com</source>
+            <translation>name@company.com hoặc company.com</translation>
         </message>
     </context>
     <context>
@@ -9709,6 +9785,305 @@ Nhấn để hiện trong bảng Lớp.</translation>
         <message>
             <source>All</source>
             <translation>Tất cả</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataOsmGeometry</name>
+        <message>
+            <source>lines</source>
+            <translation>đường</translation>
+        </message>
+        <message>
+            <source>points</source>
+            <translation>điểm</translation>
+        </message>
+        <message>
+            <source>polygons</source>
+            <translation>vùng</translation>
+        </message>
+    </context>
+    <context>
+        <name>_MineRow</name>
+        <message>
+            <source>More</source>
+            <translation>Xem thêm</translation>
+        </message>
+    </context>
+    <context>
+        <name>SkillsSettingsPage</name>
+        <message>
+            <source>Add</source>
+            <translation>Thêm</translation>
+        </message>
+        <message>
+            <source>Commune report, our template</source>
+            <translation>Báo cáo cấp xã, mẫu của chúng tôi</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>Xóa</translation>
+        </message>
+        <message>
+            <source>Delete this skill?</source>
+            <translation>Xóa kỹ năng này?</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>Dùng trong chat</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>Sửa</translation>
+        </message>
+        <message>
+            <source>Export the skill</source>
+            <translation>Xuất kỹ năng</translation>
+        </message>
+        <message>
+            <source>Import a skill</source>
+            <translation>Nhập kỹ năng</translation>
+        </message>
+        <message>
+            <source>Instructions</source>
+            <translation>Hướng dẫn</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>Tên</translation>
+        </message>
+        <message>
+            <source>Search skills</source>
+            <translation>Tìm kỹ năng</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md)</source>
+            <translation>Tệp kỹ năng (*.md)</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Kỹ năng</translation>
+        </message>
+        <message>
+            <source>When I ask for a commune report</source>
+            <translation>Khi tôi yêu cầu báo cáo cấp xã</translation>
+        </message>
+        <message>
+            <source>Write a skill</source>
+            <translation>Viết kỹ năng</translation>
+        </message>
+        <message>
+            <source>Your skills</source>
+            <translation>Kỹ năng của bạn</translation>
+        </message>
+        <message>
+            <source>Back to Skills</source>
+            <translation>Quay lại Kỹ năng</translation>
+        </message>
+        <message>
+            <source>Create with the AI agent</source>
+            <translation>Tạo bằng AI agent</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>Xuất…</translation>
+        </message>
+        <message>
+            <source>Import a file…</source>
+            <translation>Nhập tệp…</translation>
+        </message>
+        <message>
+            <source>Leave</source>
+            <translation>Rời đi</translation>
+        </message>
+        <message>
+            <source>Leave without saving?</source>
+            <translation>Rời đi mà không lưu?</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Xem thêm</translation>
+        </message>
+        <message>
+            <source>More about {name}</source>
+            <translation>Xem thêm về {name}</translation>
+        </message>
+        <message>
+            <source>No skill matches this search.</source>
+            <translation>Không có kỹ năng nào khớp với tìm kiếm này.</translation>
+        </message>
+        <message>
+            <source>No skill yet. Write how you do a task once: the AI agent follows it.</source>
+            <translation>Chưa có kỹ năng nào. Hãy viết một lần cách bạn làm một việc: AI agent sẽ làm theo.</translation>
+        </message>
+        <message>
+            <source>QGIS could not read this file.</source>
+            <translation>QGIS không thể đọc tệp này.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save the skill in its profile folder.</source>
+            <translation>QGIS không thể lưu kỹ năng trong thư mục hồ sơ của nó.</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the file. Choose another folder.</source>
+            <translation>QGIS không thể ghi tệp. Hãy chọn thư mục khác.</translation>
+        </message>
+        <message>
+            <source>QGIS could not delete the skill. Close the programs that have its file open.</source>
+            <translation>QGIS không thể xóa kỹ năng. Hãy đóng các chương trình đang mở tệp của kỹ năng.</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Lưu</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md *.txt)</source>
+            <translation>Tệp kỹ năng (*.md *.txt)</translation>
+        </message>
+        <message>
+            <source>The AI agent reads {count} skills at a time: the first {count} that are on.</source>
+            <translation>AI agent đọc {count} kỹ năng cùng lúc: {count} kỹ năng đầu tiên đang bật.</translation>
+        </message>
+        <message>
+            <source>This file holds no instructions.</source>
+            <translation>Tệp này không có hướng dẫn nào.</translation>
+        </message>
+        <message>
+            <source>This file is too large to be a skill.</source>
+            <translation>Tệp này quá lớn để làm kỹ năng.</translation>
+        </message>
+        <message>
+            <source>Use this skill</source>
+            <translation>Dùng kỹ năng này</translation>
+        </message>
+        <message>
+            <source>When to use</source>
+            <translation>Khi nào dùng</translation>
+        </message>
+        <message>
+            <source>Write the instructions…</source>
+            <translation>Viết hướng dẫn…</translation>
+        </message>
+        <message>
+            <source>You lose your changes to this skill.</source>
+            <translation>Bạn sẽ mất các thay đổi với kỹ năng này.</translation>
+        </message>
+        <message>
+            <source>Your ways of working, which the AI agent follows.</source>
+            <translation>Cách làm việc của bạn, để AI agent làm theo.</translation>
+        </message>
+        <message>
+            <source>Type / in an empty message to use one.</source>
+            <translation>Nhập / trong tin nhắn trống để dùng một kỹ năng.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DatasetCard</name>
+        <message>
+            <source>Content</source>
+            <translation>Nội dung</translation>
+        </message>
+        <message>
+            <source>Covers</source>
+            <translation>Phạm vi</translation>
+        </message>
+        <message>
+            <source>Date</source>
+            <translation>Ngày</translation>
+        </message>
+        <message>
+            <source>Licence</source>
+            <translation>Giấy phép</translation>
+        </message>
+        <message>
+            <source>Lines</source>
+            <translation>Đường</translation>
+        </message>
+        <message>
+            <source>Map image</source>
+            <translation>Ảnh bản đồ</translation>
+        </message>
+        <message>
+            <source>Points</source>
+            <translation>Điểm</translation>
+        </message>
+        <message>
+            <source>Polygons</source>
+            <translation>Đa giác</translation>
+        </message>
+        <message>
+            <source>Publisher's page</source>
+            <translation>Trang của nhà xuất bản</translation>
+        </message>
+        <message>
+            <source>Raster</source>
+            <translation>Raster</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>Dùng trong chat</translation>
+        </message>
+        <message>
+            <source>{n} lines</source>
+            <translation>{n} đường</translation>
+        </message>
+        <message>
+            <source>{n} points</source>
+            <translation>{n} điểm</translation>
+        </message>
+        <message>
+            <source>{n} polygons</source>
+            <translation>{n} đa giác</translation>
+        </message>
+    </context>
+    <context>
+        <name>SourceFilters</name>
+        <message>
+            <source>Country</source>
+            <translation>Quốc gia</translation>
+        </message>
+        <message>
+            <source>Europe</source>
+            <translation>Châu Âu</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>Đang tải...</translation>
+        </message>
+        <message>
+            <source>Nothing found.</source>
+            <translation>Không tìm thấy.</translation>
+        </message>
+        <message>
+            <source>Publisher</source>
+            <translation>Nhà xuất bản</translation>
+        </message>
+        <message>
+            <source>Remove this filter</source>
+            <translation>Bỏ bộ lọc này</translation>
+        </message>
+        <message>
+            <source>Search a country</source>
+            <translation>Tìm quốc gia</translation>
+        </message>
+        <message>
+            <source>Search a publisher</source>
+            <translation>Tìm nhà xuất bản</translation>
+        </message>
+        <message>
+            <source>Search a theme</source>
+            <translation>Tìm chủ đề</translation>
+        </message>
+        <message>
+            <source>The list could not be loaded. Close it and try again.</source>
+            <translation>Không tải được danh sách. Hãy đóng lại rồi thử lại.</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>Chủ đề</translation>
+        </message>
+        <message>
+            <source>Worldwide</source>
+            <translation>Toàn cầu</translation>
         </message>
     </context>
 </TS>

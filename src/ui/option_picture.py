@@ -23,6 +23,9 @@ from qgis.PyQt.QtCore import QRectF, QSize, Qt
 from qgis.PyQt.QtGui import QImage, QPainter, QPainterPath, QPixmap
 from qgis.PyQt.QtWidgets import QLabel
 
+from ..core.qt_compat import qt_deleted
+from ..core.render_jobs import render_jobs_for, retire_render_job
+from .image_guard import cover_image
 from .style import INSET, LINE, RADIUS_CONTROL
 
 SIDE = 44
@@ -52,7 +55,6 @@ def settings_for(spec: str) -> QgsMapSettings | None:
 
 
     from ..core.layer_order import source_gone
-    from ..core.qt_compat import qt_deleted
 
     spec = " ".join(str(spec or "").split())
     canvas = _canvas()
@@ -98,9 +100,6 @@ def settings_for(spec: str) -> QgsMapSettings | None:
 def cover(image: QImage, side: int, radius: float = 0.0) -> QPixmap:
 
     px = side * _DPR
-    scaled = image.scaled(px, px, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                          Qt.TransformationMode.SmoothTransformation)
-    x, y = (scaled.width() - px) // 2, (scaled.height() - px) // 2
     out = QPixmap(px, px)
     out.fill(Qt.GlobalColor.transparent)
     painter = QPainter(out)
@@ -109,45 +108,11 @@ def cover(image: QImage, side: int, radius: float = 0.0) -> QPixmap:
         path = QPainterPath()
         path.addRoundedRect(QRectF(0, 0, px, px), radius * _DPR, radius * _DPR)
         painter.setClipPath(path)
-        painter.drawImage(0, 0, scaled, x, y, px, px)
+        painter.drawImage(0, 0, cover_image(image, px, px))
     finally:
         painter.end()
     out.setDevicePixelRatio(_DPR)
     return out
-
-
-_RETIRED_JOBS: set = set()
-
-
-def _retire_job(job) -> None:
-
-    if job is None:
-        return
-    try:
-        job.setParent(None)
-    except RuntimeError:
-        return
-    _RETIRED_JOBS.add(job)
-
-    def _done(j=job):
-        _RETIRED_JOBS.discard(j)
-        try:
-            j.deleteLater()
-        except RuntimeError:
-            pass
-
-    try:
-        job.finished.disconnect()
-    except (TypeError, RuntimeError):
-        pass
-    try:
-        job.finished.connect(_done)
-        if job.isActive():
-            job.cancelWithoutBlocking()
-        else:
-            _done()
-    except RuntimeError:
-        _RETIRED_JOBS.discard(job)
 
 
 class OptionPicture(QLabel):
@@ -164,37 +129,29 @@ class OptionPicture(QLabel):
 
 
         self._passes = 2
-        self._job = None
-        self.destroyed.connect(self._retire_current)
+        self._jobs = render_jobs_for(self)
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
 
-        if self._passes == 2 and self._job is None:
+        if self._passes == 2 and not self._jobs:
             self._start()
-
-    def _retire_current(self, *_args) -> None:
-        job, self._job = self._job, None
-        self._passes = 0
-        if job is not None:
-            _retire_job(job)
 
     def _start(self) -> None:
         self._passes -= 1
 
 
-        self._job = QgsMapRendererParallelJob(self._settings)
-        self._job.finished.connect(self._rendered)
-        self._job.start()
+        job = QgsMapRendererParallelJob(self._settings)
+        self._jobs.append(job)
+        job.finished.connect(self._rendered)
+        job.start()
 
     def _rendered(self) -> None:
-        from ..core.qt_compat import qt_deleted
-
-        job, self._job = self._job, None
+        job = self._jobs.pop() if self._jobs else None
         if job is None:
             return
         if qt_deleted(self):
-            _retire_job(job)
+            retire_render_job(job)
             return
         image = job.renderedImage()
         job.deleteLater()

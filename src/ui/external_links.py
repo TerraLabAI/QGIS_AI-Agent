@@ -16,12 +16,8 @@
 
 from __future__ import annotations
 
-import sys
-import threading
-
+from ..core.qt_compat import try_desktop_open
 from .shared import exec_dialog, tr
-
-_SHELL_WAIT_S = 2.0
 
 URL = "url"
 EMAIL = "email"
@@ -60,7 +56,7 @@ def _wording(kind: str, copied: bool) -> tuple[str, str]:
         tr("Copy the address below and paste it into a browser."))
 
 
-def _show_address(address: str, parent=None, kind: str = URL) -> None:
+def show_address(address: str, parent=None, kind: str = URL) -> None:
 
     copied = _copy_to_clipboard(address)
     opening, instruction = _wording(kind, copied)
@@ -77,39 +73,6 @@ def _show_address(address: str, parent=None, kind: str = URL) -> None:
         exec_dialog(box)
     except (RuntimeError, AttributeError, ImportError):
         pass  # nosec B110
-
-
-def _try_open(url_object) -> bool:
-
-    try:
-        from qgis.PyQt.QtGui import QDesktopServices
-    except ImportError:
-        return False
-    if sys.platform != "win32":
-        try:
-            return bool(QDesktopServices.openUrl(url_object))
-        except (RuntimeError, AttributeError):
-            return False
-
-
-
-
-
-
-
-
-    answer: list[bool] = []
-
-    def _open() -> None:
-        try:
-            answer.append(bool(QDesktopServices.openUrl(url_object)))
-        except (RuntimeError, AttributeError):
-            answer.append(False)
-
-    opener = threading.Thread(target=_open, name="ai-agent-open-url", daemon=True)
-    opener.start()
-    opener.join(_SHELL_WAIT_S)
-    return answer[0] if answer else True
 
 
 def _show_refusal(url: str, parent=None) -> None:
@@ -135,7 +98,7 @@ def _show_refusal(url: str, parent=None) -> None:
         pass  # nosec B110
 
 
-def open_external_url(url: str, parent=None) -> bool:
+def open_external_url(url: str, parent=None, *, private_query: bool = False) -> bool:
 
 
 
@@ -150,11 +113,13 @@ def open_external_url(url: str, parent=None) -> bool:
     if url_object.scheme().lower() not in ("http", "https") or url_object.userInfo():
         _show_refusal(url, parent=parent)
         return False
-    if _try_open(url_object):
+    if try_desktop_open(url_object):
         return True
 
 
-    _show_address(url, parent=parent, kind=URL)
+    if private_query:
+        url = url.partition("?")[0].partition("#")[0]
+    show_address(url, parent=parent, kind=URL)
     return False
 
 
@@ -176,12 +141,12 @@ def open_local_path(path: str, parent=None, where: str = "", tell_user: bool = T
         if tell_user:
             _show_refusal(path, parent=parent)
         return False
-    if _try_open(QUrl.fromLocalFile(path)):
+    if try_desktop_open(QUrl.fromLocalFile(path)):
         if where and path.lower().endswith((".html", ".htm")):
             _track_report_opened(where)
         return True
     if tell_user:
-        _show_address(path, parent=parent, kind=FOLDER)
+        show_address(path, parent=parent, kind=FOLDER)
     return False
 
 
@@ -199,7 +164,7 @@ def open_email(mailto_url: str, address: str, parent=None) -> bool:
 
     from qgis.PyQt.QtCore import QUrl
 
-    if _try_open(QUrl(mailto_url)):
+    if try_desktop_open(QUrl(mailto_url)):
         return True
-    _show_address(address, parent=parent, kind=EMAIL)
+    show_address(address, parent=parent, kind=EMAIL)
     return False

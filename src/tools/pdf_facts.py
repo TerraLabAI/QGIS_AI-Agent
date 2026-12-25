@@ -289,6 +289,12 @@ class _Document:
 
     def _expand_object_streams(self) -> None:
 
+
+
+
+
+
+        budget = _MAX_STREAM_BYTES
         for number, (dictionary, span) in list(self.objects.items()):
             if b"/ObjStm" not in dictionary:
                 continue
@@ -303,6 +309,7 @@ class _Document:
             offset = first
             pairs = data[:offset].split()
             total = min(count, len(pairs) // 2)
+            floor = offset
             for index in range(total):
                 try:
                     packed = int(pairs[index * 2])
@@ -312,8 +319,13 @@ class _Document:
                     stop = (offset + int(pairs[index * 2 + 3])) if index + 1 < total else len(data)
                 except (ValueError, IndexError):
                     continue
-                if packed in self.objects or len(self.objects) >= _MAX_OBJECTS:
+                stop = min(stop, len(data))
+                if packed in self.objects or len(self.objects) >= _MAX_OBJECTS or start < floor or stop <= start:
                     continue
+                if stop - start > budget:
+                    return
+                budget -= stop - start
+                floor = stop
                 self.objects[packed] = (data[start:stop], (0, 0))
 
     def dictionary(self, number: int) -> bytes:

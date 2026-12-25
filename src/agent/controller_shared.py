@@ -15,6 +15,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QTimer
 
 from ..core.dev_env import dev_env
 from ..core.logger import log, log_warning
+from ..core.protocol import Mode
 
 CANCEL_GRACE_MS = 5_000
 MAX_AGENT_TEXT = 200_000
@@ -86,6 +87,11 @@ def later(owner, ms: int, slot) -> None:
     QTimer.singleShot(ms, lambda: None if getattr(owner, "_shut_down", False) else slot())
 
 
+def permission_mode_for(mode: str, approval: str) -> str:
+
+    return "read_only" if mode == Mode.ASK else approval
+
+
 def tr(text: str) -> str:
     return QCoreApplication.translate("AgentController", text)
 
@@ -106,5 +112,6 @@ __all__ = [
     "SENDING_RECHECK_MS",
     "_DIFF_SETTLE_MS",
     "_dump_context",
+    "permission_mode_for",
     "tr",
 ]

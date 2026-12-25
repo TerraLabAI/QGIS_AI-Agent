@@ -121,9 +121,16 @@ class Pressable(PressSurface):
         super().focusOutEvent(event)
         self.update()
 
+    def has_ring(self) -> bool:
+
+        return self._focused or self.hasFocus()
+
+    def _draw_ring(self) -> bool:
+        return self.has_ring()
+
     def paintEvent(self, event):  # noqa: N802
         colour = self.background()
-        ring = self._focused or self.hasFocus()
+        ring = self._draw_ring()
         if (colour is not None and colour.alpha() > 0) or ring:
             painter = QPainter(self)
             try:

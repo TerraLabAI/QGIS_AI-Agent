@@ -29,8 +29,9 @@ def _code_only_reads(args: dict) -> bool:
 
 
     from ..core import code_effects
+    from . import code_analysis
 
-    return code_effects.classify(args.get("code"), kept_names=None).cls == code_effects.R
+    return code_analysis.analyze(args.get("code")).effects(kept_names=None).cls == code_effects.R
 
 
 def _render_map(args: dict) -> dict:

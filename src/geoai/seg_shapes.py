@@ -71,7 +71,8 @@ def class_defaults(review: dict, mupp: float, confidence: float) -> dict:
 
 
 def _points(shape: QgsGeometry) -> int:
-    return sum(1 for _ in shape.vertices())
+    geometry = shape.constGet()
+    return geometry.nCoordinates() if geometry is not None else 0
 
 
 def _outline(shape: QgsGeometry, applied: dict, unit: float, mupp_units: float) -> QgsGeometry | None:
@@ -123,10 +124,9 @@ def _outline(shape: QgsGeometry, applied: dict, unit: float, mupp_units: float) 
     return masks.valid_multipolygon(shape)
 
 
-def _percentile(values: list, share: float) -> float:
-    if not values:
+def _percentile(ordered: list, share: float) -> float:
+    if not ordered:
         return 0.0
-    ordered = sorted(values)
     return round(ordered[min(len(ordered) - 1, int(share * (len(ordered) - 1) + 0.5))], 1)
 
 
@@ -142,7 +142,9 @@ def build(candidates: list, run: dict, applied: dict, cancelled=lambda: False, c
 
 
     merged = masks.merge(candidates, run["seam_min_dim"], run["merge_rule"], run.get("prompt", ""),
-                         mupp_units, run.get("prompt_mode", "count") != "map")
+                         mupp_units, run.get("prompt_mode", "count") != "map", cancelled)
+    if merged is None or cancelled():
+        return None, {}
     bands = {f"{low:g}": sum(1 for item in merged if item["score"] >= low) for low in BANDS}
     merged = [item for item in merged if item["score"] >= applied["confidence"]]
     zone = run["zone"]
@@ -175,11 +177,13 @@ def build(candidates: list, run: dict, applied: dict, cancelled=lambda: False, c
                         "perimeter_m": round(shape.length() / unit, 2)})
         areas.append(area)
         points.append(_points(shape))
+    areas.sort()
+    points.sort()
     diagnostics = {
         "applied": {key: (round(value, 3) if isinstance(value, float) else value) for key, value in applied.items()},
         "objects_by_confidence": bands,
         "size_m2": {"p10": _percentile(areas, 0.1), "median": _percentile(areas, 0.5),
-                    "p90": _percentile(areas, 0.9), "max": round(max(areas), 1) if areas else 0.0},
+                    "p90": _percentile(areas, 0.9), "max": round(areas[-1], 1) if areas else 0.0},
         "dropped": dropped, "points_median": int(_percentile(points, 0.5)),
     }
     return objects, diagnostics
@@ -268,6 +272,7 @@ def read_run(path: str, table: str) -> dict | None:
 
 
 def _write_table(path: str, name: str, fields, items: list, rows: list, crs, context, create: bool) -> None:
+    from ..core.file_opens import create_writer
     from ..core.qt_compat import enum_member
     options = QgsVectorFileWriter.SaveVectorOptions()
     options.driverName = "GPKG"
@@ -275,7 +280,7 @@ def _write_table(path: str, name: str, fields, items: list, rows: list, crs, con
     if not create:
         options.actionOnExistingFile = enum_member(
             QgsVectorFileWriter, "ActionOnExistingFile", "CreateOrOverwriteLayer")
-    writer = QgsVectorFileWriter.create(
+    writer = create_writer(
         path, fields, enum_member(QgsWkbTypes, "Type", "MultiPolygon"), crs, context, options)
     try:
         if writer.hasError():

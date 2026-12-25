@@ -64,6 +64,8 @@ def user_agent() -> str:
 
 USER_AGENT = user_agent()
 
+CLIENT_NAME = "terralab-qgis_ai_agent"
+
 _Policy = namedtuple("_Policy", "rate burst concurrency")
 
 

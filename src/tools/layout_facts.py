@@ -166,6 +166,21 @@ def _plain(text: str) -> str:
     return " ".join(re.sub(r"[^\w]+", " ", text).split())
 
 
+
+_OUR_NOTE = re.compile(r"\s*;\s*modified by TerraLab\b.*$", re.IGNORECASE | re.DOTALL)
+_ROLE_WORDS = frozenset({"contributors", "contributor", "foundation"})
+
+
+def _credited_names(holder: str) -> list:
+
+
+
+    ours = _OUR_NOTE.search(holder)
+    names = _OUR_NOTE.sub("", holder).split(", ") if ours else [holder]
+    plain = [_plain(name) for name in names]
+    return [" ".join(word for word in name.split() if word not in _ROLE_WORDS) or name for name in plain if name]
+
+
 def _layout_credits(layout) -> list:
 
 
@@ -183,8 +198,8 @@ def _layout_credits(layout) -> list:
     plain = [_plain(label) for label in shown]
     missing = []
     for text, holder, cc_by in _credit_lines(layout):
-        wanted = _plain(holder) or _plain(text)
-        named = bool(wanted) and any(f" {wanted} " in f" {label} " for label in plain)
+        names = _credited_names(holder) or _credited_names(text)
+        named = bool(names) and all(any(f" {name} " in f" {label} " for label in plain) for name in names)
         if not named or (cc_by and not any(_CC_BY.search(label) for label in shown)):
             missing.append(text)
     return missing

@@ -23,39 +23,16 @@
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QEvent, Qt, QTimer, pyqtSignal
+from dataclasses import dataclass
+
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtWidgets import QDialog, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from ...core import source_rows
-from ...core.served_state import watch_connectors
+from ...core.served_state import watch_library
 from ..connector_page import ConnectorPage
 from ..connectors_page import (
     LOCAL_KEY,
@@ -72,18 +49,53 @@ from ..style import with_platform_font
 from ..use_cases import use_case_group_looks, use_case_groups, use_cases
 from . import common as C
 from . import keys
+from .cards import is_try_shortcut
 from .detail import ExampleDetail
 from .home import ExamplesHome
+from .own_layers import OWN_KEY, attached, fitting, project_layers, sentence
 from .pictures import example_files
 from .rail import LibraryRail
 
-_GRID_PAGE, _DETAIL_PAGE, _SOURCES_PAGE, _SOURCE_PAGE, _SECTION_PAGE = 0, 1, 2, 3, 4
+_GRID_PAGE, _DETAIL_PAGE, _SOURCES_PAGE, _SOURCE_PAGE, _SECTION_PAGE, _SKILLS_PAGE = 0, 1, 2, 3, 4, 5
 
 HOME_KEY = "__examples__"
 SOURCES_KEY = "__sources__"
 
+SKILLS_KEY = "__skills__"
+
+
+def _place_home(place: str) -> tuple:
+
+    if place == SOURCES_KEY:
+        return _SOURCES_PAGE, tr("Data sources")
+    if place == SKILLS_KEY:
+        return _SKILLS_PAGE, tr("Skills")
+    return _GRID_PAGE, tr("Examples")
+
+
+
 
 _SHELF_PREFIX = "__shelf__:"
+
+
+@dataclass(frozen=True)
+class _Visit:
+    scroll: int = 0
+    query: str = ""
+    group: str = ""
+    subset: tuple | None = None
+    datasets: tuple | None = None
+    selection: tuple | None = None
+    reveal: bool = False
+
+
+def _identity(tile) -> tuple:
+    if hasattr(tile, "case"):
+        return type(tile), tile.case.slug
+    if hasattr(tile, "key"):
+        return type(tile), tile.key
+    return type(tile), tile.accessibleName()
+
 
 class ExamplesDialog(QDialog):
 
@@ -95,17 +107,19 @@ class ExamplesDialog(QDialog):
     def __init__(self, parent=None, opened_from: str = "composer", place: str = HOME_KEY):
         super().__init__(parent)
         self.setObjectName("AIAgentExamplesDialog")
+        self._place = place if place in (SOURCES_KEY, SKILLS_KEY) else HOME_KEY
+        self._home_page, title = _place_home(self._place)
+        self.setWindowTitle(title)
+        if self._place != SKILLS_KEY:
+            try:
+                from ...core import telemetry
+                from ...core import telemetry_events as ev
 
-        self._place = SOURCES_KEY if place == SOURCES_KEY else HOME_KEY
-        self._home_page = _SOURCES_PAGE if self._place == SOURCES_KEY else _GRID_PAGE
-        self.setWindowTitle(tr("Data sources") if self._place == SOURCES_KEY else tr("Examples"))
-        try:
-            from ...core import telemetry
-            from ...core import telemetry_events as ev
-
-            telemetry.track(ev.LIBRARY_OPENED, {"source": str(opened_from or "composer")})
-        except Exception:  # nosec B110
-            pass
+                telemetry.track(ev.LIBRARY_OPENED, {
+                    "source": str(opened_from or "composer"),
+                    "place": "sources" if self._place == SOURCES_KEY else "examples"})
+            except Exception:  # nosec B110
+                pass
         self.setModal(True)
         self.setStyleSheet(C.page_qss("AIAgentExamplesDialog"))
         with_platform_font(self)
@@ -113,14 +127,16 @@ class ExamplesDialog(QDialog):
                        share=(0.75, 0.85), cap=(C.px(1600), C.px(1100)),
                        minimum=(C.px(760), C.px(480)))
 
-        self._cases = list(use_cases())
-        self._group_rows = list(use_case_groups())
-        self._groups = [key for key, _ in self._group_rows]
-        self._looks = use_case_group_looks()
+        self._cases = use_cases()
+
+        self._layers = project_layers()
+        self._group_rows, self._looks = self._groups_shown()
         self._focus = -1
         self._focus_tiles: list = []
-
-
+        self._restore_timer = QTimer(self)
+        self._restore_timer.setSingleShot(True)
+        self._restore_timer.timeout.connect(self._restore_position)
+        self._visit = None
         self._history: list = []
         self._crumb_actions: list = []
         self._state = (_GRID_PAGE, None)
@@ -132,7 +148,6 @@ class ExamplesDialog(QDialog):
 
         self._root = root
         self._rail = self._build_rail()
-        self._unwatch = watch_connectors(self._on_sources_changed)
         root.addWidget(self._rail)
 
         right = QWidget(self)
@@ -141,15 +156,16 @@ class ExamplesDialog(QDialog):
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(0)
         self._pages = QStackedWidget(right)
-        self._home = ExamplesHome(self._cases, self._group_rows, right, self._looks)
+        self._home = ExamplesHome(self._cases, self._group_rows, right, self._layers)
         self._home.case_opened.connect(self.open_case)
+        self._home.try_requested.connect(self._use_example)
         self._home.query_changed.connect(self._on_query)
         self._home.group_requested.connect(self._on_rail)
         self._home.ask_requested.connect(self._on_ask)
         self._pages.addWidget(self._home)
-        self._detail = ExampleDetail(right)
+        self._detail = ExampleDetail(right, self._layers)
         self._detail.crumb_requested.connect(self._on_crumb)
-        self._detail.prompt_chosen.connect(self._on_prompt)
+        self._detail.prompt_chosen.connect(self._use_example)
         self._detail.connector_requested.connect(self.open_connector)
         self._pages.addWidget(self._detail)
 
@@ -166,6 +182,12 @@ class ExamplesDialog(QDialog):
         self._pages.addWidget(QWidget(right))
         self._pages.addWidget(self._source)
         self._pages.addWidget(QWidget(right))
+        self._pages.addWidget(QWidget(right))
+        self._skills = None
+        for page in (self._home, self._source, self._detail):
+            page._crumbs.back_requested.connect(self._back_key)
+        self._source.datasets_ready.connect(self._resume_visit)
+        self._source.batch_requested.connect(self._select_batch)
         col.addWidget(self._pages, 1)
         root.addWidget(right, 1)
 
@@ -173,44 +195,64 @@ class ExamplesDialog(QDialog):
         self._painted = False
         apply_font_scale_to_tree(self)
         self._home.search_field().installEventFilter(self)
-        if self._place == SOURCES_KEY:
-            self.open_sources()
-        else:
+        if self._place == HOME_KEY:
             self._home.search_field().setFocus()
+        else:
+            self._on_rail(self._place)
 
         find = QShortcut(QKeySequence(QKeySequence.StandardKey.Find), self)
         find.activated.connect(self._focus_search)
         back = QShortcut(QKeySequence(QKeySequence.StandardKey.Back), self)
         back.activated.connect(self._back_key)
 
-    def _build_rail(self) -> LibraryRail:
 
+
+        self._refresh = QTimer(self)
+        self._refresh.setSingleShot(True)
+        self._refresh.timeout.connect(self._on_library_changed)
+        self._unwatch = watch_library(self._refresh.start)
+        self.destroyed.connect(self._unwatch)
+
+    def _groups_shown(self, cases=None) -> tuple:
+
+
+        groups, looks = list(use_case_groups()), dict(use_case_group_looks())
+        if any(case.listed and fitting(case, self._layers) for case in cases or self._cases):
+            groups.insert(0, (OWN_KEY, tr("On your layers")))
+            looks[OWN_KEY] = ("lu.layers", C.accent_of("national"))
+        return groups, looks
+
+    def _build_rail(self) -> LibraryRail:
         places = [
             (HOME_KEY, "image", tr("Examples")),
-            (SOURCES_KEY, "globe", tr("Data")),
+            (SOURCES_KEY, "globe", tr("Data sources")),
+            (SKILLS_KEY, "lu.scroll-text", tr("Skills")),
         ]
-        active = places[1] if self._place == SOURCES_KEY else places[0]
-        initial = self._group_rows if self._place == HOME_KEY else []
-        rail = LibraryRail(active, initial, self, self._looks if initial else {}, places=places)
-        if self._place == SOURCES_KEY:
-            rail.set_groups(HOME_KEY, self._group_rows, self._looks)
-        rail.selected.connect(self._on_rail)
+        rail = LibraryRail(places, self._place, self, quiet=(SKILLS_KEY,))
+        rail.set_groups(HOME_KEY, self._group_rows, self._looks)
         self._rail = rail
+        rail.selected.connect(self._on_rail)
         self._set_shelves()
         rail.set_place(self._place)
         return rail
 
     def switch_place(self, place: str) -> None:
 
-        place = SOURCES_KEY if place == SOURCES_KEY else HOME_KEY
+        place = place if place in (SOURCES_KEY, SKILLS_KEY) else HOME_KEY
+        if place == self._place:
+            return
+        self._enter(place)
+        self._history = []
+        self._on_rail(place)
+
+    def _enter(self, place: str) -> None:
+
         if place == self._place:
             return
         self._place = place
-        self._home_page = _SOURCES_PAGE if place == SOURCES_KEY else _GRID_PAGE
-        self.setWindowTitle(tr("Data sources") if place == SOURCES_KEY else tr("Examples"))
+        self._home_page, title = _place_home(place)
+        self.setWindowTitle(title)
         self._rail.set_place(place)
-        self._history = []
-        self._on_rail(place)
 
     def eventFilter(self, watched, event):  # noqa: N802
 
@@ -218,7 +260,7 @@ class ExamplesDialog(QDialog):
 
 
         if event.type() == QEvent.Type.KeyPress and event.key() in (
-                Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_Escape):
+                Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_Escape, Qt.Key.Key_Enter, Qt.Key.Key_Return):
             self.keyPressEvent(event)
             return True
         return super().eventFilter(watched, event)
@@ -238,6 +280,11 @@ class ExamplesDialog(QDialog):
             self._drop_focus()
             field.setFocus()
             field.selectAll()
+            keys.reveal(field)
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._rail.fit_width(event.size().width())
 
     def showEvent(self, event):  # noqa: N802
 
@@ -250,18 +297,33 @@ class ExamplesDialog(QDialog):
     def _on_query(self, query: str) -> None:
         self._drop_focus()
         if self._pages.currentIndex() == _GRID_PAGE:
-            self._rail.set_current("" if query else (self._home.group() or HOME_KEY))
+            self._rail.set_current(HOME_KEY if query else (self._home.group() or HOME_KEY))
 
-    def _go(self, page: int, payload=None, push: bool = True) -> None:
+    def _remember(self) -> None:
 
-        if push and self._state != (page, payload):
+        if self.isVisible():
             self._history.append((*self._state, self._snapshot()))
+
+    def _go(self, page: int, payload=None) -> None:
+        self._restore_timer.stop()
+        self._visit = None
         self._state = (page, payload)
 
         self._drop_focus()
         self._pages.setCurrentIndex(page)
         if page == _GRID_PAGE:
+            self._enter(HOME_KEY)
             self._home.search_field().setFocus()
+        elif page in (_SOURCE_PAGE, _SOURCES_PAGE, _SECTION_PAGE):
+            self._enter(SOURCES_KEY)
+            if page != _SOURCE_PAGE:
+                self._sources_page().focus_search()
+        elif page == _SKILLS_PAGE:
+            self._enter(SKILLS_KEY)
+            self._focus_search()
+        elif page == _DETAIL_PAGE:
+            from_gallery = self._history and self._history[-1][0] == _GRID_PAGE
+            self._enter(HOME_KEY if from_gallery or payload.listed else SOURCES_KEY)
         self._mark_rail()
         self._paint_trail()
 
@@ -269,24 +331,29 @@ class ExamplesDialog(QDialog):
         area = getattr(self._pages.currentWidget(), "_scroll", None)
         return area.verticalScrollBar() if area is not None else None
 
-    def _snapshot(self) -> tuple:
-
+    def _snapshot(self) -> _Visit:
         bar = self._scroll_bar()
         field = self._search_field()
         page = self._pages.currentIndex()
-        return (bar.value() if bar is not None else 0,
-                field.text() if field is not None else "",
-                self._home.group() if page == _GRID_PAGE else "",
-                self._home.active_filter() if page == _GRID_PAGE else None)
+        selection = None
+        tiles = self._tiles()
+        if self.focusWidget() in tiles:
+            selection = _identity(self.focusWidget())
+        elif 0 <= self._focus < len(tiles) and self._focus_tiles == tiles:
+            selection = _identity(tiles[self._focus])
+        return _Visit(bar.value() if bar is not None else 0,
+                      field.text() if field is not None else "",
+                      self._home.group() if page == _GRID_PAGE else "",
+                      self._home.active_filter() if page == _GRID_PAGE else None,
+                      self._source.dataset_view() if page == _SOURCE_PAGE else None, selection)
 
-    def _restore(self, page: int, payload, snap: tuple) -> None:
+    def _restore(self, page: int, payload, snap: _Visit) -> None:
 
-        scroll, query, group = snap[:3]
-        active_filter = snap[3] if len(snap) > 3 else None
+        query = snap.query
         if page == _DETAIL_PAGE and payload is not None:
             self._show_case(payload)
         elif page == _SOURCE_PAGE and payload is not None:
-            self._show_source(payload)
+            self._show_source(payload, snap.datasets)
         elif page == _SOURCES_PAGE:
             self._ensure_directory()
             self._paint_directory()
@@ -297,26 +364,33 @@ class ExamplesDialog(QDialog):
             if self._section.search_field().text() != query:
                 self._section.search_field().setText(query)
         elif page == _GRID_PAGE:
-            field = self._home.search_field()
-            if active_filter is not None:
-                self._home.set_filter(*active_filter)
-            else:
-                self._home.set_group(group)
-            if query:
-                field.blockSignals(True)
-                field.setText(query)
-                field.blockSignals(False)
-                self._home.repaint_tiles()
-        self._go(page, payload, push=False)
-        bar = self._scroll_bar()
-        if bar is not None:
-            from ...core.qt_compat import qt_deleted
+            self._home.set_view(snap.group, snap.subset, query)
+        self._go(page, payload)
+        self._visit = snap
+        self._resume_visit()
 
+    def _select_batch(self, tile) -> None:
+        self._drop_focus()
+        self._visit = _Visit(scroll=self._scroll_bar().value(), selection=_identity(tile), reveal=True)
+        self._resume_visit()
 
+    def _resume_visit(self) -> None:
+        if self._visit is not None:
+            self._restore_timer.start(0)
 
-            QTimer.singleShot(0, lambda b=bar, s=scroll: None if qt_deleted(b) else b.setValue(min(s, b.maximum())))
+    def _restore_position(self) -> None:
 
-    def _name_of(self, page: int, payload, snap: tuple) -> str:
+        visit = self._visit
+        if visit is None:
+            return
+        self._scroll_bar().setValue(visit.scroll)
+        if self._pages.currentWidget() is self._source and self._source.loading_datasets():
+            return
+        self._visit = None
+        if visit.selection is not None:
+            self._select_result(visit.selection, visit.reveal)
+
+    def _name_of(self, page: int, payload, snap: _Visit) -> str:
         if page == _DETAIL_PAGE:
             return str(getattr(payload, "title", "") or "")
         if page == _SOURCE_PAGE:
@@ -325,16 +399,16 @@ class ExamplesDialog(QDialog):
 
                 return str(other_row()["name"])
             return str((self._connectors.get(str(payload)) or {}).get("name") or payload)
+        if snap.query.strip():
+            return tr("Results for \u201c{query}\u201d").format(query=snap.query.strip())
         if page == _SOURCES_PAGE:
             return tr("Data sources")
         if page == _SECTION_PAGE:
             return next((text for key, text in shelves(list(self._connectors.values()))
                          if key == payload), str(payload or ""))
-        if snap and len(snap) > 3 and snap[3] is not None:
-            return str(snap[3][0] or tr("Examples"))
-        if snap and snap[1].strip():
-            return tr("Results for \u201c{query}\u201d").format(query=snap[1].strip())
-        return self._group_label(snap[2]) if (snap and snap[2]) else tr("Examples")
+        if snap.subset is not None:
+            return tr("Examples")
+        return self._group_label(snap.group) if snap.group else tr("Examples")
 
     def _roots(self, page: int, payload) -> list:
 
@@ -352,16 +426,16 @@ class ExamplesDialog(QDialog):
                 [(self._group_label(group), ("rail", group))] if group else [])
         source = self._source_of(payload)
         return [(tr("Data sources"), ("rail", SOURCES_KEY))] + (
-            [(self._name_of(_SOURCE_PAGE, source, ()), ("source", source))] if source else [])
+            [(self._name_of(_SOURCE_PAGE, source, _Visit()), ("source", source))] if source else [])
 
     def _paint_trail(self) -> None:
 
         page, payload = self._state
         if page not in (_DETAIL_PAGE, _SOURCE_PAGE, _SECTION_PAGE):
             return
-        path = [*self._history, (page, payload, ("", "", ""))]
+        path = [*self._history, (page, payload, _Visit())]
         first = path[0]
-        crumbs = self._roots(first[0], first[2][2] if first[0] == _GRID_PAGE else first[1])
+        crumbs = self._roots(first[0], first[2].group if first[0] == _GRID_PAGE else first[1])
         crumbs += [(self._name_of(*entry), ("back", index)) for index, entry in enumerate(path)]
         self._crumb_actions = [action for _name, action in crumbs]
         names = [name for name, _action in crumbs]
@@ -382,29 +456,46 @@ class ExamplesDialog(QDialog):
         elif kind == "source":
             self._history = []
             self._show_source(str(target))
-            self._go(_SOURCE_PAGE, str(target), push=False)
+            self._go(_SOURCE_PAGE, str(target))
         else:
             self._on_rail(str(target))
 
     def _back_key(self) -> None:
 
-        if self._history or self._pages.currentIndex() != self._home_page:
+        if self._editing_skill():
+            self._skills.leave()
+        elif self._can_go_back():
             self._back()
+
+    def _can_go_back(self) -> bool:
+        page = self._pages.currentIndex()
+        return bool(self._history or page != self._home_page
+                    or (page == _GRID_PAGE and (self._home.group() or self._home.active_filter())))
+
+    def _on_filter_text(self, _text: str) -> None:
+        if self.sender() is self._search_field():
+            self._drop_focus()
+            self._mark_rail()
 
     def _mark_rail(self) -> None:
 
-
         page, payload = self._state
         if page == _GRID_PAGE:
-            self._rail.set_current("" if self._home.query() else (self._home.group() or HOME_KEY))
-        elif page == _SOURCES_PAGE:
-            self._rail.set_current(SOURCES_KEY)
+            self._rail.set_current(HOME_KEY if self._home.query() else (self._home.group() or HOME_KEY))
+        elif page in (_SOURCES_PAGE, _SKILLS_PAGE):
+            self._rail.set_current(SOURCES_KEY if page == _SOURCES_PAGE else SKILLS_KEY)
         elif page == _SECTION_PAGE:
-            self._rail.set_current(_SHELF_PREFIX + str(payload or ""))
+            self._rail.set_current(SOURCES_KEY if self._section.search_field().text().strip()
+                                   else _SHELF_PREFIX + str(payload or ""))
         elif page == _SOURCE_PAGE:
             self._rail.set_current(self._category_key(str(payload or "")))
-        elif getattr(payload, "listed", True):
-            self._rail.set_current(str(getattr(payload, "group", "") or HOME_KEY))
+        elif self._place == HOME_KEY:
+            group = str(getattr(payload, "group", "") or "")
+            if self._history and self._history[-1][0] == _GRID_PAGE:
+                visit = self._history[-1][2]
+                if visit.query or visit.subset:
+                    group = ""
+            self._rail.set_current(group or HOME_KEY)
         else:
             self._rail.set_current(self._category_key(self._source_of(payload)))
 
@@ -414,19 +505,40 @@ class ExamplesDialog(QDialog):
         rail_keys = self._rail.keys()
         return key if category and key in rail_keys else SOURCES_KEY
 
-    def _on_sources_changed(self) -> None:
-
-
-        self._connectors = sources_by_id()
-        self._set_shelves()
-        if self._directory is not None:
-            self._paint_directory()
-        if self._section is not None and self._state[0] == _SECTION_PAGE:
-            self._show_section(str(self._state[1] or ""))
+    def _on_library_changed(self) -> None:
+        cases = use_cases()
+        groups, looks = self._groups_shown(cases)
+        groups_changed = groups != self._group_rows or looks != self._looks
+        if groups_changed:
+            self._group_rows, self._looks = groups, looks
+            self._rail.set_groups(HOME_KEY, groups, looks)
+        if groups_changed or cases != self._cases:
+            self._cases = cases
+            self._home.set_examples(cases, groups)
+        sources = sources_by_id()
+        if sources != self._connectors:
+            self._connectors = sources
+            self._set_shelves()
+        self._paint_directory()
+        if self._skills is not None:
+            self._skills.refresh()
+        page, payload = self._state
+        if page == _SECTION_PAGE:
+            self._show_section(str(payload or ""))
+        elif page == _SOURCE_PAGE:
+            self._restore(page, payload, self._snapshot())
         self._mark_rail()
+        self._paint_trail()
 
     def done(self, result: int) -> None:  # noqa: N802
+        self._refresh.stop()
+        self._restore_timer.stop()
+        self._visit = None
         self._unwatch()
+        for directory in (self._directory, self._section):
+            if directory is not None:
+                directory.cancel_search()
+        self._source.cancel_fetch()
         super().done(result)
 
     def _back(self) -> None:
@@ -459,47 +571,76 @@ class ExamplesDialog(QDialog):
 
     def _on_rail(self, key: str) -> None:
 
-        if key in (HOME_KEY, SOURCES_KEY) and key != self._place:
+        if key in (HOME_KEY, SOURCES_KEY, SKILLS_KEY) and key != self._place:
             self.switch_place(key)
             return
         self._history = []
+        if key == SKILLS_KEY:
+            self._to_skills()
+            return
         if key == SOURCES_KEY:
             self._to_directory()
-            self._directory.focus_search()
             return
         if key.startswith(_SHELF_PREFIX):
-            if self._place != SOURCES_KEY:
-                self._place = SOURCES_KEY
-                self._home_page = _SOURCES_PAGE
-                self.setWindowTitle(tr("Data sources"))
-                self._rail.set_place(SOURCES_KEY)
+            self._enter(SOURCES_KEY)
             self._open_section(key[len(_SHELF_PREFIX):], push=False)
             return
-        if self._place != HOME_KEY:
-            self._place = HOME_KEY
-            self._home_page = _GRID_PAGE
-            self.setWindowTitle(tr("Examples"))
-            self._rail.set_place(HOME_KEY)
-        self._home.set_group("" if key == HOME_KEY else key)
+        self._enter(HOME_KEY)
+        self._home.set_view("" if key == HOME_KEY else key)
         self._drop_focus()
-        self._go(_GRID_PAGE, push=False)
+        self._go(_GRID_PAGE)
+
+    def _to_skills(self) -> None:
+        if self._skills is None:
+            from .skills_page import SkillsPage
+
+            self._skills = SkillsPage(self._right)
+
+            self._skills.chat_requested.connect(lambda: self._on_source_prompt(
+                QCoreApplication.translate("SettingsDialog", "Write a skill for "), {}))
+            self._skills.use_requested.connect(lambda chip: self._on_source_prompt("", chip))
+            field = self._skills.search_field()
+            field.installEventFilter(self)
+            old = self._pages.widget(_SKILLS_PAGE)
+            self._pages.insertWidget(_SKILLS_PAGE, self._skills)
+            self._pages.removeWidget(old)
+            old.deleteLater()
+            apply_font_scale_to_tree(self._skills)
+            try:
+                from ...core import telemetry
+                from ...core import telemetry_events as ev
+
+                telemetry.track(ev.SETTINGS_PAGE_VIEWED, {"page": "skills"})
+            except Exception:  # nosec B110
+                pass
+        self._skills.refresh()
+        self._go(_SKILLS_PAGE)
+
+    def _editing_skill(self) -> bool:
+        return self._pages.currentIndex() == _SKILLS_PAGE and self._skills.editing()
+
+    def reject(self) -> None:
+
+        if self._skills is None or self._skills.may_close():
+            super().reject()
 
     def _to_directory(self) -> None:
         self._ensure_directory()
         self._paint_directory()
         self._directory.clear_search()
         self._history = []
-        self._go(_SOURCES_PAGE, push=False)
+        self._go(_SOURCES_PAGE)
         bar = self._scroll_bar()
         if bar is not None:
             bar.setValue(0)
 
     def _open_section(self, key: str, push: bool = True) -> None:
 
+        if push:
+            self._remember()
         self._show_section(key)
         self._section.clear_search()
-        self._go(_SECTION_PAGE, key, push=push)
-        self._section.focus_search()
+        self._go(_SECTION_PAGE, key)
 
     def _source_of(self, case) -> str:
         return next((str(k) for k in (case.connectors or ()) if str(k) in self._connectors), "")
@@ -511,12 +652,10 @@ class ExamplesDialog(QDialog):
 
         if not cases:
             return
-        self._place = HOME_KEY
-        self._home_page = _GRID_PAGE
-        self.setWindowTitle(tr("Examples"))
-        self._rail.set_place(HOME_KEY)
-        self._home.set_filter(title, cases, root=root)
-        self._go(_GRID_PAGE, payload=("filter", str(title or "")), push=self.isVisible())
+        self._remember()
+        self._enter(HOME_KEY)
+        self._home.set_view(active_filter=(title, cases, root))
+        self._go(_GRID_PAGE, payload=("filter", str(title or "")))
 
     def open_source_examples(self, source_id: str) -> None:
 
@@ -535,6 +674,7 @@ class ExamplesDialog(QDialog):
 
     def open_case(self, case) -> None:
         where = self._tile_place()
+        self._remember()
         self._show_case(case)
         self._go(_DETAIL_PAGE, case)
         try:
@@ -569,9 +709,11 @@ class ExamplesDialog(QDialog):
 
         if str(key) not in self._connectors and not self._is_other(str(key)):
             return
+        if self._state == (_SOURCE_PAGE, str(key)):
+            return
+        self._remember()
         self._show_source(str(key))
-
-        self._go(_SOURCE_PAGE, str(key), push=self.isVisible())
+        self._go(_SOURCE_PAGE, str(key))
 
     @staticmethod
     def _is_other(key: str) -> bool:
@@ -579,14 +721,17 @@ class ExamplesDialog(QDialog):
 
         return key == source_rows.OTHER and source_rows.available()
 
-    def _show_source(self, key: str) -> None:
+    def _show_source(self, key: str, view: tuple | None = None) -> None:
         row = self._connectors.get(key)
         if row is None and self._is_other(key):
             from ..connectors_page import other_row
 
             row = other_row()
         if row is not None:
-            self._source.set_connector(row, cases_of(key, self._cases), self._shelf_of(row))
+            self._source.set_connector(row, cases_of(key, self._cases), self._shelf_of(row), view)
+            field = self._source.search_field(include_hidden=True)
+            if field is not None:
+                field.installEventFilter(self)
 
     def _shelf_of(self, row: dict) -> tuple | None:
 
@@ -599,12 +744,15 @@ class ExamplesDialog(QDialog):
 
     def _build_sources_page(self, slot: int) -> ConnectorsPage:
         page = ConnectorsPage(self._right)
+        page._crumbs.back_requested.connect(self._back_key)
         page.connector_opened.connect(self.open_connector)
+        page.results_updated.connect(self._restore_result_focus)
         page.section_opened.connect(self._open_section)
         page.crumb_requested.connect(self._on_crumb)
         page.ask_requested.connect(self._on_ask)
         page.prompt_chosen.connect(self._on_source_prompt)
         page.search_field().installEventFilter(self)
+        page.search_field().textChanged.connect(self._on_filter_text)
         old = self._pages.widget(slot)
         self._pages.insertWidget(slot, page)
         self._pages.removeWidget(old)
@@ -625,19 +773,30 @@ class ExamplesDialog(QDialog):
             self._section = self._build_sources_page(_SECTION_PAGE)
         self._section.set_data(list(self._connectors.values()), self._cases, section=key or POPULAR_KEY)
 
-    def _on_prompt(self, text: str) -> None:
+    def _use_example(self, case, layer=None) -> None:
 
 
 
 
 
 
-        case = self._detail.case
-        attach = example_files(case) if case is not None else []
+        wanted = attached(case, layer)
+        attach = example_files(wanted)
+        if len(attach) != len(wanted):
+            self._detail.copy_failed()
+            return
+        text, marks = sentence(case, layer)
+        extras = {key: value for key, value in (("attach", attach), ("marks", marks)) if value}
+        try:
+            from ...core import telemetry
+            from ...core import telemetry_events as ev
+
+            telemetry.track(ev.EXAMPLE_CHOSEN, {"slug": case.slug, "on": "layer" if layer else "sample"})
+        except Exception:  # nosec B110
+            pass
         self.accept()
-        if case is not None:
-            self.example_chosen.emit(case.slug)
-        self.prompt_chosen.emit(str(text), {"attach": attach} if attach else {})
+        self.example_chosen.emit(case.slug)
+        self.prompt_chosen.emit(text, extras)
 
     def _on_ask(self, query: str) -> None:
 
@@ -667,6 +826,10 @@ class ExamplesDialog(QDialog):
             return self._home.search_field()
         if page in (_SOURCES_PAGE, _SECTION_PAGE) and self._sources_page() is not None:
             return self._sources_page().search_field()
+        if page == _SOURCE_PAGE:
+            return self._source.search_field()
+        if page == _SKILLS_PAGE:
+            return self._skills.search_field()
         return None
 
     def _sources_page(self) -> ConnectorsPage | None:
@@ -681,6 +844,34 @@ class ExamplesDialog(QDialog):
                 pass
         self._focus, self._focus_tiles = -1, []
 
+    def _restore_result_focus(self) -> None:
+
+        if self.sender() is not self._pages.currentWidget() or not 0 <= self._focus < len(self._focus_tiles):
+            return
+        self._select_result(_identity(self._focus_tiles[self._focus]))
+
+    def _select_result(self, identity: tuple, reveal: bool = True) -> None:
+        self._drop_focus()
+        tiles = self._tiles()
+        for index, tile in enumerate(tiles):
+            if _identity(tile) == identity:
+                self._focus_tiles = tiles
+                self._ring(index, reveal)
+                return
+        field = self._search_field()
+        if field is not None:
+            field.setFocus()
+
+    def _ring(self, index: int, reveal: bool = True) -> None:
+        if 0 <= self._focus < len(self._focus_tiles):
+            self._focus_tiles[self._focus].set_focused(False)
+        self._focus = index
+        tile = self._focus_tiles[index]
+        tile.set_focused(True)
+        if reveal:
+            keys.reveal(tile)
+        self.setFocus(Qt.FocusReason.OtherFocusReason)
+
     def _arrow(self, key) -> bool:
 
         tiles = self._tiles()
@@ -692,68 +883,70 @@ class ExamplesDialog(QDialog):
         if self._focus < 0 and key != keys.DOWN and key != keys.RIGHT:
             return key == keys.UP
         index = keys.step(tiles, self._focus, key)
+        field = self._search_field()
+        if self._pages.currentWidget() is self._source and field is not None:
+            first = self._source.first_dataset()
+            if self._focus < 0 and self.focusWidget() is field:
+                if first is None:
+                    return True
+                index = tiles.index(first)
+            elif key == keys.UP and self._focus >= 0 and tiles[self._focus] is first:
+                index = -1
         if index < 0:
             self._drop_focus()
-            field = self._search_field()
             if field is not None:
                 field.setFocus()
-            return True
-        if 0 <= self._focus < len(tiles):
-            tiles[self._focus].set_focused(False)
-        self._focus = index
-        tiles[index].set_focused(True)
-        keys.reveal(tiles[index])
-
-
-        self.setFocus(Qt.FocusReason.OtherFocusReason)
+                keys.reveal(field)
+        else:
+            self._ring(index)
         return True
 
     def keyPressEvent(self, event):  # noqa: N802
         key = event.key()
         page = self._pages.currentIndex()
+        field = self._search_field()
+        if page == _DETAIL_PAGE and key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if self._detail.try_focused_action(event.isAutoRepeat()):
+                return
+        if field is not None and self.focusWidget() is field:
+            if page in (_GRID_PAGE, _SOURCE_PAGE) and key in (keys.DOWN, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self._pages.currentWidget().flush_search()
+            if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                tiles = self._tiles()
+                if tiles and field.text().strip() and not event.isAutoRepeat():
+                    tiles[0].click()
+                return
         tiles = self._tiles()
         ringed = 0 <= self._focus < len(tiles) and tiles == self._focus_tiles
+        if page == _GRID_PAGE and ringed and is_try_shortcut(event):
+            if not event.isAutoRepeat():
+                tiles[self._focus].try_in_chat()
+            return
         if key in keys.ARROWS and page != _DETAIL_PAGE:
             if self._arrow(key):
                 return
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space) and ringed:
-            tiles[self._focus].click()
+            if not event.isAutoRepeat():
+                tiles[self._focus].click()
             return
         text = event.text()
-        field = self._search_field()
         if ringed and field is not None and text and text.isprintable() and not text.isspace():
             self._drop_focus()
             field.setFocus()
+            keys.reveal(field)
             field.insert(text)
             return
-        if page != _GRID_PAGE:
-            if key == Qt.Key.Key_Backspace:
-                self._back_key()
-                return
-            if key == Qt.Key.Key_Escape:
-                if page in (_SOURCES_PAGE, _SECTION_PAGE) and self._sources_page() is not None \
-                        and self._sources_page().clear_search():
-                    return
-                if page == _SOURCES_PAGE and not self._history:
-                    if self._place == SOURCES_KEY:
-                        self.reject()
-                    else:
-                        self._on_rail(HOME_KEY)
-                else:
-                    self._back()
-                return
-            super().keyPressEvent(event)
-            return
-        if key == Qt.Key.Key_Backspace and self._history:
+        if key == Qt.Key.Key_Backspace:
             self._back_key()
             return
         if key == Qt.Key.Key_Escape:
-            if self._home.clear_search():
-                return
-            self.reject()
-            return
-        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            if tiles and self._home.query():
-                self.open_case(tiles[0].case)
+            if self._editing_skill():
+                self._skills.leave()
+            elif field is not None and self._pages.currentWidget().clear_search():
+                self._focus_search()
+            elif self._can_go_back():
+                self._back()
+            else:
+                self.reject()
             return
         super().keyPressEvent(event)

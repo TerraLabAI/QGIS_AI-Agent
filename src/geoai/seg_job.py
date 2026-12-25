@@ -11,30 +11,35 @@
 
 
 
+
 from __future__ import annotations
 
 import base64
-import concurrent.futures
+import hashlib
 import json
 import os
+import queue
 import tempfile
+import threading
 import time
 import uuid
 
 from qgis.core import QgsLayerMetadata, QgsProject, QgsTask, QgsVectorLayer
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP, QBuffer, QByteArray, QCoreApplication, QIODevice
-from qgis.PyQt.QtGui import QImage
+from qgis.PyQt.QtGui import QImage, QImageWriter
 
-from ..api.terralab_client import TerraLabClient
-from ..core import layer_order, telemetry
+from ..api.terralab_client import REQUEST_TOO_LARGE, TerraLabClient
+from ..core import layer_order, net_state, telemetry
 from ..core import telemetry_events as ev
 from ..core.background import KeptThreadPool, run_on_main_thread
 from ..core.host_platform import plugin_version, remove_quietly
 from ..core.logger import log_warning
+from ..core.net_hosts import retry_after_seconds
 from ..core.output_paths import exports_folder
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import tool_error
 from . import capture, masks, seg_live, seg_shapes
+from .client import _cancel_sleep
 from .grid import ImageGrid
 
 GROUP = QT_TRANSLATE_NOOP("AIAgent", "Detected objects")
@@ -45,7 +50,9 @@ MAX_MASKS = 200
 REFUSALS = {"NOT_ENABLED": "seg_not_enabled", "WRONG_PRODUCT": "seg_not_enabled",
             "RATE_LIMITED": "seg_rate_limited", "BACKEND_UNAVAILABLE": "seg_rate_limited",
             "DETECTION_EXHAUSTED": "seg_detection_exhausted"}
-_TRANSIENT = ("SEG_FAILED", "NETWORK_ERROR", "TIMEOUT", "SERVER_ERROR", "QUOTA_CHECK_FAILED")
+
+
+_TRANSIENT = ("SEG_FAILED", "NETWORK_ERROR", "TIMEOUT", "SERVER_ERROR", "QUOTA_CHECK_FAILED", "BODY_UNREADABLE")
 
 _BUSY = ("RATE_LIMITED", "BACKEND_UNAVAILABLE")
 _BUSY_BUDGET_S = 300.0
@@ -53,6 +60,8 @@ _BUSY_BUDGET_S = 300.0
 _ENDS_RUN = ("NOT_ENABLED", "WRONG_PRODUCT", "DETECTION_EXHAUSTED", "RUN_CROPS_EXCEEDED", "RUN_CLOSED",
              "INVALID_INPUT")
 _LIVE_EVERY_S = 1.0
+
+_AHEAD = 4
 
 
 def _tr(text: str) -> str:
@@ -106,14 +115,22 @@ def _predict(site: TerraLabClient, auth: dict, request: dict, cancelled) -> dict
 
 
     answer = site.seg_predict(auth, request)
-    transient, busy_until = 0, time.monotonic() + _BUSY_BUDGET_S
+    transient, busy_delay = 0, 0.0
+    busy_until = time.monotonic() + _BUSY_BUDGET_S
     while not cancelled():
         code = answer.get("code")
-        if code in _TRANSIENT and transient < 2:
+        if code in _BUSY:
+            busy_delay = max(2 * busy_delay, retry_after_seconds(answer.get("retry_after")) or 5.0)
+            delay = busy_delay
+            if time.monotonic() + delay >= busy_until:
+                break
+        elif code in _TRANSIENT and transient < 2:
             transient += 1
-        elif not (code in _BUSY and time.monotonic() < busy_until):
+            delay = min(10.0, max(1.0, retry_after_seconds(answer.get("retry_after")) or 5.0))
+        else:
             break
-        time.sleep(min(30.0 if code in _BUSY else 10.0, max(1.0, float(answer.get("retry_after") or 5))))
+        if not _cancel_sleep(delay, cancelled) or (code in _BUSY and time.monotonic() >= busy_until):
+            break
         answer = site.seg_predict(auth, request)
     return answer
 
@@ -150,13 +167,26 @@ def run_facts(job: dict) -> dict:
 
 
 
-def _encode_png(image) -> bytes:
-    data = QByteArray()
-    buffer = QBuffer(data)
-    buffer.open(enum_member(QIODevice, "OpenModeFlag", "WriteOnly"))
-    image.save(buffer, "PNG")
-    buffer.close()
-    return bytes(data)
+def _encode(image) -> tuple:
+
+
+
+
+
+
+    webp = (os.cpu_count() or 2) >= 4 and b"webp" in [bytes(f).lower() for f in QImageWriter.supportedImageFormats()]
+    for name, quality, mime in (("WEBP", 100, "image/webp"), ("PNG", 80, "image/png")):
+        if name == "WEBP" and not webp:
+            continue
+        data = QByteArray()
+        buffer = QBuffer(data)
+        buffer.open(enum_member(QIODevice, "OpenModeFlag", "WriteOnly"))
+        written = image.save(buffer, name, quality)
+        buffer.close()
+        if written and data.size():
+            return bytes(data), mime
+    return b"", ""
+
 
 class SegJob(QgsTask):
 
@@ -177,6 +207,8 @@ class SegJob(QgsTask):
         self.place_from = 0.0
         self.live_id = ""
         self.metadata = None
+        self._slots = threading.BoundedSemaphore(max(1, int(job["concurrency"])))
+        self._halt = threading.Event()
 
     def _tiles(self) -> dict:
         job = self.job
@@ -196,45 +228,85 @@ class SegJob(QgsTask):
         if "progress" in facts:
             self.setProgress(facts["progress"])
 
+    def _stopped(self) -> bool:
+        return self._halt.is_set() or self.isCanceled()
+
+    def _draw(self, settings):
+
+        previous = net_state.current_cancel_check()
+        try:
+            net_state.set_cancel_check(self._stopped)
+            if self._stopped():
+                return None
+            image = capture.render(settings)
+
+            if not self._stopped() and _blank(image):
+                return capture.render(settings)
+            return image
+        finally:
+            net_state.set_cancel_check(previous)
+
     def _one_crop(self, number: int, extent: tuple) -> dict:
 
         job = self.job
-        if self.isCanceled():
+        if self._stopped():
             return {"skipped": True}
         try:
             settings, width, height = run_on_main_thread(
                 _crop_settings, job["layer_ids"], extent, job["crs"], job["units_per_px"], timeout=20)
-            image = capture.render(settings)
-            if _blank(image):
-
-
-                image = capture.render(settings)
+            image = self._draw(settings)
+            if self._stopped():
+                return {"skipped": True}
             if image is None or image.isNull():
                 return {"failed": "render"}
             if _blank(image):
                 return {"failed": "blank"}
 
 
-            png = _encode_png(run_on_main_thread(image.convertToFormat, QImage.Format.Format_RGB888))
-            asked = time.monotonic()
-            answer = _predict(TerraLabClient(), job["auth"], {
-                "image": "data:image/png;base64," + base64.b64encode(png).decode("ascii"),
+            data, mime = _encode(run_on_main_thread(image.convertToFormat, QImage.Format.Format_RGB888))
+            if self._stopped():
+                return {"skipped": True}
+            if not data:
+                return {"failed": "render"}
+            encoded = base64.b64encode(data).decode("ascii")
+            request = {
+                "image": f"data:{mime};base64," + encoded,
+
+                "image_sha256": hashlib.sha256(encoded.encode("ascii")).hexdigest(),
                 "prompt": job["prompt"], "threshold": job["floor"], "max_masks": MAX_MASKS,
                 "pixel_size_m": round(job["mupp"], 5), "run_pixel_size_m": round(job["mupp"], 5),
 
 
                 "tile_filters": TILE_FILTERS_VERSION, "prompt_mode": job.get("prompt_mode", "count"),
 
-                "run_id": job["seg_run_id"], "zone_km2": job["zone_km2"], "crops_total": len(job["crops"])},
-                self.isCanceled)
-            waited = time.monotonic() - asked
+                "run_id": job["seg_run_id"], "zone_km2": job["zone_km2"], "crops_total": len(job["crops"])}
+            del data, encoded, image
+            while not self._slots.acquire(timeout=0.2):
+                if self._stopped():
+                    return {"skipped": True}
+            try:
+                if self._stopped():
+                    return {"skipped": True}
+                asked = time.monotonic()
+                answer = _predict(TerraLabClient(), job["auth"], request, self._stopped)
+
+                if answer.get("error") and answer.get("code") in _ENDS_RUN:
+                    self._halt.set()
+                waited = time.monotonic() - asked
+            finally:
+                self._slots.release()
+            del request
             if answer.get("error"):
                 return {"failed": str(answer.get("code") or "SEG_FAILED"), "answer": answer, "waited": waited}
             width = int(answer.get("width") or width)
             height = int(answer.get("height") or height)
-            found = answer.get("masks") or []
+            found = answer.get("masks")
+            if not isinstance(found, list):
+                return {"failed": "invalid_response", "waited": waited}
             pieces = []
             for mask in found:
+                if self.isCanceled():
+                    return {"skipped": True}
                 score = float(mask.get("score") or 0)
                 if score < job["floor"]:
                     continue
@@ -246,6 +318,30 @@ class SegJob(QgsTask):
             log_warning(f"segment_objects: crop {number + 1}: {exc}")
             return {"failed": "error"}
 
+    def _crop_results(self, pool, limit):
+
+        remaining = enumerate(self.job["crops"])
+        ready = queue.SimpleQueue()
+        pending = 0
+        while True:
+            while pending < limit and not self._stopped():
+                crop = next(remaining, None)
+                if crop is None:
+                    break
+                try:
+                    future = pool.submit(self._one_crop, *crop)
+                except (RuntimeError, OSError) as exc:
+                    log_warning(f"segment_objects: no worker for crop {crop[0] + 1}: {type(exc).__name__}")
+                    limit = 0
+                    break
+                future.add_done_callback(ready.put)
+                del future
+                pending += 1
+            if not pending:
+                return
+            pending -= 1
+            yield ready.get().result()
+
     def run(self) -> bool:
         job = self.job
         crops = job["crops"]
@@ -254,23 +350,18 @@ class SegJob(QgsTask):
                                               job["run_token"], _tr(GROUP), timeout=20)
         except Exception as exc:  # noqa: BLE001
             log_warning(f"segment_objects: live layer: {exc}")
-        candidates, answered, shown, refused, ended = [], 0, 0, None, None
+        candidates, answered, refused, ended = [], 0, None, None
         facts, drawn, next_id, next_draw, outlines = run_facts(job), [], 1, 0.0, {}
-        pool = KeptThreadPool(job["concurrency"], name="ai-agent-seg")
+        ahead = min(_AHEAD, max(1, (os.cpu_count() or 2) - 2))
+        limit = job["concurrency"] + ahead
+        pool = KeptThreadPool(limit, name="ai-agent-seg")
         try:
-            futures = [pool.submit(self._one_crop, number, extent) for number, extent in enumerate(crops)]
-            for done, future in enumerate(concurrent.futures.as_completed(futures), start=1):
-                if self.isCanceled():
-
-                    pool.shutdown(wait=False, cancel_futures=True)
-                if future.cancelled():
-                    continue
-                result = future.result()
+            for done, result in enumerate(self._crop_results(pool, limit), start=1):
                 if result.get("skipped"):
                     continue
                 self.wait_s += result.get("waited", 0.0)
+                self._note(stage="detect", progress=5 + int(85 * done / len(crops)), crops_done=done)
                 if result.get("failed"):
-                    self.failed += 1
                     self.blank += result["failed"] == "blank"
                     refused = result.get("answer") or refused
                     if result["failed"] in _ENDS_RUN and ended is None:
@@ -278,7 +369,7 @@ class SegJob(QgsTask):
 
                         ended = refusal(result["answer"])
                         self.job["facts"]["failure_kind"] = result["failed"]
-                        pool.shutdown(wait=False, cancel_futures=True)
+                        self._halt.set()
                     continue
                 answered += 1
                 self.capped += bool(result.get("capped"))
@@ -287,7 +378,7 @@ class SegJob(QgsTask):
 
 
                 now = time.monotonic()
-                if result["pieces"] and now >= next_draw:
+                if self.live_id and done < len(crops) and result["pieces"] and now >= next_draw:
                     if len(outlines) > 4096:
                         outlines.clear()
                     try:
@@ -297,17 +388,19 @@ class SegJob(QgsTask):
                         objects = None
                     if objects is not None:
                         next_id = seg_live.keep_ids(objects, drawn, next_id)
-                        drawn, shown = objects, len(objects)
-                        if self.live_id:
-                            try:
-                                run_on_main_thread(seg_live.show, self.live_id, objects, timeout=10)
-                            except Exception as exc:  # noqa: BLE001
-                                log_warning(f"segment_objects: live draw: {exc}")
+                        drawn = objects
+                        self._note(found=len(objects))
+                        try:
+                            run_on_main_thread(seg_live.show, self.live_id, objects, timeout=10)
+                        except Exception as exc:  # noqa: BLE001
+                            log_warning(f"segment_objects: live draw: {exc}")
                     cost = time.monotonic() - now
                     next_draw = time.monotonic() + max(_LIVE_EVERY_S, 3 * cost)
-                self._note(stage="detect", progress=5 + int(85 * done / len(crops)), found=shown, crops_done=done)
         finally:
+            self._halt.set()
             pool.shutdown(wait=False, cancel_futures=True)
+
+        self.failed = len(crops) - answered
         if self.isCanceled():
             return False
         if not answered:
@@ -315,6 +408,10 @@ class SegJob(QgsTask):
             if ended:
                 self.error = ended
             elif refused:
+
+                if refused.get("code") == "CLIENT_ERROR":
+                    too_large = refused.get("error") == REQUEST_TOO_LARGE
+                    job["facts"]["failure_kind"] = "crop_too_large" if too_large else "client_request"
                 self.error = refusal(refused)
             elif self.blank:
                 self.job["facts"]["failure_kind"] = "blank_imagery"
@@ -392,6 +489,7 @@ class SegJob(QgsTask):
         outputs = {"layer_id": layer.id(), "layer_name": layer.name(), "class": job["prompt"],
                    "objects": self.objects, "area_km2": job["area_km2"], "crops": len(job["crops"]),
                    "crops_failed": self.failed, "crops_capped": self.capped,
+                   "crops_answered": len(job["crops"]) - self.failed, "partial": bool(self.failed),
                    "confidence": job["applied"]["confidence"], "crs": job["crs"].authid(),
                    "imagery": job.get("imagery") or [],
                    "extent": list(job["extent"]), "path": self.path, "diagnostics": diagnostics}
@@ -415,9 +513,12 @@ def run_settings(job: dict, tiles: dict) -> dict:
 def lineage(settings: dict, verb: str) -> str:
 
     applied, tiles = settings["applied"], settings.get("tiles") or {}
+    coverage = f"{tiles.get('crops', '?')} crops"
+    if tiles.get("crops_failed"):
+        coverage = f"{tiles['crops'] - tiles['crops_failed']} of {tiles['crops']} crops (partial coverage)"
     imagery = ", ".join(settings.get("imagery") or []) or settings.get("imagery_kind") or "?"
     return (f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {verb} by TerraLab AI Agent "
-            f"{plugin_version()}: class \"{settings['prompt']}\", {tiles.get('crops', '?')} crops at "
+            f"{plugin_version()}: class \"{settings['prompt']}\", {coverage} at "
             f"{round(settings['mupp'], 3)} m per pixel (detail {tiles.get('detail', '?')}), imagery: {imagery}; "
             f"settings {json.dumps(applied, sort_keys=True)}.")
 

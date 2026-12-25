@@ -26,6 +26,8 @@ from __future__ import annotations
 from qgis.PyQt.QtCore import QT_VERSION_STR, QEasingCurve
 
 from ..core.host_platform import IS_WINDOWS
+from ..core.i18n import layout_direction
+from ..core.qt_compat import qt_deleted
 from . import tokens
 from .font_scale import scale_qss_font_px
 from .shared import CHAT_PANEL_OBJECT, TURN_DIVIDER_OBJECT
@@ -185,12 +187,13 @@ GLYPH_SMALL = tokens.GLYPH_SMALL
 
 
 
+
 RADIUS_CHIP = tokens.RADIUS_CHIP
 RADIUS_CONTROL = tokens.RADIUS_CONTROL
 RADIUS_ROW = RADIUS_CONTROL
 RADIUS_CARD = tokens.RADIUS_CARD
 RADIUS_PANEL = RADIUS_SHEET = tokens.RADIUS_SHEET
-RADIUS_COMPOSER = tokens.RADIUS_SHEET
+RADIUS_COMPOSER = 24
 RADIUS_PILL = tokens.RADIUS_PILL
 
 
@@ -311,6 +314,8 @@ def with_platform_font(widget) -> None:
 
 
 
+
+    widget.setLayoutDirection(layout_direction())
     rule = platform_font_qss()
 
 
@@ -322,8 +327,7 @@ def with_platform_font(widget) -> None:
 
 
 
-
-USER_PILL_LINE = LINE_STRONG if not DARK else LINE
+USER_PILL_FILL = FIELD if DARK else "#e8ebef"
 
 
 
@@ -350,12 +354,11 @@ _BTN_ICON = (
 
 
 _BTN_SEND = (
-    f"QToolButton {{ background: {ACCENT}; border: none; border-radius: {RADIUS_CARD}px;"
+    f"QToolButton {{ background: {ACCENT}; border: none; border-radius: {BTN_PX // 2}px;"
     " padding: 0; }"
     f"QToolButton:hover {{ background: {ACCENT_HOVER}; }}"
     f"QToolButton:pressed {{ background: {ACCENT_DARK}; }}"
-
-    f"QToolButton:disabled {{ background: {ACCENT_BORDER}; }}"
+    f"QToolButton:disabled {{ background: {LINE_STRONG}; }}"
 
 
 
@@ -450,16 +453,19 @@ def track_keyboard_focus(widget) -> None:
         def eventFilter(self, obj, event):  # noqa: N802
             etype = event.type()
             if etype == QEvent.Type.FocusIn:
-                want = event.reason() in kbd_reasons
-                if bool(obj.property("ring")) != want:
-                    obj.setProperty("ring", want)
-                    repolish(obj)
-                    obj.update()
+                reason = getattr(event, "reason", None)
+                want = reason is not None and reason() in kbd_reasons
             elif etype in (QEvent.Type.FocusOut, QEvent.Type.MouseButtonPress):
-                if bool(obj.property("ring")):
-                    obj.setProperty("ring", False)
-                    repolish(obj)
-                    obj.update()
+                want = False
+            else:
+                return False
+            if qt_deleted(obj):
+                return True
+            if bool(obj.property("ring")) != want:
+                obj.setProperty("ring", want)
+                repolish(obj)
+
+                return qt_deleted(obj)
             return False
 
     widget.setProperty("ring", False)
@@ -571,8 +577,6 @@ _BTN_PRO_PILL = (
 
 
 PANEL_TEXT = INK
-PANEL_BASE = SURFACE
-MUTED_TEXT = INK_2
 ERROR_TEXT = RED
 WARNING_TEXT = ORANGE
 
@@ -675,11 +679,8 @@ def panel_qss() -> str:
     bubble = (
 
 
-
-
-
-        f"QFrame#userBubble {{ background: {FIELD};"
-        f" border: 1px solid {USER_PILL_LINE}; border-radius: {RADIUS_PILL}px; }}"
+        f"QFrame#userBubble {{ background: {USER_PILL_FILL};"
+        f" border: none; border-radius: {RADIUS_PILL}px; }}"
         f"QFrame#userBubble QLabel#tag {{ background: {HOVER_ON}; border: none;"
         f" border-radius: {RADIUS_CHIP}px; padding: 1px 6px; font-size: {FONT_HINT}px; color: {INK}; }}"
     )
@@ -705,9 +706,9 @@ def panel_qss() -> str:
         f" color: {INK_3}; background: transparent; border: none; }}"
 
 
-        f"QFrame#composer {{ background: {SURFACE}; border: 1px solid {LINE_STRONG};"
+        f"QFrame#composer {{ background: {SURFACE}; border: 1px solid {LINE};"
         f" border-radius: {RADIUS_COMPOSER}px; }}"
-        f'QFrame#composer[focused="true"] {{ border: 1px solid {ACCENT_BORDER}; }}'
+        f'QFrame#composer[focused="true"] {{ border: 1px solid {solid_over(ACCENT_BORDER, SURFACE)}; }}'
         "QPlainTextEdit#composerInput { background: transparent; border: none;"
         f" font-size: {FONT_BASE}px; color: {INK}; }}"
 
@@ -867,6 +868,18 @@ def accent_color():
 
 
 
+def solid_over(token: str, ground: str) -> str:
+
+
+
+
+
+    over, under = qcolor(token), qcolor(ground)
+    alpha = over.alphaF()
+    mixed = (round(a * alpha + b * (1 - alpha)) for a, b in zip(over.getRgb()[:3], under.getRgb()[:3]))
+    return "#{:02x}{:02x}{:02x}".format(*mixed)
+
+
 def qcolor(token: str):
 
 
@@ -1002,13 +1015,13 @@ def lay_shadow(card, level: str = "lift", radius: float = RADIUS_CARD):
 
     class _Plate(QWidget):
         def paintEvent(self, _event):  # noqa: N802
-            if card.isVisible():
+            if not qt_deleted(card) and card.parentWidget() is host and card.isVisible():
                 paint_shadow(self, QRect(blur, blur, card.width(), card.height()), radius, level)
 
     class _Follow(QObject):
         def eventFilter(self, _watched, event):  # noqa: N802
             if event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show,
-                                QEvent.Type.Hide, QEvent.Type.ZOrderChange):
+                                QEvent.Type.Hide, QEvent.Type.ParentChange, QEvent.Type.ZOrderChange):
                 _sync()
             return False
 
@@ -1019,6 +1032,9 @@ def lay_shadow(card, level: str = "lift", radius: float = RADIUS_CARD):
 
     def _sync() -> None:
         try:
+            if card.parentWidget() is not host:
+                plate.hide()
+                return
             plate.setGeometry(card.geometry().adjusted(-blur, -blur, blur, blur + offset))
             plate.setVisible(card.isVisibleTo(host))
             plate.stackUnder(card)
@@ -1026,6 +1042,7 @@ def lay_shadow(card, level: str = "lift", radius: float = RADIUS_CARD):
             pass
 
     card.installEventFilter(follow)
+    card.destroyed.connect(plate.hide)
     card.destroyed.connect(plate.deleteLater)
     _sync()
     return plate
@@ -1107,7 +1124,7 @@ __all__ = [
     "TOOLTIP_BORDER",
     "TOOLTIP_FG",
     "TOOLTIP_MUTED",
-    "USER_PILL_LINE",
+    "USER_PILL_FILL",
     "_BTN_CHIP_CLOSE",
     "_BTN_DANGER_GHOST",
     "_BTN_GHOST",

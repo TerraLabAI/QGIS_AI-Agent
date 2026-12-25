@@ -534,7 +534,6 @@ def _template_for(name: str, args: dict) -> str | None:
 def _tool_head(name: str) -> str:
 
 
-
     return served_label_map("tool_labels", MAX_TOOL_LABELS).get(name) or humanise_tool_name(name)
 
 
@@ -883,7 +882,7 @@ _TOOL_GLYPHS = {
     "get_debug_info": ("bug", S), "get_message_log": ("scroll-text", G),
     "get_provider_capabilities": ("list-checks", G), "get_task_status": ("hourglass", G),
     "list_tasks": ("hourglass", G), "import_qgis_hub_resource": ("download", G),
-    "initialize_earth_engine": ("earth", R), "install_dependency": ("download", G),
+    "install_dependency": ("download", G),
     "install_dependency_status": ("hourglass", G), "check_optional_dependencies": ("list-checks", S),
     "qgis_arm_tool": ("mouse-pointer-click", G), "qgis_undo": ("undo-2", G), "qgis_redo": ("redo-2", G),
     "qgis_translate_feature": ("move", G), "raster_calculator": ("calculator", R),
@@ -897,7 +896,7 @@ _TOOL_GLYPHS = {
     "get_layer_info": ("info", G), "get_project_info": ("info", G), "get_project_context": ("info", G),
     "get_layer_tree": ("list-tree", G), "list_layers": ("list-tree", G),
     "repair_layer_paths": ("wrench", S), "set_layer_filter": ("list-filter", S),
-    "set_layer_legend_image": ("image", M), "set_layer_metadata": ("file-text", G),
+    "set_layer_metadata": ("file-text", G),
     "set_layer_order": ("arrow-up-down", G), "set_layer_property": ("sliders-horizontal", G),
     "set_layer_temporal": ("clock", G), "set_layer_visibility": ("eye", G),
     "set_layers_visibility": ("eye", G), "set_project_variable": ("variable", T),
@@ -911,17 +910,17 @@ _TOOL_GLYPHS = {
     "remove_print_layout": ("trash-2", D), "write_html_report": ("file-code", M),
     "fetch_building_footprints": ("building-2", G),
     "add_points_from_json": ("map-pin-plus", G), "create_coordinate_feature": ("map-pin-plus", G),
-    "qgis_add_part": ("square-plus", G), "qgis_edit_begin": ("pencil", G),
+    "qgis_edit_begin": ("pencil", G),
     "qgis_edit_commit": ("save", G), "qgis_edit_restore_aids": ("rotate-ccw", G),
     "qgis_edit_rollback": ("undo-2", G), "qgis_edit_state": ("pencil", G),
     "qgis_set_snapping_config": ("magnet", G), "set_raster_nodata": ("paint-bucket", R),
     "update_feature_geometry": ("pen-tool", G),
     "add_arcgis_rest_layer": ("server", G), "add_cog_layer": ("image", R),
-    "add_gee_dataset": ("satellite", R), "add_stac_layer": ("satellite", R),
+    "add_stac_layer": ("satellite", R),
     "get_stac_item_assets": ("satellite", R), "add_vector_from_url": ("link", G),
     "add_wfs_layer": ("server", G), "add_wms_layer": ("map", G), "add_xyz_layer": ("map", G),
     "list_xyz_sources": ("map", G), "fetch_json": ("braces", T), "fetch_osm_data": ("map", G),
-    "fetch_overture": ("building-2", G), "gee_compute_index": ("leaf", R),
+    "fetch_overture": ("building-2", G),
     "add_features": ("square-plus", T), "add_field": ("between-vertical-start", T),
     "add_table_join": ("merge", T), "spatial_join": ("merge", G),
     "configure_attribute_form": ("clipboard-list", T), "get_features": ("table-2", T),
@@ -932,7 +931,7 @@ _TOOL_GLYPHS = {
     "export_3d_model": ("box", M), "export_atlas": ("book-copy", M),
     "export_document_report": ("file-text", M), "export_layout": ("printer", M),
     "make_layers_permanent": ("save", M), "package_project": ("package", M),
-    "save_custom_crs": ("earth", G), "save_layer_to_gpkg": ("save", M), "save_project": ("save", M),
+    "save_layer_to_gpkg": ("save", M), "save_project": ("save", M),
     "save_style_qml": ("palette", M),
     "add_map_theme": ("swatch-book", M), "apply_map_theme": ("swatch-book", M),
     "get_map_themes": ("swatch-book", M), "set_layer_symbology": ("shapes", M),
@@ -953,7 +952,7 @@ _TOOL_GLYPHS = {
     "clear_selection": ("square-x", S), "identify_features": ("mouse-pointer-click", S),
     "export_animation_frames": ("film", M), "make_animation": ("clapperboard", M),
     "render_map": ("image", M), "reverse_geocode": ("map-pinned", G), "get_bookmarks": ("bookmark", G),
-    "load_gtfs": ("bus", G), "get_isochrone": ("timer", G), "create_flow_lines": ("waypoints", G),
+    "load_gtfs": ("bus", G), "get_isochrone": ("timer", G),
     "inspect_data_source": ("file-search", G), "set_layer_crs": ("earth", G),
     "set_project_crs": ("earth", G), "get_layer_crs": ("earth", G),
 }
@@ -990,7 +989,7 @@ _GLYPH_RULES = (
     (("features", "attribute", "unique_values", "field", "table", "join"), "table-2", TONE_TABLE),
     (("read_document", "fetch_text", "inspect_data_source", "document"), "file-text", TONE_GEOMETRY),
     (("fetch_", "url", "wms", "wfs", "xyz", "arcgis", "stac", "cog_layer", "pmtiles",
-      "gee", "overture", "osm", "web"), "globe", TONE_GEOMETRY),
+      "overture", "osm", "web"), "globe", TONE_GEOMETRY),
     (("topology", "validity", "check_", "diagnose"), "triangle-alert", TONE_SELECTION),
     (("layer", "project", "add_data", "group"), "layers", TONE_GEOMETRY),
     (("add_", "create_", "update_", "edit", "set_", "rename_", "move_", "apply_",
@@ -1109,7 +1108,7 @@ _TONE_RULES = (
     (("render", "zoom", "canvas", "visib", "animation", "screenshot", "extent", "flash",
       "select", "3d", "order", "map_view"), TONE_VIEW),
     (("add_features", "add_field", "add_table_join", "add_part", "add_points"), TONE_PLAIN),
-    (("add_", "load_", "fetch_", "import_", "create_memory", "earth_engine", "gee", "download",
+    (("add_", "load_", "fetch_", "import_", "create_memory", "download",
       "install", "basemap", "xyz", "wms", "wfs"), TONE_DATA),
 )
 

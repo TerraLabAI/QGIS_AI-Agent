@@ -5,48 +5,33 @@
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QEvent, QSize, Qt, QTimer, pyqtSignal
+import os
+
+from qgis.PyQt.QtCore import QCoreApplication, QEvent, QSize, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QGuiApplication
 from qgis.PyQt.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
+from ..file_kinds import IMAGE_EXTS
+from ..file_preview import tile_art
 from ..icons import icon_for
+from ..layer_icons import layer_icon
+from ..select_menu import SelectBox
+from ..settings_pages import combo_qss
 from ..shared import tr
-from ..widgets import FlowLayout
+from ..widgets import ElidedLabel, FlowLayout
 from . import common as C
 from .common import escape, link_html, source_rows
-from .parts import Breadcrumb, InfoTable, PageHeader, label, primary_button, secondary_button, section_title
-from .pictures import PictureView, wear_square_mark
+from .own_layers import PROJECT, attached, fitting, sentence
+from .parts import InfoTable, LibraryPage, PageHeader, label, primary_button, secondary_button, section_title
+from .pictures import PictureView, cached_on_disk, store, wear_square_mark
 from .pressable import Pressable, labels_through
 from .slider import SliderView
 
@@ -63,54 +48,69 @@ class SourceChip(Pressable):
         mark = QLabel(self)
         wear_square_mark(mark, row, str(row.get("_accent") or "#5d5d5d"), C.px(20), C.px(5), 2)
         lay.addWidget(mark, 0, Qt.AlignmentFlag.AlignVCenter)
-        lay.addWidget(label(self, str(row.get("name") or self.key), C.BODY_PX, C.T.text), 0,
-                      Qt.AlignmentFlag.AlignVCenter)
+        name = ElidedLabel(str(row.get("name") or self.key), self)
+        name.setStyleSheet(C.text_qss())
+        lay.addWidget(name, 1, Qt.AlignmentFlag.AlignVCenter)
         labels_through(self)
         self.setAccessibleName(str(row.get("name") or self.key))
         self.setFixedHeight(C.px(28))
 
 
 
-_CARD_SOURCES = 3
-
 _ATTACH_W = 120
+_FILE_GLYPH = 28
+_PICK_W = 280
 
-_HERO_RATIO = 0.5
+
+def is_picture(url: str) -> bool:
+    return os.path.splitext(str(url).split("?")[0])[1].lower() in IMAGE_EXTS
+
+
+class FileTile(QLabel):
+
+
+    def __init__(self, url: str, parent=None):
+        super().__init__(parent)
+        art, colour = tile_art(self, url.rsplit("/", 1)[-1], C.px(_FILE_GLYPH))
+        self.setPixmap(art)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setStyleSheet(f"background: {colour}; border-radius: {C.px(8)}px;")
 
 
 class PromptCard(QFrame):
 
 
-    connector_requested = pyqtSignal(str)
 
-    def __init__(self, prompt: str, sources: list, use: QPushButton, parent=None, attach=()):
+
+
+    picked = pyqtSignal(object)
+
+    def __init__(self, case, parent=None, layers=()):
         super().__init__(parent)
+        self._case = case
+        self._layers = list(layers)
         self.setObjectName("promptCard")
         self.setStyleSheet(
             f"QFrame#promptCard {{ background: {C.T.panel}; border: 1px solid {C.T.border};"
             f" border-radius: {C.px(C.RADIUS_HERO)}px; }}")
-        self._prompt = str(prompt or "")
+        self._prompt = ""
         col = QVBoxLayout(self)
         col.setContentsMargins(C.px(C.SPACE_2 + 2), C.px(C.SPACE_2), C.px(C.SPACE_2 + 2), C.px(C.SPACE_2))
         col.setSpacing(C.px(C.SPACE_1))
-        col.addWidget(label(self, tr("What you type"), C.SMALL_PX, C.T.text_2, C.MEDIUM))
-        text = label(self, self._prompt, C.READ_PX, C.T.text, wrap=True)
-        text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        col.addWidget(text)
-        if attach:
-            col.addSpacing(C.px(4))
-            col.addWidget(self._attached(attach))
-        col.addSpacing(C.px(6))
         row = QHBoxLayout()
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(C.px(8))
-        if sources:
-            row.addWidget(label(self, tr("Uses"), C.BODY_PX, C.T.text_2), 0, Qt.AlignmentFlag.AlignVCenter)
-            for source in sources[:_CARD_SOURCES]:
-                chip = SourceChip(source, self)
-                chip.clicked.connect(lambda _c=False, k=chip.key: self.connector_requested.emit(k))
-                row.addWidget(chip, 0, Qt.AlignmentFlag.AlignVCenter)
+        row.setSpacing(C.px(C.SPACE_1))
+        head = tr("Run on") if self._layers else tr("What you type")
+        row.addWidget(label(self, head, C.SMALL_PX, C.T.text_2, C.MEDIUM), 0)
+        if self._layers:
+            row.addWidget(self._picker(head), 0)
         row.addStretch(1)
+        col.addLayout(row)
+        self._text = label(self, "", C.READ_PX, C.T.text, wrap=True)
+        self._text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        col.addWidget(self._text)
+        self._files = QVBoxLayout()
+        self._files.setContentsMargins(0, 0, 0, 0)
+        col.addLayout(self._files)
         self._copy = secondary_button(self, f" {tr('Copy')}")
         self._copy.setIcon(icon_for(self._copy, C.line_glyph("copy"), 14, QColor(C.T.text)))
         self._copy.setIconSize(QSize(14, 14))
@@ -121,9 +121,45 @@ class PromptCard(QFrame):
         self._copy_reset.setInterval(1600)
         self._copy_reset.timeout.connect(self._reset_copy)
         row.addWidget(self._copy, 0, Qt.AlignmentFlag.AlignVCenter)
-        use.setParent(self)
-        row.addWidget(use, 0, Qt.AlignmentFlag.AlignVCenter)
-        col.addLayout(row)
+        self.show_on(self._layers[0] if self._layers else None)
+
+    def _picker(self, name: str) -> SelectBox:
+        box = SelectBox(self)
+        box.setAccessibleName(name)
+        box.setStyleSheet(combo_qss(box))
+        box.setMaximumWidth(C.px(_PICK_W))
+        box.setSizeAdjustPolicy(SelectBox.SizeAdjustPolicy.AdjustToContents)
+        for layer in self._layers:
+            if layer is PROJECT:
+                box.addItem(icon_for(box, "lu.layers", 14, QColor(C.T.text)), tr("Your project"))
+            else:
+                box.addItem(layer_icon(layer.id), layer.name)
+        box.addItem(icon_for(box, "lu.image", 14, QColor(C.T.text)), tr("The example's data"))
+        box.currentIndexChanged.connect(self._on_picked)
+        return box
+
+    def _on_picked(self, index: int) -> None:
+        layer = self._layers[index] if 0 <= index < len(self._layers) else None
+        self.show_on(layer)
+        self.picked.emit(layer)
+
+    def show_on(self, layer) -> None:
+
+        self._prompt, marks = sentence(self._case, layer)
+        name = f"@{layer.name}" if marks else ""
+        body = escape(self._prompt)
+        if name:
+            body = body.replace(escape(name), f'<span style="{C.weight_css(C.MEDIUM)}">{escape(name)}</span>', 1)
+        self._text.setTextFormat(Qt.TextFormat.RichText)
+        self._text.setText(body)
+        while self._files.count():
+            widget = self._files.takeAt(0).widget()
+            if widget is not None:
+                widget.hide()
+                widget.deleteLater()
+        files = attached(self._case, layer)
+        if files:
+            self._files.addWidget(self._attached(files))
 
     def _on_copy(self) -> None:
         clip = QGuiApplication.clipboard()
@@ -140,71 +176,108 @@ class PromptCard(QFrame):
     def _attached(self, attach) -> QWidget:
 
         host = QWidget(self)
-        lay = QHBoxLayout(host)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(C.px(C.SPACE_1))
+        lay = FlowLayout(host, C.px(C.SPACE_1), C.px(C.SPACE_1))
         for sample in attach:
             item = QWidget(host)
             item.setToolTip(sample.licence or sample.name)
             box = QVBoxLayout(item)
             box.setContentsMargins(0, 0, 0, 0)
             box.setSpacing(C.px(4))
-            picture = PictureView(sample.url, parent=item, full=True, radius=C.px(8), label=sample.name)
+
+            if is_picture(sample.url):
+                picture = PictureView(sample.url, parent=item, radius=C.px(8), label=sample.name)
+            else:
+                picture = FileTile(sample.url, item)
             picture.setFixedSize(C.px(_ATTACH_W), round(C.px(_ATTACH_W) * 9 / 16))
             box.addWidget(picture)
-            box.addWidget(label(item, sample.name, C.SMALL_PX, C.T.text_2))
-            lay.addWidget(item, 0, Qt.AlignmentFlag.AlignTop)
-        lay.addStretch(1)
+            name = ElidedLabel(sample.name, item)
+            name.setStyleSheet(C.text_qss(C.SMALL_PX, C.T.text_2))
+            name.setFixedWidth(C.px(_ATTACH_W))
+            box.addWidget(name)
+            lay.addWidget(item)
         return host
 
 
-class ExampleDetail(QWidget):
+class ExampleDetail(LibraryPage):
 
 
     crumb_requested = pyqtSignal(int)
-    prompt_chosen = pyqtSignal(str)
+
+    prompt_chosen = pyqtSignal(object, object)
     connector_requested = pyqtSignal(str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, layers=()):
         super().__init__(parent)
         self.case = None
+        self._layers = list(layers)
+        self._layer = None
         self._hero = None
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-
-        self._scroll = QScrollArea(self)
-        self._scroll.setObjectName("libraryScroll")
-        self._scroll.setWidgetResizable(True)
-        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._scroll.setStyleSheet(C.scroll_qss())
-        C.keep_gutter(self._scroll)
-        self._body = QWidget(self._scroll)
-        self._page = QVBoxLayout(self._body)
-        self._page.setSpacing(0)
-        self._crumbs = Breadcrumb(self._body)
+        self._uses = None
         self._crumbs.crumb.connect(self.crumb_requested.emit)
-        self._page.addWidget(self._crumbs)
         self._column = QWidget(self._body)
         self._col = QVBoxLayout(self._column)
         self._col.setContentsMargins(0, 0, 0, 0)
         self._col.setSpacing(0)
         self._page.addWidget(self._column)
         self._page.addStretch(1)
-        self._scroll.setWidget(self._body)
-        outer.addWidget(self._scroll, 1)
-        self._scroll.viewport().installEventFilter(self)
 
         self._use = primary_button(self, tr("Try in chat"))
-        use = self._use
-        use.setAutoDefault(True)
-        use.setDefault(True)
-        use.clicked.connect(self._use_prompt)
+        self._pin_action(self._use)
+        self._use.clicked.connect(self._use_prompt)
+        self._attachments = ()
+        self._copy_failed = False
+        store().ready.connect(self._on_picture)
+
+    def try_focused_action(self, repeated: bool) -> bool:
+        if self.window().focusWidget() is not self._use:
+            return False
+        if not repeated:
+            self._use.click()
+        return True
+
+    def _on_picture(self, url: str) -> None:
+        if url in self._attachments:
+            self._sync_use()
+
+    def _sync_use(self) -> None:
+        pictures = store()
+        failed = self._copy_failed or any(pictures.failed(url) for url in self._attachments)
+
+        ready = all(pictures.picture(url) is not None if is_picture(url) else bool(pictures.want_file(url))
+                    for url in self._attachments)
+        self._use.setEnabled(ready or failed)
+        if failed:
+            self._use.setText(QCoreApplication.translate("ConnectorPage", "Retry"))
+        else:
+            self._use.setText(tr("Try in chat") + ("" if ready else "…"))
+        self._error.setVisible(failed)
+
+    def copy_failed(self) -> None:
+        self._copy_failed = True
+        self._sync_use()
+        self._scroll.ensureWidgetVisible(self._error)
 
     def _use_prompt(self) -> None:
+        pictures = store()
+        if any(pictures.failed(url) or not cached_on_disk(url) for url in self._attachments):
+            self._copy_failed = False
+            for url in self._attachments:
+                pictures.retry(url)
+            self._sync_use()
+            return
         if self.case is not None:
-            self.prompt_chosen.emit(str(self.case.prompt or ""))
+            self.prompt_chosen.emit(self.case, self._layer)
+
+    def _run_on(self, layer) -> None:
+        self._layer = layer
+        files = attached(self.case, layer)
+        self._attachments = tuple(s.url for s in files)
+        self._copy_failed = False
+        self._error.setText(tr("Failed") + " · " + ", ".join(s.name for s in files))
+        if self._uses is not None:
+
+            self._uses.setVisible(layer is None)
+        self._sync_use()
 
     def eventFilter(self, watched, event):  # noqa: N802
         if event.type() == QEvent.Type.Resize and watched is self._scroll.viewport():
@@ -213,26 +286,14 @@ class ExampleDetail(QWidget):
 
     def _centre(self) -> None:
 
-        viewport = self._scroll.viewport().width()
-        if not self._scroll.isVisible() or viewport < C.px(200):
-
-
-            viewport = self.width() - C.px(10)
-        room = viewport - 2 * C.px(C.SPACE_4)
-        width = max(C.px(C.TILE_MIN_W), min(room, C.px(C.COLUMN_W)))
-        side = max(C.px(C.SPACE_4), (viewport - width) // 2) - C.px(C.EDGE)
-        self._page.setContentsMargins(side, 0, side, C.px(C.SPACE_5))
+        width = self._fit_column()
         if self._hero is not None:
-            try:
-                width = max(1, width - 2 * C.px(C.EDGE))
-                self._hero.setFixedHeight(min(self._hero.heightForWidth(width),
-                                              round(width * _HERO_RATIO)))
-            except RuntimeError:
-                self._hero = None
+            self._hero.setFixedHeight(self._hero.heightForWidth(width))
 
     def _clear(self) -> None:
         self._hero = None
-        self._use.setParent(self)
+        self._uses = None
+        self._attachments = ()
         self._use.hide()
         while self._col.count():
             item = self._col.takeAt(0)
@@ -268,12 +329,20 @@ class ExampleDetail(QWidget):
         self._col.addWidget(self._edged(self._hero))
         self._col.addSpacing(C.px(C.SPACE_2))
         sources = source_rows(case)
-        card = PromptCard(str(case.prompt or ""), sources, self._use, self._column,
-                          attach=tuple(getattr(case, "attach", ()) or ()))
-        card.connector_requested.connect(self.connector_requested.emit)
+        mine = fitting(case, self._layers)
+        card = PromptCard(case, self._column, layers=mine)
+        self._error = label(card, "", C.SMALL_PX, C.T.text, wrap=True)
+        card.layout().addWidget(self._error)
+        card.picked.connect(self._run_on)
+        self._run_on(mine[0] if mine else None)
         self._use.show()
         self._col.addWidget(self._edged(card))
-        information = self._information(case, sources)
+        if sources:
+            self._col.addSpacing(C.px(C.SPACE_1))
+            self._uses = self._edged(self._source_chips(sources))
+            self._uses.setVisible(self._layer is None)
+            self._col.addWidget(self._uses)
+        information = self._information(case)
         if information.rows():
             self._col.addSpacing(C.px(C.SPACE_5))
             self._col.addWidget(section_title(self._column, tr("Information")))
@@ -297,7 +366,7 @@ class ExampleDetail(QWidget):
         lay.addWidget(widget)
         return holder
 
-    def _information(self, case, sources: list) -> InfoTable:
+    def _information(self, case) -> InfoTable:
         table = InfoTable(self._column)
         table.link_activated.connect(self._on_link)
         samples = tuple(getattr(case, "samples", ()) or ())
@@ -309,8 +378,6 @@ class ExampleDetail(QWidget):
                     bit += f' <span style="color: {C.T.text_2};">{escape(sample.licence)}</span>'
                 parts.append(bit)
             table.add(tr("Sample file"), "<br>".join(parts), rich=True)
-        if len(sources) > _CARD_SOURCES:
-            table.add(tr("Data sources"), self._source_chips(sources))
         steps = [str(s) for s in (getattr(case, "steps", ()) or ()) if str(s)]
         if steps:
             table.add(tr("Steps"), "<br>".join(
@@ -322,11 +389,13 @@ class ExampleDetail(QWidget):
         return table
 
     def _source_chips(self, rows: list) -> QWidget:
-
         host = QWidget(self._column)
         lay = FlowLayout(host, C.px(4), C.px(4))
         lay.setContentsMargins(0, 0, 0, 0)
-        for row in rows[:6]:
+        uses = label(host, tr("Uses"), C.BODY_PX, C.T.text_2)
+        uses.setFixedHeight(C.px(28))
+        lay.addWidget(uses)
+        for row in rows:
             chip = SourceChip(row, host)
             chip.clicked.connect(lambda _c=False, k=chip.key: self.connector_requested.emit(k))
             lay.addWidget(chip)

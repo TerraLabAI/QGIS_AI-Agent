@@ -20,6 +20,9 @@
 
 
 
+
+
+
 from __future__ import annotations
 
 import base64
@@ -49,6 +52,10 @@ _CHUNK_MS = 50
 
 _QUIET_PEAK = 260
 _ANSWER_TIMEOUT_MS = 75_000
+
+_START_TIMEOUT_MS = 15_000
+
+_ASK_TIMEOUT_MS = 130_000
 _DEFAULT_MAX_SECONDS = 180
 
 IDLE, STARTING, ASKING, RECORDING, TRANSCRIBING = "idle", "starting", "asking", "recording", "transcribing"
@@ -321,7 +328,8 @@ _LIVE_SEND_BYTES = SAMPLE_RATE * 2 // 5
 
 _START_SECONDS = 10.0
 _FLUSH_SECONDS = 1.5
-_FAILURES = {"denied": "mic_denied", "unanswered": "mic_unanswered", "error": "mic_error"}
+_FAILURES = {"denied": "mic_denied", "unanswered": "mic_unanswered", "error": "mic_error",
+             "no_device": "no_microphone"}
 
 _LAUNCHER = """#!/bin/sh
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -536,6 +544,9 @@ class Dictation(QObject):
         self.last_answer_ms = 0
         self._answer_timer = one_shot(self, self._on_no_answer, _ANSWER_TIMEOUT_MS)
         self._limit_timer = one_shot(self, self._on_limit)
+        self._wait_timer = one_shot(self, self._on_wait_over)
+        self._pressed_at = 0.0
+        self._phase = IDLE
         self._live = False
         self._live_sent = 0
         self._live_text = ""
@@ -583,6 +594,8 @@ class Dictation(QObject):
 
         if self._state != IDLE or not has_accepted_privacy_notice():
             return
+        self._pressed_at = time.monotonic()
+        self._phase = STARTING
         if not self.available:
             self._report("offline")
             return
@@ -603,7 +616,13 @@ class Dictation(QObject):
         recorder.failed.connect(self._fail)
         recorder.finished.connect(self._on_recorded)
         self._set(STARTING)
-        recorder.start(self.max_seconds)
+        try:
+            recorder.start(self.max_seconds)
+        except Exception as error:  # noqa: BLE001
+            from .telemetry_errors import report_exception
+
+            report_exception(error, "dictation", __name__, slot="start")
+            self._fail("mic_error")
 
     def confirm(self) -> None:
 
@@ -617,6 +636,10 @@ class Dictation(QObject):
 
         if self._state == IDLE:
             return
+        if self._state in (STARTING, ASKING):
+
+
+            telemetry.track(ev.AGENT_DICTATION_FAILED, {"code": "start_abandoned", "seconds": 0, **self._where()})
         self._drop_recorder(abort=True)
         if self._live and self._request:
             self._session.send_frame(protocol.dictation_audio(self._request, cancel=True))
@@ -636,13 +659,33 @@ class Dictation(QObject):
 
 
         since = round(time.monotonic() - self._started_at, 1) if self._started_at else 0
-        telemetry.track(ev.AGENT_DICTATION_FAILED, {"code": code, "seconds": since})
+        telemetry.track(ev.AGENT_DICTATION_FAILED, {"code": code, "seconds": since, **self._where()})
         self.failed.emit(code)
 
+    def _where(self) -> dict:
+
+        waited = round(time.monotonic() - self._pressed_at, 1) if self._pressed_at else 0
+        return {"phase": self._phase, "waited": waited}
+
     def _set(self, state: str) -> None:
-        if state != self._state:
-            self._state = state
-            self.state_changed.emit(state)
+        if state == self._state:
+            return
+        self._state = state
+        if state != IDLE:
+            self._phase = state
+        if state == STARTING:
+            self._wait_timer.start(_START_TIMEOUT_MS)
+        elif state == ASKING:
+            self._wait_timer.start(_ASK_TIMEOUT_MS)
+        else:
+            self._wait_timer.stop()
+        self.state_changed.emit(state)
+
+    def _on_wait_over(self) -> None:
+        if self._state == STARTING:
+            self._fail("mic_timeout")
+        elif self._state == ASKING:
+            self._fail("mic_unanswered")
 
     def _drop_recorder(self, abort: bool) -> None:
         recorder, self._recorder = self._recorder, None
@@ -713,7 +756,9 @@ class Dictation(QObject):
             self._request = ""
             self._set(IDLE)
 
-            self._report("mic_silent" if loudest == 0 and len(pcm) > SAMPLE_RATE * 2 else "nothing_heard")
+
+            mute = not pcm and self._started_at and time.monotonic() - self._started_at > 1.0
+            self._report("mic_silent" if mute or (loudest == 0 and len(pcm) > SAMPLE_RATE * 2) else "nothing_heard")
             return
         if self._live:
 

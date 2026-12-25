@@ -33,7 +33,7 @@ import time
 from qgis.core import QgsLayoutItemMap, QgsProject, QgsRasterLayer, QgsRectangle
 
 from ..core import net
-from ..core.host_platform import remove_quietly
+from ..core.host_platform import is_remote_path, remove_quietly
 from ..core.logger import log, log_warning
 from ..core.numbers import as_int
 from ..core.snapshot_paths import layer_file_path
@@ -45,6 +45,14 @@ from .georeference_tools import _build_overviews
 from .style_defaults import _RASTER_SAMPLE, _rules
 
 LARGE_RASTER_PIXELS = 25_000_000
+
+
+
+_SHORT_CALL_BUILD_S = 25.0
+
+_RENDER_BUILD_S = 120.0
+_PACE_KNOWN_S = 3.0
+_TOO_LONG = "it would take too long for this call"
 
 
 def _layout_named(args: dict):
@@ -84,7 +92,10 @@ def _needs_overviews(layer) -> str | None:
             return None
     except (AttributeError, RuntimeError):
         return None
-    return layer_file_path(layer)
+    path = layer_file_path(layer)
+    if not path or is_remote_path(path) or path.lower().endswith(".vrt"):
+        return None
+    return path
 
 
 def layout_rasters(layout) -> dict:
@@ -112,15 +123,22 @@ def _levels(width: int, height: int) -> list:
     return levels
 
 
-def _build(path: str) -> str:
+def _build(path: str, seconds: float | None = None) -> str:
+
 
     from osgeo import gdal
 
     ovr = path + ".ovr"
     existed = os.path.exists(ovr)
     cancel = net.current_cancel_check()
+    started, late = time.monotonic(), []
 
-    def progress(_complete, _message, _data):
+    def progress(complete, _message, _data):
+        if seconds is not None:
+            spent = time.monotonic() - started
+            if spent > _PACE_KNOWN_S and spent > seconds * complete:
+                late.append(True)
+                return 0
         return 0 if cancel is not None and cancel() else 1
 
     try:
@@ -150,6 +168,8 @@ def _build(path: str) -> str:
 
     band = None
     del dataset
+    if late:
+        failure = _TOO_LONG
     if cancel is not None and cancel():
         failure = failure or "stopped"
     if failure and not existed:
@@ -158,7 +178,7 @@ def _build(path: str) -> str:
     return failure
 
 
-def _work_for(wanted: dict, before: str, reads: dict | None = None):
+def _work_for(wanted: dict, before: str, reads: dict | None = None, build_s: float | None = None):
 
 
 
@@ -167,15 +187,19 @@ def _work_for(wanted: dict, before: str, reads: dict | None = None):
 
 
     def work():
-        built, started = [], time.perf_counter()
+        built, late, started = [], False, time.perf_counter()
         for layer_id, path in wanted.items():
-            reason = _build(path)
+            left = None if build_s is None else build_s - (time.perf_counter() - started)
+            reason = _TOO_LONG if left is not None and left <= 0 else _build(path, left)
+            late = late or reason == _TOO_LONG
             if reason:
                 log_warning(f"Overviews not built for {path}: {reason}")
             else:
                 built.append(layer_id)
         seconds = round(time.perf_counter() - started, 1)
-        answers = _read(reads, reopen=bool(built)) if reads else {}
+        answers = {}
+        if reads:
+            answers = (_sampled(reads, path) if late else None) or _read(reads, reopen=bool(built))
 
         def finish() -> dict:
             if reads:
@@ -197,15 +221,17 @@ def _work_for(wanted: dict, before: str, reads: dict | None = None):
                 log(f"Overviews built in {seconds} s before {before}: {', '.join(names)}")
             return {"overviews_built": names, "seconds": seconds} if names else {}
 
+        if reads:
+            finish.release = lambda: reads.pop("clone", None)
         return finish
 
     return work
 
 
-def prepare_layout(args: dict):
+def prepare_layout(args: dict, build_s: float | None = None):
 
     wanted = layout_rasters(_layout_named(args))
-    return _work_for(wanted, "drawing the layout") if wanted else None
+    return _work_for(wanted, "drawing the layout", build_s=build_s) if wanted else None
 
 
 def prepare_layout_map(args: dict):
@@ -225,7 +251,7 @@ def prepare_layout_map(args: dict):
         path = _needs_overviews(layer) if layer is not None else None
         if path:
             wanted[layer.id()] = path
-    return _work_for(wanted, "adding it to the layout") if wanted else None
+    return _work_for(wanted, "adding it to the layout", build_s=_SHORT_CALL_BUILD_S) if wanted else None
 
 
 
@@ -268,7 +294,8 @@ def prepare_layer_style(args: dict):
     reads = _plan_reads(layer, raster_args)
     if not path and not reads:
         return None
-    return _work_for({layer.id(): path} if path else {}, "measuring its range for the style", reads)
+    return _work_for({layer.id(): path} if path else {}, "measuring its range for the style", reads,
+                     build_s=_SHORT_CALL_BUILD_S)
 
 
 def prepare_raster_style(args: dict):
@@ -292,7 +319,8 @@ def prepare_raster_style(args: dict):
     reads = _plan_reads(layer, args)
     if not path and not reads:
         return None
-    return _work_for({layer.id(): path} if path else {}, "measuring its range for the style", reads)
+    return _work_for({layer.id(): path} if path else {}, "measuring its range for the style", reads,
+                     build_s=_SHORT_CALL_BUILD_S)
 
 
 _STATS_SAMPLE = 250_000
@@ -357,15 +385,57 @@ def _plan_reads(layer, args: dict) -> dict | None:
         return None
 
 
+def _sampled(reads: dict, path: str) -> dict | None:
+
+
+    from osgeo import gdal
+
+    answers, cut = {}, reads.get("cut")
+    try:
+        dataset = gdal.Open(path, gdal.GA_ReadOnly)
+        for number in reads["bands"]:
+            band = dataset.GetRasterBand(number)
+            low, high = band.ComputeRasterMinMax(1)
+
+            scale, offset = band.GetScale() or 1.0, band.GetOffset() or 0.0
+            answers[("stats", number)] = answers[("range", number)] = tuple(
+                sorted((low * scale + offset, high * scale + offset)))
+            if cut is None or not high > low:
+                continue
+            counts = band.GetHistogram(low, high, _CUT_BINS, 0, 1)
+            ends = _cut_ends(counts, cut, low, (high - low) / _CUT_BINS)
+            answers[("cut", number, *cut)] = tuple(sorted(end * scale + offset for end in ends))
+        band = dataset = None
+    except Exception as exc:  # noqa: BLE001
+        log_warning(f"No sampled range for {path}: {exc}")
+        return None
+    return answers
+
+
+_CUT_BINS = 1000
+
+
+def _cut_ends(counts, cut: tuple, low: float, step: float) -> tuple:
+
+    total, seen, ends = sum(counts), 0, []
+    wanted = [total * share / 100.0 for share in cut]
+    for index, count in enumerate(counts):
+        seen += count
+        while len(ends) < 2 and seen >= wanted[len(ends)]:
+            ends.append(low + (index + len(ends)) * step)
+    return tuple(ends)
+
+
 def _read(reads: dict, reopen: bool = False) -> dict:
 
 
 
 
 
-    clone, extent, answers = reads["clone"], reads["extent"], {}
+
     if reopen:
-        clone.reloadData()
+        return {}
+    clone, extent, answers = reads["clone"], reads["extent"], {}
     cancel = net.current_cancel_check()
     mode = reads.get("mode", "auto")
     cut = reads.get("cut")
@@ -436,7 +506,7 @@ def prepare_render(args: dict):
 
     target = str(args.get("target") or "canvas").strip().lower()
     if target == "layout":
-        return prepare_layout(args)
+        return prepare_layout(args, _RENDER_BUILD_S)
     if target != "canvas":
         return None
     names = [str(name) for name in args.get("layer_names") or [] if str(name).strip()]
@@ -449,4 +519,4 @@ def prepare_render(args: dict):
         path = _needs_overviews(layer) if layer is not None else None
         if path and _reads_whole_blocks(path):
             wanted[layer.id()] = path
-    return _work_for(wanted, "drawing the map") if wanted else None
+    return _work_for(wanted, "drawing the map", build_s=_RENDER_BUILD_S) if wanted else None

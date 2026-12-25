@@ -24,7 +24,7 @@ from qgis.core import QgsProject, QgsVectorLayer, QgsWkbTypes
 from .context_layers import feature_count, layer_kind, source_kind
 from .crs_ref import crs_ref
 from .logger import log_debug
-from .snapshot_style import _style_digest
+from .snapshot_style import _style_digest, is_heavy_style
 
 MAX_LAYERS = 400
 
@@ -62,7 +62,8 @@ def snapshot() -> dict:
     for layer in layers[:MAX_LAYERS]:
         try:
             node = nodes.get(layer.id())
-            style = _style_digest(layer) if time.perf_counter() < deadline else None
+
+            style = _style_digest(layer) if time.perf_counter() < deadline or is_heavy_style(layer) else None
             out.append({
                 "k": _short(layer.id()),
                 "type": layer_kind(layer),

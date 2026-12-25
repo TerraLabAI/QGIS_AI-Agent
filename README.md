@@ -11,13 +11,13 @@ builds the map. No code, and one click undoes anything it changed.
 
 AI Agent by TerraLab is an AI agent for QGIS. You describe the job in a prompt and it works on your own layers, in the project you already have open, showing each step as it goes.
 
-- **Finds the data**: 89 open data connectors (OpenStreetMap, Copernicus, NASA, USGS, IGN, Overture, Planetary Computer and 82 more) and a catalog of 2,838 ready datasets from 183 countries and from EU-wide and global sources, each with its licence.
-- **Runs the analysis**: 227 tools to load and inspect data, run Processing algorithms and edit geometry.
+- **Finds the data**: 190 open data connectors (OpenStreetMap, Copernicus, NASA, USGS, IGN, Overture, Planetary Computer and 183 more) and a catalog of 550,000+ ready datasets, from national sources in 211 countries and from EU-wide and global ones, each with its licence.
+- **Runs the analysis**: 215 tools to load and inspect data, run Processing algorithms and edit geometry.
 - **Styles and lays out the map**: symbology, labels and print layouts.
 - **You stay in control**: you see every step before it runs, changes wait for your approval, and one click undoes anything it changed.
 - **Fits your habits**: one conversation per project. Attach files, layers, selections or the map view to a message.
 - **Works with** [AI Edit](https://github.com/TerraLabAI/QGIS_AI-Edit) and [AI Segmentation](https://github.com/TerraLabAI/QGIS_AI-Segmentation) when they are installed.
-- **Free tier with no card.** Pro starts with a 7-day free trial. Plans and limits: https://terra-lab.ai/pricing
+- **Free tier with no card.** Plans and limits: https://terra-lab.ai/pricing
 - **Platforms**: QGIS 3.28 to QGIS 4, on Windows, macOS and Linux. 18 languages.
 
 Answers come from an AI model and can be wrong. Review what it changes.
@@ -34,7 +34,7 @@ QGIS MCP connects an AI app outside QGIS to your project through a local server:
 
 ## Install
 
-In QGIS, open *Plugins > Manage and Install Plugins*, search "AI Agent", install. The free tier needs no card, and Pro starts with a 7-day free trial.
+In QGIS, open *Plugins > Manage and Install Plugins*, search "AI Agent", install. The free tier needs no card.
 
 ## Links
 
@@ -53,14 +53,18 @@ License: GPL-2.0-or-later. Made by [TerraLab](https://terra-lab.ai), terra-lab.a
 ## Data & privacy
 
 Every message goes to TerraLab's hosted service at `agent.terra-lab.ai`, in the
-European Union. There is no offline mode and no local model. Answers come from an
-AI model, so read what it proposes: nothing that changes your data or writes a
-file runs without your approval, at the permission level you chose.
+European Union, and to the AI model it calls. On Free and Pro accounts that model
+may run outside the EU. There is no offline mode and no local model. Answers come
+from an AI model, so read what it proposes: nothing that changes your data or
+writes a file runs without your approval, at the permission level you chose.
 
-**What is sent**: your request; a description of the open project (its CRS,
-the canvas extent, and per layer the name, type, CRS, feature count, field names
-and extent); the attachments you add; and what you wrote in the agent's Settings
-fields. Leave those empty and nothing of the kind is sent.
+**What is sent**: your request; a summary of the open project (its file name and
+folder, layer and field names, one sample row of the active layer); what the
+agent's actions return: pages of up to 5,000 rows, with geometries, when a task
+needs them, file paths of the layers they read, and pictures of the map; the
+documents you attach; and what you wrote in the agent's Settings, with the skills
+you switched on. Typing suggestions, on by default, send the text you are typing
+before you press Send.
 
 **Voice dictation**, only when you press the microphone: the recording goes to
 the same service to be turned into text. It is held in memory for that request,
@@ -73,11 +77,12 @@ Privacy & Security > Microphone. The helper runs only while you record, holds no
 code beyond the plugin's own and the Python that ships with your QGIS, and lives
 in `~/Library/Application Support/TerraLab/Dictation`, which you can delete.
 
-**What is not sent**: the contents of your raster and vector files, your project
-file itself, feature geometries and whole attribute tables. Your activation key
+**What is not sent**: your project file and your layer files. Your activation key
 never appears in a tool result: every result, error and traceback passes a
 scrubber that also removes database passwords from layer URIs and API keys from
 URLs.
+
+What is sent, where and for how long: https://terra-lab.ai/security
 
 Usage counting carries no prompt text, layer name, file path or coordinate, and
 switching it off in *Account Settings* stops it on your machine **and** on our

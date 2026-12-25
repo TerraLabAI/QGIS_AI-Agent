@@ -35,9 +35,14 @@ def _shapes() -> tuple:
     raise ServedValueMissing("tool_rules.geoai.grid_shapes")
 
 
-def _num(key: str, default: float) -> float:
+def _num(key: str, default: float | None = None) -> float:
+
     val = _geoai().get(key)
-    return float(val) if isinstance(val, (int, float)) and not isinstance(val, bool) else default
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return float(val)
+    if default is None:
+        raise ServedValueMissing(f"tool_rules.geoai.{key}")
+    return default
 
 
 @dataclass(frozen=True)
@@ -66,8 +71,8 @@ class ImageGrid:
     def sent_size(self) -> tuple:
 
         _ratio, w, h = _nearest_shape(self.width, self.height)
-        align = int(_num("align_px", 8))
-        max_side = int(_num("max_side", 4096))
+        align = int(_num("align_px"))
+        max_side = int(_num("max_side"))
         sent_budget = _num("sent_budget", float(max(w, h)))
         cell_w, cell_h = w // 2 // align, h // 2 // align
         common = math.gcd(cell_w, cell_h) or 1
@@ -91,7 +96,7 @@ class ImageGrid:
             metres = measure.measureLine(QgsPointXY(xmin, mid), QgsPointXY(xmax, mid))
         except Exception:  # noqa: BLE001
             return None
-        return round(metres / self.width, 3) if metres else None
+        return round(metres / self.width, 3) if metres and math.isfinite(metres) else None
 
 
 def _nearest_shape(width: float, height: float) -> tuple:
@@ -101,8 +106,8 @@ def _nearest_shape(width: float, height: float) -> tuple:
 
 def _with_context(box: QgsRectangle, crs) -> QgsRectangle:
 
-    context = _num("context_margin", 0.2)
-    min_frame_m = _num("min_frame_m", 200.0)
+    context = _num("context_margin")
+    min_frame_m = _num("min_frame_m")
     long_side = max(box.width(), box.height())
     side = long_side * (1 + 2 * context)
     measure = QgsDistanceArea()

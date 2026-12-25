@@ -7,35 +7,12 @@
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 from qgis.PyQt.QtCore import QEvent, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import (
-    QBoxLayout,
-    QFrame,
     QGridLayout,
     QLabel,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -44,13 +21,13 @@ from ..shared import tr
 from ..use_cases import match_cases
 from . import common as C
 from . import keys
-from .cards import ExampleRow, ExampleTile
+from .cards import ExampleTile
+from .own_layers import OWN_KEY, fitting
 from .parts import (
-    Breadcrumb,
     EmptyState,
+    LibraryPage,
     PageHeader,
     SectionHead,
-    label,
     search_pill,
     section_title,
 )
@@ -62,160 +39,100 @@ _SEARCH_DEBOUNCE_MS = 120
 
 
 
+_SHELF_TILES = 6
+_MAX_COLUMNS = 3
+_MIN_TILE = 224
 
 
-COLUMNS = 2
-_SHELF_TILES = 4
+class Gallery(QWidget):
 
 
-class Carousel(QWidget):
+    def __init__(self, cases: list, opener, parent, title: str = "", see_all=None, own=None, total: int = 0):
 
 
-    def __init__(self, title: str, cases: list, opener, see_all, parent=None):
         super().__init__(parent)
-        self.tiles: list = []
-        self._width = 0
+        self._tiles: list = []
+        self._shelf = see_all is not None
+        self._columns = 0
         col = QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(C.px(C.SPACE_2))
-        if len(cases) > _SHELF_TILES:
-            head = SectionHead(title, self, tr("See all ({n})").format(n=len(cases)))
+        total = max(total, len(cases))
+        if see_all and total > _MAX_COLUMNS:
+            head = SectionHead(title, self, tr("See all ({n})").format(n=C.ui_locale().toString(total)))
             head.clicked.connect(see_all)
-        else:
-            head = section_title(self, title)
-        col.addWidget(head)
-        holder = QWidget(self)
-        grid = QGridLayout(holder)
-        grid.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
-        grid.setHorizontalSpacing(C.px(C.TILE_GAP))
-        grid.setVerticalSpacing(C.px(12))
-        grid.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        for index, case in enumerate(cases[:_SHELF_TILES]):
-            tile = ExampleTile(case, holder)
+            col.addWidget(head)
+        elif title:
+            col.addWidget(section_title(self, title))
+        self._grid = QGridLayout()
+        self._grid.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
+        self._grid.setHorizontalSpacing(C.px(C.TILE_GAP))
+        self._grid.setVerticalSpacing(C.px(12))
+        self._grid.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        col.addLayout(self._grid)
+        for case in cases[:_SHELF_TILES] if see_all else cases:
+            tile = ExampleTile(case, self, own=(own or {}).get(case.slug))
             tile.clicked.connect(lambda _c=False, c=case: opener(c))
-            grid.addWidget(tile, index // COLUMNS, index % COLUMNS)
-            self.tiles.append(tile)
-        col.addWidget(holder)
+            self._tiles.append(tile)
+
+    @property
+    def tiles(self) -> list:
+
+        return self._tiles[:self._shown()]
+
+    def _shown(self) -> int:
+        if not self._shelf:
+            return len(self._tiles)
+        columns = max(1, self._columns)
+        shown = min(len(self._tiles), max(4, 2 * columns))
+        return shown if shown < columns else shown - shown % columns
 
     def set_width(self, width: int) -> None:
-
-        if width == self._width:
-            return
-        self._width = width
         gap = C.px(C.TILE_GAP)
-        tile_w = max(1, (width - (COLUMNS - 1) * gap) // COLUMNS)
+        columns = max(1, min(_MAX_COLUMNS, (width + gap) // (C.px(_MIN_TILE) + gap)))
+        tile_w = max(1, (width - (columns - 1) * gap) // columns)
+        if columns != self._columns:
+            while self._grid.count():
+                self._grid.takeAt(0)
+            self._columns = columns
+            for index, tile in enumerate(self._tiles):
+                shown = index < self._shown()
+                if shown:
+                    self._grid.addWidget(tile, index // columns, index % columns)
+                tile.setVisible(shown)
         for tile in self.tiles:
             tile.set_tile_width(tile_w)
 
 
-
-
-_FEATURED_SHARE = 0.6
-_FEATURED_SIDE_W = 600
-_FEATURED_LIST = 3
-
-
-class FeaturedShelf(QWidget):
-
-
-    def __init__(self, title: str, cases: list, opener, see_all, parent=None):
-        super().__init__(parent)
-        self.tiles: list = []
-        self._width = 0
-        col = QVBoxLayout(self)
-        col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(C.px(C.SPACE_2))
-        if len(cases) > 1 + _FEATURED_LIST:
-            head = SectionHead(title, self, tr("See all ({n})").format(n=len(cases)))
-            head.clicked.connect(see_all)
-        else:
-            head = section_title(self, title)
-        col.addWidget(head)
-        body = QWidget(self)
-        self._row = QBoxLayout(QBoxLayout.Direction.LeftToRight, body)
-        self._row.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
-        self._row.setSpacing(C.px(C.TILE_GAP))
-        self._lead = ExampleTile(cases[0], body)
-        self._lead.clicked.connect(lambda _c=False, c=cases[0]: opener(c))
-        self._row.addWidget(self._lead, 0, Qt.AlignmentFlag.AlignTop)
-        self.tiles.append(self._lead)
-        self._list = QWidget(body)
-        rows = QVBoxLayout(self._list)
-        rows.setContentsMargins(0, 0, 0, 0)
-        rows.setSpacing(C.px(4))
-        for case in cases[1:1 + _FEATURED_LIST]:
-            item = ExampleRow(case, self._list)
-            item.clicked.connect(lambda _c=False, c=case: opener(c))
-            rows.addWidget(item)
-            self.tiles.append(item)
-        rows.addStretch(1)
-        self._row.addWidget(self._list, 1, Qt.AlignmentFlag.AlignTop)
-        col.addWidget(body)
-
-    def set_width(self, width: int) -> None:
-        if width == self._width:
-            return
-        self._width = width
-        side = width >= C.px(_FEATURED_SIDE_W) and len(self.tiles) > 1
-        self._row.setDirection(QBoxLayout.Direction.LeftToRight if side
-                               else QBoxLayout.Direction.TopToBottom)
-        gap = C.px(C.TILE_GAP)
-        lead = round((width - gap) * _FEATURED_SHARE) if side else width
-        self._lead.set_tile_width(lead)
-        self._list.setFixedWidth(width - gap - lead if side else width)
-
-
-class ExamplesHome(QWidget):
+class ExamplesHome(LibraryPage):
 
 
     case_opened = pyqtSignal(object)
+    try_requested = pyqtSignal(object, object)
     query_changed = pyqtSignal(str)
     ask_requested = pyqtSignal(str)
     group_requested = pyqtSignal(str)
 
-    def __init__(self, cases: list, groups: list, parent=None, looks: dict | None = None):
+    def __init__(self, cases: list, groups: list, parent=None, layers=()):
         super().__init__(parent)
         self._cases = list(cases)
-        self._looks = dict(looks or {})
+        self._layers = list(layers)
         self._groups = list(groups)
         self._group = ""
         self._filter: tuple | None = None
-        self._carousels: list = []
-        self._grid_tiles: list = []
-        self._columns = COLUMNS
+        self._galleries: list[Gallery] = []
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-        self._scroll = QScrollArea(self)
-        self._scroll.setObjectName("libraryScroll")
-        self._scroll.setWidgetResizable(True)
-        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._scroll.setStyleSheet(C.scroll_qss())
-        C.keep_gutter(self._scroll)
-        self._body = QWidget(self._scroll)
-        self._page = QVBoxLayout(self._body)
-        self._page.setSpacing(0)
-        self._crumbs = Breadcrumb(self._body)
         self._crumbs.crumb.connect(lambda _i: self.group_requested.emit(""))
         self._crumbs.hide()
-        self._page.addWidget(self._crumbs)
-        self._search = search_pill(self._body, "librarySearch", tr("Search examples"))
-        self._header = PageHeader(self._body, tr("Examples"), "", self._search)
-        self._page.addWidget(self._header)
-        self._page.addSpacing(C.px(C.SPACE_5))
+        self._search = search_pill(self, "librarySearch", tr("Search examples"))
+        self._header = PageHeader(self, tr("Examples"), "", self._search)
+        self._top.addWidget(self._header)
         self._content = QWidget(self._body)
         self._content_col = QVBoxLayout(self._content)
         self._content_col.setContentsMargins(0, 0, 0, 0)
-
-
         self._content_col.setSpacing(C.px(C.SPACE_3))
         self._page.addWidget(self._content)
         self._page.addStretch(1)
-        self._scroll.setWidget(self._body)
-        outer.addWidget(self._scroll, 1)
-        self._scroll.viewport().installEventFilter(self)
         watch_scroll(self, self._scroll.verticalScrollBar())
 
         self._debounce = QTimer(self)
@@ -237,43 +154,53 @@ class ExamplesHome(QWidget):
     def active_filter(self) -> tuple | None:
         return self._filter
 
-    def set_group(self, key: str) -> None:
+    def set_examples(self, cases: list, groups: list) -> None:
+        self._cases, self._groups = cases, groups
+        self.set_view(self._group, self._filter, self._search.text())
 
-        self._group = str(key or "")
+    def set_view(self, group: str = "", active_filter: tuple | None = None, query: str = "") -> None:
+
+        self._group = group if group and self._cases_of(group) else ""
         self._filter = None
-        if self.query():
-            self._search.blockSignals(True)
-            self._search.clear()
-            self._search.blockSignals(False)
-            self._debounce.stop()
+        if active_filter is not None:
+            title, subset, root = active_filter
+            by_slug = {case.slug: case for case in self._cases}
+            current = [by_slug[c.slug] for c in subset if c.slug in by_slug]
+            if current:
+                self._filter = (title, current, root)
+        if self._search.text() != query:
+            blocked = self._search.blockSignals(True)
+            self._search.setText(query)
+            self._search.blockSignals(blocked)
+        self._debounce.stop()
         self.repaint_tiles()
 
-    def set_filter(self, title: str, cases: list, root: str = "") -> None:
-
-        self._group = ""
-        self._filter = (str(title or ""), list(cases or ()), str(root or ""))
-        if self.query():
-            self._search.blockSignals(True)
-            self._search.clear()
-            self._search.blockSignals(False)
+    def flush_search(self) -> None:
+        if self._debounce.isActive():
             self._debounce.stop()
-        self.repaint_tiles()
+            self.repaint_tiles()
 
     def clear_search(self) -> bool:
         if not self._search.text():
             return False
         self._search.clear()
-        self._debounce.stop()
-        self.repaint_tiles()
+        self.flush_search()
         return True
 
     def tiles(self) -> list:
-        if self._carousels:
-            return [tile for carousel in self._carousels for tile in carousel.tiles]
-        return list(self._grid_tiles)
+        return [tile for gallery in self._galleries for tile in gallery.tiles]
 
     def reveal(self, tile) -> None:
         keys.reveal(tile)
+
+    def _cases_of(self, key: str) -> list:
+        if key == OWN_KEY:
+            return sorted((c for c in self._cases if c.listed and fitting(c, self._layers)),
+                          key=lambda c: c.layer.rank)
+        return [c for c in self._cases if c.group == key and c.listed]
+
+    def _own(self, cases: list) -> dict:
+        return {c.slug: fitting(c, self._layers)[0] for c in cases}
 
     def _label_of(self, key: str) -> str:
         return next((text for k, text in self._groups if k == key), key)
@@ -281,13 +208,7 @@ class ExamplesHome(QWidget):
     def repaint_tiles(self) -> None:
         self._clear()
         query = self.query()
-        if query and self._filter is not None:
-            self._filter = None
-        sub = bool(self._group or self._filter) and not query
-        self._crumbs.setVisible(sub)
-
-
-        self._header.set_hero(not sub)
+        self._crumbs.setVisible(bool(self._group or self._filter) and not query)
         if self._group and not query:
             self._crumbs.set_trail([tr("Examples"), self._label_of(self._group)])
         elif self._filter is not None and not query:
@@ -308,22 +229,24 @@ class ExamplesHome(QWidget):
             self._header.set_text(f_title, count)
             self._grid("", f_cases)
         elif self._group:
-            cases = [c for c in self._cases if c.group == self._group and c.listed]
+            cases = self._cases_of(self._group)
             count = tr("1 example") if len(cases) == 1 else tr("%n examples", "", len(cases))
             self._header.set_text(self._label_of(self._group), count)
-            self._grid("", cases)
+            self._grid("", cases, own=self._own(cases) if self._group == OWN_KEY else None)
         else:
             self._header.set_text(tr("Examples"), self._home_line())
+            above: set = set()
             for key, text in self._groups:
-                cases = [c for c in self._cases if c.group == key and c.listed]
+                cases = self._cases_of(key)
                 if not cases:
                     continue
-                shelf = FeaturedShelf if not self._carousels else Carousel
-                carousel = shelf(text, cases, self.case_opened.emit,
-                                 lambda k=key: self.group_requested.emit(k), self._content)
-                self._content_col.addWidget(carousel)
-                self._carousels.append(carousel)
-            if not self._carousels:
+                own = self._own(cases) if key == OWN_KEY else None
+
+                rest = [c for c in cases if c.slug not in above] or cases
+                self._grid(text, rest, lambda k=key: self.group_requested.emit(k), own, len(cases))
+                if own is not None:
+                    above = {c.slug for c in cases[:_SHELF_TILES]}
+            if not self._galleries:
                 empty = QLabel(tr("No examples match"), self._content)
                 empty.setObjectName("libEmpty")
                 empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -334,8 +257,7 @@ class ExamplesHome(QWidget):
 
     def _no_hit(self, query: str) -> QWidget:
         actions = [(tr("Clear search"), self._clear_and_focus)]
-        first = next((key for key, _ in self._groups
-                      if any(c.group == key and c.listed for c in self._cases)), "")
+        first = next((key for key, _ in self._groups if key != OWN_KEY and self._cases_of(key)), "")
         if first:
             actions.append((tr("Browse {group}").format(group=self._label_of(first)),
                             lambda k=first: self.group_requested.emit(k)))
@@ -348,32 +270,17 @@ class ExamplesHome(QWidget):
         self._search.setFocus()
 
     def _home_line(self) -> str:
-        return tr("Real tasks done from one sentence.")
+        return tr("Pick one: its sentence goes into your chat.")
 
-    def _grid(self, title: str, cases: list) -> None:
-        holder = QWidget(self._content)
-        col = QVBoxLayout(holder)
-        col.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
-        col.setSpacing(C.px(C.SPACE_2))
-        if title:
-            col.addWidget(label(holder, title, C.SECTION_PX, C.T.text, C.MEDIUM))
-        host = QWidget(holder)
-        grid = QGridLayout(host)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(C.px(C.TILE_GAP))
-        grid.setVerticalSpacing(C.px(12))
-        grid.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        for index, case in enumerate(cases):
-            tile = ExampleTile(case, host)
-            tile.clicked.connect(lambda _c=False, c=case: self.case_opened.emit(c))
-            grid.addWidget(tile, index // self._columns, index % self._columns)
-            self._grid_tiles.append(tile)
-        col.addWidget(host)
-        self._content_col.addWidget(holder)
+    def _grid(self, title: str, cases: list, see_all=None, own=None, total: int = 0) -> None:
+        gallery = Gallery(cases, self.case_opened.emit, self._content, title, see_all, own, total)
+        for tile in gallery.findChildren(ExampleTile):
+            tile.try_requested.connect(self.try_requested.emit)
+        self._content_col.addWidget(gallery)
+        self._galleries.append(gallery)
 
     def _clear(self) -> None:
-        self._carousels = []
-        self._grid_tiles = []
+        self._galleries = []
         while self._content_col.count():
             item = self._content_col.takeAt(0)
             widget = item.widget()
@@ -382,27 +289,12 @@ class ExamplesHome(QWidget):
                 widget.setParent(None)
                 widget.deleteLater()
 
-    def column_width(self) -> int:
-        room = self._scroll.viewport().width() - 2 * C.px(C.SPACE_4)
-        return max(C.px(C.TILE_MIN_W), min(room, C.px(C.COLUMN_W)))
-
     def _fit(self) -> None:
-
-        viewport = self._scroll.viewport().width()
-        width = self.column_width()
-        side = max(C.px(C.SPACE_4), (viewport - width) // 2) - C.px(C.EDGE)
-        top = 0 if self._crumbs.isVisibleTo(self) else C.px(C.TOP_BAR_H)
-        self._page.setContentsMargins(side, top, side, C.px(C.SPACE_5))
-        if width == self._built_width:
-            return
-        self._built_width = width
-        for carousel in self._carousels:
-            carousel.set_width(width)
-        if self._grid_tiles:
-            gap = C.px(C.TILE_GAP)
-            tile_w = max(1, (width - (self._columns - 1) * gap) // self._columns)
-            for tile in self._grid_tiles:
-                tile.set_tile_width(tile_w)
+        width = self._fit_column(bool(self._group or self._filter))
+        if width != self._built_width:
+            self._built_width = width
+            for gallery in self._galleries:
+                gallery.set_width(width)
 
     def eventFilter(self, watched, event):  # noqa: N802
         if event.type() == QEvent.Type.Resize and watched is self._scroll.viewport():

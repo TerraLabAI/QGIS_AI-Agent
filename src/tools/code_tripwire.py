@@ -53,7 +53,8 @@ import os
 import sys
 import tempfile
 import threading
-from urllib.parse import unquote
+import weakref
+from urllib.parse import unquote, unquote_plus
 
 from ..core import code_effects as ce
 from ..core import security
@@ -71,8 +72,10 @@ class InQgisOnly(BaseException):
 class NeedsPermission(BaseException):
 
 
-    def __init__(self, cls: str, reason: str, server: bool = False, target: str = ""):
+    def __init__(self, cls: str, reason: str, server: bool = False, target: str = "", layer_edit: bool = False):
         super().__init__(reason)
+
+        self.layer_edit = layer_edit
         self.cls = cls
         self.reason = reason
 
@@ -115,7 +118,7 @@ def install() -> bool:
 
     def hook(event, args, _state=state):
         handler = _state.handler
-        if handler is not None and threading.get_ident() == _state.thread:
+        if handler is not None:
             handler(event, args)
 
     try:
@@ -148,8 +151,32 @@ def _plugin_dirs() -> tuple[str, ...]:
 _PLUGINS_DIRS: list = []
 
 _ACTING_FOR_SNIPPET = frozenset(
-    {"code_guard.py", "code_guard_files.py", "code_guard_io.py", "code_guard_runtime.py", "code_tripwire.py"}
+    {"code_guard_files.py", "code_guard_io.py", "code_guard_runtime.py", "code_library_calls.py", "code_tripwire.py"}
 )
+
+
+_WHOSE: dict = {}
+
+
+def _whose(name: str) -> str:
+
+
+    whose = _WHOSE.get(name)
+    if whose is not None:
+        return whose
+    whose = ""
+    if name in _SNIPPET_FILES:
+        whose = "snippet"
+    elif name.startswith(("<frozen importlib", "<frozen zipimport")):
+        whose = "import"
+    elif not name.startswith("<") and os.path.basename(name) not in _ACTING_FOR_SNIPPET:
+        if not _PLUGINS_DIRS:
+            _PLUGINS_DIRS.append(_plugin_dirs())
+        if os.path.normcase(os.path.abspath(name)).startswith(_PLUGINS_DIRS[0]):
+            whose = "plugin"
+    if (name.startswith("<") or os.path.isabs(name)) and len(_WHOSE) < 4096:
+        _WHOSE[name] = whose
+    return whose
 
 
 def _from_snippet(depth: int = 2) -> bool:
@@ -165,14 +192,11 @@ def _from_snippet(depth: int = 2) -> bool:
     except ValueError:
         return False
     while frame is not None:
-        name = frame.f_code.co_filename
-        if name == "<snippet>":
+        whose = _whose(frame.f_code.co_filename)
+        if whose == "snippet":
             return True
-        if not name.startswith("<") and os.path.basename(name) not in _ACTING_FOR_SNIPPET:
-            if not _PLUGINS_DIRS:
-                _PLUGINS_DIRS.append(_plugin_dirs())
-            if os.path.normcase(os.path.abspath(name)).startswith(_PLUGINS_DIRS[0]):
-                return False
+        if whose == "plugin":
+            return False
         frame = frame.f_back
     return False
 
@@ -194,18 +218,50 @@ def _snippet_origin(depth: int = 2) -> str:
         return ""
     importing = False
     while frame is not None:
-        name = frame.f_code.co_filename
-        if name in _SNIPPET_FILES:
+        whose = _whose(frame.f_code.co_filename)
+        if whose == "snippet":
             return "import" if importing else "snippet"
-        if name.startswith("<frozen importlib") or name.startswith("<frozen zipimport"):
+        if whose == "import":
             importing = True
-        elif not name.startswith("<") and os.path.basename(name) not in _ACTING_FOR_SNIPPET:
-            if not _PLUGINS_DIRS:
-                _PLUGINS_DIRS.append(_plugin_dirs())
-            if os.path.normcase(os.path.abspath(name)).startswith(_PLUGINS_DIRS[0]):
-                return ""
+        elif whose == "plugin":
+            return ""
         frame = frame.f_back
     return ""
+
+
+def _from_plugin(depth: int = 2) -> bool:
+
+    try:
+        frame = sys._getframe(depth)
+    except ValueError:
+        return False
+    while frame is not None:
+        whose = _whose(frame.f_code.co_filename)
+        if whose == "snippet":
+            return False
+        if whose == "plugin":
+            return True
+        frame = frame.f_back
+    return False
+
+
+def _child_thread_origin(depth: int = 2) -> str:
+
+    try:
+        frame = sys._getframe(depth)
+    except ValueError:
+        return "snippet"
+    importing = False
+    while frame is not None:
+        whose = _whose(frame.f_code.co_filename)
+        if whose == "snippet":
+            return "import" if importing else "snippet"
+        if whose == "import":
+            importing = True
+        elif whose == "plugin":
+            return ""
+        frame = frame.f_back
+    return "import" if importing else "snippet"
 
 
 def _software_import(depth: int = 2) -> bool:
@@ -357,6 +413,27 @@ def _data_file(full: str, folder: bool) -> bool:
     return folder or os.path.splitext(full)[1].lower() in _DATA_EXTENSIONS
 
 
+def in_memory(text: str) -> bool:
+
+
+
+    if text == "TEMPORARY_OUTPUT":
+        return True
+    if text.startswith("memory:"):
+        return not any(sep in text for sep in "/\\")
+    if text.startswith("/vsimem/"):
+        return ".." not in text.replace("\\", "/").split("/")
+    return False
+
+
+def written_path(text: str) -> str:
+
+
+
+    head, _, tail = text.partition("|")
+    return text if any(sep in tail for sep in "/\\") else head
+
+
 def file_class(path, creating: bool = True, own=(), folder: bool = False) -> tuple[str, str]:
 
 
@@ -372,9 +449,20 @@ def file_class(path, creating: bool = True, own=(), folder: bool = False) -> tup
         return ce.FW, "writes a file"
     if isinstance(text, bytes):
         text = text.decode("utf-8", "replace")
-    text = str(text).split("|", 1)[0].strip()
-    if not text or text.startswith(("memory:", "TEMPORARY_OUTPUT", "/vsimem/")):
+    raw = str(text).strip()
+    if not raw or in_memory(raw):
         return ce.P, ""
+    head = raw.split("|", 1)[0].strip()
+    if "|" in raw and written_path(raw) == raw:
+
+
+        whole = _path_class(raw, creating, own, folder)
+        before = _path_class(head, creating, own, folder) if head else whole
+        return whole if ce.higher(whole[0], before[0]) == whole[0] else before
+    return _path_class(head, creating, own, folder) if head else (ce.P, "")
+
+
+def _path_class(text: str, creating: bool, own, folder: bool) -> tuple[str, str]:
     full = os.path.abspath(os.path.expanduser(text))
     shown = os.path.basename(full) or full
 
@@ -432,12 +520,14 @@ def own_now() -> frozenset:
 CREATED: list[str] = []
 MAX_CREATED = 200
 
+CREATED_TABLES: list[str] = []
+
 CREATED_KEY = "_created_files"
 
 
 def _note_created(path) -> None:
     try:
-        text = os.fsdecode(path).split("|", 1)[0].strip()
+        text = written_path(os.fsdecode(path).strip()).strip()
     except (TypeError, ValueError):
         return
     if text and len(CREATED) < MAX_CREATED:
@@ -449,7 +539,7 @@ def _note_created(path) -> None:
 def take_created() -> list[str]:
 
     paths, CREATED[:] = list(CREATED), []
-    out: list[str] = []
+    out, CREATED_TABLES[:] = list(CREATED_TABLES), []
     for path in paths:
         try:
             if os.path.exists(path):
@@ -604,14 +694,19 @@ def _bytecode_cache_write(event: str, args) -> bool:
 
 
 class _Arm:
-    def __init__(self, granted: str, own=(), server_ok=False, keep_project=None, keep_file=None) -> None:
+    def __init__(self, granted: str, own=(), server_ok=False, keep_project=None, keep_file=None,
+                 keep_layer=None) -> None:
         self.granted = granted
+
+        self.keep_layer = keep_layer
 
         self.keep_project = keep_project
 
         self.keep_file = keep_file
 
         self.in_qgis_only = ""
+
+        self.first_name: str | None = None
 
         self.project_kept: dict = {}
 
@@ -621,16 +716,62 @@ class _Arm:
         self.trip: BaseException | None = None
         self.patched: list = []
         self.sources: dict = {}
-        self.judging = False
+        self._lock = threading.Lock()
+        self._local = threading.local()
+        self.child_threads: set[int] = set()
         self.rendering: set = set()
         self.closed_tables: list = []
+        self.resampled: set = set()
+        self.last_expression = None
+        self.reading_settings = 0
 
-    def need(self, cls: str, reason: str) -> None:
+    @property
+    def judging(self) -> bool:
+        return bool(getattr(self._local, "judging", False))
+
+    @judging.setter
+    def judging(self, value: bool) -> None:
+        self._local.judging = bool(value)
+
+    def register_child_thread(self, tid: int) -> None:
+        with self._lock:
+            self.child_threads.add(tid)
+
+    def unregister_child_thread(self, tid: int) -> None:
+        with self._lock:
+            self.child_threads.discard(tid)
+
+    def clear_child_threads(self) -> None:
+        with self._lock:
+            self.child_threads.clear()
+
+    def is_child_thread(self, tid: int | None = None) -> bool:
+        if not self.child_threads:
+            return False
+        target = threading.get_ident() if tid is None else tid
+        with self._lock:
+            return target in self.child_threads
+
+    def from_snippet(self, depth: int = 2) -> bool:
+        if self.is_child_thread():
+            return not _from_plugin(depth + 1)
+        return _from_snippet(depth + 1)
+
+    def origin(self, depth: int = 2) -> str:
+        if self.is_child_thread():
+            return _child_thread_origin(depth + 1)
+        return _snippet_origin(depth + 1)
+
+    def _record_trip(self, exc: BaseException) -> None:
+        with self._lock:
+            if self.trip is None:
+                self.trip = exc
+
+    def need(self, cls: str, reason: str, layer_edit: bool = False) -> None:
         if ce.RANK.get(cls, ce.RANK[ce.ASK]) <= ce.RANK.get(self.granted, 0):
             return
-        exc = NeedsPermission(cls, reason)
-        if self.trip is None:
-            self.trip = exc
+        exc = NeedsPermission(cls, reason, layer_edit=layer_edit)
+        self._record_trip(exc)
         raise exc
 
     def need_server(self, reason: str, target: str = "") -> None:
@@ -643,8 +784,7 @@ class _Arm:
         if allowed is True or (target and not isinstance(allowed, bool) and target in allowed):
             return
         exc = NeedsPermission(ce.D, reason, server=True, target=target)
-        if self.trip is None:
-            self.trip = exc
+        self._record_trip(exc)
         raise exc
 
     def no_share(self, path, verb: str) -> None:
@@ -663,7 +803,14 @@ class _Arm:
 
         self.no_share(path, "writes to")
         cls, reason = file_class(path, creating, self.own, folder)
-        if cls == ce.FW and reason.startswith("replaces the file ") and self.undo_keeps(path):
+
+
+        try:
+            text = os.fsdecode(path)
+        except TypeError:
+            text = ""
+        if (cls == ce.FW and reason.startswith("replaces the file ") and text
+                and written_path(text) == text.split("|", 1)[0] and self.undo_keeps(path)):
             cls = ce.FP
         self.need(cls, reason)
         if not folder:
@@ -693,10 +840,24 @@ class _Arm:
         finally:
             self.judging = judging
 
+    def layer_kept(self, path, layer_id: str = "") -> bool:
+
+        if self.keep_layer is None or not path:
+            return False
+        judging, self.judging = self.judging, True
+        try:
+            return bool(self.keep_layer(path, layer_id))
+        except Exception as exc:  # noqa: BLE001
+            from ..core.logger import log_warning
+
+            log_warning(f"code tripwire: layer copy not checked: {exc}")
+            return False
+        finally:
+            self.judging = judging
+
     def refuse(self, reason: str, hint: str = "") -> None:
         exc = Refused(reason, hint)
-        if self.trip is None:
-            self.trip = exc
+        self._record_trip(exc)
         raise exc
 
     def on_event(self, event: str, args) -> None:
@@ -729,21 +890,21 @@ class _Arm:
                 self.judge_read(path, "reads")
                 return
             text = str(path)
-            if not _from_snippet(3):
+            if not self.from_snippet(3):
                 return
             self.judge_file(text)
         elif event in _DELETE_EVENTS:
-            if _from_snippet(3) and event == "os.remove" and args:
+            if self.from_snippet(3) and event == "os.remove" and args:
                 self.need(*delete_class(args[0], self.own))
-            elif _from_snippet(3):
+            elif self.from_snippet(3):
                 self.need(ce.D, f"deletes {os.path.basename(str(args[0])) if args else 'a file'}")
-            if args and _from_snippet(3):
+            if args and self.from_snippet(3):
                 _project_file_gone(self, args[0], "deletes")
         elif event in _COPY_EVENTS:
-            if _from_snippet(3):
+            if self.from_snippet(3):
                 self.judge_file(args[1] if len(args) > 1 else "")
         elif event in _MOVE_EVENTS:
-            if _from_snippet(3):
+            if self.from_snippet(3):
                 shown = os.path.basename(str(args[0])) if args else "a file"
                 self.need(ce.FW, f"moves or changes {shown}")
                 if event in ("os.rename", "shutil.move") and len(args) > 1:
@@ -753,7 +914,7 @@ class _Arm:
 
 
 
-            if _from_snippet(3) and not (event in _MKDIR_EVENTS and _existing_folder(args)):
+            if self.from_snippet(3) and not (event in _MKDIR_EVENTS and _existing_folder(args)):
                 self.judge_file(args[0] if args else "", folder=event in _MKDIR_EVENTS)
         elif event in _LISTING_EVENTS:
             self.judge_read(args[0] if args else ".", "lists")
@@ -764,19 +925,19 @@ class _Arm:
 
             return
         elif kind == "network":
-            if _from_snippet(3):
+            if self.from_snippet(3):
                 self.refuse("reaches the network; code reads layers and local files, and the fetch "
                             "tools (add_data, fetch_osm_data) carry the address card")
         elif kind == "process":
             if _cpu_probe(event, args) and _software_import(3):
                 return
-            if _from_snippet(3):
+            if self.from_snippet(3):
                 self.refuse(f"starts a program or loads native code ({event}), which code may not do")
         elif kind == "setting":
 
 
 
-            if _snippet_origin(3) == "snippet":
+            if self.origin(3) == "snippet":
                 self.refuse("changes a system setting, which code may not do")
 
     def judge_read(self, path, verb: str) -> None:
@@ -785,11 +946,11 @@ class _Arm:
             text = os.fsdecode(path)
         except TypeError:
             return
-        if not text or text.startswith(("<", "memory:")):
+        if not text or text.startswith("<") or in_memory(text):
             return
         full = os.path.abspath(os.path.expanduser(text))
 
-        if _snippet_origin(4) != "snippet":
+        if self.origin(4) != "snippet":
             return
 
 
@@ -807,7 +968,7 @@ class _Arm:
                 continue
 
 
-            owners = [base] if name == "__init__" else _with_overrides(base, name)
+            owners = [base] if name == "__init__" or not isinstance(base, type) else _with_overrides(base, name)
             for owner in owners:
                 self._patch_one(owner, name, judge, static)
 
@@ -815,7 +976,7 @@ class _Arm:
         own = name in owner.__dict__
         raw = owner.__dict__.get(name) if own else None
 
-        original = next((c.__dict__[name] for c in owner.__mro__ if name in c.__dict__), None)
+        original = next((c.__dict__[name] for c in getattr(owner, "__mro__", (owner,)) if name in c.__dict__), None)
         if original is None:
             return
         if static:
@@ -825,10 +986,17 @@ class _Arm:
 
         wrapper.__code__ = wrapper.__code__.replace(co_name=f"{owner.__name__}.{name}")
         try:
-            setattr(owner, name, staticmethod(wrapper) if static else wrapper)
+            setattr(owner, name, staticmethod(wrapper) if static and isinstance(owner, type) else wrapper)
         except (AttributeError, TypeError):
             return
         self.patched.append((owner, name, own, raw))
+
+    def patch_libraries(self) -> None:
+
+        from . import code_library_calls
+
+        done = {(id(owner), name) for owner, name, _own, _raw in self.patched}
+        self.patch([trap for trap in code_library_calls.traps() if (id(trap[0]), trap[1]) not in done])
 
     def unpatch(self) -> None:
         while self.patched:
@@ -865,7 +1033,15 @@ AS_WRITTEN = object()
 def _set_file_name(arm, project, name="", *args, **kwargs):
 
 
+
+
+
     arm.no_share(name, "names a project on")
+    if _open_project(project):
+        if arm.first_name is None:
+            arm.first_name = project.fileName()
+        if name and _path_key(name) not in (_path_key(arm.first_name), _path_key(project.fileName())):
+            _project_file_kept(arm, name)
     if name == "" and not args and not kwargs:
         return (project, None), {}
     return None
@@ -888,7 +1064,7 @@ def _wrap(arm: _Arm, original, judge, static: bool):
         return original.__get__(args[0], type(args[0]))(*args[1:], **kwargs)
 
     def trapped(*args, **kwargs):
-        if _from_snippet(2):
+        if arm.from_snippet(2):
 
             replaced = judge(arm, *args, **kwargs)
             if replaced is not None:
@@ -1028,7 +1204,8 @@ def _server_commit(arm, layer, what: str = "saves the edit to") -> bool:
 
 
 def _commit(arm, layer, *args, **kwargs):
-    for other in _saved_with(layer):
+    others = _saved_with(layer)
+    for other in others:
         _server_commit(arm, other)
     if layer.providerType() == "memory":
         return
@@ -1043,7 +1220,27 @@ def _commit(arm, layer, *args, **kwargs):
 
         arm.need(ce.FP, f"saves the edit to '{_layer_name(layer)}' into {_file_of(layer)}, which it wrote")
         return
-    arm.need(ce.FW, f"saves the edit to '{_layer_name(layer)}' into {_file_of(layer)}")
+    from ..core.snapshot_paths import source_path
+
+    if not others and arm.layer_kept(source_path(layer), layer.id()):
+        return
+    arm.need(ce.FW, f"saves the edit to '{_layer_name(layer)}' into {_file_of(layer)}", layer_edit=True)
+
+
+@contextlib.contextmanager
+def _undo_after_half_a_save(layer, *args, **kwargs):
+
+
+    from qgis.core import QgsProject
+
+    before = layer.dataProvider().fields().names()
+    yield
+    if (layer.isEditable() and QgsProject.instance().mapLayer(layer.id()) is None
+            and layer.dataProvider().fields().names() != before):
+        layer.undoStack().clear()
+
+
+_commit.around = _undo_after_half_a_save
 
 
 def _buffer_commit(arm, buffer, *args, **kwargs):
@@ -1169,6 +1366,12 @@ def _writer_target(index: int, keyword: str):
     return judge
 
 
+def _written_apart(*args, **kwargs):
+    from . import code_vector_write
+
+    return code_vector_write.written_apart(*args, **kwargs)
+
+
 def _exporter(uri_at: int, provider_at: int):
 
     def judge(arm, *args, **kwargs):
@@ -1258,7 +1461,9 @@ def _provider_write(deletes: bool):
             shown = "its source"
         if deletes:
             arm.need(ce.D, f"deletes from {shown}")
-        arm.need(ce.FW, f"writes into {shown}")
+        elif provider.name() == "ogr" and arm.layer_kept(str(provider.dataSourceUri()).split("|", 1)[0]):
+            return
+        arm.need(ce.FW, f"writes into {shown}", layer_edit=not deletes)
     return judge
 
 
@@ -1342,6 +1547,11 @@ def _project_write(arm, project, *args, **kwargs):
             arm.need_server(f"saves the project into a database ({storage.type()})", target=f"project:{_uri_key(path)}")
             return
         path = inside
+    from .layer_files import saves_the_open_project
+
+    if arm.keep_layer is not None and not saves_the_open_project(path):
+
+        arm.need(ce.FW, "saves the project under another name")
     arm.judge_file(path)
 
 
@@ -1439,6 +1649,15 @@ def _project_copied(original, project, *args, **kwargs):
 
 
 
+    if _open_project(project):
+        save = original
+
+        def original(*args, **kwargs):  # noqa: F811
+            from ..core import qgz_hold
+
+            written = save(*args, **kwargs)
+            return not qgz_hold.end(failed=not written) and written
+
     path, current = _written_path(args, kwargs), project.fileName()
     arm = _current()
     done = arm.project_kept.pop(_path_key(path or current), None) if arm is not None else None
@@ -1448,8 +1667,10 @@ def _project_copied(original, project, *args, **kwargs):
         if written:
             done()
         return written
-    if not path or not _open_project(project):
+    if not _open_project(project):
         return AS_WRITTEN
+    if not path:
+        return original(project, *args, **kwargs)
     if not current:
 
 
@@ -1460,7 +1681,7 @@ def _project_copied(original, project, *args, **kwargs):
             put_file_name(project, "")
         return written
     if _path_key(path) == _path_key(current):
-        return AS_WRITTEN
+        return original(project, *args, **kwargs)
     from ..core.snapshot_project import name_kept
 
     with name_kept(project):
@@ -1523,6 +1744,10 @@ def _add_layers(arm, project, value=None, *args, **kwargs):
         reason = _outside_scope(source, provider)
         if reason:
             arm.refuse(f"adds a layer from outside the read scope: {reason}")
+        if type(layer).__name__ == "QgsVectorTileLayer":
+            from ..core import vector_tile_scale
+
+            vector_tile_scale.watch(layer)
 
 
 
@@ -1561,9 +1786,23 @@ def _builds_layer(index: int, provider_at: int = 0, provider_keys: tuple = (), p
             reason = _outside_scope(whole, inner_provider)
             if reason and _file_there(_source_file(whole, inner_provider)):
                 arm.refuse(f"builds a layer on a file outside the read scope: {reason}")
+        for query in _virtual_queries(source):
+            _refuse_expression_text(arm, query)
         _uri_filter(arm, named, source)
         return _with_whole_source(source, index, key, args, kwargs, named)
     return judge
+
+
+@contextlib.contextmanager
+def _sql_layer_alone(*args, **kwargs):
+
+    if "virtual" not in args and "virtual" not in kwargs.values():
+        yield
+        return
+    from ..core.file_opens import building_sql_layer
+
+    with building_sql_layer():
+        yield
 
 
 def _uri_filter(arm, provider, source: str) -> None:
@@ -1601,6 +1840,48 @@ def _tables_closed(judge):
     return closing
 
 
+def _field_leaving(arm, *args, **kwargs):
+    return None
+
+
+@contextlib.contextmanager
+def _fields_in_step(layer, *args, **kwargs):
+
+
+
+    from ..core import memory_fields
+
+    memory_fields.put_in_step(layer)
+    yield
+
+
+_field_leaving.around = _fields_in_step
+
+
+def _zoomed_in_resampler(arm, raster_filter, *args, **kwargs):
+
+    from qgis.PyQt import sip
+
+    arm.resampled.add(sip.unwrapinstance(raster_filter))
+
+
+def _join_added(arm, layer, join=None, *args, **kwargs):
+    from qgis.core import QgsVectorLayerJoinInfo
+
+    from .layer_lookup import cached_where_direct_kills
+
+    join = join if join is not None else kwargs.get("joinInfo")
+    if isinstance(join, QgsVectorLayerJoinInfo):
+        cached_where_direct_kills(join)
+
+
+def _expression_field_added(arm, layer, *args, **kwargs):
+    from .layer_lookup import cache_joins_to
+
+    _expression_text_arg(1, "exp", "expression")(arm, layer, *args, **kwargs)
+    cache_joins_to(layer)
+
+
 def _virtual_sources(source: str) -> list:
 
 
@@ -1616,6 +1897,22 @@ def _virtual_sources(source: str) -> list:
 
         end = rest.find(":", 2 if rest[1:2] == ":" else 0)
         out.append((unquote(rest if end < 0 else rest[:end]), unquote(provider)))
+    return out
+
+
+def _virtual_queries(source: str) -> list[str]:
+
+    query_part = source.partition("?")[2]
+    if not query_part:
+        return []
+    out: list[str] = []
+    for part in query_part.split("&"):
+        key, sep, value = part.partition("=")
+        if sep and key.lower() == "query" and value:
+            out.append(unquote_plus(value))
+            decoded = unquote(value)
+            if decoded != out[-1]:
+                out.append(decoded)
     return out
 
 
@@ -1679,9 +1976,33 @@ def _add_by_uri(provider: str):
 def _layer_read(arm, layer, *args, **kwargs):
 
 
+
     from ..core import layer_order
     from ._layers import SOURCE_GONE_NOTE
 
+    for arg in list(args) + list(kwargs.values()):
+        if isinstance(arg, str):
+            _refuse_expression_text(arm, arg)
+            continue
+        if type(arg) is int:
+            continue
+        if hasattr(arg, "filterExpression"):
+            try:
+                filt = arg.filterExpression()
+            except Exception:  # noqa: BLE001
+                filt = None
+            if filt is not None:
+                _judge_expression_obj(arm, filt)
+        if hasattr(arg, "orderBy"):
+            try:
+                order_by = arg.orderBy() if callable(arg.orderBy) else arg.orderBy
+            except Exception:  # noqa: BLE001
+                order_by = None
+            if order_by is not None:
+                _judge_order_by(arm, order_by)
+        param_filter = getattr(arg, "filter", None)
+        if isinstance(param_filter, str) and param_filter:
+            _refuse_expression_text(arm, param_filter)
     if layer_order.source_gone(layer):
         raise RuntimeError(f"{layer.name()}: {SOURCE_GONE_NOTE}. Nothing was read by this call.")
     try:
@@ -1713,37 +2034,82 @@ def _provider_valid_read(arm, provider, *args, **kwargs):
     _provider_read(arm, provider, *args, **kwargs)
 
 
-def _gdal_read_budget(arm, obj, *args, **kwargs):
+def _gdal_read_size(obj, args, kwargs) -> tuple[int, int, int, int]:
 
     try:
-        win_x = args[2] if len(args) > 2 and args[2] is not None else kwargs.get("win_xsize")
-        win_y = args[3] if len(args) > 3 and args[3] is not None else kwargs.get("win_ysize")
-        buf_x = args[4] if len(args) > 4 and args[4] is not None else kwargs.get("buf_xsize")
-        buf_y = args[5] if len(args) > 5 and args[5] is not None else kwargs.get("buf_ysize")
-        w = int(buf_x or win_x or getattr(obj, "RasterXSize", 0) or getattr(obj, "XSize", 0) or 0)
-        h = int(buf_y or win_y or getattr(obj, "RasterYSize", 0) or getattr(obj, "YSize", 0) or 0)
+        def asked(index, *names):
+            value = args[index] if len(args) > index else None
+            return value if value is not None else next((kwargs[n] for n in names if kwargs.get(n)), None)
+
+
+        at = 4 if len(args) > 4 and isinstance(args[4], int) else 5
+        buf_x, buf_y = asked(at, "buf_xsize"), asked(at + 1, "buf_ysize")
+        if not (buf_x and buf_y):
+            buf_x = buf_y = None
+        w = int(buf_x or asked(2, "win_xsize", "xsize") or getattr(obj, "RasterXSize", 0) or getattr(obj, "XSize", 0))
+        h = int(buf_y or asked(3, "win_ysize", "ysize") or getattr(obj, "RasterYSize", 0) or getattr(obj, "YSize", 0))
         bands = int(getattr(obj, "RasterCount", 1) or 1)
         band_list = kwargs.get("band_list")
         if isinstance(band_list, (list, tuple)) and band_list:
             bands = len(band_list)
-        bytes_per_px = 4
         from osgeo import gdal
         dtype = getattr(obj, "DataType", None)
         if dtype is None and hasattr(obj, "GetRasterBand") and bands > 0:
             b1 = obj.GetRasterBand(1)
             dtype = b1.DataType if b1 is not None else None
-        if dtype is not None:
-            size = gdal.GetDataTypeSize(dtype) // 8
-            if size > 0:
-                bytes_per_px = size
-        est = w * h * bands * bytes_per_px
+        bytes_per_px = (gdal.GetDataTypeSize(dtype) // 8 if dtype is not None else 0) or 4
+        return w * h * bands * bytes_per_px, w, h, bands
     except Exception:  # noqa: BLE001
-        return
-    if est > _MAX_GDAL_READ_BYTES:
+        return 0, 0, 0, 0
+
+
+def _gdal_read_budget(arm, obj, *args, **kwargs):
+
+    size, w, h, bands = _gdal_read_size(obj, args, kwargs)
+    if size > _MAX_GDAL_READ_BYTES:
         raise MemoryError(
-            f"GDAL read of {w}x{h}x{bands} (~{est // (1024 * 1024)} MB) exceeds the "
+            f"GDAL read of {w}x{h}x{bands} (~{size // (1024 * 1024)} MB) exceeds the "
             f"{_MAX_GDAL_READ_BYTES // (1024 * 1024)} MB safety cap. Pass buf_xsize/buf_ysize "
             "or read in windows (xoff, yoff, win_xsize, win_ysize).")
+
+
+
+_GDAL_APART_BYTES = 4 * 1024 * 1024
+
+
+def _gdal_is_small(method: str, obj, args, kwargs) -> bool:
+    if method.startswith("Read"):
+        return _gdal_read_size(obj, args, kwargs)[0] < _GDAL_APART_BYTES
+    if method == "WriteArray":
+        array = args[0] if args else kwargs.get("array", kwargs.get("write_array"))
+        return getattr(array, "nbytes", 0) < _GDAL_APART_BYTES
+    return False
+
+
+def _gdal_apart(method: str, before_callback: int | None):
+
+
+
+    def instead(original, obj, *args, **kwargs):
+        if ("qgis.core" not in sys.modules or len(args) > (before_callback or 0)
+                or _gdal_is_small(method, obj, args, kwargs)):
+            return original(obj, *args, **kwargs)
+        from . import code_gdal
+
+        return code_gdal.apart(original, (obj, *args), kwargs, method, progress=before_callback is not None)
+
+    instead.takes_original = True
+
+    def judge(arm, obj, *args, **kwargs):
+        if method.startswith("Read"):
+            _gdal_read_budget(arm, obj, *args, **kwargs)
+
+    judge.instead = instead
+    return judge
+
+
+
+_GDAL_LONG_CALLS = {"ReadAsArray": 7, "ReadRaster": 7, "WriteArray": 3, "BuildOverviews": 2, "FlushCache": None}
 
 
 def _provider_read(arm, provider, *args, **kwargs):
@@ -1798,6 +2164,15 @@ def _page_drawn_apart(method: str):
     return judge
 
 
+def _svg_drawn_here(*args, **kwargs):
+    from . import code_layout_export
+
+    return code_layout_export.drawn_here(args, kwargs)
+
+
+_page_export.instead = _svg_drawn_here
+
+
 def _written(target) -> None:
 
 
@@ -1805,8 +2180,8 @@ def _written(target) -> None:
 
 
 
-    text = str(target or "").split("|", 1)[0].strip()
-    if not text or text.startswith(("memory:", "TEMPORARY_OUTPUT", "/vsi")) or "://" in text:
+    text = written_path(str(target or "").strip()).strip()
+    if not text or in_memory(text) or text.startswith("/vsi") or "://" in text:
         return
     note_written(os.path.abspath(os.path.expanduser(text)))
 
@@ -1829,6 +2204,51 @@ def _page_removal(arm, layout, *args, **kwargs):
                          "still lists it, and QGIS would crash at the layout's next save, render or export. "
                          "Nothing was removed by this call. A page leaves through "
                          "layout.pageCollection().deletePage(page).")
+
+
+def _leaving_group(layout, *args, **kwargs):
+    from ..core.layout_repair import leaving_its_group
+
+    return leaving_its_group(args[0] if args else kwargs.get("item"))
+
+
+_page_removal.around = _leaving_group
+
+
+def _item_added(arm, layout, *args, **kwargs):
+    pass
+
+
+@contextlib.contextmanager
+def _joining_table(layout, *args, **kwargs):
+
+    from ..core.layout_repair import join_frame
+
+    yield
+    join_frame(args[0] if args else kwargs.get("item"), resize=True)
+
+
+_item_added.around = _joining_table
+
+
+def _layouts_leave(arm, manager, *args, **kwargs):
+    pass
+
+
+def _designer_closed(manager, *args, **kwargs):
+
+
+    from ..core.designer_guard import close_designers
+
+    layout = args[0] if args else kwargs.get("layout")
+    if layout is None:
+        close_designers()
+    elif hasattr(layout, "name"):
+        close_designers(layout.name())
+    return contextlib.nullcontext()
+
+
+_layouts_leave.around = _designer_closed
 
 
 def _refuses(reason: str, hint: str = ""):
@@ -1951,18 +2371,345 @@ _NETWORK = "reaches the network; code reads layers and local files, and the fetc
 _SETTING = "changes a QGIS setting shared by every project, which code may not do"
 
 
-def _traps():
+def _refuse_expression_text(arm: _Arm, text: object) -> None:
+    hits = ce.dangerous_expression_functions(text)
+    if hits:
+        arm.refuse(
+            f"uses a blocked QGIS expression function ({', '.join(hits)})",
+            hint="expression_function_refused",
+        )
 
+
+def _judge_expression_obj(arm: _Arm, expr) -> None:
+    if expr is None:
+        return
+    if isinstance(expr, str):
+        _refuse_expression_text(arm, expr)
+        return
+    text = ""
+    if hasattr(expr, "expression"):
+        with contextlib.suppress(Exception):
+            raw = expr.expression() if callable(expr.expression) else expr.expression
+            if raw is not expr and raw is not None and not isinstance(raw, str) and hasattr(raw, "expression"):
+                _judge_expression_obj(arm, raw)
+                return
+            if isinstance(raw, str):
+                text = raw
+                if (type(expr), text) == arm.last_expression:
+                    return
+    elif hasattr(expr, "expressionString"):
+        with contextlib.suppress(Exception):
+            raw = expr.expressionString()
+            if isinstance(raw, str):
+                text = raw
+    hits = set(ce.dangerous_expression_functions(text))
+    with contextlib.suppress(Exception):
+        referenced = expr.referencedFunctions()
+        if referenced:
+            hits.update(str(fn).lower() for fn in referenced if str(fn).lower() in ce.DANGEROUS_EXPRESSION_FUNCTIONS)
+    if hits:
+        arm.refuse(
+            f"uses a blocked QGIS expression function ({', '.join(sorted(hits))})",
+            hint="expression_function_refused",
+        )
+    if text and type(expr).__module__.startswith("qgis."):
+        arm.last_expression = type(expr), text
+
+
+def _judge_order_by(arm: _Arm, value) -> None:
+    if value is None:
+        return
+    if isinstance(value, str):
+        _refuse_expression_text(arm, value)
+        return
+    if hasattr(value, "expression"):
+        _judge_expression_obj(arm, value)
+        return
+    if hasattr(value, "list") and callable(value.list):
+        try:
+            items = value.list()
+        except Exception:  # noqa: BLE001
+            items = ()
+        for item in items or ():
+            _judge_order_by(arm, item)
+        return
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            _judge_order_by(arm, item)
+
+
+def _expression_init(arm: _Arm, expr, *args, **kwargs):
+
+    if not args and not kwargs:
+        return
+    first = args[0] if args else kwargs.get("expr", kwargs.get("expression"))
+    if first is not None:
+        _judge_expression_obj(arm, first)
+
+
+def _expression_eval(arm: _Arm, expr, *args, **kwargs):
+    _judge_expression_obj(arm, expr)
+
+
+def _judge_expression_node(arm: _Arm, node, expr=None) -> None:
+    hits: set[str] = set()
+    if node is not None:
+        with contextlib.suppress(Exception):
+            refs = node.referencedFunctions()
+            if refs:
+                hits.update(
+                    str(fn).lower() for fn in refs
+                    if str(fn).lower() in ce.DANGEROUS_EXPRESSION_FUNCTIONS
+                )
+        with contextlib.suppress(Exception):
+            dumped = node.dump()
+            if isinstance(dumped, str):
+                hits.update(ce.dangerous_expression_functions(dumped))
+    if hits:
+        arm.refuse(
+            f"uses a blocked QGIS expression function ({', '.join(sorted(hits))})",
+            hint="expression_function_refused",
+        )
+    if expr is not None:
+        _judge_expression_obj(arm, expr)
+
+
+def _expression_node_eval(arm: _Arm, node, *args, **kwargs):
+    expr = args[0] if args else kwargs.get("parent", kwargs.get("expression"))
+    _judge_expression_node(arm, node, expr)
+
+
+def _expression_fn_call(arm: _Arm, fn, *args, **kwargs):
+    names: set[str] = set()
+    try:
+        name = fn.name()
+        if name:
+            names.add(str(name).lower())
+    except Exception:  # noqa: BLE001
+        arm.refuse(
+            "calls an unreadable QGIS expression function directly",
+            hint="expression_function_refused",
+        )
+    with contextlib.suppress(Exception):
+        for alias in fn.aliases() or ():
+            if alias:
+                names.add(str(alias).lower())
+    hits = sorted(names & ce.DANGEROUS_EXPRESSION_FUNCTIONS)
+    if hits:
+        arm.refuse(
+            f"uses a blocked QGIS expression function ({', '.join(hits)})",
+            hint="expression_function_refused",
+        )
+
+
+def _expression_text_arg(index: int, *keywords: str):
+    def judge(arm: _Arm, *args, **kwargs):
+        value = args[index] if len(args) > index else None
+        if value is None:
+            for key in keywords:
+                if key in kwargs:
+                    value = kwargs[key]
+                    break
+        if value is not None:
+            _judge_expression_obj(arm, value)
+    return judge
+
+
+def _order_by_init(arm: _Arm, obj, *args, **kwargs):
+    if not args and not kwargs:
+        return
+    first = args[0] if args else kwargs.get("expression", kwargs.get("clauses"))
+    if first is not None:
+        _judge_order_by(arm, first)
+
+
+def _order_by_arg(index: int, *keywords: str):
+    def judge(arm: _Arm, *args, **kwargs):
+        value = args[index] if len(args) > index else None
+        if value is None:
+            for key in keywords:
+                if key in kwargs:
+                    value = kwargs[key]
+                    break
+        if value is not None:
+            _judge_order_by(arm, value)
+    return judge
+
+
+def _aggregate_calc(arm: _Arm, calc, *args, **kwargs):
+    expr = args[1] if len(args) > 1 else kwargs.get("fieldOrExpression")
+    if expr is not None:
+        _judge_expression_obj(arm, expr)
+    if hasattr(calc, "filter") and callable(calc.filter):
+        try:
+            flt = calc.filter()
+        except Exception:  # noqa: BLE001
+            flt = None
+        if flt:
+            _refuse_expression_text(arm, flt)
+    if hasattr(calc, "orderBy") and callable(calc.orderBy):
+        try:
+            ob = calc.orderBy()
+        except Exception:  # noqa: BLE001
+            ob = None
+        if ob is not None:
+            _judge_order_by(arm, ob)
+
+
+def _aggregate_params(arm: _Arm, calc, *args, **kwargs):
+    params = args[0] if args else kwargs.get("parameters")
+    if params is None:
+        return
+    flt = getattr(params, "filter", None)
+    if isinstance(flt, str) and flt:
+        _refuse_expression_text(arm, flt)
+    ob = getattr(params, "orderBy", None)
+    if ob is not None:
+        _judge_order_by(arm, ob() if callable(ob) else ob)
+
+
+def _request_init(arm: _Arm, req, *args, **kwargs):
+    if args:
+        first = args[0]
+        if isinstance(first, str) or hasattr(first, "expression"):
+            _judge_expression_obj(arm, first)
+    for key in ("expression", "expr"):
+        if key in kwargs:
+            _judge_expression_obj(arm, kwargs[key])
+
+
+def _all_subclasses(cls) -> list:
+    out: list = []
+    if cls is None or not isinstance(cls, type):
+        return out
+    stack = list(cls.__subclasses__())
+    seen = {cls}
+    while stack:
+        sub = stack.pop()
+        if sub in seen:
+            continue
+        seen.add(sub)
+        out.append(sub)
+        stack.extend(sub.__subclasses__())
+    return out
+
+
+def _expression_traps() -> list:
+
+    if "qgis.core" not in sys.modules:
+        return []
     try:
         import qgis.core as core
     except ImportError:
         return []
+    get = lambda name: getattr(core, name, None)  # noqa: E731
+    expr_cls = get("QgsExpression")
+    node_cls = get("QgsExpressionNode")
+    fn_cls = get("QgsExpressionFunction")
+    req_cls = get("QgsFeatureRequest")
+    order_clause_cls = getattr(req_cls, "OrderByClause", None) if req_cls is not None else None
+    order_by_cls = getattr(req_cls, "OrderBy", None) if req_cls is not None else None
+    agg_cls = get("QgsAggregateCalculator")
+    out = [
+        (expr_cls, "__init__", _expression_init, False),
+        (expr_cls, "evaluate", _expression_eval, False),
+        (expr_cls, "prepare", _expression_eval, False),
+        (expr_cls, "setExpression", _expression_text_arg(1, "expression", "expr"), False),
+        (expr_cls, "replaceExpressionText", _expression_text_arg(0, "action", "text"), True),
+        (expr_cls, "checkExpression", _expression_text_arg(0, "text", "expression"), True),
+        (node_cls, "eval", _expression_node_eval, False),
+        (node_cls, "prepare", _expression_node_eval, False),
+        (fn_cls, "func", _expression_fn_call, False),
+        (fn_cls, "run", _expression_fn_call, False),
+        (req_cls, "__init__", _request_init, False),
+        (req_cls, "setFilterExpression", _expression_text_arg(1, "expression"), False),
+        (req_cls, "addOrderBy", _order_by_arg(1, "expression", "clause"), False),
+        (req_cls, "setOrderBy", _order_by_arg(1, "orderBy"), False),
+        (order_clause_cls, "__init__", _order_by_init, False),
+        (order_by_cls, "__init__", _order_by_init, False),
+        (get("QgsVectorLayer"), "selectByExpression", _expression_text_arg(1, "expression"), False),
+        (get("QgsVectorLayer"), "setDisplayExpression",
+         _expression_text_arg(1, "displayExpression", "expression"), False),
+        (get("QgsMapLayer"), "setMapTipTemplate",
+         _expression_text_arg(1, "displayExpression", "mapTipTemplate", "template"), False),
+        (get("QgsLayoutItemLabel"), "setText", _expression_text_arg(1, "text"), False),
+        (get("QgsDefaultValue"), "__init__", _expression_init, False),
+        (get("QgsDefaultValue"), "setExpression", _expression_text_arg(1, "expression"), False),
+        (get("QgsProperty"), "fromExpression", _expression_text_arg(0, "expression"), True),
+        (get("QgsProperty"), "setExpressionString", _expression_text_arg(1, "expr", "expression"), False),
+        (get("QgsVectorLayerUtils"), "getValues", _expression_text_arg(1, "expression"), True),
+        (agg_cls, "calculate", _aggregate_calc, False),
+        (agg_cls, "setFilter", _expression_text_arg(1, "filterExpression"), False),
+        (agg_cls, "setParameters", _aggregate_params, False),
+        (get("QgsVirtualLayerDefinition"), "setQuery", _expression_text_arg(1, "query"), False),
+    ]
+
+    for sub in _all_subclasses(node_cls):
+        if hasattr(sub, "evalNode"):
+            out.append((sub, "evalNode", _expression_node_eval, False))
+    return out
+
+
+def _thread_start(arm: _Arm, thread, *args, **kwargs):
+
+    t_dict = getattr(thread, "__dict__", None)
+    had_own = isinstance(t_dict, dict) and "run" in t_dict
+    prev_own = t_dict.get("run") if had_own else None
+    if had_own and getattr(prev_own, "_terralab_audited", False):
+        return
+    if not had_own and not callable(getattr(type(thread), "run", None)):
+        return
+    arm_ref = weakref.ref(arm)
+    thread_ref = weakref.ref(thread)
+
+    def audited_run(*run_args, **run_kwargs):
+        tid = threading.get_ident()
+        active_arm = arm_ref()
+        if active_arm is not None:
+            active_arm.register_child_thread(tid)
+        target_thread = thread_ref()
+        try:
+            if had_own:
+                return prev_own(*run_args, **run_kwargs)
+            if target_thread is not None:
+                return type(target_thread).run(target_thread, *run_args, **run_kwargs)
+            return None
+        finally:
+            if active_arm is not None:
+                active_arm.unregister_child_thread(tid)
+            if target_thread is not None:
+                try:
+                    if had_own:
+                        target_thread.run = prev_own
+                    elif getattr(target_thread, "__dict__", {}).get("run") is audited_run:
+                        del target_thread.run
+                except (AttributeError, TypeError):
+                    pass
+
+    audited_run._terralab_audited = True
+    try:
+        thread.run = audited_run
+    except (AttributeError, TypeError):
+        pass
+
+
+def _thread_traps() -> list:
+    return [(threading.Thread, "start", _thread_start, False)]
+
+
+def _traps():
+
+    out = _thread_traps()
+    try:
+        import qgis.core as core
+    except ImportError:
+        return out
     try:
         import qgis.gui as gui
     except ImportError:
         gui = None
     get = lambda name: getattr(core, name, None)  # noqa: E731
-    out = [
+    out.extend([
         (get("QgsVectorLayer"), "commitChanges", _commit, False),
         (get("QgsVectorLayerEditBuffer"), "commitChanges", _buffer_commit, False),
         (get("QgsProject"), "commitChanges", _project_commit, False),
@@ -1994,13 +2741,16 @@ def _traps():
         (get("QgsLayoutExporter"), "exportToPdf", _page_drawn_apart("exportToPdf"), False),
         (get("QgsLayoutExporter"), "exportToSvg", _page_export, False),
         (get("QgsLayout"), "removeLayoutItem", _page_removal, False),
+        (get("QgsLayout"), "addLayoutItem", _item_added, False),
+        (get("QgsLayoutManager"), "removeLayout", _layouts_leave, False),
+        (get("QgsLayoutManager"), "clear", _layouts_leave, False),
 
         (get("QgsMapRendererJob"), "waitForFinished", _render_wait, False),
         (get("QgsCoordinateReferenceSystem"), "saveAsUserCrs", _refuses(_SETTING), False),
         (get("QgsExpressionContextUtils"), "setGlobalVariable", _refuses(_SETTING), True),
         (get("QgsExpressionContextUtils"), "setGlobalVariables", _refuses(_SETTING), True),
         (get("QgsExpressionContextUtils"), "removeGlobalVariable", _refuses(_SETTING), True),
-    ]
+    ])
     for name in ("addFeatures", "addFeature", "changeAttributeValues", "changeGeometryValues",
                  "changeFeatures", "addAttributes", "renameAttributes", "createSpatialIndex",
                  "createAttributeIndex"):
@@ -2009,6 +2759,7 @@ def _traps():
         out.append((get("QgsVectorDataProvider"), name, _provider_write(True), False))
     out.extend(_child_write_traps())
     out.extend(_read_traps())
+    out.extend(_expression_traps())
     out.extend(_credential_traps())
     out.extend(_crash_traps())
     if gui is not None:
@@ -2116,13 +2867,46 @@ def _built_without_map(position: int):
 
 
 
+
+
+
+
+
+
+
+
     def judge(arm, item, *args, **kwargs):
-        given = args[position] if len(args) > position else kwargs.get("map")
-        if given is None:
-            raise TypeError(f"{type(item).__name__}() needs the map it belongs to. A map already holds "
-                            "its own: map.grids(), map.overviews(), map.atlasClippingSettings(), "
-                            "map.itemClippingSettings().")
+        if not args and not kwargs and (position or arm.reading_settings):
+            return
+        if position and len(args) <= position and "map" not in kwargs:
+            return
+        if (args[position] if len(args) > position else kwargs.get("map")) is None:
+            raise TypeError(f"The map given to {type(item).__name__}() is None. It is built with the "
+                            "QgsLayoutItemMap it belongs to, and a map already holds its own: map.grids(), "
+                            "map.overviews(), map.atlasClippingSettings(), map.itemClippingSettings().")
     return judge
+
+
+def _settings_read(arm, layout_map, *args, **kwargs):
+    return None
+
+
+@contextlib.contextmanager
+def _reading_settings(*args, **kwargs):
+
+
+    arm = _current()
+    if arm is None:
+        yield
+        return
+    arm.reading_settings += 1
+    try:
+        yield
+    finally:
+        arm.reading_settings -= 1
+
+
+_settings_read.around = _reading_settings
 
 
 def _render_wait(arm, job, *args, **kwargs):
@@ -2136,6 +2920,39 @@ def _render_waited(job, *args, **kwargs):
 
 
 _render_wait.instead = _render_waited
+
+
+def _layout_undone(arm, stack, *args, **kwargs):
+    return None
+
+
+@contextlib.contextmanager
+def _rejoining_frames(*args, **kwargs):
+
+
+    from qgis.core import QgsProject
+
+    from ..core import layout_repair
+
+    yield
+    for layout in QgsProject.instance().layoutManager().printLayouts():
+        layout_repair.join_frames(layout)
+
+
+_layout_undone.around = _rejoining_frames
+
+
+def _ramp_classified(arm, shader, *args, **kwargs):
+    return None
+
+
+def _flat_ramp_classified(shader, *args, **kwargs):
+    from .flat_ramp import classify_flat
+
+    return None if classify_flat(shader) else AS_WRITTEN
+
+
+_ramp_classified.instead = _flat_ramp_classified
 
 
 def _crash_traps() -> list:
@@ -2162,15 +2979,41 @@ def _crash_traps() -> list:
             for name in ("QgsLayoutItemMapAtlasClippingSettings", "QgsLayoutItemMapItemClipPathSettings")]
     out += [(get(name), "__init__", _built_without_map(1), False)
             for name in ("QgsLayoutItemMapGrid", "QgsLayoutItemMapOverview")]
+    out += [(get("QgsLayoutItemMap"), name, _settings_read, False)
+            for name in ("atlasClippingSettings", "itemClippingSettings")]
+
+    for module in ("QtWidgets", "QtGui"):
+        stack = getattr(sys.modules.get(f"qgis.PyQt.{module}"), "QUndoStack", None)
+        if stack is not None:
+            out += [(stack, name, _layout_undone, False) for name in ("undo", "redo", "setIndex")]
+            break
+    out.append((get("QgsColorRampShader"), "classifyColorRamp", _ramp_classified, False))
     if "osgeo.gdal" in sys.modules:
         gdal_mod = sys.modules["osgeo.gdal"]
         for cls_name in ("Band", "Dataset"):
             cls = getattr(gdal_mod, cls_name, None)
             if cls is not None:
-                for meth in ("ReadAsArray", "ReadRaster"):
+                for meth, before_callback in _GDAL_LONG_CALLS.items():
                     if hasattr(cls, meth):
-                        out.append((cls, meth, _gdal_read_budget, False))
-    return out
+                        out.append((cls, meth, _gdal_apart(meth, before_callback), False))
+    from . import code_library_calls
+
+    return out + code_library_calls.traps()
+
+
+def library_wanted(name: str, fromlist) -> None:
+
+    if _CURRENT and "qgis.core" in sys.modules and _state().thread == threading.get_ident():
+        from . import code_library_calls
+
+        if name.split(".")[0] in code_library_calls.LOADED_APART:
+            code_library_calls.load_apart(name, fromlist)
+
+
+def library_imported() -> None:
+
+    if _CURRENT and "qgis.core" in sys.modules and _state().thread == threading.get_ident():
+        _CURRENT[-1].patch_libraries()
 
 
 def _temp_roots_read() -> None:
@@ -2209,11 +3052,14 @@ def guard_child(granted: str = ce.D, own=(), server_ok=False) -> _Arm | None:
         return None
 
     security.validate_read(os.getcwd())
+    if not _PLUGINS_DIRS:
+        _PLUGINS_DIRS.append(_plugin_dirs())
     _software_roots()
     _temp_roots_read()
     arm = _Arm(granted if granted in ce.RANK else ce.D, own, server_ok, _no_copy, _copy_in_qgis)
     state.thread = threading.get_ident()
-    arm.patch(_read_traps() + _child_write_traps() + _credential_traps() + _crash_traps())
+    arm.patch(_thread_traps() + _read_traps() + _child_write_traps() + _expression_traps()
+              + _credential_traps() + _crash_traps())
     state.handler = arm.on_event
     _CURRENT.append(arm)
     return arm
@@ -2232,6 +3078,7 @@ def _child_write_traps() -> list:
     out = [(get("QgsVectorFileWriter"), name, _writer_target(index, "fileName"), True)
            for name, index in (("writeAsVectorFormat", 1), ("writeAsVectorFormatV2", 1),
                                ("writeAsVectorFormatV3", 1), ("create", 0))]
+    out[2][2].instead = _written_apart
     out.append((get("QgsVectorLayerExporter"), "exportLayer", _exporter(1, 2), True))
     out.append((get("QgsVectorLayerExporter"), "__init__", _exporter(1, 2), False))
     out.append((get("QgsProviderRegistry"), "saveStyle", _registry_style("saves a style"), False))
@@ -2247,16 +3094,22 @@ def _child_write_traps() -> list:
         analysis = None
     out.append((getattr(analysis, "QgsRasterCalculator", None), "__init__", _path_arg(2, "outputFile"), False))
 
-    out.append((get("QgsVectorLayer"), "__init__", _builds_layer(1, 3, ("providerLib",), "ogr"), False))
+    built = _builds_layer(1, 3, ("providerLib",), "ogr")
+    built.around = _sql_layer_alone
+    out.append((get("QgsVectorLayer"), "__init__", built, False))
     out.append((get("QgsRasterLayer"), "__init__", _builds_layer(1, 3, ("providerType",), "gdal"), False))
     for cls in ("QgsMeshLayer", "QgsVectorTileLayer", "QgsPointCloudLayer", "QgsTiledSceneLayer"):
         out.append((get(cls), "__init__", _builds_layer(1), False))
     out.append((get("QgsMapLayer"), "setDataSource", _tables_closed(_builds_layer(1, 3, ("provider",))), False))
+    out.append((get("QgsRasterResampleFilter"), "setZoomedInResampler", _zoomed_in_resampler, False))
     out.append((get("QgsMapLayer"), "reload", _tables_closed(lambda arm, *args, **kwargs: None), False))
 
-    for name in ("addAttribute", "deleteAttribute", "deleteAttributes", "renameAttribute", "addExpressionField",
-                 "removeExpressionField", "addJoin", "removeJoin", "updateFields"):
+    for name in ("deleteAttribute", "deleteAttributes"):
+        out.append((get("QgsVectorLayer"), name, _tables_closed(_field_leaving), False))
+    for name in ("addAttribute", "renameAttribute", "removeExpressionField", "removeJoin", "updateFields"):
         out.append((get("QgsVectorLayer"), name, _tables_closed(lambda arm, *args, **kwargs: None), False))
+    out.append((get("QgsVectorLayer"), "addJoin", _tables_closed(_join_added), False))
+    out.append((get("QgsVectorLayer"), "addExpressionField", _tables_closed(_expression_field_added), False))
     out.append((get("QgsProviderRegistry"), "createProvider", _builds_layer(2, 1, ("providerKey",)), False))
     for cls in ("QgsNetworkAccessManager", "QgsBlockingNetworkRequest"):
         for name in ("get", "post", "put", "head", "deleteResource", "sendCustomRequest", "blockingGet",
@@ -2266,16 +3119,41 @@ def _child_write_traps() -> list:
     return out
 
 
+def _judge_nested_expressions(arm: _Arm, value, depth: int = 0) -> None:
+
+    if depth > 16 or value is None:
+        return
+    if isinstance(value, str):
+        _refuse_expression_text(arm, value)
+        return
+    if isinstance(value, dict):
+        for k, v in value.items():
+            _judge_nested_expressions(arm, k, depth + 1)
+            _judge_nested_expressions(arm, v, depth + 1)
+        return
+    if isinstance(value, (list, tuple, set, frozenset)):
+        for item in value:
+            _judge_nested_expressions(arm, item, depth + 1)
+        return
+    if hasattr(value, "expressionString") or hasattr(value, "expression"):
+        _judge_expression_obj(arm, value)
+
+
 def judge_outputs(parameters) -> None:
 
     arm = _current()
     if arm is None or not isinstance(parameters, dict):
         return
     for value in parameters.values():
-        if isinstance(value, str) and ("/" in value or "\\" in value) and os.path.splitext(value.split("|", 1)[0])[1]:
-            if not os.path.exists(value.split("|", 1)[0]):
-                arm.judge_file(value)
-                _written(value)
+        _judge_nested_expressions(arm, value)
+        if not isinstance(value, str):
+            continue
+        if not ("/" in value or "\\" in value):
+            continue
+        target = written_path(value.strip())
+        if os.path.splitext(target)[1] and not os.path.exists(target):
+            arm.judge_file(value)
+            _written(value)
 
 
 def judge_write(path) -> None:
@@ -2300,7 +3178,13 @@ _CURRENT: list = []
 
 
 def _current() -> _Arm | None:
-    return _CURRENT[-1] if _CURRENT and threading.get_ident() == _state().thread else None
+    if not _CURRENT:
+        return None
+    arm = _CURRENT[-1]
+    tid = threading.get_ident()
+    if tid == _state().thread or arm.is_child_thread(tid):
+        return arm
+    return arm if _from_snippet(2) else None
 
 
 class armed:  # noqa: N801
@@ -2311,27 +3195,44 @@ class armed:  # noqa: N801
 
 
 
-    def __init__(self, granted: str, own=(), server_ok=False, keep_project=None, keep_file=None) -> None:
-        self.arm = _Arm(granted, own, server_ok, keep_project, keep_file)
+    def __init__(self, granted: str, own=(), server_ok=False, keep_project=None, keep_file=None,
+                 keep_layer=None) -> None:
+        self.arm = _Arm(granted, own, server_ok, keep_project, keep_file, keep_layer)
         self.modules: set = set()
+        self._prev_handler = None
+        self._prev_thread = 0
 
     def __enter__(self) -> _Arm:
         state = _state()
         install()
+
+
+        if not _PLUGINS_DIRS:
+            _PLUGINS_DIRS.append(_plugin_dirs())
+        _software_roots()
         _temp_roots_read()
         self.modules = set(sys.modules)
+        self._prev_handler = state.handler
+        self._prev_thread = state.thread
         state.thread = threading.get_ident()
-        self.arm.patch()
+        try:
+            self.arm.patch()
+        except Exception:
+            self.arm.unpatch()
+            state.thread = self._prev_thread
+            raise
         state.handler = self.arm.on_event
         _CURRENT.append(self.arm)
         return self.arm
 
     def __exit__(self, *exc) -> bool:
         state = _state()
-        state.handler = None
+        state.handler = self._prev_handler
+        state.thread = self._prev_thread
         if _CURRENT and _CURRENT[-1] is self.arm:
             _CURRENT.pop()
         self.arm.unpatch()
+        self.arm.clear_child_threads()
         _drop_orphans(self.modules)
         for done in self.arm.project_kept.values():
             try:
@@ -2341,6 +3242,16 @@ class armed:  # noqa: N801
 
                 log_warning(f"code tripwire: a project file's copy was not recorded: {exc}")
         self.arm.project_kept.clear()
+        if self.arm.resampled:
+            from .symbology_tools import resampled_early
+
+            try:
+                resampled_early(self.arm.resampled)
+            except Exception as exc:  # noqa: BLE001
+                from ..core.logger import log_warning
+
+                log_warning(f"code tripwire: a raster's resampling was not moved: {exc}")
+            self.arm.resampled.clear()
         if self.arm.closed_tables:
             from ..core.attribute_tables import reopen_tables
 

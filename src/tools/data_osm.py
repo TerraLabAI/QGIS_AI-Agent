@@ -23,6 +23,7 @@ from ..core.data_date import from_range
 from ..core.host_platform import remove_quietly, remove_tree
 from ..core.output_paths import file_stem
 from ..core.policy import create_managed_temp_dir
+from ..core.protocol import ClientErrorCode
 from ..core.tool_registry import ServedValueMissing, coded_fact, tool_error
 from . import volume_guard
 from .data_common import (
@@ -63,6 +64,7 @@ from .data_osm_geometry import (
     _repaired_query,
     _with_drawable_out,
     _with_overpass_settings,
+    family_layer_name,
 )
 from .data_overture import (
     _osm_attribution,
@@ -561,8 +563,18 @@ def _took_the_query(seconds) -> ValueError:
 
 
 
-    return ValueError(f"Overpass took the query and sent no answer within {float(seconds):.0f} s: "
+    return ValueError(f"Overpass {_TOOK_THE_QUERY} within {float(seconds):.0f} s: "
                       "the query is too heavy for its area, the server is up")
+
+
+_TOOK_THE_QUERY = "took the query and sent no answer"
+
+
+def _undelivered_code(errors) -> str:
+
+
+    heavy = bool(errors) and all(_TOOK_THE_QUERY in str(error) for error in errors)
+    return ClientErrorCode.QUERY_TOO_HEAVY if heavy else ClientErrorCode.EXECUTION_FAILED
 
 
 def _overpass_rejection(errors) -> str:
@@ -705,7 +717,7 @@ def _fetch_osm_data(args: dict, check_only: bool = False) -> dict:
     planned = []
     for family in _LIFTED_FAMILIES:
         if family in by_family:
-            shown = f"{layer_name} {family}" if several else layer_name
+            shown = family_layer_name(layer_name, family) if several else layer_name
             uri = _vector_source_from_features(by_family[family], shown, "osm")
             planned.append((family, shown, uri, _worker_layer(uri, shown)))
 
@@ -947,7 +959,8 @@ def _overpass_answer(query: str, box, args: dict, area_km2: float) -> dict:
             turbo_query = urllib.parse.quote(final_query, safe="")
             turbo_url = f"https://overpass-turbo.eu/?Q={turbo_query}&R"
             why = _overpass_why(errors)
-            return tool_error(f"{down_prefix}Overpass API timed out{why}. Fallback overpass_turbo: {turbo_url}")
+            return tool_error(f"{down_prefix}Overpass API timed out{why}. Fallback overpass_turbo: {turbo_url}",
+                              _undelivered_code(errors))
     else:
         try:
             osm_data = parsed_answers.get(endpoint_used)
@@ -1072,13 +1085,12 @@ def _osm_stream_load(query: str, final_query: str, args: dict, area_km2: float, 
             raise _LoadStopped("cancelled")
 
     try:
-        free = net.free_disk_bytes(directory)
+        on_disk = net.room_to_write(directory)
         cap = int(limits.current("MAX_STREAM_BYTES"))
-        if free is not None:
-            cap = min(cap, max(0, free - net.STREAM_KEEP_FREE_BYTES) // _OSM_STREAM_DISK_SHARE)
+        if on_disk is not None:
+            cap = min(cap, max(0, on_disk) // _OSM_STREAM_DISK_SHARE)
         if cap < _OSM_STREAM_MIN_BYTES:
-            return tool_error(f"The disk has {(free or 0) / 1024 ** 3:.1f} GB free, too little to write a load of "
-                              "this size and convert it.", limits.CEILING_CODE, hint="osm_disk_low")
+            return tool_error(net.disk_full_sentence(directory), limits.CEILING_CODE, hint="osm_disk_low")
         fetched = _osm_stream_fetch(final_query, directory, area_km2, args,
                                     started + clock * _OSM_STREAM_DOWNLOAD_SHARE, query_timeout, cap)
         if fetched.get("_error") or fetched.get("empty"):
@@ -1129,7 +1141,7 @@ def _osm_stream_load(query: str, final_query: str, args: dict, area_km2: float, 
             for family in _LIFTED_FAMILIES:
                 if family not in tables:
                     continue
-                shown = f"{layer_name} {family}" if several else layer_name
+                shown = family_layer_name(layer_name, family) if several else layer_name
                 layer = QgsVectorLayer(f"{gpkg}|layername={tables[family]}", shown, "ogr")
                 if not layer.isValid():
                     continue
@@ -1298,7 +1310,7 @@ def _osm_stream_fetch(final_query: str, directory: str, area_km2: float, args: d
 
         return link_failure()
     return tool_error(f"{down_prefix}Overpass could not deliver this load{_overpass_why(errors)}.",
-                      hint="overpass_undelivered")
+                      _undelivered_code(errors), hint="overpass_undelivered")
 
 
 

@@ -36,6 +36,11 @@ def _phrase(value: Any) -> bool:
     return isinstance(value, str) and _PHRASE.fullmatch(value) is not None
 
 
+def _client_header(value: Any) -> bool:
+
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9-]{0,40}Client-(?:Name|Id)", value) is not None
+
+
 def _whole(low: int, high: int):
     return lambda value: isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
@@ -77,6 +82,9 @@ _SCHEMA: dict[str, dict[str, Any]] = {
         "arcgis_services": _list(_phrase), "arcgis_file_ext": _map(_phrase, _word),
         "webmap_services": _map(_word, _phrase), "webmap_ogc": _list(_word),
     },
+
+
+    "hosts": {"client_name_headers": _map(_word, _client_header)},
     "ogc": {
         "crs_preference": _list(_word), "wmts_preferred_crs": _scalar(_word),
         "tile_format_preference": _scalar(_word),

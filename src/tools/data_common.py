@@ -26,8 +26,9 @@ from qgis.core import (
 
 from ..core import accounts, background, limits, net, security_urls, tuning
 from ..core.background import breathe, gc_paused, main_qthread, on_main_thread
+from ..core.host_platform import remove_tree
 from ..core.logger import log_warning
-from ..core.output_paths import file_stem
+from ..core.output_paths import file_stem, free_name
 from ..core.policy import create_managed_temp_dir
 from ..core.tool_registry import ServedValueMissing
 
@@ -58,6 +59,30 @@ _GPKG_FROM_BYTES = 256 * 1024
 _READ_WHOLE = (".geojson", ".json", ".xlsx", ".xls", ".ods")
 
 
+def _check_import_stop() -> None:
+    if net.is_cancelled():
+        raise InterruptedError("The import was stopped.")
+
+
+def translate_gpkg(gdal, destination: str, source, **options) -> None:
+
+
+    _check_import_stop()
+    cancel = net.current_cancel_check()
+
+    def progress(_fraction, _message, _data):
+        return 0 if net.is_cancelled(cancel) else 1
+
+    try:
+        result = gdal.VectorTranslate(destination, source, format="GPKG", callback=progress, **options)
+        if result is None:
+            raise RuntimeError("GDAL returned no output dataset")
+        close_dataset(result)
+        result = None
+    finally:
+        _check_import_stop()
+
+
 def _vector_uri_for(path: str) -> str:
 
 
@@ -74,6 +99,7 @@ def _vector_uri_for(path: str) -> str:
     from .processing_paths import narrow_open_path
 
 
+    _check_import_stop()
     path = narrow_open_path(path)[0]
     if not path.lower().endswith(_READ_WHOLE):
         return path
@@ -88,26 +114,30 @@ def _vector_uri_for(path: str) -> str:
         from ..core import security
 
         name = os.path.splitext(os.path.basename(path))[0]
-        gpkg = os.path.join(os.path.dirname(path), f"{name}.gpkg")
+        gpkg = free_name(os.path.join(os.path.dirname(path), f"{name}.gpkg"))
         if not security.fits_path(gpkg, len("-journal")):
             return path
 
         source = gdal.OpenEx(path, gdal.OF_VECTOR)
-        if source is None:
-            return path
         try:
-            sheets = [source.GetLayer(i) for i in range(source.GetLayerCount())]
-            first = max(sheets, key=lambda sheet: sheet.GetFeatureCount()).GetName() if sheets else None
-            translated = gdal.VectorTranslate(gpkg, source, format="GPKG", layerName=name,
-                                              layers=[first] if first else None)
-            if translated is None:
+            _check_import_stop()
+            if source is None:
                 return path
-            close_dataset(translated)
-            translated = None
+            first, largest = None, None
+            for index in range(source.GetLayerCount()):
+                _check_import_stop()
+                sheet = source.GetLayer(index)
+                count = sheet.GetFeatureCount()
+                if largest is None or count > largest:
+                    largest, first = count, sheet.GetName()
+            translate_gpkg(gdal, gpkg, source, layerName=name, layers=[first] if first else None)
         finally:
             close_dataset(source)
             source = None
+    except InterruptedError:
+        raise
     except Exception as exc:  # noqa: BLE001
+        _check_import_stop()
         log_warning(f"GeoPackage conversion skipped for {os.path.basename(path)}: {exc}")
         return path
     return f"{gpkg}|layername={name}"
@@ -178,27 +208,27 @@ def _json_object(text: str, array_key: str) -> dict:
 _GEOJSON_WRITE_BATCH = 512
 
 
-def _feature_collection_file(features: list, layer_name: str, subdir: str) -> str:
+def _vector_source_from_features(features: list, layer_name: str, subdir: str = "osm") -> str:
 
     tmp_dir = create_managed_temp_dir(subdir)
     safe = file_stem(layer_name, "layer")
     path = os.path.join(tmp_dir, f"{safe}.geojson")
     encode = json.JSONEncoder(separators=(",", ":")).encode
     total = len(features)
-    with open(path, "w", encoding="utf-8") as handle, gc_paused():
-        handle.write('{"type":"FeatureCollection","features":[')
-        for start in range(0, total, _GEOJSON_WRITE_BATCH):
-            if start:
-                handle.write(",")
-            handle.write(encode(features[start:start + _GEOJSON_WRITE_BATCH])[1:-1])
-            breathe(start)
-        handle.write("]}")
-    return path
-
-
-def _vector_source_from_features(features: list, layer_name: str, subdir: str = "osm") -> str:
-
-    return _vector_uri_for(_feature_collection_file(features, layer_name, subdir))
+    try:
+        with open(path, "w", encoding="utf-8") as handle, gc_paused():
+            handle.write('{"type":"FeatureCollection","features":[')
+            for start in range(0, total, _GEOJSON_WRITE_BATCH):
+                _check_import_stop()
+                if start:
+                    handle.write(",")
+                handle.write(encode(features[start:start + _GEOJSON_WRITE_BATCH])[1:-1])
+                breathe(start)
+            handle.write("]}")
+        return _vector_uri_for(path)
+    except (OSError, ValueError, TypeError):
+        remove_tree(tmp_dir)
+        raise
 
 
 

@@ -123,10 +123,6 @@
             <translation>Добавить слой ArcGIS[ {name}]</translation>
         </message>
         <message>
-            <source>Add the Earth Engine dataset[ {name}]</source>
-            <translation>Добавить набор данных Earth Engine[ {name}]</translation>
-        </message>
-        <message>
             <source>Add the WFS layer[ {name}]</source>
             <translation>Добавить слой WFS[ {name}]</translation>
         </message>
@@ -325,10 +321,6 @@
         <message>
             <source>Compute a route</source>
             <translation>Построить маршрут</translation>
-        </message>
-        <message>
-            <source>Compute an index with Earth Engine</source>
-            <translation>Вычислить индекс в Earth Engine</translation>
         </message>
         <message>
             <source>Compute relief images[ of {dem}]</source>
@@ -535,10 +527,6 @@
             <translation>Исправить геометрии в {INPUT}</translation>
         </message>
         <message>
-            <source>Flow lines from {origin_field} to {destination_field} of {table_layer}</source>
-            <translation>Линии потоков от {origin_field} до {destination_field} для {table_layer}</translation>
-        </message>
-        <message>
             <source>Georeference {raster}</source>
             <translation>Привязать {raster}</translation>
         </message>
@@ -573,6 +561,10 @@
         <message>
             <source>Import {layer_name} into PostGIS[ table {table}]</source>
             <translation>Импортировать {layer_name} в PostGIS[ в таблицу {table}]</translation>
+        </message>
+        <message>
+            <source>Replace PostGIS table[ {table}][ in schema {schema}] with {layer_name}</source>
+            <translation>Заменить таблицу PostGIS[ {table}][ в схеме {schema}] слоем {layer_name}</translation>
         </message>
         <message>
             <source>In an empty box</source>
@@ -887,10 +879,6 @@
             <translation>Прочитать дерево слоёв</translation>
         </message>
         <message>
-            <source>Read the map scale</source>
-            <translation>Прочитать масштаб карты</translation>
-        </message>
-        <message>
             <source>Read the map view</source>
             <translation>Прочитать вид карты</translation>
         </message>
@@ -979,10 +967,6 @@
             <translation>Сохранить проверку AI Segmentation</translation>
         </message>
         <message>
-            <source>Save the custom CRS {name}</source>
-            <translation>Сохранить пользовательскую СК {name}</translation>
-        </message>
-        <message>
             <source>Save the layout as a template</source>
             <translation>Сохранить макет как шаблон</translation>
         </message>
@@ -1049,10 +1033,6 @@
         <message>
             <source>Set NoData on {layer_name}</source>
             <translation>Задать NoData для {layer_name}</translation>
-        </message>
-        <message>
-            <source>Set legend image for {layer_name}</source>
-            <translation>Задать изображение легенды для {layer_name}</translation>
         </message>
         <message>
             <source>Set the CRS of {layer_name} to {crs}</source>
@@ -1523,10 +1503,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>истекла</translation>
         </message>
         <message>
-            <source>Flow lines: {}</source>
-            <translation>Линии потоков: {}</translation>
-        </message>
-        <message>
             <source>Voice dictation</source>
             <translation>Голосовой ввод</translation>
         </message>
@@ -1711,8 +1687,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>Это не ссылка на веб-страницу, поэтому она не открыта.</translation>
         </message>
         <message>
-            <source>Real tasks done from one sentence.</source>
-            <translation>Настоящие задачи одной фразой.</translation>
+            <source>Pick one: its sentence goes into your chat.</source>
+            <translation>Выберите пример: его фраза появится в чате.</translation>
         </message>
         <message>
             <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
@@ -1990,6 +1966,67 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Map notes</source>
             <translation>Заметки карты</translation>
         </message>
+        <message>
+            <source>{n} features read</source>
+            <translation>Прочитано объектов: {n}</translation>
+        </message>
+        <message>
+            <source>QGIS stopped responding during a step and was closed. Your saved work is safe.</source>
+            <translation>QGIS перестал отвечать во время шага и был закрыт. Ваша сохранённая работа в безопасности.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may freeze QGIS again: try a smaller area or fewer layers.</source>
+            <translation>Этот шаг не завершился. Записанные файлы остаются на диске; несохранённые и временные слои потеряны. QGIS может снова перестать отвечать: попробуйте меньшую область или меньше слоёв.</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Навыки</translation>
+        </message>
+        <message>
+            <location filename="src/ui/library/parts.py" />
+            <source>Back</source>
+            <translation>Назад</translation>
+        </message>
+        <message>
+            <source>Save as skill</source>
+            <translation>Сохранить как навык</translation>
+        </message>
+        <message>
+            <source>On your layers</source>
+            <translation>На ваших слоях</translation>
+        </message>
+        <message>
+            <source>Run on</source>
+            <translation>Данные для запуска</translation>
+        </message>
+        <message>
+            <source>The example's data</source>
+            <translation>Данные примера</translation>
+        </message>
+        <message>
+            <source>Your project</source>
+            <translation>Ваш проект</translation>
+        </message>
+        <message>
+            <source>First in an empty message</source>
+            <translation>Первым в пустом сообщении</translation>
+        </message>
+        <message>
+            <source>Move to chat</source>
+            <translation>Перенести в чат</translation>
+        </message>
+        <message>
+            <source>Open skills and commands</source>
+            <translation>Открыть навыки и команды</translation>
+        </message>
+        <message>
+            <source>Search chats</source>
+            <translation>Поиск по чатам</translation>
+        </message>
+        <message>
+            <source>This looks like a map task for AI Agent, not a bug report.</source>
+            <translation>Похоже, это картографическая задача для AI Agent, а не сообщение об ошибке.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentContext</name>
@@ -2243,6 +2280,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>{name} is hidden in the Layers panel.</source>
             <translation>Слой {name} скрыт на панели слоёв.</translation>
         </message>
+        <message>
+            <source>QGIS could not load SQLite. Restart QGIS. If the problem persists, repair your QGIS installation.</source>
+            <translation>Не удалось загрузить SQLite в QGIS. Перезапустите QGIS. Если проблема не исчезнет, восстановите установку QGIS.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentStreamFallback</name>
@@ -2251,7 +2292,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>{day} UTC, онлайн-источник перестал отвечать ({error}); теперь слой читает локальную копию {box} (EPSG:4326), взятую из {source}</translation>
         </message>
         <message>
-            <source>{name} could not be read online, and a local copy of the area on view failed too: {reason}</source>
+            <source>{name} could not be read online, and a local copy of the area in view failed too: {reason}</source>
             <translation>{name} не удалось прочитать онлайн, и локальная копия видимой области тоже не удалась: {reason}</translation>
         </message>
         <message>
@@ -2259,7 +2300,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>{name} не удалось прочитать онлайн, и его локальная копия не открылась.</translation>
         </message>
         <message>
-            <source>{name} could not be read online: it now shows a local copy of the area on view.</source>
+            <source>{name} could not be read online: it now shows a local copy of the area in view.</source>
             <translation>{name} не удалось прочитать онлайн: теперь он показывает локальную копию видимой области.</translation>
         </message>
     </context>
@@ -2346,7 +2387,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>Слишком много попыток. Подождите {n} с и повторите.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>Неожиданный ответ сервера. Попробуйте ещё раз.</translation>
         </message>
         <message>
@@ -2632,6 +2673,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Yes</source>
             <translation>Да</translation>
         </message>
+        <message>
+            <source>Copied</source>
+            <translation>Скопировано</translation>
+        </message>
+        <message>
+            <source>Copy answer</source>
+            <translation>Копировать ответ</translation>
+        </message>
     </context>
     <context>
         <name>AgentController</name>
@@ -2828,7 +2877,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>Рабочие слои</translation>
         </message>
         <message>
-            <source>You have used every task of this period.</source>
+            <source>You have used all your tasks for this period.</source>
             <translation>Вы израсходовали все задачи за этот период.</translation>
         </message>
         <message>
@@ -2872,8 +2921,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>временный слой</translation>
         </message>
         <message>
-            <source>{n} more files are in the same case.</source>
-            <translation>Других файлов в таком же состоянии: {n}.</translation>
+            <source>{n} more files have the same problem.</source>
+            <translation>Такая же проблема ещё у файлов: {n}.</translation>
         </message>
         <message>
             <source>Stopped: AI Agent was updated or turned off during this run.</source>
@@ -2908,8 +2957,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>Сообщение не отправлено: нет соединения с TerraLab.</translation>
         </message>
         <message>
-            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
-            <translation>Нет соединения с TerraLab, ничего не отправлено. Переподключение; Повторить отправит сохранённое сообщение, когда связь вернётся.</translation>
+            <source>Not connected to TerraLab, so nothing was sent. Reconnecting; once back, Retry sends your message.</source>
+            <translation>Нет соединения с TerraLab, поэтому ничего не отправлено. Переподключение; когда связь вернётся, Повторить отправит ваше сообщение.</translation>
         </message>
         <message>
             <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
@@ -2974,6 +3023,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Markdown (*.md)</source>
             <translation>Markdown (*.md)</translation>
+        </message>
+        <message>
+            <source>Mode changed. It applies from your next message.</source>
+            <translation>Режим изменён. Он действует со следующего сообщения.</translation>
         </message>
     </context>
     <context>
@@ -3385,6 +3438,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Working</source>
             <translation>Работаю</translation>
         </message>
+        <message>
+            <source>Prompt loaded from project file. Review and press Enter to run.</source>
+            <translation>Промпт загружен из файла проекта. Проверьте и нажмите Enter для запуска.</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3698,10 +3755,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>Слоёв: {n}</translation>
         </message>
         <message>
-            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
-            <translation>Добавьте файлы или слои. Перетащите слой с панели «Слои»; Ctrl+V вставляет картинку.</translation>
-        </message>
-        <message>
             <source>Attachments too large for one message. Remove {name} or another.</source>
             <translation>Вложения слишком велики для одного сообщения. Уберите {name} или другое.</translation>
         </message>
@@ -3741,6 +3794,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Stop dictation and send</source>
             <translation>Остановить диктовку и отправить</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; {keys} pastes a picture.</source>
+            <translation>Добавьте файлы или слои. Перетащите слой с панели «Слои»; {keys} вставляет картинку.</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -3765,8 +3822,16 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>Инструменты</translation>
         </message>
         <message>
-            <source>Type to search layers, tools, data sources and plugins</source>
-            <translation>Введите, чтобы найти слои, инструменты, источники данных и плагины</translation>
+            <source>Type to find more</source>
+            <translation>Введите текст, чтобы найти больше</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Навыки</translation>
+        </message>
+        <message>
+            <source>Commands</source>
+            <translation>Команды</translation>
         </message>
     </context>
     <context>
@@ -3860,10 +3925,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>Доступ</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>Нажмите на набор данных, чтобы загрузить его в чате</translation>
-        </message>
-        <message>
             <source>Datasets ({shown} of {total})</source>
             <translation>Наборы данных ({shown} из {total})</translation>
         </message>
@@ -3918,6 +3979,106 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>{n} datasets</source>
             <translation>Наборов данных: {n}</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Agriculture</source>
+            <translation>Сельское хозяйство</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Basemaps</source>
+            <translation>Базовые карты</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Boundaries</source>
+            <translation>Границы</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Buildings</source>
+            <translation>Здания</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Cadastre &amp; planning</source>
+            <translation>Кадастр и планировка</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Climate &amp; weather</source>
+            <translation>Климат и погода</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Economy</source>
+            <translation>Экономика</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Elevation</source>
+            <translation>Высота</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Energy &amp; utilities</source>
+            <translation>Энергетика и инженерные сети</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Geology &amp; soil</source>
+            <translation>Геология и почвы</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Hazards</source>
+            <translation>Опасности</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Health</source>
+            <translation>Здравоохранение</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Imagery</source>
+            <translation>Снимки</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Land cover</source>
+            <translation>Земной покров</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Nature</source>
+            <translation>Природа</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Other</source>
+            <translation>Прочее</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Places &amp; addresses</source>
+            <translation>Места и адреса</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Population</source>
+            <translation>Население</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Transport</source>
+            <translation>Транспорт</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Water</source>
+            <translation>Водные объекты</translation>
         </message>
     </context>
     <context>
@@ -4003,10 +4164,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>По странам</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>Нажмите на набор данных, чтобы загрузить его в чате</translation>
-        </message>
-        <message>
             <source>Elevation &amp; terrain</source>
             <translation>Высоты и рельеф</translation>
         </message>
@@ -4027,10 +4184,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>Подходящих источников нет. AI Agent всё равно может найти данные.</translation>
         </message>
         <message>
-            <source>Nothing to connect or configure. Just ask for what you need in chat.</source>
-            <translation>Ничего подключать и настраивать не нужно. Просто напишите в чате, что вам нужно.</translation>
-        </message>
-        <message>
             <source>Open catalogs</source>
             <translation>Открытые каталоги</translation>
         </message>
@@ -4043,20 +4196,24 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>Спутники и снимки</translation>
         </message>
         <message>
-            <source>Search {n} datasets, sources or a country</source>
-            <translation>Поиск среди {n} наборов данных, источников или стран</translation>
-        </message>
-        <message>
-            <source>See all (%n)</source>
-            <translation>Показать все (%n)</translation>
-        </message>
-        <message>
             <source>Worldwide</source>
             <translation>Весь мир</translation>
         </message>
         <message>
             <source>{n} datasets</source>
             <translation>Наборов данных: {n}</translation>
+        </message>
+        <message>
+            <source>Publishers</source>
+            <translation>Издатели</translation>
+        </message>
+        <message>
+            <source>Show more</source>
+            <translation>Показать ещё</translation>
+        </message>
+        <message>
+            <source>{publishers} publishers, {datasets} datasets</source>
+            <translation>Издателей: {publishers}, наборов данных: {datasets}</translation>
         </message>
     </context>
     <context>
@@ -4554,6 +4711,10 @@ Click to show it in the Layers panel.</source>
             <translation>Инструмент AI Agent</translation>
         </message>
         <message>
+            <source>Skill</source>
+            <translation>Навык</translation>
+        </message>
+        <message>
             <source>QGIS plugin</source>
             <translation>Плагин QGIS</translation>
         </message>
@@ -4582,13 +4743,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Videos, guides and the other TerraLab plugins. Links open in your browser.</source>
             <translation>Видео, руководства и другие плагины TerraLab. Ссылки открываются в браузере.</translation>
-        </message>
-    </context>
-    <context>
-        <name>LibraryRail</name>
-        <message>
-            <source>Home</source>
-            <translation>Главная</translation>
         </message>
     </context>
     <context>
@@ -4694,7 +4848,7 @@ Click to show it in the Layers panel.</source>
             <translation>Вход неожиданно не удался. Нажмите «Войти», чтобы повторить.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>Неожиданный ответ сервера. Попробуйте ещё раз.</translation>
         </message>
         <message>
@@ -5071,6 +5225,26 @@ Click to show it in the Layers panel.</source>
             <source>{n} s</source>
             <translation>{n} с</translation>
         </message>
+        <message>
+            <source>Allow: later steps of this kind in this answer will not ask.</source>
+            <translation>Разрешить: следующие шаги такого рода в этом ответе выполнятся без вопросов.</translation>
+        </message>
+        <message>
+            <source>For this chat</source>
+            <translation>Для этого чата</translation>
+        </message>
+        <message>
+            <source>For this chat: later scripts that save files or layer edits will not ask. Deleting still asks.</source>
+            <translation>Для этого чата: следующие скрипты, сохраняющие файлы или правки слоёв, выполнятся без вопросов. Об удалении всё равно спросим.</translation>
+        </message>
+        <message>
+            <source>For this chat: later steps of this kind will not ask. Deleting still asks.</source>
+            <translation>Для этого чата: следующие шаги такого рода выполнятся без вопросов. Об удалении всё равно спросим.</translation>
+        </message>
+        <message>
+            <source>Undo cannot bring back the file this replaces</source>
+            <translation>Кнопка «Отменить» не вернёт заменяемый файл</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5081,10 +5255,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Ask first</source>
             <translation>Сначала спрашивать</translation>
-        </message>
-        <message>
-            <source>Asks before deleting, overwriting, installing or reaching an unknown site.</source>
-            <translation>Спрашивает перед удалением, перезаписью, установкой или обращением к неизвестному сайту.</translation>
         </message>
         <message>
             <source>Asks your permission for every change.</source>
@@ -5131,10 +5301,6 @@ Click to show it in the Layers panel.</source>
             <translation>Что AI Agent может делать без вопросов</translation>
         </message>
         <message>
-            <source>Works on its own. Asks only about credits, installs, other plugins and unknown sites.</source>
-            <translation>Работает самостоятельно. Спрашивает только о кредитах, установках, других плагинах и неизвестных сайтах.</translation>
-        </message>
-        <message>
             <source>{mode}: what AI Agent may do without asking</source>
             <translation>{mode}: что AI Agent может делать без вопросов</translation>
         </message>
@@ -5151,14 +5317,6 @@ Click to show it in the Layers panel.</source>
             <translation>Спрашивает только перед рискованными изменениями.</translation>
         </message>
         <message>
-            <source>It brings your project back. Files on disk are not covered.</source>
-            <translation>Он вернёт ваш проект. Файлы на диске не затрагиваются.</translation>
-        </message>
-        <message>
-            <source>Spending credits or reaching an unknown site.</source>
-            <translation>Трата кредитов или обращение к неизвестному сайту.</translation>
-        </message>
-        <message>
             <source>Still asks for what matters</source>
             <translation>Всё равно спрашивает о важном</translation>
         </message>
@@ -5171,12 +5329,40 @@ Click to show it in the Layers panel.</source>
             <translation>Работает сам</translation>
         </message>
         <message>
-            <source>Works on its own and rarely asks.</source>
-            <translation>Работает сам и редко спрашивает.</translation>
+            <source>Asks before deleting, unbacked overwrites, outside folders, remote edits, installs or unknown sites.</source>
+            <translation>Спрашивает перед удалением, перезаписью без копии, доступом к внешним папкам, удалёнными правками, установками и неизвестными сайтами.</translation>
         </message>
         <message>
-            <source>Every step runs without asking, even deleting a layer or running code.</source>
-            <translation>Каждый шаг выполняется без вопросов, даже удаление слоя или запуск кода.</translation>
+            <source>Credits, installs, other plugins, unknown sites, folders outside your project, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>Кредиты, установки, другие плагины, неизвестные сайты, папки вне проекта, правки удалённых баз данных, сохранения проекта без копии и проверки кода по требованию организации.</translation>
+        </message>
+        <message>
+            <source>Inspects layers and answers questions without changing your project or files.</source>
+            <translation>Изучает слои и отвечает на вопросы, не меняя проект и файлы.</translation>
+        </message>
+        <message>
+            <source>It brings your project and backed-up local files back. Large files, network shares and remote databases are not covered.</source>
+            <translation>Возвращает проект и локальные файлы с резервными копиями. Крупные файлы, сетевые папки и удалённые базы данных не охвачены.</translation>
+        </message>
+        <message>
+            <source>Project edits, deletes and allowed local writes run without asking.</source>
+            <translation>Правки и удаления в проекте и разрешённая локальная запись выполняются без вопросов.</translation>
+        </message>
+        <message>
+            <source>Read-only</source>
+            <translation>Только чтение</translation>
+        </message>
+        <message>
+            <source>Reads and answers only; changes nothing.</source>
+            <translation>Только читает и отвечает, ничего не меняет.</translation>
+        </message>
+        <message>
+            <source>Works on its own and asks only on hard limits.</source>
+            <translation>Работает самостоятельно и спрашивает только на жёстких ограничениях.</translation>
+        </message>
+        <message>
+            <source>Works on its own. Still asks about credits, installs, other plugins, unknown sites, outside folders, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>Работает самостоятельно. Всё равно спрашивает о кредитах, установках, других плагинах, неизвестных сайтах, внешних папках, правках удалённых баз данных, сохранениях проекта без копии и проверках кода по требованию организации.</translation>
         </message>
     </context>
     <context>
@@ -5446,26 +5632,6 @@ Click to show it in the Layers panel.</source>
             <translation>AI Agent для вашей команды</translation>
         </message>
         <message>
-            <source>How many people work at your company?</source>
-            <translation>Сколько человек работает в вашей компании?</translation>
-        </message>
-        <message>
-            <source>1 to 10</source>
-            <translation>От 1 до 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>От 11 до 50</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>От 51 до 250</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>Какой тип организации?</translation>
         </message>
@@ -5490,44 +5656,8 @@ Click to show it in the Layers panel.</source>
             <translation>Назад</translation>
         </message>
         <message>
-            <source>Your company</source>
-            <translation>Ваша компания</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>Рабочая почта (необязательно)</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Отправить</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>Введите название вашей компании.</translation>
-        </message>
-        <message>
-            <source>This email address is not valid.</source>
-            <translation>Этот адрес почты недействителен.</translation>
-        </message>
-        <message>
-            <source>Request sent</source>
-            <translation>Запрос отправлен</translation>
-        </message>
-        <message>
-            <source>We reply within one working day.</source>
-            <translation>Мы отвечаем в течение одного рабочего дня.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>Бесплатная демонстрация или обучение команды, 20 минут</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>С Grégoire Bruneau, для всех заинтересованных в вашей компании</translation>
-        </message>
-        <message>
-            <source>Book a time</source>
-            <translation>Выбрать время</translation>
         </message>
         <message>
             <source>Opens in your browser</source>
@@ -6112,10 +6242,6 @@ Click to show it in the Layers panel.</source>
             <translation>Не удалось загрузить данные об использовании</translation>
         </message>
         <message>
-            <source>Every task, day by day, on terra-lab.ai</source>
-            <translation>Все задачи по дням на terra-lab.ai</translation>
-        </message>
-        <message>
             <source>Everything else here works without an account.</source>
             <translation>Всё остальное здесь работает без аккаунта.</translation>
         </message>
@@ -6246,10 +6372,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Try another card</source>
             <translation>Другая карта</translation>
-        </message>
-        <message>
-            <source>Update card</source>
-            <translation>Обновить карту</translation>
         </message>
         <message>
             <source>You're out of tasks this month</source>
@@ -6514,6 +6636,14 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Reset settings?</source>
             <translation>Сбросить настройки?</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Навыки</translation>
+        </message>
+        <message>
+            <source>Write a skill for </source>
+            <translation>Напишите навык для </translation>
         </message>
     </context>
     <context>
@@ -6839,10 +6969,6 @@ Click to show it in the Layers panel.</source>
             <translation>его изменения в вашем проекте нельзя показать до запуска</translation>
         </message>
         <message>
-            <source>ran with unsaved edits open on {layers}, so nothing was put back</source>
-            <translation>выполнено при несохранённых правках в {layers}, поэтому ничего не возвращено</translation>
-        </message>
-        <message>
             <source>running in the background (task {id})</source>
             <translation>выполняется в фоне (задача {id})</translation>
         </message>
@@ -6879,10 +7005,6 @@ Click to show it in the Layers panel.</source>
             <translation>Вход выполнен</translation>
         </message>
         <message>
-            <source>could not be put back, so what it changed is still in the project</source>
-            <translation>не удалось вернуть обратно, поэтому внесённые им изменения всё ещё остаются в проекте</translation>
-        </message>
-        <message>
             <source>Stopped after this step had finished: its changes are in the project.</source>
             <translation>Остановлено после завершения этого шага: его изменения уже в проекте.</translation>
         </message>
@@ -6913,6 +7035,10 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>saves the edit to '{layer}' on its server ({provider})</source>
             <translation>сохраняет правку в '{layer}' на своём сервере ({provider})</translation>
+        </message>
+        <message>
+            <source>{name}: the download that was still running did not finish; nothing was added.</source>
+            <translation>{name}: загрузка, которая ещё шла, не завершилась; ничего не добавлено.</translation>
         </message>
     </context>
     <context>
@@ -6996,10 +7122,6 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>Помещает этот запрос в поле чата, его можно сразу править.</translation>
-        </message>
-        <message>
-            <source>Click to load this dataset with AI Agent.</source>
-            <translation>Нажмите, чтобы загрузить этот набор данных через AI Agent.</translation>
         </message>
     </context>
     <context>
@@ -7277,6 +7399,18 @@ Click to show it in the Layers panel.</source>
             <translation>Положения подписей не сохранены</translation>
         </message>
         <message>
+            <source>Project not saved</source>
+            <translation>Проект не сохранён</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the whole file: the disk may be full. The file you saved before is back. Free some space, then save again.</source>
+            <translation>QGIS не смог записать файл целиком: возможно, диск заполнен. Ранее сохранённый файл возвращён на место. Освободите место и сохраните снова.</translation>
+        </message>
+        <message>
+            <source>The project's file is damaged or gone. What is left of the last save is in {folder}</source>
+            <translation>Файл проекта повреждён или исчез. То, что осталось от последнего сохранения, находится в {folder}</translation>
+        </message>
+        <message>
             <source>AI Agent is still saving layers</source>
             <translation>AI Agent ещё сохраняет слои</translation>
         </message>
@@ -7295,6 +7429,10 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
             <translation>{n} временных слоёв ({names}) нет на диске: они пропадут при закрытии проекта.</translation>
+        </message>
+        <message>
+            <source>Finish editing the layers you want to keep, then try again.</source>
+            <translation>Завершите редактирование слоёв, которые хотите сохранить, и повторите попытку.</translation>
         </message>
     </context>
     <context>
@@ -8007,136 +8145,32 @@ Click to show it in the Layers panel.</source>
     <context>
         <name>EarthEngineConnect</name>
         <message>
-            <source>A non-commercial Earth Engine project is not for commercial work.</source>
-            <translation>Некоммерческий проект Earth Engine не подходит для коммерческой работы.</translation>
-        </message>
-        <message>
             <source>Cancel</source>
             <translation>Отмена</translation>
-        </message>
-        <message>
-            <source>Change project</source>
-            <translation>Сменить проект</translation>
-        </message>
-        <message>
-            <source>Choose project</source>
-            <translation>Выбрать проект</translation>
-        </message>
-        <message>
-            <source>Choose your Earth Engine project</source>
-            <translation>Выберите свой проект Earth Engine</translation>
         </message>
         <message>
             <source>Connect</source>
             <translation>Подключить</translation>
         </message>
         <message>
-            <source>Connect Earth Engine</source>
-            <translation>Подключить Earth Engine</translation>
-        </message>
-        <message>
             <source>Connected</source>
             <translation>Подключено</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused your project {project}.</source>
-            <translation>Earth Engine отклонил ваш проект {project}.</translation>
-        </message>
-        <message>
-            <source>Earth Engine runs on one of your Google Cloud projects.</source>
-            <translation>Earth Engine работает на одном из ваших проектов Google Cloud.</translation>
-        </message>
-        <message>
-            <source>Finish signing in to Google in your browser.</source>
-            <translation>Завершите вход в Google в браузере.</translation>
-        </message>
-        <message>
-            <source>Google refused the sign-in ({error}).</source>
-            <translation>Google отклонил вход ({error}).</translation>
-        </message>
-        <message>
-            <source>Google refused your saved sign-in.</source>
-            <translation>Google отклонил ваш сохранённый вход.</translation>
         </message>
         <message>
             <source>Install</source>
             <translation>Установить</translation>
         </message>
         <message>
-            <source>Installing earthengine-api...</source>
-            <translation>Установка earthengine-api...</translation>
-        </message>
-        <message>
-            <source>Open the sign-in page again</source>
-            <translation>Открыть страницу входа снова</translation>
-        </message>
-        <message>
-            <source>Project refused</source>
-            <translation>Проект отклонён</translation>
-        </message>
-        <message>
-            <source>Register a project</source>
-            <translation>Зарегистрировать проект</translation>
-        </message>
-        <message>
             <source>Sign in again</source>
             <translation>Войти снова</translation>
-        </message>
-        <message>
-            <source>Sign in with Google</source>
-            <translation>Войти через Google</translation>
-        </message>
-        <message>
-            <source>Sign in with Google and pick your own Cloud project.</source>
-            <translation>Войдите через Google и выберите свой проект Cloud.</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish ({error}).</source>
-            <translation>Вход не завершён ({error}).</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish within 5 minutes.</source>
-            <translation>Вход не завершён за 5 минут.</translation>
         </message>
         <message>
             <source>Sign-in expired</source>
             <translation>Срок действия входа истёк</translation>
         </message>
         <message>
-            <source>The Earth Engine API is off in your project {project}.</source>
-            <translation>API Earth Engine отключён в вашем проекте {project}.</translation>
-        </message>
-        <message>
             <source>Try again</source>
             <translation>Повторить</translation>
-        </message>
-        <message>
-            <source>Turn on the Earth Engine API</source>
-            <translation>Включить API Earth Engine</translation>
-        </message>
-        <message>
-            <source>Use this project</source>
-            <translation>Использовать этот проект</translation>
-        </message>
-        <message>
-            <source>Your Earth Engine sign-in expired.</source>
-            <translation>Срок действия вашего входа в Earth Engine истёк.</translation>
-        </message>
-        <message>
-            <source>Your project {project} is not registered for Earth Engine.</source>
-            <translation>Ваш проект {project} не зарегистрирован для Earth Engine.</translation>
-        </message>
-        <message>
-            <source>earthengine-api did not install: {error}</source>
-            <translation>earthengine-api не установился: {error}</translation>
-        </message>
-        <message>
-            <source>Cloud project ID</source>
-            <translation>ID проекта Cloud</translation>
-        </message>
-        <message>
-            <source>Open the Cloud console</source>
-            <translation>Открыть Cloud console</translation>
         </message>
         <message>
             <source>You're signed in</source>
@@ -8147,10 +8181,6 @@ Click to show it in the Layers panel.</source>
             <translation>Можно закрыть эту вкладку и вернуться в QGIS.</translation>
         </message>
         <message>
-            <source>In QGIS, pick the Cloud project Earth Engine runs on.</source>
-            <translation>В QGIS выберите проект Cloud, в котором работает Earth Engine.</translation>
-        </message>
-        <message>
             <source>Sign-in didn't finish</source>
             <translation>Вход не завершён</translation>
         </message>
@@ -8159,44 +8189,8 @@ Click to show it in the Layers panel.</source>
             <translation>Закройте эту вкладку и повторите попытку из QGIS.</translation>
         </message>
         <message>
-            <source>Checking {project} with Earth Engine...</source>
-            <translation>Проверяем {project} в Earth Engine...</translation>
-        </message>
-        <message>
-            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
-            <translation>Earth Engine нужен earthengine-api от Google. Он ставится примерно за минуту, затем вы входите через Google.</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
-            <translation>Earth Engine отклонил {project} ({error}). Проверьте ID и свою роль.</translation>
-        </message>
-        <message>
-            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
-            <translation>Earth Engine недоступен ({error}). Проверьте соединение или прокси QGIS (Настройки &gt; Параметры &gt; Сеть).</translation>
-        </message>
-        <message>
-            <source>Next to the project name at the top of console.cloud.google.com.</source>
-            <translation>Рядом с названием проекта вверху console.cloud.google.com.</translation>
-        </message>
-        <message>
-            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
-            <translation>Не сохранено: хранилище QGIS осталось заблокированным. Подключитесь снова и задайте мастер-пароль.</translation>
-        </message>
-        <message>
             <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
             <translation>QGIS просит мастер-пароль. Он блокирует все сохранённые входы и не восстанавливается: храните его надёжно.</translation>
-        </message>
-        <message>
-            <source>The Google Cloud project ID Earth Engine runs on.</source>
-            <translation>ID проекта Google Cloud, на котором работает Earth Engine.</translation>
-        </message>
-        <message>
-            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
-            <translation>Ваш вход в Google остаётся зашифрованным в QGIS. Никогда не отправляется в TerraLab или ИИ-агенту.</translation>
-        </message>
-        <message>
-            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
-            <translation>Браузер откроет вход в Google. Затем Earth Engine работает в вашем собственном проекте Google Cloud на его условиях.</translation>
         </message>
     </context>
     <context>
@@ -8654,6 +8648,20 @@ Click to show it in the Layers panel.</source>
         </message>
     </context>
     <context>
+        <name>CodeLibraryCalls</name>
+        <message>
+            <source>the image save</source>
+            <translation>сохранение изображения</translation>
+        </message>
+    </context>
+    <context>
+        <name>CodeVectorWrite</name>
+        <message>
+            <source>the layer export</source>
+            <translation>экспорт слоя</translation>
+        </message>
+    </context>
+    <context>
         <name>ComposerDictation</name>
         <message>
             <source>Cancel (Esc)</source>
@@ -8696,7 +8704,7 @@ Click to show it in the Layers panel.</source>
             <translation>Открыть настройки</translation>
         </message>
         <message>
-            <source>Stopped at {n} minutes, the longest one recording can be.</source>
+            <source>Stopped at {n} minutes, the longest a recording can be.</source>
             <translation>Остановлено на {n} мин, это максимум для одной записи.</translation>
         </message>
         <message>
@@ -8763,6 +8771,14 @@ Click to show it in the Layers panel.</source>
             <source>Stop, keep the words</source>
             <translation>Остановить, сохранить текст</translation>
         </message>
+        <message>
+            <source>The microphone did not start. Check that one is plugged in and allowed in your system's privacy settings, then press again.</source>
+            <translation>Микрофон не запустился. Проверьте, что он подключён и разрешён в настройках конфиденциальности системы, затем нажмите ещё раз.</translation>
+        </message>
+        <message>
+            <source>macOS is asking to use the microphone for "AI Agent for QGIS". Allow it to start.</source>
+            <translation>macOS запрашивает доступ к микрофону для «AI Agent for QGIS». Разрешите его, чтобы начать.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -8810,10 +8826,6 @@ Click to show it in the Layers panel.</source>
             <translation>{layer} переходит из {source} в {target} через {operation}, точность около {accuracy}.</translation>
         </message>
         <message>
-            <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
-            <translation>{layer} переходит из {source} в {target} через {operation}, точность неизвестна.</translation>
-        </message>
-        <message>
             <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
             <translation>Более точная ({accuracy}) требует файла сетки, которого нет в QGIS.</translation>
         </message>
@@ -8852,6 +8864,34 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>Transformations</source>
             <translation>Преобразования</translation>
+        </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks ({grids}).</source>
+            <translation>Более точный ({accuracy}) требует файла сетки, которого нет в QGIS ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks ({grids}).</source>
+            <translation>Для точного сдвига нужен файл сетки, которого нет в QGIS ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks.</source>
+            <translation>Для точного сдвига нужен файл сетки, которого нет в QGIS.</translation>
+        </message>
+        <message>
+            <source>Approximate shift</source>
+            <translation>Приближённый сдвиг</translation>
+        </message>
+        <message>
+            <source>Missing grid</source>
+            <translation>Нет сетки</translation>
+        </message>
+        <message>
+            <source>approximate</source>
+            <translation>приближённо</translation>
+        </message>
+        <message>
+            <source>{layer} goes from {source} to {target} through {operation}, using an approximate shift of unknown accuracy (positions may be off by 1 to 2 m or more).</source>
+            <translation>{layer}: преобразование из {source} в {target} через {operation} с приближённым сдвигом неизвестной точности (положения могут отличаться на 1–2 м и более).</translation>
         </message>
     </context>
     <context>
@@ -9503,8 +9543,8 @@ Click to show it in the Layers panel.</source>
             <translation>Включено, готово к работе</translation>
         </message>
         <message>
-            <source>Just ask in chat</source>
-            <translation>Просто напишите в чате</translation>
+            <source>Ask in chat</source>
+            <translation>Напишите в чате</translation>
         </message>
         <message>
             <source>Output</source>
@@ -9535,8 +9575,8 @@ Click to show it in the Layers panel.</source>
             <translation>Попробовать в чате</translation>
         </message>
         <message>
-            <source>Just ask in chat, or type @{name}</source>
-            <translation>Просто напишите в чате или введите @{name}</translation>
+            <source>Ask in chat, or type @{name}</source>
+            <translation>Напишите в чате или введите @{name}</translation>
         </message>
     </context>
     <context>
@@ -9549,22 +9589,6 @@ Click to show it in the Layers panel.</source>
     <context>
         <name>TeamQuestions</name>
         <message>
-            <source>1 to 10</source>
-            <translation>От 1 до 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>От 11 до 50</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>От 51 до 250</translation>
-        </message>
-        <message>
             <source>AI Agent for your team</source>
             <translation>AI Agent для вашей команды</translation>
         </message>
@@ -9573,24 +9597,8 @@ Click to show it in the Layers panel.</source>
             <translation>Назад</translation>
         </message>
         <message>
-            <source>Book a time</source>
-            <translation>Выбрать время</translation>
-        </message>
-        <message>
             <source>Engineering firm</source>
             <translation>Инженерная фирма</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>Введите название вашей компании.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>Бесплатная демонстрация или обучение команды, 20 минут</translation>
-        </message>
-        <message>
-            <source>How many people work at your company?</source>
-            <translation>Сколько человек работает в вашей компании?</translation>
         </message>
         <message>
             <source>NGO or research</source>
@@ -9609,10 +9617,6 @@ Click to show it in the Layers panel.</source>
             <translation>Госорган</translation>
         </message>
         <message>
-            <source>Request sent</source>
-            <translation>Запрос отправлен</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Отправить</translation>
         </message>
@@ -9621,32 +9625,12 @@ Click to show it in the Layers panel.</source>
             <translation>Отправляем запрос для вашей команды</translation>
         </message>
         <message>
-            <source>This email address is not valid.</source>
-            <translation>Этот адрес почты недействителен.</translation>
-        </message>
-        <message>
             <source>We opened our contact form in your browser.</source>
             <translation>Мы открыли нашу форму связи в вашем браузере.</translation>
         </message>
         <message>
-            <source>We reply within one working day.</source>
-            <translation>Мы отвечаем в течение одного рабочего дня.</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>Какой тип организации?</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>С Grégoire Bruneau, для всех заинтересованных в вашей компании</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>Рабочая почта (необязательно)</translation>
-        </message>
-        <message>
-            <source>Your company</source>
-            <translation>Ваша компания</translation>
         </message>
         <message>
             <source>Your request did not go through. Try again.</source>
@@ -9657,8 +9641,100 @@ Click to show it in the Layers panel.</source>
             <translation>{n}/3</translation>
         </message>
         <message>
-            <source>Last step: where can we reach you?</source>
-            <translation>Последний шаг: как с вами связаться?</translation>
+            <source>2 to 5</source>
+            <translation>От 2 до 5</translation>
+        </message>
+        <message>
+            <source>6 to 20</source>
+            <translation>От 6 до 20</translation>
+        </message>
+        <message>
+            <source>Choose a time</source>
+            <translation>Выбрать время</translation>
+        </message>
+        <message>
+            <source>Choose your slot</source>
+            <translation>Выберите слот</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>Продолжить</translation>
+        </message>
+        <message>
+            <source>Enter your work email or your organization's website.</source>
+            <translation>Введите рабочую почту или сайт вашей организации.</translation>
+        </message>
+        <message>
+            <source>How many people use or could use QGIS at your organization?</source>
+            <translation>Сколько человек в вашей организации используют или могли бы использовать QGIS?</translation>
+        </message>
+        <message>
+            <source>Just me</source>
+            <translation>Только я</translation>
+        </message>
+        <message>
+            <source>Let's find a time to train your team on AI Agent.</source>
+            <translation>Давайте найдём время, чтобы обучить вашу команду работе с AI Agent.</translation>
+        </message>
+        <message>
+            <source>Let's go through security and what happens to your data.</source>
+            <translation>Давайте разберём безопасность и то, что происходит с вашими данными.</translation>
+        </message>
+        <message>
+            <source>Let's set up AI Agent for your team.</source>
+            <translation>Давайте настроим AI Agent для вашей команды.</translation>
+        </message>
+        <message>
+            <source>Let's sort out your quote or invoice together.</source>
+            <translation>Давайте вместе разберёмся с вашим коммерческим предложением или счётом.</translation>
+        </message>
+        <message>
+            <source>Let's work out how many tasks your team needs.</source>
+            <translation>Давайте посчитаем, сколько задач нужно вашей команде.</translation>
+        </message>
+        <message>
+            <source>More tasks for the team</source>
+            <translation>Больше задач для команды</translation>
+        </message>
+        <message>
+            <source>More than 20</source>
+            <translation>Больше 20</translation>
+        </message>
+        <message>
+            <source>Pay by invoice or quote</source>
+            <translation>Оплата по счёту или КП</translation>
+        </message>
+        <message>
+            <source>Pick a time to talk it through on video with someone from our team.</source>
+            <translation>Выберите время, чтобы обсудить это по видеосвязи с кем-то из нашей команды.</translation>
+        </message>
+        <message>
+            <source>Security and data use</source>
+            <translation>Безопасность и данные</translation>
+        </message>
+        <message>
+            <source>Train the team</source>
+            <translation>Обучить команду</translation>
+        </message>
+        <message>
+            <source>Using AI Agent at work? We set it up with you and your team. What do you need?</source>
+            <translation>Используете AI Agent в работе? Мы настроим его вместе с вами и вашей командой. Что вам нужно?</translation>
+        </message>
+        <message>
+            <source>We could not find this work email or website. Check it, or use the address you use at work.</source>
+            <translation>Мы не нашли эту рабочую почту или сайт. Проверьте или укажите рабочий адрес.</translation>
+        </message>
+        <message>
+            <source>Work email or website</source>
+            <translation>Рабочая почта или сайт</translation>
+        </message>
+        <message>
+            <source>Your work email or your organization's website, so we know who we are talking to.</source>
+            <translation>Ваша рабочая почта или сайт организации, чтобы мы знали, с кем общаемся.</translation>
+        </message>
+        <message>
+            <source>name@company.com or company.com</source>
+            <translation>name@company.com или company.com</translation>
         </message>
     </context>
     <context>
@@ -9714,6 +9790,305 @@ Click to show it in the Layers panel.</source>
         <message>
             <source>All</source>
             <translation>Все</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataOsmGeometry</name>
+        <message>
+            <source>lines</source>
+            <translation>линии</translation>
+        </message>
+        <message>
+            <source>points</source>
+            <translation>точки</translation>
+        </message>
+        <message>
+            <source>polygons</source>
+            <translation>полигоны</translation>
+        </message>
+    </context>
+    <context>
+        <name>_MineRow</name>
+        <message>
+            <source>More</source>
+            <translation>Ещё</translation>
+        </message>
+    </context>
+    <context>
+        <name>SkillsSettingsPage</name>
+        <message>
+            <source>Add</source>
+            <translation>Добавить</translation>
+        </message>
+        <message>
+            <source>Commune report, our template</source>
+            <translation>Отчёт по муниципалитету, наш шаблон</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>Удалить</translation>
+        </message>
+        <message>
+            <source>Delete this skill?</source>
+            <translation>Удалить этот навык?</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>Использовать в чате</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>Изменить</translation>
+        </message>
+        <message>
+            <source>Export the skill</source>
+            <translation>Экспортировать навык</translation>
+        </message>
+        <message>
+            <source>Import a skill</source>
+            <translation>Импортировать навык</translation>
+        </message>
+        <message>
+            <source>Instructions</source>
+            <translation>Инструкции</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>Название</translation>
+        </message>
+        <message>
+            <source>Search skills</source>
+            <translation>Поиск навыков</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md)</source>
+            <translation>Файлы навыков (*.md)</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Навыки</translation>
+        </message>
+        <message>
+            <source>When I ask for a commune report</source>
+            <translation>Когда я прошу отчёт по муниципалитету</translation>
+        </message>
+        <message>
+            <source>Write a skill</source>
+            <translation>Написать навык</translation>
+        </message>
+        <message>
+            <source>Your skills</source>
+            <translation>Ваши навыки</translation>
+        </message>
+        <message>
+            <source>Back to Skills</source>
+            <translation>Назад к навыкам</translation>
+        </message>
+        <message>
+            <source>Create with the AI agent</source>
+            <translation>Создать с ИИ-агентом</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>Экспортировать…</translation>
+        </message>
+        <message>
+            <source>Import a file…</source>
+            <translation>Импортировать файл…</translation>
+        </message>
+        <message>
+            <source>Leave</source>
+            <translation>Выйти</translation>
+        </message>
+        <message>
+            <source>Leave without saving?</source>
+            <translation>Выйти без сохранения?</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Ещё</translation>
+        </message>
+        <message>
+            <source>More about {name}</source>
+            <translation>Подробнее о {name}</translation>
+        </message>
+        <message>
+            <source>No skill matches this search.</source>
+            <translation>Ни один навык не подходит под этот поиск.</translation>
+        </message>
+        <message>
+            <source>No skill yet. Write how you do a task once: the AI agent follows it.</source>
+            <translation>Навыков пока нет. Опишите один раз, как вы выполняете задачу: ИИ-агент будет следовать этому.</translation>
+        </message>
+        <message>
+            <source>QGIS could not read this file.</source>
+            <translation>QGIS не удалось прочитать этот файл.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save the skill in its profile folder.</source>
+            <translation>QGIS не удалось сохранить навык в папке профиля.</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the file. Choose another folder.</source>
+            <translation>QGIS не удалось записать файл. Выберите другую папку.</translation>
+        </message>
+        <message>
+            <source>QGIS could not delete the skill. Close the programs that have its file open.</source>
+            <translation>QGIS не удалось удалить навык. Закройте программы, в которых открыт его файл.</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Сохранить</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md *.txt)</source>
+            <translation>Файлы навыков (*.md *.txt)</translation>
+        </message>
+        <message>
+            <source>The AI agent reads {count} skills at a time: the first {count} that are on.</source>
+            <translation>ИИ-агент читает {count} навыков за раз: первые {count} из включённых.</translation>
+        </message>
+        <message>
+            <source>This file holds no instructions.</source>
+            <translation>В этом файле нет инструкций.</translation>
+        </message>
+        <message>
+            <source>This file is too large to be a skill.</source>
+            <translation>Этот файл слишком велик для навыка.</translation>
+        </message>
+        <message>
+            <source>Use this skill</source>
+            <translation>Использовать этот навык</translation>
+        </message>
+        <message>
+            <source>When to use</source>
+            <translation>Когда использовать</translation>
+        </message>
+        <message>
+            <source>Write the instructions…</source>
+            <translation>Напишите инструкции…</translation>
+        </message>
+        <message>
+            <source>You lose your changes to this skill.</source>
+            <translation>Вы потеряете изменения в этом навыке.</translation>
+        </message>
+        <message>
+            <source>Your ways of working, which the AI agent follows.</source>
+            <translation>Ваши способы работы, которым следует ИИ-агент.</translation>
+        </message>
+        <message>
+            <source>Type / in an empty message to use one.</source>
+            <translation>Введите / в пустом сообщении, чтобы использовать один из них.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DatasetCard</name>
+        <message>
+            <source>Content</source>
+            <translation>Содержимое</translation>
+        </message>
+        <message>
+            <source>Covers</source>
+            <translation>Охват</translation>
+        </message>
+        <message>
+            <source>Date</source>
+            <translation>Дата</translation>
+        </message>
+        <message>
+            <source>Licence</source>
+            <translation>Лицензия</translation>
+        </message>
+        <message>
+            <source>Lines</source>
+            <translation>Линии</translation>
+        </message>
+        <message>
+            <source>Map image</source>
+            <translation>Изображение карты</translation>
+        </message>
+        <message>
+            <source>Points</source>
+            <translation>Точки</translation>
+        </message>
+        <message>
+            <source>Polygons</source>
+            <translation>Полигоны</translation>
+        </message>
+        <message>
+            <source>Publisher's page</source>
+            <translation>Страница издателя</translation>
+        </message>
+        <message>
+            <source>Raster</source>
+            <translation>Растр</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>Использовать в чате</translation>
+        </message>
+        <message>
+            <source>{n} lines</source>
+            <translation>Линий: {n}</translation>
+        </message>
+        <message>
+            <source>{n} points</source>
+            <translation>Точек: {n}</translation>
+        </message>
+        <message>
+            <source>{n} polygons</source>
+            <translation>Полигонов: {n}</translation>
+        </message>
+    </context>
+    <context>
+        <name>SourceFilters</name>
+        <message>
+            <source>Country</source>
+            <translation>Страна</translation>
+        </message>
+        <message>
+            <source>Europe</source>
+            <translation>Европа</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>Загрузка...</translation>
+        </message>
+        <message>
+            <source>Nothing found.</source>
+            <translation>Ничего не найдено.</translation>
+        </message>
+        <message>
+            <source>Publisher</source>
+            <translation>Издатель</translation>
+        </message>
+        <message>
+            <source>Remove this filter</source>
+            <translation>Убрать этот фильтр</translation>
+        </message>
+        <message>
+            <source>Search a country</source>
+            <translation>Найти страну</translation>
+        </message>
+        <message>
+            <source>Search a publisher</source>
+            <translation>Найти издателя</translation>
+        </message>
+        <message>
+            <source>Search a theme</source>
+            <translation>Найти тему</translation>
+        </message>
+        <message>
+            <source>The list could not be loaded. Close it and try again.</source>
+            <translation>Не удалось загрузить список. Закройте его и попробуйте снова.</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>Тема</translation>
+        </message>
+        <message>
+            <source>Worldwide</source>
+            <translation>Весь мир</translation>
         </message>
     </context>
 </TS>

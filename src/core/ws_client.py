@@ -69,8 +69,9 @@ __all__ = ["WsConnection", "WsError", "WsHandshakeError", "WsConnectionLost", "W
 
 
 
-_CONNECT_TIMEOUT_S = 10.0
 
+
+_CONNECT_TIMEOUT_S = 15.0
 
 
 
@@ -368,7 +369,12 @@ class WsConnection:
 
 
 
+
+
+
+
         self.report: dict = {}
+        self._last_good_refused = False
         self.compress = compress
         self._deflate: Deflate | None = None
         self.headers = dict(headers or {})
@@ -407,12 +413,15 @@ class WsConnection:
 
     def connect(self) -> None:
         secure, host, port, path = parse_ws_url(self.url)
-        self.report = {"used_last_good": False, "dns_retries": 0}
+        self.report = {"used_last_good": False, "dns_retries": 0, "phase": "tcp"}
+        if self._last_good_refused:
+            self.report["last_good_refused"] = True
         sock = self._open_tcp(host, port)
         self._sock = sock
         try:
             self._check_not_closed()
             if secure:
+                self.report["phase"] = "tls"
                 started = time.monotonic()
                 sock = self._wrap_tls(sock, host)
                 self.report["tls_ms"] = _ms_since(started)
@@ -420,6 +429,7 @@ class WsConnection:
                 self._check_not_closed()
             sock.settimeout(self._poll_s())
             self._reader = SocketReader(sock, self._stop.is_set, self._on_idle)
+            self.report["phase"] = "upgrade"
             started = time.monotonic()
             self._handshake(host, port, path)
             self.report["upgrade_ms"] = _ms_since(started)
@@ -435,6 +445,7 @@ class WsConnection:
 
 
                 self.last_good = ""
+                self._last_good_refused = True
                 return self.connect()
             if self.report.get("used_last_good") and not self._stop.is_set():
 
@@ -508,7 +519,7 @@ class WsConnection:
             self.proxy = self._asked_proxy(self.proxy)
         proxy = self.proxy
         if proxy:
-            self.report["route"] = "proxy"
+            self.report.update(route="proxy", phase="proxy")
             target = f"{proxy['host']}:{proxy['port']}"
 
             def dial():
@@ -591,8 +602,10 @@ class WsConnection:
                     sock = self._race(infos, budget=min(self.connect_timeout, _LAST_GOOD_BUDGET_S))
                 except socket.timeout:
                     last_good = ""
+                    self.report["link_down"] = False
                     continue
                 except OSError:
+                    self.report["link_down"] = True
                     continue
                 self.report.update(used_last_good=True, tcp_ms=_ms_since(started))
                 return sock
@@ -819,6 +832,8 @@ class WsConnection:
                 try:
                     size = int(size_line, 16)
                 except ValueError:
+                    return False
+                if size < 0 or total + size > _PROXY_BODY_MAX:
                     return False
                 skip(size + 2)
                 if not size:
@@ -1401,6 +1416,7 @@ if _QT_AVAILABLE:
 
             self.arrived_at = 0.0
 
+
             self.connect_report: dict = {}
 
         @property
@@ -1560,6 +1576,7 @@ if _QT_AVAILABLE:
             if thread is not self._thread:
                 return
             self._label_proxy(thread)
+            self.connect_report = dict(thread.conn.report)
             self.error_occurred.emit(message)
             self.connect_failed.emit(kind, message, status)
 

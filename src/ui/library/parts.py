@@ -1,50 +1,32 @@
 # SPDX-FileCopyrightText: 2026 TerraLab <yvann.barbot@terra-lab.ai>
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 from __future__ import annotations
 
 from qgis.PyQt.QtCore import QCoreApplication, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics
 from qgis.PyQt.QtWidgets import (
-    QBoxLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
-from ..icons import pixmap_for
+from ..icons import icon_for, pixmap_for
 from ..shared import tr
 from ..widgets import ElidedLabel, FlowLayout, placeholder_ink
 from . import common as C
 from .pressable import Pressable, labels_through, mouse_through
 
-_SEARCH_W = 240
 _LABEL_W = 168
 
 
 def search_pill(parent: QWidget, name: str, placeholder: str) -> QLineEdit:
-
-
     field = QLineEdit(parent)
     field.setObjectName(name)
     field.setPlaceholderText(placeholder)
@@ -57,29 +39,14 @@ def search_pill(parent: QWidget, name: str, placeholder: str) -> QLineEdit:
     glyph.setStyleSheet("background: transparent;")
     glyph.setFixedSize(16, 16)
     mouse_through(glyph)
-    set_pill_wide(field, False)
+    field.setStyleSheet(C.search_qss(name))
+    field.setFixedHeight(C.px(C.SEARCH_H))
+    field.setMinimumWidth(C.px(120))
+    glyph.move(C.px(13), (field.height() - glyph.height()) // 2)
     return field
 
 
-def set_pill_wide(field: QLineEdit, wide: bool) -> None:
-
-
-
-
-
-
-    height = C.px(44 if wide else 36)
-    field.setStyleSheet(C.search_qss(field.objectName(), 44 if wide else 36, filled=wide))
-    field.setFixedHeight(height)
-    field.setMinimumWidth(C.px(_SEARCH_W))
-    field.setMaximumWidth(16777215 if wide else C.px(_SEARCH_W))
-    glyph = field.findChild(QLabel, "searchGlyph")
-    if glyph is not None:
-        glyph.move(C.px(16), max(0, (height - 16) // 2))
-
-
 def primary_button(parent: QWidget, text: str) -> QPushButton:
-
     button = QPushButton(text, parent)
     button.setStyleSheet(C.primary_qss())
     button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -132,79 +99,61 @@ def edge(widget: QWidget) -> QWidget:
 class PageHeader(QWidget):
 
 
-
-
-
-
-
-
     def __init__(self, parent=None, title: str = "", subtitle: str = "",
-                 right: QWidget | None = None):
+                 search: QLineEdit | None = None, action: QWidget | None = None,
+                 under: QWidget | None = None):
         super().__init__(parent)
-        self._hero = False
+        self._compact = False
         words = QVBoxLayout(self)
         words.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
-        words.setSpacing(0)
-        row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(C.px(C.SPACE_2))
-        self._row = row
+        words.setSpacing(C.px(6))
         self.title = label(self, title, C.TITLE_PX, C.T.text, C.MEDIUM, wrap=True)
-        row.addWidget(self.title, 1, Qt.AlignmentFlag.AlignVCenter)
-        self.right = right
-        if right is not None:
-            right.setParent(self)
-            row.addWidget(right, 0, Qt.AlignmentFlag.AlignVCenter)
-        words.addLayout(row)
-        words.addSpacing(C.px(6))
-        self.subtitle = label(self, subtitle, C.LEAD_PX, C.T.text_2, wrap=True)
-        self.subtitle.setVisible(bool(subtitle))
+        head = QHBoxLayout()
+        head.setSpacing(C.px(C.SPACE_2))
+        head.addWidget(self.title, 1)
+        self._meta = label(self, "", C.BODY_PX, C.T.text_2)
+        self._meta.hide()
+        head.addWidget(self._meta, 0, Qt.AlignmentFlag.AlignVCenter)
+        words.addLayout(head)
+        self.subtitle = label(self, subtitle, C.BODY_PX, C.T.text_2, wrap=True)
+        self.subtitle.setVisible(bool(subtitle) and not self._compact)
         words.addWidget(self.subtitle)
-        self._words = words
+        if search is not None:
+            words.addSpacing(C.px(10))
+            tools = QHBoxLayout()
+            tools.setSpacing(C.px(C.SPACE_1))
+            tools.addWidget(search, 1)
+            if action is not None:
+                tools.addWidget(action, 0, Qt.AlignmentFlag.AlignLeft)
+            words.addLayout(tools)
+        if under is not None:
+            words.addSpacing(C.px(6))
+            words.addWidget(under)
 
-    def set_hero(self, hero: bool) -> None:
+    def set_compact(self, compact: bool) -> None:
+        self._compact = compact
+        self.subtitle.setVisible(bool(self.subtitle.text()) and not compact)
 
-        hero = bool(hero)
-        if hero == self._hero:
-            return
-        self._hero = hero
-        self.title.setStyleSheet(C.text_qss(C.HERO_PX if hero else C.TITLE_PX, C.T.text, C.MEDIUM))
-        if self.right is not None:
-            if hero:
-                self._row.removeWidget(self.right)
-                self._words.addSpacing(C.px(C.SPACE_4))
-                self._words.addWidget(self.right)
-            else:
-                self._words.removeWidget(self.right)
-                last = self._words.itemAt(self._words.count() - 1)
-                if last is not None and last.spacerItem() is not None:
-                    self._words.removeItem(last)
-                self._row.addWidget(self.right, 0, Qt.AlignmentFlag.AlignVCenter)
-            if isinstance(self.right, QLineEdit):
-                set_pill_wide(self.right, hero)
-        self.updateGeometry()
+    def set_meta(self, text: str) -> None:
+        self._meta.setText(text)
+        self._fit_meta()
+
+    def _fit_meta(self) -> None:
+        if self._meta.text():
+            self.title.ensurePolished()
+            needed = self.title.fontMetrics().horizontalAdvance(self.title.text()) + self._meta.sizeHint().width()
+            self._meta.setVisible(self.width() >= needed + C.px(C.SPACE_5))
+        else:
+            self._meta.hide()
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)
-        if self._hero:
-            return
-        if self.right is None:
-            return
-        self.title.ensurePolished()
-        need = (self.title.fontMetrics().horizontalAdvance(self.title.text())
-                + self.right.width() + C.px(C.SPACE_3) + 2 * C.px(C.EDGE))
-        stacked = self.width() < need
-        direction = (QBoxLayout.Direction.TopToBottom if stacked
-                     else QBoxLayout.Direction.LeftToRight)
-        if self._row.direction() != direction:
-            self._row.setDirection(direction)
-            self._row.setAlignment(self.right, Qt.AlignmentFlag.AlignLeft if stacked
-                                   else Qt.AlignmentFlag.AlignVCenter)
+        self._fit_meta()
 
     def set_text(self, title: str, subtitle: str = "") -> None:
         self.title.setText(str(title or ""))
         self.subtitle.setText(str(subtitle or ""))
-        self.subtitle.setVisible(bool(subtitle))
+        self.subtitle.setVisible(bool(subtitle) and not self._compact)
 
 
 _CRUMB_W = 200
@@ -214,17 +163,37 @@ class Breadcrumb(QWidget):
 
 
     crumb = pyqtSignal(int)
+    back_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._row = QHBoxLayout(self)
-        self._row.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
+        line = QHBoxLayout(self)
+        line.setContentsMargins(C.px(C.EDGE), 0, C.px(C.EDGE), 0)
+        line.setSpacing(C.px(8))
+        self._back = QPushButton(self)
+        self._back.setAutoDefault(False)
+        self._back.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._back.setFixedSize(C.px(32), C.px(32))
+        self._back.setIcon(icon_for(self._back, "chevron_left", 16, QColor(C.T.text)))
+        self._back.setStyleSheet(
+            f"QPushButton {{ border: 1px solid {C.T.border}; border-radius: {C.px(8)}px; background: {C.T.bg}; }}"
+            f"QPushButton:hover {{ background: {C.T.hover}; }}"
+            f"QPushButton:focus {{ border: 2px solid {C.T.text}; outline: none; }}")
+        self._back.clicked.connect(self.back_requested.emit)
+        line.addWidget(self._back)
+        trail = QWidget(self)
+        trail.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        line.addWidget(trail, 1)
+        self._links = []
+        self._row = QHBoxLayout(trail)
+        self._row.setContentsMargins(0, 0, 0, 0)
         self._row.setSpacing(C.px(4))
 
 
         self.setFixedHeight(C.px(C.TOP_BAR_H))
 
     def set_trail(self, names: list) -> None:
+        self._links = []
         while self._row.count():
             item = self._row.takeAt(0)
             widget = item.widget()
@@ -233,19 +202,22 @@ class Breadcrumb(QWidget):
                 widget.setParent(None)
                 widget.deleteLater()
         names = [str(n or "") for n in names if str(n or "")]
-        for index, name in enumerate(names):
-            if index:
-                chevron = QLabel(self)
-                chevron.setPixmap(pixmap_for(chevron, C.line_glyph("chevron_right"), 14, QColor(C.T.text_2)))
-                chevron.setStyleSheet("background: transparent;")
-                self._row.addWidget(chevron, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._back.setVisible(len(names) > 1)
+        if len(names) > 1:
+            back = tr("Back")
+            self._back.setAccessibleName(back)
+            self._back.setToolTip(back)
+        first = max(0, len(names) - 3)
+        for index, name in enumerate(names[first:], start=first):
             if index == len(names) - 1:
                 tail = ElidedLabel(name, self)
+                tail.setToolTip(name)
                 tail.setStyleSheet(C.text_qss(C.BODY_PX, C.T.text))
                 tail.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
                 self._row.addWidget(tail, 1, Qt.AlignmentFlag.AlignVCenter)
                 continue
-            link = QPushButton(self._elided(name), self)
+            link = QPushButton(self._elided(name, len(names) - first), self)
+            link.setAccessibleName(name)
             if link.text() != name:
                 link.setToolTip(name)
             link.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -259,14 +231,96 @@ class Breadcrumb(QWidget):
                 f"QPushButton:focus {{ border: 2px solid {C.T.text}; padding: 0px 4px; outline: none; }}"))
             link.clicked.connect(lambda _c=False, i=index: self.crumb.emit(i))
             self._row.addWidget(link, 0, Qt.AlignmentFlag.AlignVCenter)
+            chevron = QLabel(self)
+            chevron.setPixmap(pixmap_for(chevron, C.line_glyph("chevron_right"), 14, QColor(C.T.text_2)))
+            chevron.setStyleSheet("background: transparent;")
+            self._row.addWidget(chevron, 0, Qt.AlignmentFlag.AlignVCenter)
+            self._links.append((link, chevron))
         if not names:
             self._row.addStretch(1)
+        self._fit_links()
 
-    def _elided(self, name: str) -> str:
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._fit_links()
+
+    def _fit_links(self) -> None:
+
+        room = self.width() - self._back.width() - C.px(2 * C.EDGE + 8 + 100)
+        for link, chevron in reversed(self._links):
+            room -= link.sizeHint().width() + chevron.sizeHint().width() + 2 * self._row.spacing()
+            link.setVisible(room >= 0)
+            chevron.setVisible(room >= 0)
+
+    def _elided(self, name: str, count: int) -> str:
 
         font = QFont(self.font())
         font.setPixelSize(C.px(C.BODY_PX))
-        return QFontMetrics(font).elidedText(name, Qt.TextElideMode.ElideRight, C.px(_CRUMB_W))
+        limit = _CRUMB_W if count < 3 else 126
+        return QFontMetrics(font).elidedText(name, Qt.TextElideMode.ElideRight, C.px(limit))
+
+
+class LibraryPage(QWidget):
+
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self._top = QVBoxLayout()
+        self._top.setSpacing(0)
+        outer.addLayout(self._top)
+        self._tools = QHBoxLayout()
+        self._tools.setSpacing(C.px(C.SPACE_1))
+        self._crumbs = Breadcrumb(self)
+        self._tools.addWidget(self._crumbs, 1)
+        self._top.addLayout(self._tools)
+        self._divider = QFrame(self)
+        self._divider.setFixedHeight(1)
+        outer.addWidget(self._divider)
+        self._scroll = QScrollArea(self)
+        self._scroll.setObjectName("libraryScroll")
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._scroll.setStyleSheet(C.scroll_qss())
+        C.keep_gutter(self._scroll)
+        self._body = QWidget(self._scroll)
+        self._page = QVBoxLayout(self._body)
+        self._page.setSpacing(0)
+        self._scroll.setWidget(self._body)
+        outer.addWidget(self._scroll, 1)
+        self._scroll.viewport().installEventFilter(self)
+        self._scroll.verticalScrollBar().valueChanged.connect(self._show_divider)
+        self._divided = False
+
+    def _show_divider(self, value: int) -> None:
+        if bool(value) != self._divided:
+            self._divided = bool(value)
+            self._divider.setStyleSheet(f"background: {C.T.border};" if value else "")
+
+    def _pin_action(self, button: QPushButton) -> None:
+        self._tools.setContentsMargins(0, 0, C.px(C.EDGE), 0)
+        self._tools.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+
+    def _fit_column(self, subpage: bool | None = None) -> int:
+        viewport = self._scroll.viewport().width()
+        if not self._scroll.isVisible() or viewport < C.px(200):
+            viewport = max(1, self.width() - 10)
+        width, side = C.column(viewport)
+        top = bottom = 0
+        if subpage is not None:
+            compact = self.height() < C.px(620)
+            self._header.set_compact(compact)
+
+            top = C.px(12 if compact else 24)
+            if subpage:
+                top = self._crumbs.height() if self._crumbs.isHidden() else 0
+            bottom = C.px(10 if compact else 14)
+        self._top.setContentsMargins(side, top, max(0, self.width() - viewport) + side, bottom)
+        self._page.setContentsMargins(side, C.px(8), side, C.px(C.SPACE_5))
+        return width
 
 
 class SectionHead(QWidget):
@@ -279,7 +333,7 @@ class SectionHead(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(C.px(C.EDGE), 0, 0, 0)
         row.setSpacing(0)
-        row.addWidget(label(self, text, C.SECTION_PX, C.T.text, C.MEDIUM), 1,
+        row.addWidget(label(self, text, C.SECTION_PX, C.T.text, C.MEDIUM, wrap=True), 1,
                       Qt.AlignmentFlag.AlignVCenter)
         words = more or tr_see_all()
         link = Pressable(self, radius=C.px(8))
@@ -288,6 +342,8 @@ class SectionHead(QWidget):
         line = QHBoxLayout(link)
         line.setContentsMargins(C.px(8), C.px(4), C.px(4), C.px(4))
         line.setSpacing(C.px(2))
+        self._title = text
+        self._link = link
         self._more_label = label(link, words, C.BODY_PX, C.T.text_2)
         line.addWidget(self._more_label, 0, Qt.AlignmentFlag.AlignVCenter)
         self._chevron = QLabel(link)
@@ -305,6 +361,7 @@ class SectionHead(QWidget):
                                            14, QColor(C.T.text_2)))
         if text:
             self._more_label.setText(text)
+            self._link.setAccessibleName(f"{self._title}: {text}")
 
 
 def tr_see_all() -> str:
@@ -313,7 +370,7 @@ def tr_see_all() -> str:
 
 def section_title(parent: QWidget, text: str) -> QLabel:
 
-    return edge(label(parent, text, C.SECTION_PX, C.T.text, C.MEDIUM))
+    return edge(label(parent, text, C.SECTION_PX, C.T.text, C.MEDIUM, wrap=True))
 
 
 class InfoTable(QFrame):

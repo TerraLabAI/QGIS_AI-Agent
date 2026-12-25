@@ -26,9 +26,56 @@
 
 from __future__ import annotations
 
+import sys
+import threading
 from typing import Any
 
 _MISSING = object()
+_SHELL_WAIT_S = 2.0
+
+
+def file_dialog_options() -> dict:
+
+
+
+    if sys.platform != "win32":
+        return {}
+    from qgis.PyQt.QtWidgets import QFileDialog
+
+    return {"options": QFileDialog.Option.DontUseNativeDialog}
+
+
+def try_desktop_open(url_object) -> bool:
+
+    try:
+        from qgis.PyQt.QtGui import QDesktopServices
+    except ImportError:
+        return False
+    if sys.platform != "win32":
+        try:
+            return bool(QDesktopServices.openUrl(url_object))
+        except (RuntimeError, AttributeError):
+            return False
+
+
+
+
+
+
+
+
+    answer: list[bool] = []
+
+    def _open() -> None:
+        try:
+            answer.append(bool(QDesktopServices.openUrl(url_object)))
+        except (RuntimeError, AttributeError):
+            answer.append(False)
+
+    opener = threading.Thread(target=_open, name="ai-agent-open-url", daemon=True)
+    opener.start()
+    opener.join(_SHELL_WAIT_S)
+    return answer[0] if answer else True
 
 
 def qt_deleted(obj: Any) -> bool:
@@ -87,6 +134,13 @@ def one_shot(parent: Any, slot, interval_ms: int | None = None):
         timer.setInterval(interval_ms)
     timer.timeout.connect(slot)
     return timer
+
+
+def event_global_pos(event: Any) -> Any:
+
+    if hasattr(event, "globalPosition"):
+        return event.globalPosition().toPoint()
+    return event.globalPos()
 
 
 def task_flags(task_cls: Any, hidden: bool) -> Any:

@@ -4,13 +4,12 @@
 
 from __future__ import annotations
 
-import hashlib
+import errno
 import html
 import json
 import os
 import posixpath
 import re
-import shutil
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -39,7 +38,7 @@ from ..core.host_platform import IS_WINDOWS, remove_tree
 from ..core.output_paths import file_stem, safe_file_name
 from ..core.policy import create_managed_temp_dir
 from ..core.tool_registry import coded_fact, tool_error
-from . import crs_landing, ogc_inspect, volume_guard
+from . import archive_io, crs_landing, ogc_inspect, volume_guard
 from ._layers import error_summary
 from .csv_loader import CSV_EXTENSIONS
 from .data_common import (
@@ -194,12 +193,21 @@ def _open_in_box(source: str, sublayer: str | None, bbox, given=None) -> tuple:
     from osgeo import ogr, osr
 
     west, south, east, north = bbox
+    streamed = source.lower().startswith("/vsicurl/")
+    refused = None if streamed else vsi.dataset_scope_refusal(source)
+    if refused:
+        raise OSError(refused)
     try:
         dataset = ogr.Open(source)
     except RuntimeError as exc:
         raise OSError(str(exc)) from exc
     if dataset is None:
         raise OSError("GDAL could not open it")
+    if streamed:
+        refused = vsi.streamed_driver_refusal(dataset.GetDriver().GetName(), source[len("/vsicurl/"):])
+        if refused:
+            dataset = None
+            raise OSError(refused)
     layer = dataset.GetLayerByName(str(sublayer)) if sublayer else dataset.GetLayer(0)
     if layer is None:
         names = [dataset.GetLayer(i).GetName() for i in range(dataset.GetLayerCount())]
@@ -233,6 +241,31 @@ def _count_from_index(layer) -> int | None:
         return int(layer.GetFeatureCount(0))
     except Exception:  # noqa: BLE001
         return None
+
+
+def _count_from_header(layer) -> int | None:
+
+
+
+    box = layer.GetSpatialFilter()
+    if box is None:
+        return None
+    box = box.Clone()
+    try:
+        layer.SetSpatialFilter(None)
+        total = int(layer.GetFeatureCount(0))
+        west, east, south, north = layer.GetExtent(force=0)
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        layer.SetSpatialFilter(box)
+    box_west, box_east, box_south, box_north = box.GetEnvelope()
+    span = (east - west) * (north - south)
+    if total <= 0 or span <= 0:
+        return None
+    overlap = (max(0.0, min(box_east, east) - max(box_west, west))
+               * max(0.0, min(box_north, north) - max(box_south, south)))
+    return int(total * overlap / span)
 
 
 def _box_reads_whole_file(layer) -> bool:
@@ -275,36 +308,53 @@ def _copy_box(layer, layer_srs, path: str, clock, count: int | None) -> dict:
 
     from osgeo import gdal, ogr, osr
 
-
     copied = 0
-    target = out = out_defn = row = geometry = None
+    transaction = False
+    target = out = out_defn = row = geometry = feature = None
     set_fid = set_from_map = set_from = get_geometry = create_feature = None
     try:
         ensure_osr_proj_paths(osr)
         wgs84 = osr_wgs84(osr)
-        transform = (None if layer_srs is None or layer_srs.IsSame(wgs84)
-                     else osr.CoordinateTransformation(layer_srs, wgs84))
+        transform = None
+        if layer_srs is not None and not layer_srs.IsSame(wgs84):
+            transform = osr.CoordinateTransformation(layer_srs, wgs84)
+            if transform is None:
+                return {"failed": "could not prepare the transformation to WGS84", "copied": copied}
         target = ogr.GetDriverByName("GPKG").CreateDataSource(path)
         if target is None:
             return {"failed": f"GDAL could not create {os.path.basename(path)}"}
         source_defn = layer.GetLayerDefn()
 
-
         taken = {source_defn.GetFieldDefn(i).GetName().lower() for i in range(source_defn.GetFieldCount())}
-        geometry_name = layer.GetGeometryColumn() or "geom"
-        while geometry_name.lower() in taken:
-            geometry_name += "_"
+
+        def reserve(name):
+            while name.lower() in taken:
+                name += "_"
+            taken.add(name.lower())
+            return name
+
+        geometry_name = reserve(layer.GetGeometryColumn() or "geom")
+        fid_name = reserve("fid")
         out = target.CreateLayer(layer.GetName() or "extract", wgs84, layer.GetGeomType(),
-                                 ["SPATIAL_INDEX=YES", f"GEOMETRY_NAME={geometry_name}"])
+                                 ["SPATIAL_INDEX=YES", f"GEOMETRY_NAME={geometry_name}", f"FID={fid_name}"])
+        if out is None:
+            return {"failed": gdal.GetLastErrorMsg() or "could not create the extract layer", "copied": copied}
         for index in range(source_defn.GetFieldCount()):
-            try:
-                out.CreateField(source_defn.GetFieldDefn(index))
-            except RuntimeError:
-                continue
+            if out.CreateField(source_defn.GetFieldDefn(index)):
+                return {"failed": gdal.GetLastErrorMsg() or "could not create an extract field", "copied": copied}
         out_defn = out.GetLayerDefn()
         field_map = [out_defn.GetFieldIndex(source_defn.GetFieldDefn(i).GetName())
                      for i in range(source_defn.GetFieldCount())]
-        out.StartTransaction()
+        if -1 in field_map:
+            return {"failed": "a source field is missing from the extract", "copied": copied}
+
+
+
+        if out.GetFeatureCount() != 0:
+            return {"failed": gdal.GetLastErrorMsg() or "could not prepare the extract table", "copied": copied}
+        if out.StartTransaction():
+            return {"failed": gdal.GetLastErrorMsg() or "could not start the extract", "copied": copied}
+        transaction = True
         layer.ResetReading()
 
 
@@ -330,22 +380,29 @@ def _copy_box(layer, layer_srs, path: str, clock, count: int | None) -> dict:
                 if gdal.GetLastErrorType() >= gdal.CE_Failure:
                     return {"failed": gdal.GetLastErrorMsg() or "the read of the box stopped", "copied": copied}
                 break
-            set_fid(-1)
-            if set_from_map is not None:
-                set_from_map(feature, 1, field_map)
-            else:
-                set_from(feature, 1)
+            if set_fid(-1):
+                return {"failed": "could not reset the feature id", "copied": copied}
+            status = set_from_map(feature, 1, field_map) if set_from_map is not None else set_from(feature, 1)
+            if status:
+                return {"failed": gdal.GetLastErrorMsg() or "could not copy the feature", "copied": copied}
             if transform is not None:
                 geometry = get_geometry()
-                if geometry is not None:
-                    geometry.Transform(transform)
+                if geometry is not None and geometry.Transform(transform):
+                    return {"failed": gdal.GetLastErrorMsg() or "could not reproject the feature", "copied": copied}
+                geometry = None
             if create_feature(row) != 0:
                 return {"failed": gdal.GetLastErrorMsg() or "a feature could not be written", "copied": copied}
             copied += 1
             if copied % _COPY_COMMIT_EVERY == 0:
-                out.CommitTransaction()
-                out.StartTransaction()
-        out.CommitTransaction()
+                if out.CommitTransaction():
+                    return {"failed": gdal.GetLastErrorMsg() or "could not save the extract", "copied": copied}
+                transaction = False
+                if out.StartTransaction():
+                    return {"failed": gdal.GetLastErrorMsg() or "could not resume the extract", "copied": copied}
+                transaction = True
+        if out.CommitTransaction():
+            return {"failed": gdal.GetLastErrorMsg() or "could not save the extract", "copied": copied}
+        transaction = False
         return {"copied": copied, "layer_in_file": out.GetName()}
     except RuntimeError as exc:
         return {"failed": str(exc), "copied": copied}
@@ -353,7 +410,16 @@ def _copy_box(layer, layer_srs, path: str, clock, count: int | None) -> dict:
 
 
         set_fid = set_from_map = set_from = get_geometry = create_feature = None
-        geometry = row = out_defn = out = None
+        geometry = feature = row = out_defn = None
+        if transaction:
+            try:
+                if out.RollbackTransaction():
+                    raise RuntimeError(gdal.GetLastErrorMsg() or "OGR rollback returned an error")
+            except RuntimeError as exc:
+                from ..core.logger import log_warning
+
+                log_warning(f"Discarding an unfinished extract after rollback failed: {exc}")
+        out = None
         if target is not None:
             close_dataset(target)
 
@@ -469,13 +535,20 @@ def _cut_box(layer, declared, layer_srs, url: str, file_name: str, name: str, bb
                               limits.CEILING_CODE, hint="extract_box_over_ceiling", ceiling=ceiling)
     elif count == 0:
         return _empty_box(file_name)
-    elif count > 0 and not volume_guard.lifted(args or {}):
+    elif not volume_guard.lifted(args or {}):
+
+
 
 
         fits = int(clock.left() * tuning.threshold("extract_features_per_s", _EXTRACT_FEATURES_PER_S, 200, 20_000))
+        guessed = count < 0
+        if guessed:
+            count = _count_from_header(layer) or -1
         if count > fits:
             return _over_clock(file_name, bbox, count, fits, f"the {clock.left():.0f} s this call has left copies "
-                                                             f"about {fits:,}")
+                                                             f"about {fits:,}", about=guessed)
+        if guessed:
+            count = -1
     known = count if count and count > 0 else None
     directory = create_managed_temp_dir("extract")
     path = os.path.join(directory, f"{file_stem(name, 'extract')}.gpkg")
@@ -514,13 +587,18 @@ def _empty_box(file_name: str) -> dict:
     return {"loaded": False, "feature_count": 0, "note": f"{file_name} holds no feature in this box."}
 
 
-def _over_clock(file_name: str, bbox: list, count: int, fits: int, pace: str) -> dict:
+def _over_clock(file_name: str, bbox: list, count: int, fits: int, pace: str, about: bool = False) -> dict:
 
 
     west, south, east, north = bbox
     area = _bbox_km2(south, west, north, east)
-    smaller = limits.shrink_bbox((south, west, north, east), area * fits / count) if fits > 0 else None
-    out = tool_error(f"The box holds {count:,} features of {file_name}; {pace}. Nothing was loaded.",
+
+
+    smaller = limits.shrink_bbox((south, west, north, east), area * fits / count) if fits > 0 and not about \
+        else None
+    out = tool_error(f"The box holds {'about ' if about else ''}{count:,} features of {file_name}; {pace}. "
+                     + ("Spread unevenly it holds more where the data is dense: a town or a district loads. "
+                        if about else "") + "Nothing was loaded.",
                      limits.CEILING_CODE, feature_count=count,
                      **volume_guard.coded(hint="feature_ceiling", variant="cap"))
     if smaller:
@@ -624,6 +702,12 @@ def _add_vector_over_range_requests(url: str, layer_name: str | None, sublayer: 
                 facts["others"] = _sublayers_of(layer)
             if size and size < _WARN_REMOTE_BYTES:
                 facts["count"] = layer.featureCount()
+                if facts["count"] == 0 and len(facts.get("others") or ()) > 1:
+                    facts["table"], _names = _table_to_open(source)
+                    if facts["table"]:
+                        delete_here(layer)
+                        layer = QgsVectorLayer(f"{source}|layername={facts['table']}", name, "ogr", worker_options())
+                        facts["count"] = layer.featureCount()
         return layer
 
     built = built_here(_make)
@@ -631,10 +715,16 @@ def _add_vector_over_range_requests(url: str, layer_name: str | None, sublayer: 
     def _create():
         layer = take(built)
         if layer is None:
-            layer = QgsVectorLayer(source, name, "ogr")
+            table = f"|layername={facts['table']}" if facts.get("table") else ""
+            layer = QgsVectorLayer(f"{source}{table}", name, "ogr")
         if not layer.isValid():
             return tool_error(f"QGIS could not read {url} over HTTP range requests.", "INVALID_ARGS",
                               hint="range_requests_unsupported")
+        refused = vsi.streamed_driver_refusal(layer.dataProvider().storageType(), url)
+        if refused:
+            delete_here(layer)
+            return tool_error(f"This file is not opened: {refused}.", "PERMISSION_DENIED",
+                              hint="asset_address_refused")
         given_crs = (args or {}).get("crs")
         if given_crs and not layer.crs().isValid():
 
@@ -663,9 +753,9 @@ def _add_vector_over_range_requests(url: str, layer_name: str | None, sublayer: 
 
 
                 out["large_note"] = coded_fact(hint="vsicurl_large_file", size=_human_bytes(size))
-        if sublayer:
-            out["layer"] = sublayer
-        else:
+        if sublayer or facts.get("table"):
+            out["layer"] = sublayer or facts["table"]
+        if not sublayer:
             others = facts["others"] if "others" in facts else _sublayers_of(layer)
             if len(others) > 1:
                 out["layers_available"] = others
@@ -724,38 +814,6 @@ def _discard_download(tmp_dir: str, result: dict) -> dict:
 
     remove_tree(tmp_dir)
     return result
-
-
-def _extract_member(zf, member, tmp_dir: str) -> None:
-
-
-
-
-
-
-
-
-
-    parts = [part for part in member.filename.replace("\\", "/").split("/")
-             if part not in ("", ".", "..")]
-    if not parts:
-        return
-    target = os.path.join(tmp_dir, *[safe_file_name(part, "entry") for part in parts])
-    if len(target) >= security.MAX_PATH and not security.long_paths_ok():
-
-
-
-
-        if member.is_dir():
-            return
-        folder = hashlib.sha1("/".join(parts[:-1]).encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
-        target = os.path.join(tmp_dir, folder, safe_file_name(parts[-1], "entry"))
-    if member.is_dir():
-        os.makedirs(target, exist_ok=True)
-        return
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    with zf.open(member) as source, open(target, "wb") as sink:
-        shutil.copyfileobj(source, sink)
 
 
 def _extension_of_download(path_name: str, headers, body: bytes) -> str:
@@ -858,21 +916,14 @@ def _gunzip_download(filepath: str, cap: int = _MAX_EXTRACTED_SIZE):
     import gzip
 
     target = filepath[:-3]
-    cancel = net.current_cancel_check()
     try:
-        with gzip.open(filepath, "rb") as source, open(target, "wb") as sink:
-            written = 0
-            while True:
-                if cancel is not None and cancel():
-                    return tool_error("The run was stopped while the download was being unpacked.", "CANCELLED")
-                chunk = source.read(1 << 20)
-                if not chunk:
-                    break
-                written += len(chunk)
-                if written > cap:
-                    return tool_error(f"The gzipped file unpacks to more than {_human_bytes(cap)}.",
-                                      hint="gzip_too_large", limit=_human_bytes(cap))
-                sink.write(chunk)
+        with gzip.open(filepath, "rb") as source, open(target, "xb") as sink:
+            archive_io.copy_bounded(source, sink, cap)
+    except net.FetchCancelled:
+        return tool_error("The run was stopped while the download was being unpacked.", "CANCELLED")
+    except archive_io.TooLarge:
+        return tool_error(f"The gzipped file unpacks to more than {_human_bytes(cap)}.",
+                          hint="gzip_too_large", limit=_human_bytes(cap))
     except (OSError, EOFError, zlib.error) as exc:
 
         return tool_error(f"The .gz download could not be unpacked: {exc}", "INVALID_ARGS", hint="gz_unpack_failed")
@@ -931,8 +982,7 @@ def _stream_to_disk(url: str, path: str, total_timeout: float):
         return net.fetch_to_file(req, path, timeout=_download_timeout(),
                                  max_bytes=limits.current("MAX_STREAM_BYTES"), total_timeout=total_timeout)
     except net.FetchTooLarge as e:
-        return tool_error(f"The file is larger than this disk can take for one load: {e}", limits.CEILING_CODE,
-                          hint="download_too_large")
+        return tool_error(f"The file was not loaded: {e.reason}", limits.CEILING_CODE, hint="download_too_large")
     except net.FetchDeadline as e:
         return tool_error(f"The download did not finish in time: {e}", hint="download_late")
     except net.FetchTooSlow as e:
@@ -943,7 +993,15 @@ def _stream_to_disk(url: str, path: str, total_timeout: float):
         failure = http_refusal(url, e) or tool_error(f"Failed to download: {e}")
         return accounts.refused(url, e.code, failure, "file") if accounts.is_refusal(e.code, url) else failure
     except (urllib.error.URLError, OSError) as e:
-        return http_refusal(url, e) or tool_error(f"Failed to download: {e}")
+        if getattr(e, "errno", None) == errno.ENOSPC:
+
+
+            return tool_error(f"The file was not loaded: {net.disk_full_sentence(os.path.dirname(path))}",
+                              limits.CEILING_CODE, hint="download_too_large")
+        network = net.describe_failure(e)
+        if network:
+            return tool_error(f"The file was not loaded: {network}", "NETWORK_ERROR", hint="network_failed")
+        return http_refusal(url, e) or tool_error(f"Failed to download: {net.failure_text(e)}")
 
 
 def _download_to_disk(args: dict, url: str, layer_name, shared: bool) -> dict:
@@ -990,7 +1048,7 @@ def _download_name(url: str, headers, head: bytes) -> tuple[str, str]:
     named = _disposition_filename(headers.get("content-disposition") or "")
     if named and (not os.path.splitext(filename)[1]
                   or os.path.splitext(filename)[1].lower() in source_rules.table("files", "endpoint_exts", [])):
-        filename = safe_file_name(named.replace("%", "_"), "download")
+        filename = safe_file_name(urllib.parse.unquote(named).replace("%", "_"), "download")
     ext = _extension_of_download(filename, headers, head)
     if ext and not filename.lower().endswith(ext):
         filename += ext
@@ -1000,7 +1058,7 @@ def _download_name(url: str, headers, head: bytes) -> tuple[str, str]:
     return filename, ext
 
 
-def _unpacked_cloud_or_archives(tmp_dir: str, url: str, archive: str, layer_name):
+def _unpacked_cloud_or_archives(tmp_dir: str, url: str, files: list, layer_name):
 
 
 
@@ -1010,8 +1068,6 @@ def _unpacked_cloud_or_archives(tmp_dir: str, url: str, archive: str, layer_name
 
     from .layer_io_tools import _add_point_cloud_layer, point_cloud_provider
 
-    files = sorted((f for f in _archive_entries(tmp_dir) if f != archive),
-                   key=lambda f: (f.count(os.sep), f.lower()))
     clouds = [f for f in files if point_cloud_provider(f)]
     if len(clouds) == 1:
         loaded = run_on_main_thread(lambda: _add_point_cloud_layer({"path": clouds[0], "name": layer_name}),
@@ -1050,6 +1106,56 @@ def _service_exception(filepath: str) -> str:
     return " ".join(text.split())[:_REASON_CHARS] or "no reason given"
 
 
+def _unpack_download(filepath: str, tmp_dir: str, cap: int) -> dict | None:
+
+    try:
+        with zipfile.ZipFile(filepath) as archive:
+            members = archive.infolist()
+            if len(members) > _MAX_ARCHIVE_ENTRIES:
+                return tool_error(f"The archive holds {len(members)} entries, over the "
+                                  f"{_MAX_ARCHIVE_ENTRIES} this tool unpacks in one call.",
+                                  "INVALID_ARGS", hint="archive_too_many_entries", entries=len(members),
+                                  max_entries=_MAX_ARCHIVE_ENTRIES)
+            root = os.path.realpath(tmp_dir)
+            for member in members:
+                if net.is_cancelled():
+                    raise net.FetchCancelled("The run was stopped.")
+                target = os.path.realpath(os.path.join(root, member.filename))
+                if target != root and not target.startswith(root + os.sep):
+                    return tool_error(f"ZIP archive contains an unsafe path: {member.filename}")
+            extracted = sum(member.file_size for member in members)
+            if extracted > cap:
+                raise archive_io.TooLarge
+            archive_io.unpack(archive, members, tmp_dir, cap)
+    except net.FetchCancelled:
+        return tool_error("The run was stopped while the archive was being unpacked.", "CANCELLED")
+    except archive_io.TooLarge:
+        return tool_error(f"The archive unpacks to {_human_bytes(extracted)}, over the "
+                          f"{_human_bytes(cap)} limit for one download.", hint="archive_too_big",
+                          unpacked=_human_bytes(extracted), limit=_human_bytes(cap))
+    return None
+
+
+def _table_to_open(path: str, wanted: str = "") -> tuple[str, list]:
+
+
+
+
+
+
+    from .layer_io_tools import container_layers, describe_sublayers
+
+    names = [] if path.lower().endswith(".gpx") else [n for n in container_layers(path) or [] if "|" not in n]
+    if len(names) < 2:
+        return "", names
+    named = next((n for n in names if n == wanted), "") or next((n for n in names if n.lower() == wanted.lower()), "")
+    if named:
+        return named, names
+    counts = {row["name"]: row.get("feature_count") or 0 for row in describe_sublayers(path, names)}
+    fullest = max(names, key=lambda n: counts.get(n, 0))
+    return ("" if counts.get(names[0]) or not counts.get(fullest) else fullest), names
+
+
 def _load_download(args: dict, url: str, layer_name, tmp_dir: str, filepath: str, ext: str,
                    extracted_cap: int) -> dict:
 
@@ -1060,44 +1166,9 @@ def _load_download(args: dict, url: str, layer_name, tmp_dir: str, filepath: str
             "INVALID_ARGS", hint="service_exception", url=url))
     if ext == ".zip":
         try:
-            with zipfile.ZipFile(filepath, "r") as zf:
-                members = zf.infolist()
-                if len(members) > _MAX_ARCHIVE_ENTRIES:
-                    return _discard_download(tmp_dir, tool_error(
-                        f"The archive holds {len(members)} entries, over the "
-                        f"{_MAX_ARCHIVE_ENTRIES} this tool unpacks in one call.",
-                        "INVALID_ARGS", hint="archive_too_many_entries", entries=len(members),
-                        max_entries=_MAX_ARCHIVE_ENTRIES))
-                extracted = 0
-                for member in members:
-                    target_path = os.path.realpath(os.path.join(tmp_dir, member.filename))
-                    if (
-                        not target_path.startswith(os.path.realpath(tmp_dir) + os.sep)
-                        and target_path != os.path.realpath(tmp_dir)
-                    ):
-                        return _discard_download(
-                            tmp_dir, tool_error(f"ZIP archive contains an unsafe path: {member.filename}"))
-                    extracted += member.file_size
-
-
-
-
-
-                if extracted > extracted_cap:
-                    return _discard_download(tmp_dir, tool_error(
-                        f"The archive unpacks to {_human_bytes(extracted)}, over the "
-                        f"{_human_bytes(extracted_cap)} limit for one download.",
-                        hint="archive_too_big", unpacked=_human_bytes(extracted),
-                        limit=_human_bytes(extracted_cap)))
-
-
-
-                cancel = net.current_cancel_check()
-                for member in members:
-                    if cancel is not None and cancel():
-                        return _discard_download(tmp_dir, tool_error(
-                            "The run was stopped while the archive was being unpacked.", "CANCELLED"))
-                    _extract_member(zf, member, tmp_dir)
+            problem = _unpack_download(filepath, tmp_dir, extracted_cap)
+            if problem is not None:
+                return _discard_download(tmp_dir, problem)
 
 
             from .layer_io_tools import (
@@ -1110,8 +1181,9 @@ def _load_download(args: dict, url: str, layer_name, tmp_dir: str, filepath: str
 
 
 
-            entries = [os.path.relpath(f, tmp_dir).replace(os.sep, "/") for f in _archive_entries(tmp_dir)
-                       if f != filepath]
+            files = sorted((f for f in _archive_entries(tmp_dir) if f != filepath),
+                           key=lambda f: (f.count(os.sep), f.lower()))
+            entries = [os.path.relpath(f, tmp_dir).replace(os.sep, "/") for f in files]
 
             def unpacked(name: str) -> str:
                 return os.path.join(tmp_dir, *name.split("/"))
@@ -1124,26 +1196,27 @@ def _load_download(args: dict, url: str, layer_name, tmp_dir: str, filepath: str
 
 
             tables = [unpacked(name) for name in tables]
-            if not readable and not gdbs:
-                readable, tables = tables, []
-
-            candidates = {os.path.relpath(f, tmp_dir).replace(os.sep, "/"): f
-                          for f in readable + gdbs + (tables if args.get("layer") else [])}
             wanted = str(args.get("layer") or "").strip()
 
 
 
 
-            rasters = {os.path.relpath(f, tmp_dir).replace(os.sep, "/"): f
-                       for f in sorted(_archive_entries(tmp_dir), key=lambda f: (f.count(os.sep), f.lower()))
-                       if f != filepath and is_archive_raster(f)}
+            rasters = {name: unpacked(name) for name in entries if is_archive_raster(name)}
+
+
+
+            if not readable and not gdbs and not (rasters and not wanted):
+                readable, tables = tables, []
+
+            candidates = {os.path.relpath(f, tmp_dir).replace(os.sep, "/"): f
+                          for f in readable + gdbs + (tables if args.get("layer") else [])}
             named_raster = members_matching(list(rasters), wanted) if wanted and rasters else []
             if named_raster and not members_matching(list(candidates), wanted):
                 return load_unpacked_raster(tmp_dir, url, [rasters[name] for name in named_raster], layer_name)
             if rasters and not readable and not gdbs and not wanted:
                 return load_unpacked_raster(tmp_dir, url, list(rasters.values()), layer_name)
             if not readable and not gdbs and not rasters:
-                loaded = _unpacked_cloud_or_archives(tmp_dir, url, filepath, layer_name)
+                loaded = _unpacked_cloud_or_archives(tmp_dir, url, files, layer_name)
                 if loaded is not None:
                     return loaded
             if gdbs and not readable and len(gdbs) == 1:
@@ -1160,6 +1233,12 @@ def _load_download(args: dict, url: str, layer_name, tmp_dir: str, filepath: str
 
 
                 picked = members_matching(list(candidates), wanted)
+                only = next(iter(candidates.values()))
+                if not picked and len(candidates) == 1 and container_layers(only) is not None:
+
+
+                    return _add_vector_layer({"path": only, "layer": wanted, "name": layer_name,
+                                              "crs": args.get("crs")})
                 if not picked:
                     return _discard_download(tmp_dir, tool_error(
                         f"No vector file named {wanted!r} in the archive.", "INVALID_ARGS",
@@ -1218,7 +1297,8 @@ def _load_download(args: dict, url: str, layer_name, tmp_dir: str, filepath: str
 
 
             return _discard_download(tmp_dir, tool_error(
-                f"The ZIP archive could not be unpacked: {type(exc).__name__}: {exc}", "INVALID_ARGS",
+                "The ZIP archive could not be unpacked: "
+                f"{'' if isinstance(exc, NotImplementedError) else type(exc).__name__ + ': '}{exc}", "INVALID_ARGS",
                 hint="zip_unpack_failed"))
 
     if filepath.lower().endswith(".gz") and ext != ".zip":
@@ -1227,6 +1307,12 @@ def _load_download(args: dict, url: str, layer_name, tmp_dir: str, filepath: str
         if isinstance(unpacked, dict):
             return _discard_download(tmp_dir, unpacked)
         filepath = unpacked
+
+
+    refused = vsi.dataset_scope_refusal(filepath)
+    if refused:
+        return _discard_download(tmp_dir, tool_error(f"This file is not opened: {refused}.", "PERMISSION_DENIED",
+                                                     hint="asset_address_refused"))
     if not layer_name:
         layer_name = os.path.splitext(os.path.basename(filepath))[0]
 
@@ -1253,14 +1339,23 @@ def _load_download(args: dict, url: str, layer_name, tmp_dir: str, filepath: str
         if isinstance(loaded, dict) and loaded.get("_error") is not None:
             return _discard_download(tmp_dir, loaded)
         return loaded
-    final_filepath = _vector_uri_for(filepath)
+    try:
+        final_filepath = _vector_uri_for(filepath)
+    except InterruptedError:
+        _discard_download(tmp_dir, {})
+        raise
+    table, tables_in_file = "", []
+    if os.path.splitext(final_filepath)[1] == os.path.splitext(filepath)[1]:
+        table, tables_in_file = _table_to_open(filepath, str(args.get("layer") or "").strip())
+    if table:
+        final_filepath = f"{final_filepath}|layername={table}"
     split = None
     if filepath.lower().endswith((".kml", ".kmz")):
 
         from .vector_merge import split_description, split_note
 
         try:
-            split = split_description(filepath, None, final_layer_name)
+            split = split_description(filepath, table or None, final_layer_name)
         except InterruptedError:
             _discard_download(tmp_dir, {})
             raise
@@ -1348,6 +1443,9 @@ def _load_download(args: dict, url: str, layer_name, tmp_dir: str, filepath: str
         }
         if left_out["n"]:
             result["not_loaded"] = split_left_out_note(left_out["n"])
+        if len(tables_in_file) > 1:
+            result["layer"] = table or tables_in_file[0]
+            result["layers_available"] = tables_in_file[:20]
         if split is not None:
             result.update({"description_fields": split["description_fields"], "_note": split_note(split)})
         if len(added) > 1:
@@ -1548,15 +1646,25 @@ def _gdal_reads_raster(path: str) -> bool:
         return False
 
 
+def _header_drivers(gdal) -> list:
+
+
+
+    return [name for name in (gdal.GetDriver(i).ShortName for i in range(gdal.GetDriverCount())) if name != "JP2ECW"]
+
+
 def _raster_header(path: str) -> dict:
 
 
+    if vsi.dataset_scope_refusal(path):
+        return {}
     try:
         from osgeo import gdal
 
         from .processing_paths import narrow_open_path
 
-        dataset = gdal.OpenEx(narrow_open_path(path)[0], gdal.OF_RASTER | gdal.OF_READONLY)
+        dataset = gdal.OpenEx(narrow_open_path(path)[0], gdal.OF_RASTER | gdal.OF_READONLY,
+                              allowed_drivers=_header_drivers(gdal))
     except Exception:  # noqa: BLE001
         return {}
     if dataset is None:
@@ -1666,6 +1774,8 @@ def _gdal_reads_vector(path: str) -> bool:
 def _geopdf(path: str) -> dict | None:
 
     dataset = None
+    if vsi.dataset_scope_refusal(path):
+        return None
     try:
         from osgeo import gdal
 
@@ -1812,7 +1922,9 @@ def _inspect_local_folder(folder: str) -> dict:
     except OSError as exc:
         return tool_error(f"Could not list the folder {folder}: {exc}", "EXECUTION_FAILED", hint="folder_list_failed")
 
-    data = [item for item in data if security.validate_read(item["path"]) is None]
+
+    data = [item for item in data if security.validate_read(item["path"]) is None
+            and vsi.dataset_scope_refusal(item["path"]) is None]
     folders = [dict(item, add={"tool": "inspect_data_source", "args": {"url": item["path"]}})
                for item in sorted(folders, key=lambda item: item["name"].casefold())
                if security.validate_read(item["path"]) is None]
@@ -2113,7 +2225,7 @@ def _inspect_failure(url: str, exc: Exception) -> dict:
                 **({"size_bytes": size} if size else {}),
                 "message": ("A bulk file" + (f" of {_human_bytes(size)}" if size else "")
                             + ", not a service description: add_data downloads it.")}
-    return tool_error(f"Failed to inspect source: {exc}", "EXECUTION_FAILED", hint="probe_no_answer")
+    return tool_error(f"Failed to inspect source: {net.failure_text(exc)}", "EXECUTION_FAILED", hint="probe_no_answer")
 
 
 def _unquoted_path(raw: str) -> str:

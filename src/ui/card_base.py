@@ -86,7 +86,7 @@ def msg_kind_colour(kind: str) -> str:
     return colour or ink_of(None).name()
 
 
-_ACRONYMS = {"ai", "gee", "osm", "wms", "wfs", "wmts", "xyz", "crs", "stac",
+_ACRONYMS = {"ai", "osm", "wms", "wfs", "wmts", "xyz", "crs", "stac",
              "cog", "gpkg", "url", "id", "ui", "qgis", "csv", "kml", "pmtiles"}
 
 

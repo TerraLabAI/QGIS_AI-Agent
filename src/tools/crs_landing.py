@@ -242,16 +242,13 @@ def sentence(found: list) -> str:
     return "; ".join(parts)
 
 
-def layer_check(layer) -> dict:
+def layer_check(layer, extent) -> dict:
 
 
 
 
 
-    try:
-        crs, extent = layer.crs(), layer.extent()
-    except Exception:  # noqa: BLE001
-        return {}
+    crs = layer.crs()
     if not crs.isValid() or extent.isNull():
         return {}
     own = box_to_4326(extent, crs)

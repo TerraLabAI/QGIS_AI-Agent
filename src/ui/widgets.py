@@ -19,14 +19,15 @@ from qgis.PyQt.QtWidgets import (
     QApplication,
     QLabel,
     QLayout,
-    QMenu,
     QSizePolicy,
+    QStyle,
     QToolButton,
     QWidget,
 )
 
+from ..core.i18n import layout_direction, reads_right_to_left, speaks_right_to_left
 from .icons import icon_factory, icon_for, ink_of
-from .shared import popup_menu
+from .shared import PanelMenu, popup_menu
 from .style import (
     _BTN_ICON,
     ACCENT_INK,
@@ -309,6 +310,28 @@ def plain_tip(text: str) -> str:
     return f"<span>{html.escape(text)}</span>" if text else ""
 
 
+def reading_alignment(alignment, direction=None):
+
+
+
+
+
+
+    own = layout_direction() if direction is None else direction
+    return QStyle.visualAlignment(own, alignment) | Qt.AlignmentFlag.AlignAbsolute
+
+
+def start_at_reading_edge(edit) -> None:
+
+
+
+    if not speaks_right_to_left():
+        return
+    option = edit.document().defaultTextOption()
+    option.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignAbsolute)
+    edit.document().setDefaultTextOption(option)
+
+
 class ElidedLabel(QLabel):
 
 
@@ -384,7 +407,10 @@ class ElidedLabel(QLabel):
                 self._full, metrics.elidedText(self._full, self._elide_mode, rect.width()))
             painter.setPen(self.palette().color(QPalette.ColorRole.WindowText))
             painter.setFont(self.font())
-            option = QTextOption(self.alignment())
+            option = QTextOption(reading_alignment(self.alignment(), self.layoutDirection()))
+
+            option.setTextDirection(Qt.LayoutDirection.RightToLeft if reads_right_to_left(self._full)
+                                    else Qt.LayoutDirection.LeftToRight)
             option.setWrapMode(QTextOption.WrapMode.NoWrap)
             painter.drawText(QRectF(rect), text, option)
         except Exception:  # noqa: BLE001
@@ -493,7 +519,7 @@ class ChatLabel(QLabel):
         if not (self.textInteractionFlags() & Qt.TextInteractionFlag.TextSelectableByMouse):
             super().contextMenuEvent(event)
             return
-        menu = QMenu(self)
+        menu = PanelMenu(self)
         copy = menu.addAction(self.tr("Copy"))
         copy.setEnabled(self.hasSelectedText())
         copy.triggered.connect(self._copy_selected)

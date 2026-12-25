@@ -54,8 +54,9 @@ from ..core.checkpoints import (
     NOT_BACKED_TOO_LARGE,
     NOT_PUT_BACK,
 )
+from ..core.i18n import layout_direction
 from ..core.numbers import as_float
-from .attach_menu import place_below
+from .attach_menu import next_enabled, place_below
 from .cards_click import PressSurface
 from .font_scale import scale_qss_font_px
 from .history_popup import relative_time
@@ -528,6 +529,7 @@ class CheckpointSheet(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.setLayoutDirection(layout_direction())
         round_popup_corners(self)
         self.setObjectName("checkpointSheet")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -860,9 +862,7 @@ class CheckpointSheet(QFrame):
             return
         enabled = [i for i, row in enumerate(self._rows) if row.isEnabled() and row.restorable]
         if key in (Qt.Key.Key_Down, Qt.Key.Key_Up) and enabled:
-            step = 1 if key == Qt.Key.Key_Down else -1
-            at = enabled.index(self._focus) if self._focus in enabled else -1
-            self._set_focus(enabled[(at + step) % len(enabled)])
+            self._set_focus(next_enabled(enabled, self._focus, key))
             return
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space) and self._focus in enabled:
             self._rows[self._focus].click()

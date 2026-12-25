@@ -215,11 +215,6 @@ def epsg_of(supported_crs: str) -> str:
     return _epsg_of_stripped((supported_crs or "").strip())
 
 
-def _pick_crs(crs_list: list) -> str:
-
-    return _pick_crs_fast(crs_list, set(crs_list), tuple(source_rules.table("ogc", "crs_preference", [])))
-
-
 def _pick_crs_fast(crs_list: list, crs_set: set, prefs: tuple) -> str:
     for wanted in prefs:
         if wanted in crs_set:
@@ -449,15 +444,13 @@ def arcgis_json_url(url: str) -> str:
 
 
 
-_WMTS_LAYER_RE = re.compile(rb"<(?:wmts:)?Layer>(.*?)</(?:wmts:)?Layer>", re.DOTALL)
-_WMTS_IDENTIFIER_RE = re.compile(rb"<ows:Identifier>\s*([^<\s][^<]*?)\s*</ows:Identifier>")
-_WMTS_TITLE_RE = re.compile(rb"<ows:Title[^>]*>\s*([^<]*?)\s*</ows:Title>")
-_WMTS_SET_RE = re.compile(rb"<TileMatrixSet>\s*([^<\s][^<]*?)\s*</TileMatrixSet>")
-_WMTS_FORMAT_RE = re.compile(rb"<Format>\s*([^<\s][^<]*?)\s*</Format>")
-_WMTS_STYLE_RE = re.compile(rb"<Style[^>]*>.*?<ows:Identifier>\s*([^<\s][^<]*?)\s*</ows:Identifier>", re.DOTALL)
-
-
 def _wmts_set_crs_from_root(root) -> dict[str, str]:
+
+
+
+
+
+
     out: dict[str, str] = {}
     if root is None:
         return out
@@ -478,30 +471,25 @@ def _wmts_set_crs_from_root(root) -> dict[str, str]:
     return out
 
 
-def _wmts_set_crs(body: bytes) -> dict[str, str]:
+def _stripped(element) -> str:
+    return (element.text or "").strip() if element is not None else ""
 
 
-
-
-
-
-    return _wmts_set_crs_from_root(_service_root(body))
-
-
-def _wmts_layers_with_crs(body: bytes, crs_of: dict[str, str]) -> dict[str, dict]:
+def _wmts_layers_of(root) -> dict[str, dict]:
+    if root is None:
+        return {}
+    crs_of = _wmts_set_crs_from_root(root)
     out: dict[str, dict] = {}
-    for block in _WMTS_LAYER_RE.findall(body):
-        found = _WMTS_IDENTIFIER_RE.search(block)
-        if not found:
+    for layer in _children(_child(root, "Contents"), "Layer"):
+        layer_id = _stripped(_child(layer, "Identifier"))
+        if not layer_id:
             continue
-        layer_id = found.group(1).decode("utf-8", "replace")
-        title = _WMTS_TITLE_RE.search(block.split(b"<Style", 1)[0])
-        sets = [name.decode("utf-8", "replace") for name in _WMTS_SET_RE.findall(block)]
+        sets = [name for name in (_stripped(e) for e in layer.iter() if _local(e.tag) == "TileMatrixSet") if name]
         out[layer_id] = {
-            "title": html.unescape(title.group(1).decode("utf-8", "replace")) if title else "",
+            "title": _stripped(_child(layer, "Title")),
             "sets": sets,
-            "formats": [f.decode("utf-8", "replace") for f in _WMTS_FORMAT_RE.findall(block)],
-            "styles": [st.decode("utf-8", "replace") for st in _WMTS_STYLE_RE.findall(block)],
+            "formats": [f for f in (_stripped(e) for e in _children(layer, "Format")) if f],
+            "styles": [st for st in (_stripped(_child(e, "Identifier")) for e in _children(layer, "Style")) if st],
             "crs": {name: crs_of.get(name, "") for name in sets},
         }
     return out
@@ -509,8 +497,12 @@ def _wmts_layers_with_crs(body: bytes, crs_of: dict[str, str]) -> dict[str, dict
 
 def wmts_layers(body: bytes) -> dict[str, dict]:
 
-    body = body or b""
-    return _wmts_layers_with_crs(body, _wmts_set_crs(body))
+
+
+
+
+
+    return _wmts_layers_of(_service_root(body or b""))
 
 
 def wmts_capabilities_url(url: str) -> str:
@@ -684,7 +676,7 @@ def wmts_scale_range(body: bytes, layer_id: str, matrix_set: str) -> dict | None
 def _wmts(final_url: str, root, text: str) -> dict:
     endpoint = final_url if urllib.parse.urlsplit(final_url).path.lower().endswith(".xml") \
         else _endpoint(final_url, root)
-    described = _wmts_layers_with_crs(text.encode("utf-8"), _wmts_set_crs_from_root(root))
+    described = _wmts_layers_of(root)
     entries = []
     for layer_id, row in list(described.items())[:MAX_LAYERS]:
         served = _unique(epsg_of(row["crs"].get(name, "")) for name in row["sets"])

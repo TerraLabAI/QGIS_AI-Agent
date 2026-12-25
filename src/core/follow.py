@@ -38,6 +38,7 @@ import math
 import re
 import time
 from contextlib import contextmanager, nullcontext
+from itertools import islice
 
 from qgis.core import (
     QgsCoordinateTransform,
@@ -48,7 +49,8 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QEvent, QObject, QTimer
 
 from . import canvas_glide, datum_choice, switches, tuning
-from .layer_order import is_backdrop, reading_back, source_gone
+from .context_layers import on_network_share
+from .layer_order import is_backdrop, reading_back, slow_first_rows, source_gone
 from .logger import log, log_warning
 from .qt_compat import disconnect_quietly, enum_member, one_shot, qgis_iface, qt_deleted
 from .tool_registry import NAMED_LAYER, spec
@@ -90,6 +92,7 @@ SETTLE_MS = 180
 
 
 _MAX_PER_SIGNAL = 2000
+_ONE_ADDED_IN = 20
 
 
 
@@ -124,7 +127,7 @@ def _canvas():
         return None
 
 
-def _to_canvas_crs(rect, layer, canvas) -> QgsRectangle | None:
+def _to_canvas_crs(rect, source, canvas) -> QgsRectangle | None:
 
 
 
@@ -139,7 +142,6 @@ def _to_canvas_crs(rect, layer, canvas) -> QgsRectangle | None:
     if rect is None or rect.isNull():
         return None
     try:
-        source = layer.crs()
         target = canvas.mapSettings().destinationCrs()
     except Exception:  # noqa: BLE001
         return None
@@ -149,6 +151,12 @@ def _to_canvas_crs(rect, layer, canvas) -> QgsRectangle | None:
         return QgsRectangle(rect)
     try:
         transform = QgsCoordinateTransform(source, target, QgsProject.instance())
+        if rect.isEmpty():
+
+            out = QgsRectangle(transform.transform(rect.xMinimum(), rect.yMinimum()),
+                               transform.transform(rect.xMaximum(), rect.yMaximum()))
+            out.normalize()
+            return out
         return transform.transformBoundingBox(QgsRectangle(rect))
     except Exception as exc:  # noqa: BLE001
         log_warning(f"Follow: no transform from {source.authid()} to {target.authid()}: {exc}")
@@ -174,11 +182,13 @@ class EditWatcher:
 
 
     def __init__(self):
-        self._rect: QgsRectangle | None = None
 
 
 
-        self._crs = None
+
+
+        self._gathered: list = []
+        self._added = 0
         self._layers: list = []
         self._project = None
         self._watching = False
@@ -188,8 +198,7 @@ class EditWatcher:
     def start(self) -> None:
 
         self.stop()
-        self._rect = None
-        self._crs = None
+        self._gathered, self._added = [], 0
         project = QgsProject.instance()
         if project is None:
             return
@@ -291,20 +300,22 @@ class EditWatcher:
     def take(self) -> QgsRectangle | None:
 
         rect = self.peek()
-        self._rect, self._crs = None, None
+        self._gathered, self._added = [], 0
         return rect
 
     def peek(self) -> QgsRectangle | None:
-        if self._rect is None:
-            return None
-        return self._in_canvas_crs(_canvas())
 
-    def _in_canvas_crs(self, canvas) -> QgsRectangle | None:
-
-        if canvas is None or self._crs is None:
-            return QgsRectangle(self._rect)
-        return _rect_from_crs(self._rect, self._crs, canvas)
-
+        canvas = _canvas()
+        out = None
+        for crs, rect in self._gathered:
+            part = QgsRectangle(rect) if canvas is None else _to_canvas_crs(rect, crs, canvas)
+            if part is None or part.isNull():
+                continue
+            if out is None:
+                out = part
+            else:
+                out.combineExtentWith(part)
+        return out
 
     def _connections(self, layer):
 
@@ -359,7 +370,7 @@ class EditWatcher:
                 extent = layer.extent()
             except Exception:  # noqa: BLE001  # nosec B112
                 continue
-            self._add(_to_canvas_crs(extent, layer, canvas))
+            self._add(extent, layer.crs())
 
 
     def _geometry_slot(self, layer):
@@ -369,9 +380,19 @@ class EditWatcher:
 
     def _added_slot(self, layer):
         def on_added(fid):
+
+            self._added += 1
+            if self._added > _MAX_PER_SIGNAL and self._added % _ONE_ADDED_IN:
+                return
             try:
-                feature = layer.getFeature(fid)
-                geometry = feature.geometry() if feature is not None else None
+
+
+
+                if fid >= 0:
+                    buffer = layer.editBuffer()
+                    if buffer is None or not buffer.isFeatureAdded(fid) or slow_first_rows(layer):
+                        return
+                geometry = layer.getGeometry(fid)
             except Exception:  # noqa: BLE001
                 return
             self._add_geometry(geometry, layer)
@@ -379,7 +400,7 @@ class EditWatcher:
 
     def _committed_features_slot(self, layer):
         def on_committed(_layer_id, features):
-            for feature in list(features or [])[:_MAX_PER_SIGNAL]:
+            for feature in islice(features or (), _MAX_PER_SIGNAL):
                 try:
                     self._add_geometry(feature.geometry(), layer)
                 except Exception:  # noqa: BLE001  # nosec B112
@@ -388,7 +409,7 @@ class EditWatcher:
 
     def _committed_geometries_slot(self, layer):
         def on_committed(_layer_id, geometries):
-            for geometry in list((geometries or {}).values())[:_MAX_PER_SIGNAL]:
+            for geometry in islice((geometries or {}).values(), _MAX_PER_SIGNAL):
                 self._add_geometry(geometry, layer)
         return on_committed
 
@@ -398,31 +419,18 @@ class EditWatcher:
         try:
             if geometry.isNull() or geometry.isEmpty():
                 return
-            box = geometry.boundingBox()
+            self._add(geometry.boundingBox(), layer.crs())
         except Exception:  # noqa: BLE001
             return
-        canvas = _canvas()
-        if canvas is None or layer is None:
-            self._add(QgsRectangle(box))
-            return
-        self._add(_to_canvas_crs(box, layer, canvas))
 
-    def _add(self, rect) -> None:
+    def _add(self, rect, crs) -> None:
         if rect is None or rect.isNull():
             return
-        canvas = _canvas()
-        crs = _canvas_crs(canvas) if canvas is not None else None
-        if self._rect is None:
-            self._rect = QgsRectangle(rect)
-        else:
-            if crs is not None and self._crs is not None and crs != self._crs:
-                self._rect = self._in_canvas_crs(canvas)
-                if self._rect is None:
-                    self._rect = QgsRectangle(rect)
-                    self._crs = crs
-                    return
-            self._rect.combineExtentWith(rect)
-        self._crs = crs
+        for known, gathered in self._gathered:
+            if known == crs:
+                gathered.combineExtentWith(rect)
+                return
+        self._gathered.append([crs, QgsRectangle(rect)])
 
 
 def same_view(first, second) -> bool:
@@ -981,10 +989,10 @@ def _crs(authid: str):
 
 def _canvas_extent_of(layer, canvas):
 
-    if source_gone(layer):
+    if on_network_share(layer) or source_gone(layer):
         return None
     try:
-        rect = _to_canvas_crs(layer.extent(), layer, canvas)
+        rect = _to_canvas_crs(layer.extent(), layer.crs(), canvas)
     except Exception:  # noqa: BLE001
         return None
     if rect is None or rect.isNull() or rect.isEmpty():

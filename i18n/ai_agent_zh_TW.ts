@@ -400,10 +400,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>新增 ArcGIS 圖層[ {name}]</translation>
         </message>
         <message>
-            <source>Add the Earth Engine dataset[ {name}]</source>
-            <translation>新增 Earth Engine 資料集[ {name}]</translation>
-        </message>
-        <message>
             <source>Add the WFS layer[ {name}]</source>
             <translation>新增 WFS 圖層[ {name}]</translation>
         </message>
@@ -494,10 +490,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Compute a route</source>
             <translation>計算路線</translation>
-        </message>
-        <message>
-            <source>Compute an index with Earth Engine</source>
-            <translation>使用 Earth Engine 計算指數</translation>
         </message>
         <message>
             <source>Compute relief images[ of {dem}]</source>
@@ -604,10 +596,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>在地圖上尋找 {query}</translation>
         </message>
         <message>
-            <source>Flow lines from {origin_field} to {destination_field} of {table_layer}</source>
-            <translation>繪製 {table_layer} 的流向線，終點 {destination_field}，起點 {origin_field}</translation>
-        </message>
-        <message>
             <source>Georeference {raster}</source>
             <translation>空間對位 {raster}</translation>
         </message>
@@ -626,6 +614,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Import {layer_name} into PostGIS[ table {table}]</source>
             <translation>匯入 PostGIS[ 資料表 {table}]，來自 {layer_name}</translation>
+        </message>
+        <message>
+            <source>Replace PostGIS table[ {table}][ in schema {schema}] with {layer_name}</source>
+            <translation>以 {layer_name} 取代 PostGIS 資料表[ {table}][（結構描述 {schema}）]</translation>
         </message>
         <message>
             <source>Inspect {layer_name}</source>
@@ -760,10 +752,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>讀取圖層樹</translation>
         </message>
         <message>
-            <source>Read the map scale</source>
-            <translation>讀取地圖比例尺</translation>
-        </message>
-        <message>
             <source>Read the map view</source>
             <translation>讀取地圖檢視</translation>
         </message>
@@ -816,10 +804,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>在某點取樣 {layer_name}</translation>
         </message>
         <message>
-            <source>Save the custom CRS {name}</source>
-            <translation>儲存自訂 CRS {name}</translation>
-        </message>
-        <message>
             <source>Save the layout as a template</source>
             <translation>將圖面配置儲存為範本</translation>
         </message>
@@ -866,10 +850,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Set NoData on {layer_name}</source>
             <translation>設定 NoData 於 {layer_name}</translation>
-        </message>
-        <message>
-            <source>Set legend image for {layer_name}</source>
-            <translation>設定 {layer_name} 的圖例影像</translation>
         </message>
         <message>
             <source>Set the CRS of {layer_name} to {crs}</source>
@@ -1606,10 +1586,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>已過期</translation>
         </message>
         <message>
-            <source>Flow lines: {}</source>
-            <translation>流向線：{}</translation>
-        </message>
-        <message>
             <source>Voice dictation</source>
             <translation>語音聽寫</translation>
         </message>
@@ -1811,8 +1787,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>這不是網頁連結，因此未開啟。</translation>
         </message>
         <message>
-            <source>Real tasks done from one sentence.</source>
-            <translation>一句話完成真實任務。</translation>
+            <source>Pick one: its sentence goes into your chat.</source>
+            <translation>選一個範例，它的句子會進入你的對話。</translation>
         </message>
         <message>
             <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
@@ -2086,6 +2062,67 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Map notes</source>
             <translation>地圖註記</translation>
         </message>
+        <message>
+            <source>{n} features read</source>
+            <translation>已讀取 {n} 個圖徵</translation>
+        </message>
+        <message>
+            <source>QGIS stopped responding during a step and was closed. Your saved work is safe.</source>
+            <translation>QGIS 在某個步驟中停止回應並被關閉。你已儲存的內容不受影響。</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may freeze QGIS again: try a smaller area or fewer layers.</source>
+            <translation>該步驟未完成。已寫入的檔案仍在磁碟上；未儲存的圖層和暫存圖層已遺失。它可能再次讓 QGIS 停止回應：請試較小的區域或較少的圖層。</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>技能</translation>
+        </message>
+        <message>
+            <location filename="src/ui/library/parts.py" />
+            <source>Back</source>
+            <translation>返回</translation>
+        </message>
+        <message>
+            <source>Save as skill</source>
+            <translation>另存為技能</translation>
+        </message>
+        <message>
+            <source>On your layers</source>
+            <translation>用你的圖層</translation>
+        </message>
+        <message>
+            <source>Run on</source>
+            <translation>套用於</translation>
+        </message>
+        <message>
+            <source>The example's data</source>
+            <translation>範例本身的資料</translation>
+        </message>
+        <message>
+            <source>Your project</source>
+            <translation>你的專案</translation>
+        </message>
+        <message>
+            <source>First in an empty message</source>
+            <translation>在空白訊息開頭輸入</translation>
+        </message>
+        <message>
+            <source>Move to chat</source>
+            <translation>移至對話</translation>
+        </message>
+        <message>
+            <source>Open skills and commands</source>
+            <translation>開啟技能和指令</translation>
+        </message>
+        <message>
+            <source>Search chats</source>
+            <translation>搜尋對話</translation>
+        </message>
+        <message>
+            <source>This looks like a map task for AI Agent, not a bug report.</source>
+            <translation>這看起來是要交給 AI Agent 的地圖任務，而不是錯誤回報。</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentDock</name>
@@ -2241,6 +2278,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>{name} is hidden in the Layers panel.</source>
             <translation>{name} 在圖層面板中已隱藏。</translation>
         </message>
+        <message>
+            <source>QGIS could not load SQLite. Restart QGIS. If the problem persists, repair your QGIS installation.</source>
+            <translation>QGIS 無法載入 SQLite。請重新啟動 QGIS。若問題仍存在，請修復 QGIS 的安裝。</translation>
+        </message>
     </context>
     <context>
         <name>Account</name>
@@ -2334,7 +2375,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>無法載入帳戶使用量。</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>伺服器傳回未預期的回應。請再試一次。</translation>
         </message>
         <message>
@@ -2728,6 +2769,14 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Yes</source>
             <translation>是</translation>
         </message>
+        <message>
+            <source>Copied</source>
+            <translation>已複製</translation>
+        </message>
+        <message>
+            <source>Copy answer</source>
+            <translation>複製回答</translation>
+        </message>
     </context>
     <context>
         <name>AgentController</name>
@@ -2833,7 +2882,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         </message>
         <message>
             <location filename="src/core/controller.py" />
-            <source>You have used every task of this period.</source>
+            <source>You have used all your tasks for this period.</source>
             <translation>您已用完此期間的所有任務。</translation>
         </message>
         <message>
@@ -3000,8 +3049,8 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>一個暫存圖層</translation>
         </message>
         <message>
-            <source>{n} more files are in the same case.</source>
-            <translation>還有 {n} 個檔案屬於同樣的情況。</translation>
+            <source>{n} more files have the same problem.</source>
+            <translation>還有 {n} 個檔案有同樣的問題。</translation>
         </message>
         <message>
             <source>Stopped: AI Agent was updated or turned off during this run.</source>
@@ -3036,7 +3085,7 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>訊息未傳送：與 TerraLab 的連線已中斷。</translation>
         </message>
         <message>
-            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
+            <source>Not connected to TerraLab, so nothing was sent. Reconnecting; once back, Retry sends your message.</source>
             <translation>未連線到 TerraLab，未傳送任何內容。正在重新連線；恢復後按重試會傳送保留的訊息。</translation>
         </message>
         <message>
@@ -3102,6 +3151,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>Markdown (*.md)</source>
             <translation>Markdown (*.md)</translation>
+        </message>
+        <message>
+            <source>Mode changed. It applies from your next message.</source>
+            <translation>模式已變更。從你的下一則訊息開始套用。</translation>
         </message>
     </context>
     <context>
@@ -3515,6 +3568,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Working</source>
             <translation>處理中</translation>
         </message>
+        <message>
+            <source>Prompt loaded from project file. Review and press Enter to run.</source>
+            <translation>已從專案檔載入 prompt。請檢查後按 Enter 執行。</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3532,11 +3589,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <location filename="src/ui/sidebar.py" />
             <source>Expand the sidebar</source>
             <translation>展開側邊欄</translation>
-        </message>
-        <message>
-            <location filename="src/ui/sidebar.py" />
-            <source>Home</source>
-            <translation>首頁</translation>
         </message>
         <message>
             <location filename="src/ui/sidebar.py" />
@@ -3843,10 +3895,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>{n} 個圖層</translation>
         </message>
         <message>
-            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
-            <translation>新增檔案或圖層。從圖層面板拖入圖層；Ctrl+V 可貼上圖片。</translation>
-        </message>
-        <message>
             <source>Attachments too large for one message. Remove {name} or another.</source>
             <translation>附件對一則訊息來說太大。請移除 {name} 或其他附件。</translation>
         </message>
@@ -3886,6 +3934,10 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <source>Stop dictation and send</source>
             <translation>停止聽寫並傳送</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; {keys} pastes a picture.</source>
+            <translation>新增檔案或圖層。從圖層面板拖入圖層；{keys} 可貼上圖片。</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -3912,8 +3964,16 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>工具</translation>
         </message>
         <message>
-            <source>Type to search layers, tools, data sources and plugins</source>
-            <translation>輸入以搜尋圖層、工具、資料來源和外掛</translation>
+            <source>Type to find more</source>
+            <translation>輸入以尋找更多</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>技能</translation>
+        </message>
+        <message>
+            <source>Commands</source>
+            <translation>指令</translation>
         </message>
     </context>
     <context>
@@ -4035,10 +4095,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>存取方式</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>點選任一資料集即可在對話中載入</translation>
-        </message>
-        <message>
             <source>Datasets ({shown} of {total})</source>
             <translation>資料集（{shown} / {total}）</translation>
         </message>
@@ -4093,6 +4149,106 @@ The erasure is final once the grace period ends. Until then you can cancel it by
         <message>
             <source>{n} datasets</source>
             <translation>{n} 個資料集</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Agriculture</source>
+            <translation>農業</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Basemaps</source>
+            <translation>底圖</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Boundaries</source>
+            <translation>邊界</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Buildings</source>
+            <translation>建築物</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Cadastre &amp; planning</source>
+            <translation>地籍與規劃</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Climate &amp; weather</source>
+            <translation>氣候與天氣</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Economy</source>
+            <translation>經濟</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Elevation</source>
+            <translation>高程</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Energy &amp; utilities</source>
+            <translation>能源與公共設施</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Geology &amp; soil</source>
+            <translation>地質與土壤</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Hazards</source>
+            <translation>災害</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Health</source>
+            <translation>健康</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Imagery</source>
+            <translation>影像</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Land cover</source>
+            <translation>土地覆蓋</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Nature</source>
+            <translation>自然</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Other</source>
+            <translation>其他</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Places &amp; addresses</source>
+            <translation>地點與地址</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Population</source>
+            <translation>人口</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Transport</source>
+            <translation>交通</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Water</source>
+            <translation>水域</translation>
         </message>
     </context>
     <context>
@@ -4195,10 +4351,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>依國家</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>點選任一資料集即可在對話中載入</translation>
-        </message>
-        <message>
             <source>Elevation &amp; terrain</source>
             <translation>高程與地形</translation>
         </message>
@@ -4219,10 +4371,6 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>沒有符合的來源。AI Agent 仍可能找到資料。</translation>
         </message>
         <message>
-            <source>Nothing to connect or configure. Just ask for what you need in chat.</source>
-            <translation>無需連線或設定。直接在對話中說出你的需求即可。</translation>
-        </message>
-        <message>
             <source>Open catalogs</source>
             <translation>開放目錄</translation>
         </message>
@@ -4235,20 +4383,24 @@ The erasure is final once the grace period ends. Until then you can cancel it by
             <translation>衛星與影像</translation>
         </message>
         <message>
-            <source>Search {n} datasets, sources or a country</source>
-            <translation>搜尋 {n} 個資料集、來源或國家</translation>
-        </message>
-        <message>
-            <source>See all (%n)</source>
-            <translation>查看全部（%n）</translation>
-        </message>
-        <message>
             <source>Worldwide</source>
             <translation>全球</translation>
         </message>
         <message>
             <source>{n} datasets</source>
             <translation>{n} 個資料集</translation>
+        </message>
+        <message>
+            <source>Publishers</source>
+            <translation>發布者</translation>
+        </message>
+        <message>
+            <source>Show more</source>
+            <translation>顯示更多</translation>
+        </message>
+        <message>
+            <source>{publishers} publishers, {datasets} datasets</source>
+            <translation>{publishers} 個發布者，{datasets} 個資料集</translation>
         </message>
     </context>
     <context>
@@ -4729,6 +4881,10 @@ Click to open its page.</source>
             <translation>AI Agent 工具</translation>
         </message>
         <message>
+            <source>Skill</source>
+            <translation>技能</translation>
+        </message>
+        <message>
             <source>QGIS plugin</source>
             <translation>QGIS 外掛</translation>
         </message>
@@ -4840,7 +4996,7 @@ Click to open its page.</source>
         </message>
         <message>
             <location filename="src/api/pairing_poll_task.py" />
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>伺服器傳回未預期的回應。請再試一次。</translation>
         </message>
         <message>
@@ -5187,6 +5343,26 @@ Click to open its page.</source>
             <source>{n} s</source>
             <translation>{n} 秒</translation>
         </message>
+        <message>
+            <source>Allow: later steps of this kind in this answer will not ask.</source>
+            <translation>允許：此回答中接下來同類型的步驟不再詢問。</translation>
+        </message>
+        <message>
+            <source>For this chat</source>
+            <translation>此對話中允許</translation>
+        </message>
+        <message>
+            <source>For this chat: later scripts that save files or layer edits will not ask. Deleting still asks.</source>
+            <translation>此對話中允許：之後儲存檔案或圖層編輯的指令碼不再詢問。刪除仍會詢問。</translation>
+        </message>
+        <message>
+            <source>For this chat: later steps of this kind will not ask. Deleting still asks.</source>
+            <translation>此對話中允許：之後同類型的步驟不再詢問。刪除仍會詢問。</translation>
+        </message>
+        <message>
+            <source>Undo cannot bring back the file this replaces</source>
+            <translation>「復原」無法找回被取代的檔案</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5240,10 +5416,6 @@ Click to open its page.</source>
             <translation>要開啟全自動嗎？</translation>
         </message>
         <message>
-            <source>Asks before deleting, overwriting, installing or reaching an unknown site.</source>
-            <translation>在刪除、覆寫、安裝或連線至未知網站前會先詢問。</translation>
-        </message>
-        <message>
             <source>Get Pro</source>
             <translation>取得 Pro</translation>
         </message>
@@ -5254,10 +5426,6 @@ Click to open its page.</source>
         <message>
             <source>Pro · {price}</source>
             <translation>Pro · {price}</translation>
-        </message>
-        <message>
-            <source>Works on its own. Asks only about credits, installs, other plugins and unknown sites.</source>
-            <translation>可自行運作。只會針對點數、安裝、其他外掛與未知網站提出詢問。</translation>
         </message>
         <message>
             <source>{mode}: what AI Agent may do without asking</source>
@@ -5276,14 +5444,6 @@ Click to open its page.</source>
             <translation>只在有風險的變更前詢問。</translation>
         </message>
         <message>
-            <source>It brings your project back. Files on disk are not covered.</source>
-            <translation>它能還原你的專案。磁碟上的檔案不在範圍內。</translation>
-        </message>
-        <message>
-            <source>Spending credits or reaching an unknown site.</source>
-            <translation>花費點數或連到不明網站。</translation>
-        </message>
-        <message>
             <source>Still asks for what matters</source>
             <translation>重要的事仍會詢問</translation>
         </message>
@@ -5296,12 +5456,40 @@ Click to open its page.</source>
             <translation>自行作業</translation>
         </message>
         <message>
-            <source>Works on its own and rarely asks.</source>
-            <translation>自行作業，很少詢問。</translation>
+            <source>Asks before deleting, unbacked overwrites, outside folders, remote edits, installs or unknown sites.</source>
+            <translation>在刪除、無備份覆寫、存取專案外資料夾、遠端編輯、安裝或連線至未知網站前會先詢問。</translation>
         </message>
         <message>
-            <source>Every step runs without asking, even deleting a layer or running code.</source>
-            <translation>每一步都不再詢問，包括刪除圖層或執行程式碼。</translation>
+            <source>Credits, installs, other plugins, unknown sites, folders outside your project, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>點數、安裝、其他外掛、未知網站、專案外的資料夾、遠端資料庫編輯、無備份的專案儲存，以及組織要求的程式碼檢查。</translation>
+        </message>
+        <message>
+            <source>Inspects layers and answers questions without changing your project or files.</source>
+            <translation>檢查圖層並回答問題，不變更你的專案或檔案。</translation>
+        </message>
+        <message>
+            <source>It brings your project and backed-up local files back. Large files, network shares and remote databases are not covered.</source>
+            <translation>它能還原你的專案和已備份的本機檔案。大型檔案、網路共用和遠端資料庫不在範圍內。</translation>
+        </message>
+        <message>
+            <source>Project edits, deletes and allowed local writes run without asking.</source>
+            <translation>專案編輯、刪除和允許的本機寫入不需詢問即可執行。</translation>
+        </message>
+        <message>
+            <source>Read-only</source>
+            <translation>唯讀</translation>
+        </message>
+        <message>
+            <source>Reads and answers only; changes nothing.</source>
+            <translation>僅讀取和回答，不做任何變更。</translation>
+        </message>
+        <message>
+            <source>Works on its own and asks only on hard limits.</source>
+            <translation>自行作業，僅在碰到硬性限制時詢問。</translation>
+        </message>
+        <message>
+            <source>Works on its own. Still asks about credits, installs, other plugins, unknown sites, outside folders, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>自行作業。涉及點數、安裝、其他外掛、未知網站、專案外資料夾、遠端資料庫編輯、無備份的專案儲存和組織要求的程式碼檢查時仍會詢問。</translation>
         </message>
     </context>
     <context>
@@ -5574,26 +5762,6 @@ Click to open its page.</source>
             <translation>團隊專用的 AI Agent</translation>
         </message>
         <message>
-            <source>How many people work at your company?</source>
-            <translation>貴公司有多少人？</translation>
-        </message>
-        <message>
-            <source>1 to 10</source>
-            <translation>1 至 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11 至 50</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51 至 250</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>貴單位屬於哪種組織？</translation>
         </message>
@@ -5618,44 +5786,8 @@ Click to open its page.</source>
             <translation>返回</translation>
         </message>
         <message>
-            <source>Your company</source>
-            <translation>您的公司</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>工作電子郵件（選填）</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>送出</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>請輸入貴公司名稱。</translation>
-        </message>
-        <message>
-            <source>This email address is not valid.</source>
-            <translation>這個電子郵件地址無效。</translation>
-        </message>
-        <message>
-            <source>Request sent</source>
-            <translation>已送出需求</translation>
-        </message>
-        <message>
-            <source>We reply within one working day.</source>
-            <translation>我們會在一個工作天內回覆。</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>免費示範或團隊培訓，20 分鐘</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>由 Grégoire Bruneau 主持，貴公司有興趣的人都可參加</translation>
-        </message>
-        <message>
-            <source>Book a time</source>
-            <translation>預約時段</translation>
         </message>
         <message>
             <source>Opens in your browser</source>
@@ -6190,10 +6322,6 @@ Click to open its page.</source>
             <translation>無法載入你的用量</translation>
         </message>
         <message>
-            <source>Every task, day by day, on terra-lab.ai</source>
-            <translation>每個任務的逐日紀錄，請見 terra-lab.ai</translation>
-        </message>
-        <message>
             <source>Everything else here works without an account.</source>
             <translation>這裡的其他功能無需帳號即可使用。</translation>
         </message>
@@ -6324,10 +6452,6 @@ Click to open its page.</source>
         <message>
             <source>Try another card</source>
             <translation>換另一張卡試試</translation>
-        </message>
-        <message>
-            <source>Update card</source>
-            <translation>更新卡片</translation>
         </message>
         <message>
             <source>You're out of tasks this month</source>
@@ -6592,6 +6716,14 @@ Click to open its page.</source>
         <message>
             <source>Reset settings?</source>
             <translation>重設設定？</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>技能</translation>
+        </message>
+        <message>
+            <source>Write a skill for </source>
+            <translation>撰寫技能，用於 </translation>
         </message>
     </context>
     <context>
@@ -6920,10 +7052,6 @@ Click to open its page.</source>
             <translation>將編輯儲存到本次對話寫入的 {files} 中</translation>
         </message>
         <message>
-            <source>ran with unsaved edits open on {layers}, so nothing was put back</source>
-            <translation>執行時 {layers} 上仍有未儲存的編輯，因此未還原任何內容</translation>
-        </message>
-        <message>
             <source>Run Python code ({what}).</source>
             <translation>執行 Python 程式碼（{what}）。</translation>
         </message>
@@ -6968,10 +7096,6 @@ Click to open its page.</source>
             <translation>已登入</translation>
         </message>
         <message>
-            <source>could not be put back, so what it changed is still in the project</source>
-            <translation>無法放回，因此它所做的變更仍保留在專案中</translation>
-        </message>
-        <message>
             <source>Stopped after this step had finished: its changes are in the project.</source>
             <translation>已在這個步驟完成後停止：它的變更已在專案中。</translation>
         </message>
@@ -7002,6 +7126,10 @@ Click to open its page.</source>
         <message>
             <source>saves the edit to '{layer}' on its server ({provider})</source>
             <translation>將編輯儲存到其伺服器（{provider}）上的「{layer}」</translation>
+        </message>
+        <message>
+            <source>{name}: the download that was still running did not finish; nothing was added.</source>
+            <translation>{name}：仍在進行的下載未能完成，未新增任何內容。</translation>
         </message>
     </context>
     <context>
@@ -7947,7 +8075,7 @@ This file is no longer where the run wrote it.</source>
             <translation>{day} UTC，線上來源停止回應（{error}）；圖層現在讀取取自 {source} 的 {box}（EPSG:4326）本機副本</translation>
         </message>
         <message>
-            <source>{name} could not be read online, and a local copy of the area on view failed too: {reason}</source>
+            <source>{name} could not be read online, and a local copy of the area in view failed too: {reason}</source>
             <translation>無法線上讀取 {name}，目前檢視範圍的本機副本也失敗了：{reason}</translation>
         </message>
         <message>
@@ -7955,15 +8083,8 @@ This file is no longer where the run wrote it.</source>
             <translation>無法線上讀取 {name}，它的本機副本也無法開啟。</translation>
         </message>
         <message>
-            <source>{name} could not be read online: it now shows a local copy of the area on view.</source>
+            <source>{name} could not be read online: it now shows a local copy of the area in view.</source>
             <translation>無法線上讀取 {name}：現在顯示目前檢視範圍的本機副本。</translation>
-        </message>
-    </context>
-    <context>
-        <name>LibraryRail</name>
-        <message>
-            <source>Home</source>
-            <translation>首頁</translation>
         </message>
     </context>
     <context>
@@ -7998,10 +8119,6 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>將此請求放入對話框，可直接編輯。</translation>
-        </message>
-        <message>
-            <source>Click to load this dataset with AI Agent.</source>
-            <translation>點一下即可用 AI Agent 載入此資料集。</translation>
         </message>
     </context>
     <context>
@@ -8039,6 +8156,18 @@ This file is no longer where the run wrote it.</source>
             <translation>標籤位置未儲存</translation>
         </message>
         <message>
+            <source>Project not saved</source>
+            <translation>專案未儲存</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the whole file: the disk may be full. The file you saved before is back. Free some space, then save again.</source>
+            <translation>QGIS 無法寫入整個檔案：磁碟可能已滿。先前儲存的檔案已放回原位。請釋出空間，然後重新儲存。</translation>
+        </message>
+        <message>
+            <source>The project's file is damaged or gone. What is left of the last save is in {folder}</source>
+            <translation>專案檔案已損毀或遺失。上次儲存留下的內容在 {folder}</translation>
+        </message>
+        <message>
             <source>AI Agent is still saving layers</source>
             <translation>AI Agent 仍在儲存圖層</translation>
         </message>
@@ -8057,6 +8186,10 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
             <translation>{n} 個暫存圖層（{names}）不在磁碟上：專案關閉時會遺失。</translation>
+        </message>
+        <message>
+            <source>Finish editing the layers you want to keep, then try again.</source>
+            <translation>請先完成要保留圖層的編輯，然後再試一次。</translation>
         </message>
     </context>
     <context>
@@ -8769,136 +8902,32 @@ This file is no longer where the run wrote it.</source>
     <context>
         <name>EarthEngineConnect</name>
         <message>
-            <source>A non-commercial Earth Engine project is not for commercial work.</source>
-            <translation>非商業用途的 Earth Engine 專案不能用於商業工作。</translation>
-        </message>
-        <message>
             <source>Cancel</source>
             <translation>取消</translation>
-        </message>
-        <message>
-            <source>Change project</source>
-            <translation>變更專案</translation>
-        </message>
-        <message>
-            <source>Choose project</source>
-            <translation>選擇專案</translation>
-        </message>
-        <message>
-            <source>Choose your Earth Engine project</source>
-            <translation>選擇你的 Earth Engine 專案</translation>
         </message>
         <message>
             <source>Connect</source>
             <translation>連線</translation>
         </message>
         <message>
-            <source>Connect Earth Engine</source>
-            <translation>連線 Earth Engine</translation>
-        </message>
-        <message>
             <source>Connected</source>
             <translation>已連線</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused your project {project}.</source>
-            <translation>Earth Engine 拒絕了你的專案 {project}。</translation>
-        </message>
-        <message>
-            <source>Earth Engine runs on one of your Google Cloud projects.</source>
-            <translation>Earth Engine 在你的其中一個 Google Cloud 專案上執行。</translation>
-        </message>
-        <message>
-            <source>Finish signing in to Google in your browser.</source>
-            <translation>請在瀏覽器中完成 Google 登入。</translation>
-        </message>
-        <message>
-            <source>Google refused the sign-in ({error}).</source>
-            <translation>Google 拒絕了登入（{error}）。</translation>
-        </message>
-        <message>
-            <source>Google refused your saved sign-in.</source>
-            <translation>Google 拒絕了你已儲存的登入。</translation>
         </message>
         <message>
             <source>Install</source>
             <translation>安裝</translation>
         </message>
         <message>
-            <source>Installing earthengine-api...</source>
-            <translation>正在安裝 earthengine-api...</translation>
-        </message>
-        <message>
-            <source>Open the sign-in page again</source>
-            <translation>重新開啟登入頁面</translation>
-        </message>
-        <message>
-            <source>Project refused</source>
-            <translation>專案遭拒</translation>
-        </message>
-        <message>
-            <source>Register a project</source>
-            <translation>註冊專案</translation>
-        </message>
-        <message>
             <source>Sign in again</source>
             <translation>重新登入</translation>
-        </message>
-        <message>
-            <source>Sign in with Google</source>
-            <translation>使用 Google 登入</translation>
-        </message>
-        <message>
-            <source>Sign in with Google and pick your own Cloud project.</source>
-            <translation>使用 Google 登入，並選擇你自己的 Cloud 專案。</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish ({error}).</source>
-            <translation>登入未完成（{error}）。</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish within 5 minutes.</source>
-            <translation>登入未在 5 分鐘內完成。</translation>
         </message>
         <message>
             <source>Sign-in expired</source>
             <translation>登入已過期</translation>
         </message>
         <message>
-            <source>The Earth Engine API is off in your project {project}.</source>
-            <translation>你的專案 {project} 未啟用 Earth Engine API。</translation>
-        </message>
-        <message>
             <source>Try again</source>
             <translation>再試一次</translation>
-        </message>
-        <message>
-            <source>Turn on the Earth Engine API</source>
-            <translation>啟用 Earth Engine API</translation>
-        </message>
-        <message>
-            <source>Use this project</source>
-            <translation>使用此專案</translation>
-        </message>
-        <message>
-            <source>Your Earth Engine sign-in expired.</source>
-            <translation>你的 Earth Engine 登入已過期。</translation>
-        </message>
-        <message>
-            <source>Your project {project} is not registered for Earth Engine.</source>
-            <translation>你的專案 {project} 尚未註冊 Earth Engine。</translation>
-        </message>
-        <message>
-            <source>earthengine-api did not install: {error}</source>
-            <translation>earthengine-api 未安裝成功：{error}</translation>
-        </message>
-        <message>
-            <source>Cloud project ID</source>
-            <translation>Cloud 專案 ID</translation>
-        </message>
-        <message>
-            <source>Open the Cloud console</source>
-            <translation>開啟 Cloud console</translation>
         </message>
         <message>
             <source>You're signed in</source>
@@ -8909,10 +8938,6 @@ This file is no longer where the run wrote it.</source>
             <translation>您可以關閉此分頁，回到 QGIS。</translation>
         </message>
         <message>
-            <source>In QGIS, pick the Cloud project Earth Engine runs on.</source>
-            <translation>請在 QGIS 中選擇 Earth Engine 所使用的 Cloud 專案。</translation>
-        </message>
-        <message>
             <source>Sign-in didn't finish</source>
             <translation>登入未完成</translation>
         </message>
@@ -8921,44 +8946,8 @@ This file is no longer where the run wrote it.</source>
             <translation>請關閉此分頁，再從 QGIS 重試。</translation>
         </message>
         <message>
-            <source>Checking {project} with Earth Engine...</source>
-            <translation>正在透過 Earth Engine 檢查 {project}...</translation>
-        </message>
-        <message>
-            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
-            <translation>Earth Engine 需要 Google 的 earthengine-api。大約一分鐘裝好，然後用 Google 登入。</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
-            <translation>Earth Engine 拒絕了 {project}（{error}）。請檢查 ID 和你的角色。</translation>
-        </message>
-        <message>
-            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
-            <translation>無法連線 Earth Engine（{error}）。請檢查網路連線或 QGIS 代理伺服器（設定 &gt; 選項 &gt; 網路）。</translation>
-        </message>
-        <message>
-            <source>Next to the project name at the top of console.cloud.google.com.</source>
-            <translation>在 console.cloud.google.com 頂部專案名稱旁邊。</translation>
-        </message>
-        <message>
-            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
-            <translation>未儲存：QGIS 的保管庫仍處於鎖定。請重新連線並設定主密碼。</translation>
-        </message>
-        <message>
             <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
             <translation>QGIS 會要求設定主密碼。它會鎖定所有已儲存的登入且無法找回：請妥善保管。</translation>
-        </message>
-        <message>
-            <source>The Google Cloud project ID Earth Engine runs on.</source>
-            <translation>Earth Engine 所執行的 Google Cloud 專案 ID。</translation>
-        </message>
-        <message>
-            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
-            <translation>你的 Google 登入始終在 QGIS 中加密。絕不傳送給 TerraLab 或 AI 代理。</translation>
-        </message>
-        <message>
-            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
-            <translation>瀏覽器會開啟 Google 登入。之後 Earth Engine 在你自己的 Google Cloud 專案上執行，遵循其條款。</translation>
         </message>
     </context>
     <context>
@@ -9416,6 +9405,20 @@ This file is no longer where the run wrote it.</source>
         </message>
     </context>
     <context>
+        <name>CodeLibraryCalls</name>
+        <message>
+            <source>the image save</source>
+            <translation>影像儲存</translation>
+        </message>
+    </context>
+    <context>
+        <name>CodeVectorWrite</name>
+        <message>
+            <source>the layer export</source>
+            <translation>圖層匯出</translation>
+        </message>
+    </context>
+    <context>
         <name>ComposerDictation</name>
         <message>
             <source>Cancel (Esc)</source>
@@ -9458,7 +9461,7 @@ This file is no longer where the run wrote it.</source>
             <translation>開啟設定</translation>
         </message>
         <message>
-            <source>Stopped at {n} minutes, the longest one recording can be.</source>
+            <source>Stopped at {n} minutes, the longest a recording can be.</source>
             <translation>已在 {n} 分鐘時停止，這是單次錄音的最長時間。</translation>
         </message>
         <message>
@@ -9525,6 +9528,14 @@ This file is no longer where the run wrote it.</source>
             <source>Stop, keep the words</source>
             <translation>停止並保留文字</translation>
         </message>
+        <message>
+            <source>The microphone did not start. Check that one is plugged in and allowed in your system's privacy settings, then press again.</source>
+            <translation>麥克風無法啟動。請確認已連接麥克風，且已在系統隱私設定中允許，然後再按一次。</translation>
+        </message>
+        <message>
+            <source>macOS is asking to use the microphone for "AI Agent for QGIS". Allow it to start.</source>
+            <translation>macOS 正在要求使用「AI Agent for QGIS」的麥克風。請允許以開始。</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -9572,10 +9583,6 @@ This file is no longer where the run wrote it.</source>
             <translation>{layer} 透過 {operation} 從 {source} 轉換為 {target}，精確度約 {accuracy}。</translation>
         </message>
         <message>
-            <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
-            <translation>{layer} 透過 {operation} 從 {source} 轉換為 {target}，精確度未知。</translation>
-        </message>
-        <message>
             <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
             <translation>更精確的（{accuracy}）需要 QGIS 沒有的網格檔案。</translation>
         </message>
@@ -9614,6 +9621,34 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>Transformations</source>
             <translation>轉換</translation>
+        </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks ({grids}).</source>
+            <translation>更精確的（{accuracy}）需要 QGIS 沒有的網格檔案（{grids}）。</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks ({grids}).</source>
+            <translation>精確的基準轉換需要 QGIS 沒有的網格檔案（{grids}）。</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks.</source>
+            <translation>精確的基準轉換需要 QGIS 沒有的網格檔案。</translation>
+        </message>
+        <message>
+            <source>Approximate shift</source>
+            <translation>近似基準轉換</translation>
+        </message>
+        <message>
+            <source>Missing grid</source>
+            <translation>缺少網格</translation>
+        </message>
+        <message>
+            <source>approximate</source>
+            <translation>近似</translation>
+        </message>
+        <message>
+            <source>{layer} goes from {source} to {target} through {operation}, using an approximate shift of unknown accuracy (positions may be off by 1 to 2 m or more).</source>
+            <translation>{layer} 透過 {operation} 從 {source} 轉換為 {target}，使用精確度未知的近似基準轉換（位置可能偏差 1 至 2 公尺或更多）。</translation>
         </message>
     </context>
     <context>
@@ -10288,7 +10323,7 @@ This file is no longer where the run wrote it.</source>
             <translation>已包含，可直接使用</translation>
         </message>
         <message>
-            <source>Just ask in chat</source>
+            <source>Ask in chat</source>
             <translation>直接在對話中提問</translation>
         </message>
         <message>
@@ -10320,7 +10355,7 @@ This file is no longer where the run wrote it.</source>
             <translation>在對話中試試</translation>
         </message>
         <message>
-            <source>Just ask in chat, or type @{name}</source>
+            <source>Ask in chat, or type @{name}</source>
             <translation>直接在對話中提問，或輸入 @{name}</translation>
         </message>
     </context>
@@ -10334,22 +10369,6 @@ This file is no longer where the run wrote it.</source>
     <context>
         <name>TeamQuestions</name>
         <message>
-            <source>1 to 10</source>
-            <translation>1 至 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11 至 50</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51 至 250</translation>
-        </message>
-        <message>
             <source>AI Agent for your team</source>
             <translation>團隊專用的 AI Agent</translation>
         </message>
@@ -10358,24 +10377,8 @@ This file is no longer where the run wrote it.</source>
             <translation>返回</translation>
         </message>
         <message>
-            <source>Book a time</source>
-            <translation>預約時段</translation>
-        </message>
-        <message>
             <source>Engineering firm</source>
             <translation>工程公司</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>請輸入貴公司名稱。</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>免費示範或團隊培訓，20 分鐘</translation>
-        </message>
-        <message>
-            <source>How many people work at your company?</source>
-            <translation>貴公司有多少人？</translation>
         </message>
         <message>
             <source>NGO or research</source>
@@ -10394,10 +10397,6 @@ This file is no longer where the run wrote it.</source>
             <translation>公家機關</translation>
         </message>
         <message>
-            <source>Request sent</source>
-            <translation>已送出需求</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>送出</translation>
         </message>
@@ -10406,32 +10405,12 @@ This file is no longer where the run wrote it.</source>
             <translation>正在送出您的團隊需求</translation>
         </message>
         <message>
-            <source>This email address is not valid.</source>
-            <translation>這個電子郵件地址無效。</translation>
-        </message>
-        <message>
             <source>We opened our contact form in your browser.</source>
             <translation>我們已在瀏覽器中開啟聯絡表單。</translation>
         </message>
         <message>
-            <source>We reply within one working day.</source>
-            <translation>我們會在一個工作天內回覆。</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>貴單位屬於哪種組織？</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>由 Grégoire Bruneau 主持，貴公司有興趣的人都可參加</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>工作電子郵件（選填）</translation>
-        </message>
-        <message>
-            <source>Your company</source>
-            <translation>您的公司</translation>
         </message>
         <message>
             <source>Your request did not go through. Try again.</source>
@@ -10442,8 +10421,100 @@ This file is no longer where the run wrote it.</source>
             <translation>{n}/3</translation>
         </message>
         <message>
-            <source>Last step: where can we reach you?</source>
-            <translation>最後一步：我們該如何聯絡您？</translation>
+            <source>2 to 5</source>
+            <translation>2 至 5</translation>
+        </message>
+        <message>
+            <source>6 to 20</source>
+            <translation>6 至 20</translation>
+        </message>
+        <message>
+            <source>Choose a time</source>
+            <translation>選擇時間</translation>
+        </message>
+        <message>
+            <source>Choose your slot</source>
+            <translation>選擇您的時段</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>繼續</translation>
+        </message>
+        <message>
+            <source>Enter your work email or your organization's website.</source>
+            <translation>請輸入您的工作電子郵件或貴單位的網站。</translation>
+        </message>
+        <message>
+            <source>How many people use or could use QGIS at your organization?</source>
+            <translation>貴單位有多少人使用或可能使用 QGIS？</translation>
+        </message>
+        <message>
+            <source>Just me</source>
+            <translation>只有我</translation>
+        </message>
+        <message>
+            <source>Let's find a time to train your team on AI Agent.</source>
+            <translation>我們約個時間，為您的團隊進行 AI Agent 培訓。</translation>
+        </message>
+        <message>
+            <source>Let's go through security and what happens to your data.</source>
+            <translation>我們一起了解安全性以及您的資料如何處理。</translation>
+        </message>
+        <message>
+            <source>Let's set up AI Agent for your team.</source>
+            <translation>我們來為您的團隊設定 AI Agent。</translation>
+        </message>
+        <message>
+            <source>Let's sort out your quote or invoice together.</source>
+            <translation>我們一起處理您的報價或發票。</translation>
+        </message>
+        <message>
+            <source>Let's work out how many tasks your team needs.</source>
+            <translation>我們一起估算您的團隊需要多少任務。</translation>
+        </message>
+        <message>
+            <source>More tasks for the team</source>
+            <translation>團隊需要更多任務</translation>
+        </message>
+        <message>
+            <source>More than 20</source>
+            <translation>超過 20</translation>
+        </message>
+        <message>
+            <source>Pay by invoice or quote</source>
+            <translation>以發票或報價付款</translation>
+        </message>
+        <message>
+            <source>Pick a time to talk it through on video with someone from our team.</source>
+            <translation>選個時間，與我們的團隊成員視訊討論。</translation>
+        </message>
+        <message>
+            <source>Security and data use</source>
+            <translation>安全與資料使用</translation>
+        </message>
+        <message>
+            <source>Train the team</source>
+            <translation>培訓團隊</translation>
+        </message>
+        <message>
+            <source>Using AI Agent at work? We set it up with you and your team. What do you need?</source>
+            <translation>工作上使用 AI Agent 嗎？我們會和您及您的團隊一起完成設定。您需要什麼？</translation>
+        </message>
+        <message>
+            <source>We could not find this work email or website. Check it, or use the address you use at work.</source>
+            <translation>找不到這個工作電子郵件或網站。請檢查，或使用您工作上使用的地址。</translation>
+        </message>
+        <message>
+            <source>Work email or website</source>
+            <translation>工作電子郵件或網站</translation>
+        </message>
+        <message>
+            <source>Your work email or your organization's website, so we know who we are talking to.</source>
+            <translation>請填寫您的工作電子郵件或貴單位的網站，讓我們知道在和誰聯繫。</translation>
+        </message>
+        <message>
+            <source>name@company.com or company.com</source>
+            <translation>name@company.com 或 company.com</translation>
         </message>
     </context>
     <context>
@@ -10499,6 +10570,305 @@ This file is no longer where the run wrote it.</source>
         <message>
             <source>All</source>
             <translation>全部</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataOsmGeometry</name>
+        <message>
+            <source>lines</source>
+            <translation>線</translation>
+        </message>
+        <message>
+            <source>points</source>
+            <translation>點</translation>
+        </message>
+        <message>
+            <source>polygons</source>
+            <translation>面</translation>
+        </message>
+    </context>
+    <context>
+        <name>_MineRow</name>
+        <message>
+            <source>More</source>
+            <translation>更多</translation>
+        </message>
+    </context>
+    <context>
+        <name>SkillsSettingsPage</name>
+        <message>
+            <source>Add</source>
+            <translation>新增</translation>
+        </message>
+        <message>
+            <source>Commune report, our template</source>
+            <translation>鄉鎮報告，我們的範本</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>刪除</translation>
+        </message>
+        <message>
+            <source>Delete this skill?</source>
+            <translation>要刪除這項技能嗎？</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>在對話中使用</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>編輯</translation>
+        </message>
+        <message>
+            <source>Export the skill</source>
+            <translation>匯出技能</translation>
+        </message>
+        <message>
+            <source>Import a skill</source>
+            <translation>匯入技能</translation>
+        </message>
+        <message>
+            <source>Instructions</source>
+            <translation>指示</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>名稱</translation>
+        </message>
+        <message>
+            <source>Search skills</source>
+            <translation>搜尋技能</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md)</source>
+            <translation>技能檔案 (*.md)</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>技能</translation>
+        </message>
+        <message>
+            <source>When I ask for a commune report</source>
+            <translation>當我要求鄉鎮報告時</translation>
+        </message>
+        <message>
+            <source>Write a skill</source>
+            <translation>撰寫技能</translation>
+        </message>
+        <message>
+            <source>Your skills</source>
+            <translation>我的技能</translation>
+        </message>
+        <message>
+            <source>Back to Skills</source>
+            <translation>返回技能</translation>
+        </message>
+        <message>
+            <source>Create with the AI agent</source>
+            <translation>用 AI 代理建立</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>匯出…</translation>
+        </message>
+        <message>
+            <source>Import a file…</source>
+            <translation>匯入檔案…</translation>
+        </message>
+        <message>
+            <source>Leave</source>
+            <translation>離開</translation>
+        </message>
+        <message>
+            <source>Leave without saving?</source>
+            <translation>不儲存就離開？</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>更多</translation>
+        </message>
+        <message>
+            <source>More about {name}</source>
+            <translation>關於 {name} 的更多資訊</translation>
+        </message>
+        <message>
+            <source>No skill matches this search.</source>
+            <translation>沒有技能符合此搜尋。</translation>
+        </message>
+        <message>
+            <source>No skill yet. Write how you do a task once: the AI agent follows it.</source>
+            <translation>還沒有技能。把你做一項任務的方法寫下來一次，AI 代理就會照著做。</translation>
+        </message>
+        <message>
+            <source>QGIS could not read this file.</source>
+            <translation>QGIS 無法讀取此檔案。</translation>
+        </message>
+        <message>
+            <source>QGIS could not save the skill in its profile folder.</source>
+            <translation>QGIS 無法將技能儲存到其設定檔資料夾中。</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the file. Choose another folder.</source>
+            <translation>QGIS 無法寫入該檔案。請選擇其他資料夾。</translation>
+        </message>
+        <message>
+            <source>QGIS could not delete the skill. Close the programs that have its file open.</source>
+            <translation>QGIS 無法刪除該技能。請關閉正在使用其檔案的程式。</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>儲存</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md *.txt)</source>
+            <translation>技能檔案 (*.md *.txt)</translation>
+        </message>
+        <message>
+            <source>The AI agent reads {count} skills at a time: the first {count} that are on.</source>
+            <translation>AI 代理一次讀取 {count} 個技能：即已開啟的前 {count} 個。</translation>
+        </message>
+        <message>
+            <source>This file holds no instructions.</source>
+            <translation>此檔案不含任何指示。</translation>
+        </message>
+        <message>
+            <source>This file is too large to be a skill.</source>
+            <translation>此檔案太大，不能作為技能。</translation>
+        </message>
+        <message>
+            <source>Use this skill</source>
+            <translation>使用此技能</translation>
+        </message>
+        <message>
+            <source>When to use</source>
+            <translation>何時使用</translation>
+        </message>
+        <message>
+            <source>Write the instructions…</source>
+            <translation>寫下指示…</translation>
+        </message>
+        <message>
+            <source>You lose your changes to this skill.</source>
+            <translation>你對此技能的變更將會遺失。</translation>
+        </message>
+        <message>
+            <source>Your ways of working, which the AI agent follows.</source>
+            <translation>你的工作方式，AI 代理會照著做。</translation>
+        </message>
+        <message>
+            <source>Type / in an empty message to use one.</source>
+            <translation>在空白訊息中輸入 / 即可使用技能。</translation>
+        </message>
+    </context>
+    <context>
+        <name>DatasetCard</name>
+        <message>
+            <source>Content</source>
+            <translation>內容</translation>
+        </message>
+        <message>
+            <source>Covers</source>
+            <translation>涵蓋範圍</translation>
+        </message>
+        <message>
+            <source>Date</source>
+            <translation>日期</translation>
+        </message>
+        <message>
+            <source>Licence</source>
+            <translation>授權</translation>
+        </message>
+        <message>
+            <source>Lines</source>
+            <translation>線</translation>
+        </message>
+        <message>
+            <source>Map image</source>
+            <translation>地圖影像</translation>
+        </message>
+        <message>
+            <source>Points</source>
+            <translation>點</translation>
+        </message>
+        <message>
+            <source>Polygons</source>
+            <translation>多邊形</translation>
+        </message>
+        <message>
+            <source>Publisher's page</source>
+            <translation>發布者網頁</translation>
+        </message>
+        <message>
+            <source>Raster</source>
+            <translation>網格</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>在對話中使用</translation>
+        </message>
+        <message>
+            <source>{n} lines</source>
+            <translation>{n} 條線</translation>
+        </message>
+        <message>
+            <source>{n} points</source>
+            <translation>{n} 個點</translation>
+        </message>
+        <message>
+            <source>{n} polygons</source>
+            <translation>{n} 個多邊形</translation>
+        </message>
+    </context>
+    <context>
+        <name>SourceFilters</name>
+        <message>
+            <source>Country</source>
+            <translation>國家/地區</translation>
+        </message>
+        <message>
+            <source>Europe</source>
+            <translation>歐洲</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>載入中...</translation>
+        </message>
+        <message>
+            <source>Nothing found.</source>
+            <translation>找不到結果。</translation>
+        </message>
+        <message>
+            <source>Publisher</source>
+            <translation>發布者</translation>
+        </message>
+        <message>
+            <source>Remove this filter</source>
+            <translation>移除此篩選條件</translation>
+        </message>
+        <message>
+            <source>Search a country</source>
+            <translation>搜尋國家/地區</translation>
+        </message>
+        <message>
+            <source>Search a publisher</source>
+            <translation>搜尋發布者</translation>
+        </message>
+        <message>
+            <source>Search a theme</source>
+            <translation>搜尋主題</translation>
+        </message>
+        <message>
+            <source>The list could not be loaded. Close it and try again.</source>
+            <translation>無法載入清單。請關閉後再試一次。</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>主題</translation>
+        </message>
+        <message>
+            <source>Worldwide</source>
+            <translation>全球</translation>
         </message>
     </context>
 </TS>

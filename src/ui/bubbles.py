@@ -37,11 +37,13 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..core import openui, trace
+from ..core.i18n import layout_direction
 from ..core.qt_compat import one_shot
+from .answer_copy import copy_answer
 from .attach_card import AttachCard
 from .attachments import attachment_caption, attachment_kind, card_art, is_picture, tile_pixmap
 from .blocks import BlockPlaceholder, BlockView
-from .file_links import linkify_paths
+from .file_links import FileLinkBudget, linkify_paths
 from .file_preview import can_open, open_file_preview
 from .font_scale import scale_px_length, scale_qss_font_px
 from .icons import icon_for
@@ -53,7 +55,14 @@ from .loader import GAP_PX, DotsLoader, ShimmerLabel, format_elapsed, quiet_labe
 from .markdown_view import MarkdownView, TableView, split_tables
 from .popover_rows import _POPOVER_QSS
 from .selection_line import sent_selection_row
-from .shared import AGENT_ACTION, paint_styled_ground, place_by_box, round_popup_corners, show_popped
+from .shared import (
+    AGENT_ACTION,
+    paint_styled_ground,
+    place_by_box,
+    round_popup_corners,
+    sent_time,
+    show_popped,
+)
 from .source_marks import SourcesButton
 from .style import (
     _BTN_PRIMARY,
@@ -99,10 +108,6 @@ _BUBBLE_PAD_Y = 6
 
 
 
-_BUBBLE_BORDER = 1
-
-
-
 
 
 
@@ -143,10 +148,11 @@ class UserBubble(QWidget):
 
 
 
+
     layer_clicked = pyqtSignal(str)
     source_clicked = pyqtSignal(str)
 
-    def __init__(self, text: str, chips=None, attachments=None, parent=None, selection=None):
+    def __init__(self, text: str, chips=None, attachments=None, parent=None, selection=None, sent_at: str = ""):
         super().__init__(parent)
         self._text = text or ""
         self.run_id = ""
@@ -212,6 +218,9 @@ class UserBubble(QWidget):
         self._view.link_activated.connect(self._on_link)
         self._view.height_changed.connect(self._on_text_height)
         col.addWidget(self._view)
+        when = sent_time(sent_at)
+        self._frame.setToolTip(when)
+        self._view.setToolTip(when)
         self._pin_floor(self._view.height())
         self._frame.setVisible(bool(self._text.strip()) or self._tags_host is None)
         text_row = QHBoxLayout()
@@ -224,7 +233,7 @@ class UserBubble(QWidget):
 
 
 
-        self._ideal = self._view.ideal_width() + 4 + 2 * _BUBBLE_BORDER
+        self._ideal = self._view.ideal_width() + 4
 
     def _link_mentions(self) -> None:
 
@@ -290,7 +299,7 @@ class UserBubble(QWidget):
 
 
         self._frame.setMinimumHeight(max(USER_PILL_RADIUS * 2,
-                                         int(text_height) + 2 * (_BUBBLE_PAD_Y + _BUBBLE_BORDER)))
+                                         int(text_height) + 2 * _BUBBLE_PAD_Y))
 
     def _on_text_height(self, height: int) -> None:
 
@@ -387,6 +396,7 @@ _REASONS = (
     ("not_what_i_asked", QT_TRANSLATE_NOOP("RatingCard", "Not what I asked")),
     ("too_slow", QT_TRANSLATE_NOOP("RatingCard", "Too slow")),
 )
+_COPIED_MS = 1500
 _THANKS_MS = 1800
 
 _CARD = scale_qss_font_px(
@@ -426,6 +436,7 @@ class _MemorySheet(QFrame):
 
     def __init__(self, owner: MemoryButton):
         super().__init__(owner, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.setLayoutDirection(layout_direction())
         round_popup_corners(self)
         self.setObjectName("memorySheet")
         self.setStyleSheet(_POPOVER_QSS + scale_qss_font_px(_MEMORY_SHEET_QSS))
@@ -779,6 +790,7 @@ class AgentBubble(QWidget):
 
     rated = pyqtSignal(str)
     rating_words = pyqtSignal(str, str, str)
+    copied = pyqtSignal()
     ask_answered = pyqtSignal(str)
 
     report_clicked = pyqtSignal()
@@ -805,6 +817,33 @@ class AgentBubble(QWidget):
         actions = QHBoxLayout(self._actions)
         actions.setContentsMargins(0, SPACE_OUTER, 0, 0)
         actions.setSpacing(4)
+
+
+        self._copy = IconButton(self._actions, None, 14, self.tr("Copy answer"))
+        self._copy.setFixedSize(HIT_PX, HIT_PX)
+        self._copy.setProperty(AGENT_ACTION, "copy_answer")
+        self._copy.set_icon("lu.copy", 14, QColor(INK_3))
+        self._copy.clicked.connect(self._on_copy)
+        self._copy.hide()
+        self._copy_timer = one_shot(self, self._reset_copy, _COPIED_MS)
+        actions.addWidget(self._copy, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._thumbs = {
+            "up": _Thumb(self._actions, "lu.thumbs-up", self.tr("Good answer"), GREEN),
+            "down": _Thumb(self._actions, "lu.thumbs-down", self.tr("Bad answer"), RED),
+        }
+        for rating, thumb in self._thumbs.items():
+            thumb.setProperty(AGENT_ACTION, "rate_" + rating)
+            thumb.clicked.connect(lambda _=False, r=rating: self._on_thumb(r))
+            thumb.hide()
+            actions.addWidget(thumb, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        self._ask = QLabel(self.tr("Did this do what you wanted?"), self._actions)
+        self._ask.setStyleSheet(scale_qss_font_px(
+            f"background: {HOVER}; color: {INK}; font-size: {FONT_BODY}px;"
+            f" border-radius: {RADIUS_CONTROL}px; padding: 4px {SPACE_OUTER}px;"))
+        self._ask.hide()
+        self._asking = False
+        actions.addWidget(self._ask, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self._memory: MemoryButton | None = None
         self._sources = SourcesButton(self._actions)
@@ -846,25 +885,6 @@ class AgentBubble(QWidget):
         self._report_offered = False
         self._later = 0
         actions.addWidget(self._restore, 0, Qt.AlignmentFlag.AlignVCenter)
-
-        self._ask = QLabel(self.tr("Did this do what you wanted?"), self._actions)
-        self._ask.setStyleSheet(scale_qss_font_px(
-            f"background: {HOVER}; color: {INK}; font-size: {FONT_BODY}px;"
-            f" border-radius: {RADIUS_CONTROL}px; padding: 4px {SPACE_OUTER}px;"))
-        self._ask.hide()
-        self._asking = False
-        actions.addWidget(self._ask, 0, Qt.AlignmentFlag.AlignVCenter)
-
-
-        self._thumbs = {
-            "up": _Thumb(self._actions, "lu.thumbs-up", self.tr("Good answer"), GREEN),
-            "down": _Thumb(self._actions, "lu.thumbs-down", self.tr("Bad answer"), RED),
-        }
-        for rating, thumb in self._thumbs.items():
-            thumb.setProperty(AGENT_ACTION, "rate_" + rating)
-            thumb.clicked.connect(lambda _=False, r=rating: self._on_thumb(r))
-            thumb.hide()
-            actions.addWidget(thumb, 0, Qt.AlignmentFlag.AlignVCenter)
         self._rating = ""
         self._words: RatingCard | None = None
 
@@ -879,6 +899,7 @@ class AgentBubble(QWidget):
         self._pending: list[str] = []
         self._finished = False
         self._linked = False
+        self._stream_first = None
         self._followed = ""
         self._timer = one_shot(self, self._flush_pending, _STREAM_INTERVAL_MS)
         self._interval_ms = _STREAM_INTERVAL_MS
@@ -957,14 +978,18 @@ class AgentBubble(QWidget):
 
             parts = [(p[0], p[1], True) if p[0] == "block" else p for p in parts]
         first = parts[0][1] if parts[0][0] == "md" else ""
+        budget = None if streaming else FileLinkBudget()
         if streaming:
-            self._view.stream_markdown(first)
+            if first != self._stream_first:
+                self._view.stream_markdown(first)
+                self._stream_first = first
         else:
 
+            self._stream_first = None
             self._followed = follow_layer_links(self._text, gone)
-            self._view.set_markdown(linkify_paths(follow_layer_links(first, gone)))
+            self._view.set_markdown(linkify_paths(follow_layer_links(first, gone), budget))
         self._view.setVisible(bool(first.strip()) or len(parts) == 1)
-        self._render_parts(parts[1:] if parts[0][0] == "md" else parts, streaming, gone)
+        self._render_parts(parts[1:] if parts[0][0] == "md" else parts, streaming, gone, budget)
         self._linked = not streaming
         if streaming:
             spent_ms = (time.perf_counter() - started) * 1000.0
@@ -977,7 +1002,7 @@ class AgentBubble(QWidget):
         self._drawn_at = time.perf_counter()
         trace.mark("render", s=time.perf_counter() - started, chars=len(self._text), streaming=streaming)
 
-    def _render_parts(self, parts: list, streaming: bool, gone) -> None:
+    def _render_parts(self, parts: list, streaming: bool, gone, budget) -> None:
 
 
 
@@ -987,7 +1012,10 @@ class AgentBubble(QWidget):
             if index >= len(self._part_widgets):
                 break
             signature, _widget = self._part_widgets[index]
-            if part[0] != signature[0] or (part[0] == "block" and part[1:] != signature[1:]):
+            if part[0] != signature[0]:
+                break
+
+            if part[0] == "block" and (part[2] or signature[2]) and part[1:] != signature[1:]:
                 break
             keep = index + 1
         for _signature, widget in self._part_widgets[keep:]:
@@ -996,8 +1024,15 @@ class AgentBubble(QWidget):
             widget.deleteLater()
         del self._part_widgets[keep:]
         for index, part in enumerate(parts):
+            if streaming and part[0] == "table" and index == len(parts) - 1:
+
+                rows = part[1][:part[1].rfind("\n") + 1]
+                part = ("table", rows or part[1])
             if index < keep:
-                widget = self._part_widgets[index][1]
+                previous, widget = self._part_widgets[index]
+                if streaming and not self._linked and previous == part:
+                    continue
+                self._part_widgets[index] = (part, widget)
             else:
                 widget = self._part_widget(part)
                 self._parts_col.addWidget(widget)
@@ -1008,15 +1043,13 @@ class AgentBubble(QWidget):
                 elif streaming:
                     widget.stream_markdown(part[1])
                 else:
-                    widget.set_markdown(linkify_paths(follow_layer_links(part[1], gone)))
+                    widget.set_markdown(linkify_paths(follow_layer_links(part[1], gone), budget))
                 widget.setVisible(bool(part[1].strip()))
             elif part[0] == "table":
                 if streaming:
-
-                    rows = part[1][:part[1].rfind("\n") + 1] if index == len(parts) - 1 else part[1]
-                    widget.set_markdown(rows or part[1], final=False)
+                    widget.set_markdown(part[1], final=False)
                 else:
-                    widget.set_markdown(linkify_paths(follow_layer_links(part[1], gone)))
+                    widget.set_markdown(linkify_paths(follow_layer_links(part[1], gone), budget))
         self._parts.setVisible(bool(parts))
         if keep < len(parts):
             self._on_text_height(0)
@@ -1031,7 +1064,9 @@ class AgentBubble(QWidget):
             return BlockPlaceholder(self._parts)
         block = openui.parse(part[1])
         if block is not None:
-            return BlockView(block, self._parts)
+            view = BlockView(block, self._parts)
+            view.link_activated.connect(self.link_activated.emit)
+            return view
         view = MarkdownView(self._parts)
         view.set_plain_text(part[1])
         view.height_changed.connect(self._on_text_height)
@@ -1107,7 +1142,8 @@ class AgentBubble(QWidget):
 
         if self._memory is None:
             self._memory = MemoryButton(self._actions)
-            self._actions.layout().insertWidget(0, self._memory, 0, Qt.AlignmentFlag.AlignVCenter)
+            row = self._actions.layout()
+            row.insertWidget(row.indexOf(self._restore), self._memory, 0, Qt.AlignmentFlag.AlignVCenter)
         self._sync_actions()
         return self._memory
 
@@ -1144,9 +1180,11 @@ class AgentBubble(QWidget):
 
         has_sources = bool(self._sources.sources())
         rateable = self._finished and bool(self._text.strip()) and bool(self.run_id)
+        copyable = self._finished and bool(self._text.strip())
+        self._copy.setVisible(copyable)
         for thumb in self._thumbs.values():
             thumb.setVisible(rateable)
-        shown = (has_sources or bool(self._restore_mode) or self._report_offered or rateable
+        shown = (has_sources or bool(self._restore_mode) or self._report_offered or copyable
                  or self._memory is not None)
         self._fit_actions()
         if shown != (not self._actions.isHidden()):
@@ -1180,7 +1218,7 @@ class AgentBubble(QWidget):
         if memory:
             self._memory.show_words(True)
         kept = (memory + [w for w, on in wanted if on] + ([self._ask] if self._asking else [])
-                + [t for t in self._thumbs.values() if not t.isHidden()])
+                + [t for t in (self._copy, *self._thumbs.values()) if not t.isHidden()])
         for widget, on in wanted[:2]:
             if on and width(kept) > room:
                 kept.remove(widget)
@@ -1194,6 +1232,18 @@ class AgentBubble(QWidget):
         for widget, _on in wanted:
             widget.setVisible(widget in kept)
         self._ask.setVisible(self._ask in kept)
+
+    def _on_copy(self) -> None:
+        if not copy_answer(self._raw_text()):
+            return
+        self._copy.set_icon("lu.check", 14, QColor(GREEN))
+        self._copy.setToolTip(self.tr("Copied"))
+        self._copy_timer.start()
+        self.copied.emit()
+
+    def _reset_copy(self) -> None:
+        self._copy.set_icon("lu.copy", 14, QColor(INK_3))
+        self._copy.setToolTip(self.tr("Copy answer"))
 
     def set_rating(self, rating: str) -> None:
 

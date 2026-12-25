@@ -30,6 +30,7 @@ from ..core.qt_compat import disconnect_quietly
 from ..core.served_state import (
     PRODUCT_ID,
     build_utm_url,
+    get_payment_failed,
     get_plan_name,
     get_pricing_url,
     get_student_offer,
@@ -192,6 +193,22 @@ class AccountPageMixin:
         self._shell_after_account()
         self._dress()
 
+    def refresh_plan(self, payload: object) -> None:
+
+        if self._account_state != "loaded" or not isinstance(payload, dict):
+            return
+        paid = payload.get("is_subscriber")
+        if not isinstance(paid, bool):
+            return
+        from ..core.plan_moment import offer_kind, trial_days
+
+        trial = paid and bool(payload.get("plan_trial_ends_on"))
+        failed = not paid and bool(get_payment_failed())
+        if (paid != self._shell_subscriber or trial != (self._moment == "trial_running")
+                or failed != (self._moment == "payment_failed") or offer_kind(payload, paid) != self.offer_kind
+                or self.trial_offered and trial_days(payload.get("trial_days_available")) != self.trial_days):
+            self.reload_account()
+
     def _sync_trial_offer(self, info: dict) -> None:
 
         failed = bool(info.get("loading") or info.get("error") or info.get("error_code"))
@@ -267,12 +284,12 @@ class AccountPageMixin:
             title = self.tr("Could not reach TerraLab")
             note = self.tr("Check your internet connection, then retry.")
             action = self._button(self.tr("Retry"), GHOST_BTN_QSS)
-            action.clicked.connect(self._on_retry)
+            action.clicked.connect(self.reload_account)
         else:
             title = self.tr("Could not load your account")
             note = self.tr("Try again in a moment.")
             action = self._button(self.tr("Retry"), GHOST_BTN_QSS)
-            action.clicked.connect(self._on_retry)
+            action.clicked.connect(self.reload_account)
         group = SettingGroup(self._account_box)
         row = SettingRow(title, note, action, group)
         detail = (message or "").strip()
@@ -443,7 +460,7 @@ class AccountPageMixin:
             return
         open_external_url(get_pricing_url(), parent=self)
 
-    def _on_retry(self) -> None:
+    def reload_account(self) -> None:
         self.set_account_info({"loading": True})
         self.refresh_requested.emit()
 

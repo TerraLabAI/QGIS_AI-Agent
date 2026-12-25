@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import threading
 
 from qgis.core import (
     QgsApplication,
@@ -19,12 +20,30 @@ from qgis.core import (
 from qgis.utils import iface
 
 from ..core import canvas_glide, ground, tuning
-from ..core.context_layers import crs_units, layer_filter, layer_kind
+from ..core.bounded_read import read_rows
+from ..core.context_layers import (
+    count_is_cheap,
+    crs_units,
+    extent_is_cheap,
+    is_editing,
+    is_invalid_layer,
+    is_modified,
+    layer_filter,
+    layer_joins,
+    layer_kind,
+    layout_summaries,
+    on_network_share,
+    project_relations_count,
+    remote_file,
+    selected_count,
+    virtual_fields,
+)
 from ..core.crs_ref import crs_ref
 from ..core.feature_requests import feature_request
 from ..core.follow import hold_view
+from ..core.host_platform import is_remote_path
 from ..core.layer_order import is_remote_vector as _is_remote_vector
-from ..core.layer_order import is_web_service, source_gone
+from ..core.layer_order import is_web_service, slow_first_rows, source_gone
 from ..core.layer_release import remove_layers
 from ..core.policy import get_security_context
 from ..core.qt_compat import enum_member
@@ -55,27 +74,29 @@ def is_remote_raster(layer) -> bool:
     return source.startswith(("http://", "https://")) or provider in ("wms", "wcs", "arcgismapserver")
 
 
-def _safe_feature_count(layer):
+def _safe_feature_count(layer, *, full=False):
 
-
-
-
-
-
-    if not _is_remote_vector(layer):
-        return layer.featureCount()
-    if (str(layer.providerType() or "").casefold() == "ogr" and streamed_in_place(layer)
-            and not is_web_service(layer)):
+    if _is_remote_vector(layer):
+        if not (full and layer.providerType() == "ogr" and streamed_in_place(layer) and not is_web_service(layer)):
+            return None
+    elif (full and on_network_share(layer)) or (not full and not count_is_cheap(layer)):
+        return None
+    if source_gone(layer):
+        return None
+    try:
         count = int(layer.featureCount())
         return count if count >= 0 else None
-    return None
+    except (TypeError, ValueError, RuntimeError):
+        return None
 
 
 def _extent_omission(layer=None):
+    if layer is not None and is_invalid_layer(layer):
+        return {"extent_available": False, "extent_note": "QGIS could not open this layer's data source."}
     if layer is not None and source_gone(layer):
         return {"extent_available": False, "source_gone": True, "extent_note": SOURCE_GONE_NOTE}
     return {"extent_available": False,
-            "extent_note": "Remote extent was not queried: QGIS may fetch provider data on the main thread."}
+            "extent_note": "Extent skipped because QGIS may need a full scan or network access on the main thread."}
 
 
 
@@ -138,7 +159,7 @@ def _get_project_context(args: dict) -> dict:
         node = root.findLayer(lid)
         info["visible"] = node.isVisible() if node is not None else True
         if verbose:
-            if _is_remote_vector(layer) or source_gone(layer):
+            if _is_remote_vector(layer) or not extent_is_cheap(layer):
                 info.update(_extent_omission(layer))
             else:
                 ext = layer.extent()
@@ -148,6 +169,24 @@ def _get_project_context(args: dict) -> dict:
             fc = _safe_feature_count(layer)
             info["feature_count"] = fc if fc is not None else "unknown"
             info["geometry_type"] = _geometry_type_name(layer)
+            subset = layer_filter(layer)
+            if subset:
+                info["filter"] = subset
+            if is_editing(layer):
+                info["editing"] = True
+            if is_modified(layer):
+                info["unsaved_edits"] = True
+            sel = selected_count(layer)
+            if sel:
+                info["selected_count"] = sel
+            joins = layer_joins(layer)
+            if joins:
+                info["joins"] = joins
+            vfields = virtual_fields(layer)
+            if vfields:
+                info["virtual_fields"] = vfields
+        if is_invalid_layer(layer):
+            info["invalid"] = True
         layers_info.append(info)
     context["layers"] = layers_info
     context["layer_count"] = len(all_layers)
@@ -156,6 +195,15 @@ def _get_project_context(args: dict) -> dict:
 
     active = iface.activeLayer()
     context["active_layer"] = active.name() if active else None
+    active_subset = layer_filter(active) if active is not None else ""
+    if active_subset:
+        context["active_layer_filter"] = active_subset
+    relations_count = project_relations_count(project)
+    if relations_count:
+        context["relations_count"] = relations_count
+    summaries = layout_summaries(project)
+    if summaries:
+        context["layout_summaries"] = summaries
 
     context["integrations"] = _project_integrations()
     context["security"] = get_security_context()
@@ -252,7 +300,7 @@ def _layer_source(layer) -> str:
         parts = QgsProviderRegistry.instance().decodeUri(provider, source) or {}
     except Exception:  # noqa: BLE001
         parts = {}
-    path = layer_file_path(layer)
+    path = None if remote_file(layer) else layer_file_path(layer)
     if path:
         name = parts.get("layerName")
         return f"{path}|layername={name}"[:_SOURCE_CHARS] if name else path
@@ -277,7 +325,7 @@ def _layer_extent(layer) -> list | None:
 
 
 
-    if _is_remote_vector(layer) or source_gone(layer):
+    if _is_remote_vector(layer) or not extent_is_cheap(layer):
         return None
     try:
         box = layer.extent()
@@ -359,7 +407,30 @@ _SURVEY_FIELDS = 80
 _SAMPLE_BUDGET_CHARS = 3_000
 
 
-def _field_entries(layer, compute_unique: bool) -> tuple[list, dict]:
+def _distinct_values(features, distinct: dict, survey_rows: int) -> tuple[int, dict]:
+
+    sampled = 0
+    open_fields = list(distinct)
+    for feature in features:
+        sampled += 1
+        if sampled > survey_rows:
+            return survey_rows, distinct
+        closed = False
+        for i in open_fields:
+            values = distinct[i]
+            value = feature[i]
+
+            values.add(dump_json(value) if isinstance(value, (list, dict)) else value)
+            if len(values) > 15:
+                closed = True
+        if closed:
+            open_fields = [i for i in open_fields if len(distinct[i]) <= 15]
+            if not open_fields:
+                break
+    return sampled, distinct
+
+
+def _field_entries(layer, compute_unique: bool, total: int | None) -> tuple[list, dict]:
 
 
 
@@ -389,29 +460,18 @@ def _field_entries(layer, compute_unique: bool) -> tuple[list, dict]:
     skipped_fields = {i for i, _ in countable[survey_fields:]}
     distinct: dict[int, set] = {i: set() for i, _ in surveyed} if compute_unique else {}
     sampled = 0
+    unread = "layer too large for a distinct-value scan"
     if distinct:
         request = QgsFeatureRequest().setFlags(enum_member(QgsFeatureRequest, "Flag", "NoGeometry"))
         request.setSubsetOfAttributes([i for i, _ in surveyed])
         request.setLimit(survey_rows + 1)
-        open_fields = list(distinct)
-        for feature in layer.getFeatures(request):
-            sampled += 1
-            if sampled > survey_rows:
-                sampled = survey_rows
-                break
-            closed = False
-            for i in open_fields:
-                values = distinct[i]
-                value = feature[i]
-
-                values.add(dump_json(value) if isinstance(value, (list, dict)) else value)
-                if len(values) > 15:
-                    closed = True
-            if closed:
-                open_fields = [i for i in open_fields if len(distinct[i]) <= 15]
-                if not open_fields:
-                    break
-    total = _safe_feature_count(layer)
+        found = read_rows(layer, request, lambda features: _distinct_values(
+            features, {i: set() for i in distinct}, survey_rows))
+        if found is None:
+            compute_unique = False
+            unread = "its rows were too slow to read for a distinct-value scan"
+        else:
+            sampled, distinct = found
     partial = sampled >= survey_rows and total is not None and total > survey_rows
 
     entries = []
@@ -440,7 +500,7 @@ def _field_entries(layer, compute_unique: bool) -> tuple[list, dict]:
     if countable_total and sampled_fields < countable_total:
         notes["field_values_sampled"] = sampled_fields
         notes["field_values_note"] = (
-            "layer too large for a distinct-value scan" if not compute_unique
+            unread if not compute_unique
             else coded_fact(hint="field_values_sampled", sampled=sampled_fields, total=countable_total)
         )
     return entries, notes
@@ -493,12 +553,12 @@ def _unfiltered_count(layer) -> int | None:
         from qgis.core import QgsDataProvider, QgsProviderRegistry
 
         provider = layer.providerType()
-        if provider not in _UNFILTERED_COUNT_PROVIDERS:
+        if provider not in _UNFILTERED_COUNT_PROVIDERS or remote_file(layer) or _is_remote_vector(layer):
             return None
         registry = QgsProviderRegistry.instance()
         parts = dict(registry.decodeUri(provider, layer.source()) or {})
         path = str(parts.get("path") or "")
-        if not parts.pop("subset", None) or not os.path.isfile(path):
+        if not parts.pop("subset", None) or is_remote_path(path) or not os.path.isfile(path):
             return None
         if not path.lower().endswith(_COUNT_KEPT_SUFFIXES) and os.path.getsize(path) > _UNFILTERED_COUNT_MAX_BYTES:
             return None
@@ -520,24 +580,34 @@ _VERTEX_WAIT_MS = 1000
 
 def _sampled_vertices(layer) -> dict | None:
 
-    counts = []
     request = feature_request(attributes=[], limit=_VERTEX_SAMPLE)
 
 
     request.setTimeout(_VERTEX_WAIT_MS)
-    try:
-        for feature in layer.getFeatures(request):
-            geometry = feature.geometry()
-            if geometry is not None and not geometry.isNull():
-                counts.append(geometry.constGet().nCoordinates())
-    except Exception:  # noqa: BLE001
-        return None
+    counts = read_rows(layer, request, lambda features: [
+        geometry.constGet().nCoordinates() for geometry in (feature.geometry() for feature in features)
+        if geometry is not None and not geometry.isNull()])
     if not counts:
         return None
     return {"features": len(counts), "mean": round(sum(counts) / len(counts)), "max": max(counts)}
 
 
 def _get_layer_info(args: dict) -> dict:
+
+    if threading.current_thread() is threading.main_thread():
+        return _layer_info(args)
+    from . import whole_file
+
+    def rows_to_read():
+        layer = resolve_layer(str(args.get("layer_name") or ""))
+        return whole_file.source(layer) if isinstance(layer, QgsVectorLayer) else None
+
+    rows = whole_file.on_main(rows_to_read)
+    whole = whole_file.read(rows) if rows is not None else None
+    return whole_file.on_main(_layer_info, args, whole)
+
+
+def _layer_info(args: dict, whole: dict | None = None) -> dict:
     layer = resolve_layer(args["layer_name"])
     if not layer:
         return layer_not_found(args["layer_name"])
@@ -550,12 +620,12 @@ def _get_layer_info(args: dict) -> dict:
     if detail not in ("summary", "full"):
         return tool_error("detail must be 'summary' or 'full'.", "INVALID_ARGS", hint="layer_info_detail")
     full_detail = detail == "full"
-    remote = _is_remote_vector(layer)
+    share = on_network_share(layer)
+    remote = share or _is_remote_vector(layer)
 
 
 
 
-    samples = full_detail and not remote
 
     info = {
         "name": layer.name(),
@@ -563,23 +633,23 @@ def _get_layer_info(args: dict) -> dict:
         "type": layer_kind(layer),
         "crs": crs_ref(layer.crs()),
     }
-    skip_remote_extent = remote or source_gone(layer)
-    if skip_remote_extent:
+    skip_extent = remote or (source_gone(layer) if full_detail else not extent_is_cheap(layer))
+    samples = full_detail and not skip_extent
+    if skip_extent:
         info.update(_extent_omission(layer))
     else:
-        info["extent"] = extent_block(layer.extent(), layer.crs())
-        if not remote:
+        from ..core.context_layers import degree_values
+        from .crs_landing import layer_check
+
+        extent = whole["extent"] if whole else layer.extent()
+        info["extent"] = extent_block(extent, layer.crs())
+        info.update(layer_check(layer, extent))
+        degrees = degree_values(layer.crs(), extent)
+        if degrees:
+            info["degree_values"] = degrees
 
 
-            from .crs_landing import layer_check
-            info.update(layer_check(layer))
-            from ..core.context_layers import degree_values
-            degrees = degree_values(layer.crs(), layer.extent())
-            if degrees:
-                info["degree_values"] = degrees
-
-
-    source_path = layer_file_path(layer)
+    source_path = None if remote or remote_file(layer) else layer_file_path(layer)
     if source_path:
         info["source"] = source_path
 
@@ -592,18 +662,20 @@ def _get_layer_info(args: dict) -> dict:
 
 
         info["geometry_type"] = QgsWkbTypes.displayString(layer.wkbType())
-        encoding = layer.dataProvider().encoding() if layer.providerType() == "ogr" else ""
+        encoding = ""
+        if layer.providerType() == "ogr" and not share and not source_gone(layer):
+            encoding = layer.dataProvider().encoding()
         if encoding and encoding != "System":
             info["encoding"] = encoding
     if isinstance(layer, QgsVectorLayer) and samples:
-        vertices = _sampled_vertices(layer)
+        vertices = None if slow_first_rows(layer) else _sampled_vertices(layer)
         if vertices is not None:
             info["vertices_per_feature_sampled"] = vertices
 
 
 
 
-    scale = None if skip_remote_extent else ground.layer_metres_per_unit(layer)
+    scale = None if skip_extent else ground.layer_metres_per_unit(layer, extent)
     if ground.distorted(scale):
         info["ground_metres_per_unit"] = round(scale, 4)
         info["crs_note"] = coded_fact(hint="layer_unit_distorted", crs=layer.crs().authid(), metres=scale)
@@ -617,13 +689,13 @@ def _get_layer_info(args: dict) -> dict:
 
 
 
-        ratio = ground.area_expression_error(layer) if samples else None
+        ratio = ground.area_expression_error(layer, whole["first"] if whole else None) if samples else None
         if ground.area_distorted(ratio):
             info["area_expression_ratio"] = round(ratio, 4)
             info["measure_note"] = coded_fact(hint="measure_planar_project", ratio=ratio, layer=layer.name())
 
     if isinstance(layer, QgsVectorLayer):
-        fc = _safe_feature_count(layer)
+        fc = whole["count"] if whole else _safe_feature_count(layer, full=full_detail)
         info["feature_count"] = fc if fc is not None else "unknown"
         info.update(filter_facts(layer))
 
@@ -657,18 +729,18 @@ def _get_layer_info(args: dict) -> dict:
             skipped = ["field_values", "sample_features", "vertices_per_feature_sampled", "area_measurement"]
             if fc is None:
                 skipped.append("feature_count")
-            if skip_remote_extent:
+            if skip_extent:
                 skipped.extend(("extent", "ground_metres_per_unit"))
             info["details_skipped"] = skipped
             info["details_note"] = (
                 "Fast metadata summary: distinct field values and feature samples were not read."
-                + (" The remote provider's feature count was not queried." if fc is None else "")
+                + (" A fast feature count was unavailable." if fc is None else "")
             )
             info["details_advice"] = coded_fact(hint="layer_info_fast_read", variant="remote" if remote else "")
             return info
 
         compute_unique = fc is not None and 0 <= fc <= 100_000
-        info["fields"], field_notes = _field_entries(layer, compute_unique)
+        info["fields"], field_notes = _field_entries(layer, compute_unique, fc)
         info.update(field_notes)
 
         def _truncate(v):
@@ -677,8 +749,13 @@ def _get_layer_info(args: dict) -> dict:
             return v
 
         features = []
-        for feat in layer.getFeatures(feature_request(geometry=False, limit=5)):
-            features.append({f.name(): _truncate(feat[f.name()]) for f in layer.fields()})
+        rows = read_rows(layer, feature_request(geometry=False, limit=5),
+                         lambda found: [feat.attributes() for feat in found])
+        if rows is None:
+            info.setdefault("details_skipped", []).append("sample_features")
+        for row in rows or ():
+
+            features.append({f.name(): _truncate(v) for f, v in zip(layer.fields(), row)})
 
 
         features, omitted = size_budget(features, 4_000)
@@ -690,9 +767,10 @@ def _get_layer_info(args: dict) -> dict:
             info["band_count"] = layer.bandCount()
         except Exception:  # noqa: BLE001  # nosec B110
             pass
-        info.update(ground.pixel_facts(layer))
+        if not share:
+            info.update(ground.pixel_facts(layer))
 
-        if is_remote_raster(layer):
+        if share or is_remote_raster(layer):
 
             info["provider"] = layer.providerType()
             info["remote"] = coded_fact(hint="raster_remote_reads")

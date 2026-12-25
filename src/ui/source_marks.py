@@ -56,7 +56,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from ..core.i18n import day_pattern, words_locale
+from ..core.i18n import day_pattern, layout_direction, words_locale
 from ..core.licence import date_text
 from ..core.links import open_data_chip, open_data_label
 from ..core.served_state import get_connectors
@@ -990,6 +990,7 @@ class SourcesPopover(QFrame):
 
     def __init__(self, items: list, parent=None):
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.setLayoutDirection(layout_direction())
         round_popup_corners(self)
         self.setObjectName("sourcesPopover")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)

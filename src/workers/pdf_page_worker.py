@@ -17,6 +17,7 @@
 
 
 
+
 from __future__ import annotations
 
 import json
@@ -27,7 +28,8 @@ import sys
 
 def _open_page(gdal, path: str, page: int, pages: int, dpi: float):
     source = f"PDF:{page}:{path}" if pages > 1 else path
-    return gdal.OpenEx(source, gdal.OF_RASTER | gdal.OF_READONLY, open_options=[f"DPI={max(dpi, 1.0):.3f}"])
+    return gdal.OpenEx(source, gdal.OF_RASTER | gdal.OF_READONLY, allowed_drivers=["PDF"],
+                       open_options=[f"DPI={max(dpi, 1.0):.3f}"])
 
 
 def _is_georeferenced(dataset) -> bool:
@@ -57,6 +59,7 @@ def _write_json(path: str, payload: dict) -> None:
 
 
 def _inspect_and_render(argv: list[str]) -> int:
+    preview = argv[1] == "--preview"
     path = argv[2]
     page = int(argv[3])
     requested_dpi = float(argv[4])
@@ -71,7 +74,7 @@ def _inspect_and_render(argv: list[str]) -> int:
     gdal.SetConfigOption("GDAL_PAM_ENABLED", "NO")
     probe_dpi = 72.0
     try:
-        first = gdal.OpenEx(path, gdal.OF_RASTER | gdal.OF_READONLY, open_options=[f"DPI={probe_dpi:g}"])
+        first = _open_page(gdal, path, 1, 1, probe_dpi)
     except RuntimeError:
         first = None
     if first is None:
@@ -84,7 +87,7 @@ def _inspect_and_render(argv: list[str]) -> int:
         _write_json(out_json, {"gdal_reads": True, "pages": pages, "out_of_range": True})
         return 0
 
-    if page == 1 and pages == 1:
+    if page == 1 and (preview or pages == 1):
         dataset = first
         first = None
     else:
@@ -93,8 +96,10 @@ def _inspect_and_render(argv: list[str]) -> int:
         if dataset is None:
             raise RuntimeError(f"GDAL could not open page {page}")
 
-    georeferenced = _is_georeferenced(dataset)
-    if georeferenced:
+    if preview:
+
+        requested_dpi = min(300.0, max(24.0, probe_dpi * int(argv[4]) / max(1, dataset.RasterXSize)))
+    elif _is_georeferenced(dataset):
         dataset = None
         _write_json(out_json, {"gdal_reads": True, "pages": pages, "georeferenced": True})
         return 0
@@ -103,7 +108,7 @@ def _inspect_and_render(argv: list[str]) -> int:
     dpi = requested_dpi
     clamped = False
     if max_pixels > 0 and raw_pixels > max_pixels:
-        dpi = max(36.0, float(math.floor(requested_dpi * math.sqrt(max_pixels / raw_pixels))))
+        dpi = max(1.0 if preview else 36.0, float(math.floor(requested_dpi * math.sqrt(max_pixels / raw_pixels))))
         clamped = True
     dataset = None
 
@@ -121,10 +126,15 @@ def _inspect_and_render(argv: list[str]) -> int:
     render_ds = _open_page(gdal, path, page, pages, dpi)
     if render_ds is None:
         raise RuntimeError(f"GDAL could not open page {page} at {dpi:g} DPI")
+    if preview and not 0 < render_ds.RasterXSize * render_ds.RasterYSize <= max_pixels:
+        raise ValueError("Page exceeds the preview pixel budget")
     staged = out_png + ".part"
     gdal.Translate(staged, render_ds, format="PNG", creationOptions=["ZLEVEL=1"])
     render_ds = None  # noqa: F841
     _replace_retry(staged, out_png)
+    if preview:
+        _write_json(out_json, {"pages": pages})
+        return 0
     _write_json(out_json, {
         "gdal_reads": True, "pages": pages, "georeferenced": False,
         "dpi": dpi, "raw_pixels": raw_pixels, "clamped": clamped, "reused": False,
@@ -133,7 +143,7 @@ def _inspect_and_render(argv: list[str]) -> int:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) >= 8 and argv[1] == "--inspect":
+    if len(argv) >= 8 and argv[1] in ("--inspect", "--preview"):
         return _inspect_and_render(argv)
     path, out, width, height, dpi = argv[1], argv[2], int(argv[3]), int(argv[4]), float(argv[5])
     page = int(argv[6]) if len(argv) > 6 else 1

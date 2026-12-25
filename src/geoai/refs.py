@@ -20,6 +20,7 @@ from qgis.PyQt.QtGui import QImage, QPixmap
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from ..core.logger import log_warning
+from ..core.render_jobs import render_jobs_for
 from ..ui.cards_click import _ClickRow
 from ..ui.font_scale import scale_qss_font_px
 from ..ui.style import FONT_BODY, FONT_HINT, HOVER, INK, INK_2, INSET, LINE, RADIUS_CHIP, WEIGHT_MEDIUM
@@ -70,7 +71,7 @@ class Sources(QObject):
     def __init__(self, args: dict, parent=None):
         super().__init__(parent)
         self.items: list[dict] = []
-        self._jobs: list = []
+        self._jobs = render_jobs_for(self)
         self._read(args)
 
     def _read(self, args: dict) -> None:
@@ -85,7 +86,6 @@ class Sources(QObject):
         if roles:
             self.items = [{"name": name, "base": role == "edited", "ids": list(ids), "image": None}
                           for name, role, _settings, ids in roles]
-            from .cards import _retire_render_job
             for index, (_name, _role, settings, _ids) in enumerate(roles):
 
 
@@ -93,7 +93,6 @@ class Sources(QObject):
                 job.finished.connect(functools.partial(self._done, index, job))
                 self._jobs.append(job)
                 job.start()
-            self.destroyed.connect(lambda _obj=None, jobs=self._jobs: [_retire_render_job(j) for j in list(jobs)])
             return
 
         base = str(args.get("source") or "") or _tr("Visible layers")
@@ -104,8 +103,9 @@ class Sources(QObject):
     def _done(self, index: int, job) -> None:
         if sip.isdeleted(self):
             return
-        if job in self._jobs:
-            self._jobs.remove(job)
+        if job not in self._jobs:
+            return
+        self._jobs.remove(job)
         image = job.renderedImage()
         job.deleteLater()
         if index < len(self.items) and not image.isNull():

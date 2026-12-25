@@ -136,8 +136,12 @@ class Suggester(QObject):
         return bool(self._enabled())
 
     @property
+    def predictions_enabled(self) -> bool:
+        return self._session.is_online and self.enabled and has_accepted_privacy_notice()
+
+    @property
     def available(self) -> bool:
-        return self._session.suggest_terms is not None and self.enabled and has_accepted_privacy_notice()
+        return self._session.suggest_terms is not None and self.predictions_enabled
 
     def _term(self, name: str, default: int) -> int:
         value = (self._session.suggest_terms or {}).get(name)
@@ -149,9 +153,8 @@ class Suggester(QObject):
     def typed(self, text: str, quiet: bool = False, thread_id: str = "") -> None:
 
 
-        self._timer.stop()
+        self.cancel()
         self._thread = thread_id
-        self._request = ""
         text = text.strip()
         if self._shown and not any(s.casefold().startswith(text.casefold()) for s in self._shown if text):
 
@@ -194,7 +197,14 @@ class Suggester(QObject):
         self.ready.emit(list(items or []), self._asked_text)
 
     def _on_next_prompt(self, thread_id: str, run_id: str, text: str) -> None:
-        self.predicted.emit(thread_id, run_id, text)
+        if self.predictions_enabled:
+            self.predicted.emit(thread_id, run_id, text)
+
+    def cancel(self) -> None:
+
+        self._timer.stop()
+        self._request = ""
+        self._pending = ""
 
     def taken(self) -> None:
 
@@ -203,8 +213,7 @@ class Suggester(QObject):
 
     def dismissed(self) -> None:
 
-        self._timer.stop()
-        self._request = ""
+        self.cancel()
         self._shown = []
         self._dismissed = True
         self._ignored += IGNORED_STEP

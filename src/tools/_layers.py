@@ -28,9 +28,11 @@ from __future__ import annotations
 
 import difflib
 import functools
+import ntpath
 import os
 import re
 
+from ..core.host_platform import is_remote_path, resolved
 from ..core.layer_rank import normalized
 from ..core.logger import log_debug
 from ..core.policy import AGENT_TMP_DIR
@@ -585,12 +587,32 @@ SOURCE_GONE_NOTE = ("its file could not be reopened when its edit mode changed (
                     "read-only), so its extent cannot be read; its features and unsaved edits still can")
 
 
+def invalid_layer_error(layer) -> dict | None:
+
+
+
+
+
+    if layer.isValid():
+        return None
+    from ..core.snapshot_paths import source_path
+
+
+    path = source_path(layer) if layer.providerType() in ("ogr", "gdal") else None
+    where = f" ({path})" if path and (os.path.isabs(path) or ntpath.isabs(path)) else ""
+    return tool_error(f"Layer {layer.name()!r} is not valid: its data source could not be opened{where}.",
+                      "LAYER_INVALID", hint="layer_invalid", layer=layer.name())
+
+
 def source_gone_error(layer, writing: bool = False) -> dict:
 
 
 
 
 
+    never_opened = invalid_layer_error(layer)
+    if never_opened is not None:
+        return never_opened
     then = "; project write blocked" if writing else ""
     return tool_error(f"{layer.name()}: {SOURCE_GONE_NOTE}{then}.", "EXECUTION_FAILED", hint="layer_source_gone")
 
@@ -603,6 +625,16 @@ def file_gone_error(layer) -> dict:
     return tool_error(f"The file {layer.name()!r} reads is not there any more: {path}. Nothing was changed.",
                       "EXECUTION_FAILED", hint="edit_blocked", variant="source_missing", reason="source_missing",
                       layer=layer.name(), path=path)
+
+
+def unreadable_error(layer) -> dict | None:
+
+
+
+
+    from ..core.layer_order import file_gone
+
+    return invalid_layer_error(layer) or (file_gone_error(layer) if file_gone(layer) else None)
 
 
 def error_summary(source) -> str:
@@ -712,6 +744,8 @@ def pin_layer_names(args: dict, tool: str = "", pins: dict | None = None) -> dic
 
 
 
+
+
     if not isinstance(args, dict):
         return None
     from qgis.core import QgsProject
@@ -738,6 +772,12 @@ def pin_layer_names(args: dict, tool: str = "", pins: dict | None = None) -> dic
             continue
         matched, stage = match_names(value, sorted({layer.name() for layer in layers}))
         if stage == "none":
+
+
+
+            found, _note = resolve_layer_note(value)
+            if found is not None:
+                args[key], pins[key] = found.id(), value
             continue
         if stage == "exact":
 
@@ -863,10 +903,15 @@ def is_scratch_layer(layer) -> bool:
     try:
         if layer.providerType() == "memory":
             return True
-        source = os.path.realpath(layer.source().split("|", 1)[0])
+        path = layer.source().split("|", 1)[0]
+        if not os.path.isabs(path) or is_remote_path(path):
+            return False
+        source = resolved(path)
+        if is_remote_path(source):
+            return False
     except Exception:  # noqa: BLE001
         return False
-    roots = {os.path.realpath(AGENT_TMP_DIR), os.path.realpath(tempfile.gettempdir())}
+    roots = {resolved(root) for root in (AGENT_TMP_DIR, tempfile.gettempdir()) if not is_remote_path(root)}
     return any(source.startswith(root + os.sep) for root in roots if root and root != os.sep)
 
 

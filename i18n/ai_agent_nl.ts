@@ -400,10 +400,6 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>De ArcGIS-laag[ {name}] toevoegen</translation>
         </message>
         <message>
-            <source>Add the Earth Engine dataset[ {name}]</source>
-            <translation>De Earth Engine-dataset[ {name}] toevoegen</translation>
-        </message>
-        <message>
             <source>Add the WFS layer[ {name}]</source>
             <translation>De WFS-laag[ {name}] toevoegen</translation>
         </message>
@@ -494,10 +490,6 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
         <message>
             <source>Compute a route</source>
             <translation>Een route berekenen</translation>
-        </message>
-        <message>
-            <source>Compute an index with Earth Engine</source>
-            <translation>Een index berekenen met Earth Engine</translation>
         </message>
         <message>
             <source>Compute relief images[ of {dem}]</source>
@@ -604,10 +596,6 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>{query} zoeken op de kaart</translation>
         </message>
         <message>
-            <source>Flow lines from {origin_field} to {destination_field} of {table_layer}</source>
-            <translation>Stroomlijnen maken van {origin_field} naar {destination_field} uit {table_layer}</translation>
-        </message>
-        <message>
             <source>Georeference {raster}</source>
             <translation>{raster} georefereren</translation>
         </message>
@@ -626,6 +614,10 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
         <message>
             <source>Import {layer_name} into PostGIS[ table {table}]</source>
             <translation>{layer_name} importeren in PostGIS[ tabel {table}]</translation>
+        </message>
+        <message>
+            <source>Replace PostGIS table[ {table}][ in schema {schema}] with {layer_name}</source>
+            <translation>PostGIS-tabel[ {table}][ in schema {schema}] vervangen door {layer_name}</translation>
         </message>
         <message>
             <source>Inspect {layer_name}</source>
@@ -760,10 +752,6 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>De laagstructuur uitlezen</translation>
         </message>
         <message>
-            <source>Read the map scale</source>
-            <translation>De kaartschaal uitlezen</translation>
-        </message>
-        <message>
             <source>Read the map view</source>
             <translation>Het kaartvenster uitlezen</translation>
         </message>
@@ -816,10 +804,6 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>{layer_name} bemonsteren op een punt</translation>
         </message>
         <message>
-            <source>Save the custom CRS {name}</source>
-            <translation>Het aangepaste CRS {name} opslaan</translation>
-        </message>
-        <message>
             <source>Save the layout as a template</source>
             <translation>De lay-out als sjabloon opslaan</translation>
         </message>
@@ -866,10 +850,6 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
         <message>
             <source>Set NoData on {layer_name}</source>
             <translation>NoData instellen op {layer_name}</translation>
-        </message>
-        <message>
-            <source>Set legend image for {layer_name}</source>
-            <translation>Legendaafbeelding instellen voor {layer_name}</translation>
         </message>
         <message>
             <source>Set the CRS of {layer_name} to {crs}</source>
@@ -1606,10 +1586,6 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>verlopen</translation>
         </message>
         <message>
-            <source>Flow lines: {}</source>
-            <translation>Stroomlijnen: {}</translation>
-        </message>
-        <message>
             <source>Voice dictation</source>
             <translation>Spraakdictaat</translation>
         </message>
@@ -1811,8 +1787,8 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>Geen link naar een webpagina, dus niet geopend.</translation>
         </message>
         <message>
-            <source>Real tasks done from one sentence.</source>
-            <translation>Echte taken, uitgevoerd vanuit één zin.</translation>
+            <source>Pick one: its sentence goes into your chat.</source>
+            <translation>Kies er een: de zin komt in je chat.</translation>
         </message>
         <message>
             <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
@@ -2086,6 +2062,67 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <source>Map notes</source>
             <translation>Kaartnotities</translation>
         </message>
+        <message>
+            <source>{n} features read</source>
+            <translation>{n} objecten gelezen</translation>
+        </message>
+        <message>
+            <source>QGIS stopped responding during a step and was closed. Your saved work is safe.</source>
+            <translation>QGIS reageerde tijdens een stap niet meer en werd gesloten. Je opgeslagen werk is veilig.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may freeze QGIS again: try a smaller area or fewer layers.</source>
+            <translation>Die stap is niet afgerond. Geschreven bestanden blijven op schijf; niet-opgeslagen en tijdelijke lagen zijn weg. QGIS kan opnieuw vastlopen: probeer een kleiner gebied of minder lagen.</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Vaardigheden</translation>
+        </message>
+        <message>
+            <location filename="src/ui/library/parts.py" />
+            <source>Back</source>
+            <translation>Terug</translation>
+        </message>
+        <message>
+            <source>Save as skill</source>
+            <translation>Opslaan als vaardigheid</translation>
+        </message>
+        <message>
+            <source>On your layers</source>
+            <translation>Op je lagen</translation>
+        </message>
+        <message>
+            <source>Run on</source>
+            <translation>Uitvoeren op</translation>
+        </message>
+        <message>
+            <source>The example's data</source>
+            <translation>Data van het voorbeeld</translation>
+        </message>
+        <message>
+            <source>Your project</source>
+            <translation>Je project</translation>
+        </message>
+        <message>
+            <source>First in an empty message</source>
+            <translation>Vooraan in een leeg bericht</translation>
+        </message>
+        <message>
+            <source>Move to chat</source>
+            <translation>Naar de chat</translation>
+        </message>
+        <message>
+            <source>Open skills and commands</source>
+            <translation>Vaardigheden en opdrachten openen</translation>
+        </message>
+        <message>
+            <source>Search chats</source>
+            <translation>Chats zoeken</translation>
+        </message>
+        <message>
+            <source>This looks like a map task for AI Agent, not a bug report.</source>
+            <translation>Dit lijkt een kaarttaak voor AI Agent, geen bugmelding.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentDock</name>
@@ -2241,6 +2278,10 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <source>{name} is hidden in the Layers panel.</source>
             <translation>{name} is verborgen in het paneel Lagen.</translation>
         </message>
+        <message>
+            <source>QGIS could not load SQLite. Restart QGIS. If the problem persists, repair your QGIS installation.</source>
+            <translation>QGIS kon SQLite niet laden. Herstart QGIS. Als het probleem aanhoudt, herstel dan de installatie van QGIS.</translation>
+        </message>
     </context>
     <context>
         <name>Account</name>
@@ -2334,7 +2375,7 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>Het laden van het accountgebruik is niet gelukt.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>Onverwachte reactie van de server. Probeer het opnieuw.</translation>
         </message>
         <message>
@@ -2728,6 +2769,14 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <source>Yes</source>
             <translation>Ja</translation>
         </message>
+        <message>
+            <source>Copied</source>
+            <translation>Gekopieerd</translation>
+        </message>
+        <message>
+            <source>Copy answer</source>
+            <translation>Antwoord kopiëren</translation>
+        </message>
     </context>
     <context>
         <name>AgentController</name>
@@ -2833,7 +2882,7 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
         </message>
         <message>
             <location filename="src/core/controller.py" />
-            <source>You have used every task of this period.</source>
+            <source>You have used all your tasks for this period.</source>
             <translation>Je hebt alle taken voor deze periode gebruikt.</translation>
         </message>
         <message>
@@ -3000,8 +3049,8 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>een tijdelijke laag</translation>
         </message>
         <message>
-            <source>{n} more files are in the same case.</source>
-            <translation>{n} andere bestanden zitten in hetzelfde geval.</translation>
+            <source>{n} more files have the same problem.</source>
+            <translation>{n} andere bestanden hebben hetzelfde probleem.</translation>
         </message>
         <message>
             <source>Stopped: AI Agent was updated or turned off during this run.</source>
@@ -3036,8 +3085,8 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>Bericht niet verstuurd: de verbinding met TerraLab ligt eruit.</translation>
         </message>
         <message>
-            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
-            <translation>Niet verbonden met TerraLab, niets verstuurd. Opnieuw verbinden; Opnieuw proberen verstuurt je bewaarde bericht zodra de verbinding terug is.</translation>
+            <source>Not connected to TerraLab, so nothing was sent. Reconnecting; once back, Retry sends your message.</source>
+            <translation>Niet verbonden met TerraLab, dus er is niets verstuurd. Opnieuw verbinden; zodra de verbinding terug is, verstuurt Opnieuw proberen je bericht.</translation>
         </message>
         <message>
             <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
@@ -3102,6 +3151,10 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
         <message>
             <source>Markdown (*.md)</source>
             <translation>Markdown (*.md)</translation>
+        </message>
+        <message>
+            <source>Mode changed. It applies from your next message.</source>
+            <translation>Modus gewijzigd. Die geldt vanaf je volgende bericht.</translation>
         </message>
     </context>
     <context>
@@ -3515,6 +3568,10 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <source>Working</source>
             <translation>Bezig</translation>
         </message>
+        <message>
+            <source>Prompt loaded from project file. Review and press Enter to run.</source>
+            <translation>Prompt geladen uit projectbestand. Controleer hem en druk op Enter om uit te voeren.</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3532,11 +3589,6 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <location filename="src/ui/sidebar.py" />
             <source>Expand the sidebar</source>
             <translation>Zijbalk uitklappen</translation>
-        </message>
-        <message>
-            <location filename="src/ui/sidebar.py" />
-            <source>Home</source>
-            <translation>Home</translation>
         </message>
         <message>
             <location filename="src/ui/sidebar.py" />
@@ -3843,10 +3895,6 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>{n} lagen</translation>
         </message>
         <message>
-            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
-            <translation>Voeg bestanden of lagen toe. Sleep een laag uit het paneel Lagen; Ctrl+V plakt een afbeelding.</translation>
-        </message>
-        <message>
             <source>Attachments too large for one message. Remove {name} or another.</source>
             <translation>Bijlagen te groot voor één bericht. Verwijder {name} of een andere.</translation>
         </message>
@@ -3886,6 +3934,10 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <source>Stop dictation and send</source>
             <translation>Dicteren stoppen en verzenden</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; {keys} pastes a picture.</source>
+            <translation>Voeg bestanden of lagen toe. Sleep een laag uit het paneel Lagen; {keys} plakt een afbeelding.</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -3912,8 +3964,16 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>Tools</translation>
         </message>
         <message>
-            <source>Type to search layers, tools, data sources and plugins</source>
-            <translation>Typ om lagen, tools, databronnen en plugins te zoeken</translation>
+            <source>Type to find more</source>
+            <translation>Typ om meer te vinden</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Vaardigheden</translation>
+        </message>
+        <message>
+            <source>Commands</source>
+            <translation>Opdrachten</translation>
         </message>
     </context>
     <context>
@@ -4035,10 +4095,6 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>Toegang</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>Klik op een dataset om die in de chat te laden</translation>
-        </message>
-        <message>
             <source>Datasets ({shown} of {total})</source>
             <translation>Datasets ({shown} van {total})</translation>
         </message>
@@ -4093,6 +4149,106 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
         <message>
             <source>{n} datasets</source>
             <translation>{n} datasets</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Agriculture</source>
+            <translation>Landbouw</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Basemaps</source>
+            <translation>Achtergrondkaarten</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Boundaries</source>
+            <translation>Grenzen</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Buildings</source>
+            <translation>Gebouwen</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Cadastre &amp; planning</source>
+            <translation>Kadaster en ruimtelijke ordening</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Climate &amp; weather</source>
+            <translation>Klimaat en weer</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Economy</source>
+            <translation>Economie</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Elevation</source>
+            <translation>Hoogte</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Energy &amp; utilities</source>
+            <translation>Energie en nutsvoorzieningen</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Geology &amp; soil</source>
+            <translation>Geologie en bodem</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Hazards</source>
+            <translation>Risico’s</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Health</source>
+            <translation>Gezondheid</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Imagery</source>
+            <translation>Beeldmateriaal</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Land cover</source>
+            <translation>Bodembedekking</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Nature</source>
+            <translation>Natuur</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Other</source>
+            <translation>Overig</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Places &amp; addresses</source>
+            <translation>Plaatsen en adressen</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Population</source>
+            <translation>Bevolking</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Transport</source>
+            <translation>Vervoer</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Water</source>
+            <translation>Water</translation>
         </message>
     </context>
     <context>
@@ -4195,16 +4351,12 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>Per land</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>Klik op een dataset om die in de chat te laden</translation>
-        </message>
-        <message>
             <source>Elevation &amp; terrain</source>
             <translation>Hoogte &amp; terrein</translation>
         </message>
         <message>
             <source>In {country}</source>
-            <translation>In {country}</translation>
+            <translation>{country}</translation>
         </message>
         <message>
             <source>Load {dataset} for my current map area</source>
@@ -4219,10 +4371,6 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>Geen bron komt overeen. AI Agent kan de gegevens nog steeds vinden.</translation>
         </message>
         <message>
-            <source>Nothing to connect or configure. Just ask for what you need in chat.</source>
-            <translation>Niets te verbinden of in te stellen. Vraag gewoon in de chat wat je nodig hebt.</translation>
-        </message>
-        <message>
             <source>Open catalogs</source>
             <translation>Open catalogi</translation>
         </message>
@@ -4235,20 +4383,24 @@ De verwijdering is definitief zodra de respijtperiode is verstreken. Tot die tij
             <translation>Satelliet &amp; beelden</translation>
         </message>
         <message>
-            <source>Search {n} datasets, sources or a country</source>
-            <translation>Zoek in {n} datasets, bronnen of een land</translation>
-        </message>
-        <message>
-            <source>See all (%n)</source>
-            <translation>Alles bekijken (%n)</translation>
-        </message>
-        <message>
             <source>Worldwide</source>
             <translation>Wereldwijd</translation>
         </message>
         <message>
             <source>{n} datasets</source>
             <translation>{n} datasets</translation>
+        </message>
+        <message>
+            <source>Publishers</source>
+            <translation>Uitgevers</translation>
+        </message>
+        <message>
+            <source>Show more</source>
+            <translation>Meer tonen</translation>
+        </message>
+        <message>
+            <source>{publishers} publishers, {datasets} datasets</source>
+            <translation>{publishers} uitgevers, {datasets} datasets</translation>
         </message>
     </context>
     <context>
@@ -4729,6 +4881,10 @@ Klik om de pagina te openen.</translation>
             <translation>AI Agent-tool</translation>
         </message>
         <message>
+            <source>Skill</source>
+            <translation>Vaardigheid</translation>
+        </message>
+        <message>
             <source>QGIS plugin</source>
             <translation>QGIS-plugin</translation>
         </message>
@@ -4840,7 +4996,7 @@ Klik om de pagina te openen.</translation>
         </message>
         <message>
             <location filename="src/api/pairing_poll_task.py" />
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>Onverwachte reactie van de server. Probeer het opnieuw.</translation>
         </message>
         <message>
@@ -5187,6 +5343,26 @@ Klik om de pagina te openen.</translation>
             <source>{n} s</source>
             <translation>{n} s</translation>
         </message>
+        <message>
+            <source>Allow: later steps of this kind in this answer will not ask.</source>
+            <translation>Toestaan: voor latere stappen van dit soort in dit antwoord wordt niets meer gevraagd.</translation>
+        </message>
+        <message>
+            <source>For this chat</source>
+            <translation>Voor deze chat</translation>
+        </message>
+        <message>
+            <source>For this chat: later scripts that save files or layer edits will not ask. Deleting still asks.</source>
+            <translation>Voor deze chat: voor latere scripts die bestanden of laagbewerkingen opslaan wordt niets meer gevraagd. Bij verwijderen wordt het nog wel gevraagd.</translation>
+        </message>
+        <message>
+            <source>For this chat: later steps of this kind will not ask. Deleting still asks.</source>
+            <translation>Voor deze chat: voor latere stappen van dit soort wordt niets meer gevraagd. Bij verwijderen wordt het nog wel gevraagd.</translation>
+        </message>
+        <message>
+            <source>Undo cannot bring back the file this replaces</source>
+            <translation>Ongedaan maken kan het vervangen bestand niet terughalen</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5240,10 +5416,6 @@ Klik om de pagina te openen.</translation>
             <translation>Autopilot inschakelen?</translation>
         </message>
         <message>
-            <source>Asks before deleting, overwriting, installing or reaching an unknown site.</source>
-            <translation>Vraagt voordat het verwijdert, overschrijft, installeert of een onbekende site bereikt.</translation>
-        </message>
-        <message>
             <source>Get Pro</source>
             <translation>Neem Pro</translation>
         </message>
@@ -5254,10 +5426,6 @@ Klik om de pagina te openen.</translation>
         <message>
             <source>Pro · {price}</source>
             <translation>Pro · {price}</translation>
-        </message>
-        <message>
-            <source>Works on its own. Asks only about credits, installs, other plugins and unknown sites.</source>
-            <translation>Werkt zelfstandig. Vraagt alleen toestemming voor credits, installaties, andere plugins en onbekende sites.</translation>
         </message>
         <message>
             <source>{mode}: what AI Agent may do without asking</source>
@@ -5276,14 +5444,6 @@ Klik om de pagina te openen.</translation>
             <translation>Vraagt alleen bij riskante wijzigingen.</translation>
         </message>
         <message>
-            <source>It brings your project back. Files on disk are not covered.</source>
-            <translation>Het zet je project terug. Bestanden op schijf vallen er niet onder.</translation>
-        </message>
-        <message>
-            <source>Spending credits or reaching an unknown site.</source>
-            <translation>Credits uitgeven of een onbekende site bereiken.</translation>
-        </message>
-        <message>
             <source>Still asks for what matters</source>
             <translation>Vraagt nog steeds om wat telt</translation>
         </message>
@@ -5296,12 +5456,40 @@ Klik om de pagina te openen.</translation>
             <translation>Werkt zelfstandig</translation>
         </message>
         <message>
-            <source>Works on its own and rarely asks.</source>
-            <translation>Werkt zelfstandig en vraagt zelden iets.</translation>
+            <source>Asks before deleting, unbacked overwrites, outside folders, remote edits, installs or unknown sites.</source>
+            <translation>Vraagt toestemming voor verwijderen, overschrijven zonder back-up, externe mappen, wijzigingen op afstand, installaties of onbekende sites.</translation>
         </message>
         <message>
-            <source>Every step runs without asking, even deleting a layer or running code.</source>
-            <translation>Elke stap loopt zonder te vragen, ook een laag verwijderen of code uitvoeren.</translation>
+            <source>Credits, installs, other plugins, unknown sites, folders outside your project, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>Credits, installaties, andere plugins, onbekende sites, mappen buiten je project, wijzigingen in externe databases, projectopslag zonder back-up en door je organisatie verplichte codecontroles.</translation>
+        </message>
+        <message>
+            <source>Inspects layers and answers questions without changing your project or files.</source>
+            <translation>Bekijkt lagen en beantwoordt vragen zonder je project of bestanden te wijzigen.</translation>
+        </message>
+        <message>
+            <source>It brings your project and backed-up local files back. Large files, network shares and remote databases are not covered.</source>
+            <translation>Hiermee komen je project en lokale bestanden met back-up terug. Grote bestanden, netwerkshares en externe databases vallen hier niet onder.</translation>
+        </message>
+        <message>
+            <source>Project edits, deletes and allowed local writes run without asking.</source>
+            <translation>Projectwijzigingen, verwijderingen en toegestaan lokaal schrijven gebeuren zonder te vragen.</translation>
+        </message>
+        <message>
+            <source>Read-only</source>
+            <translation>Alleen-lezen</translation>
+        </message>
+        <message>
+            <source>Reads and answers only; changes nothing.</source>
+            <translation>Leest en antwoordt alleen; wijzigt niets.</translation>
+        </message>
+        <message>
+            <source>Works on its own and asks only on hard limits.</source>
+            <translation>Werkt zelfstandig en vraagt alleen bij harde grenzen.</translation>
+        </message>
+        <message>
+            <source>Works on its own. Still asks about credits, installs, other plugins, unknown sites, outside folders, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>Werkt zelfstandig. Vraagt nog wel toestemming voor credits, installaties, andere plugins, onbekende sites, externe mappen, wijzigingen in externe databases, projectopslag zonder back-up en door je organisatie verplichte codecontroles.</translation>
         </message>
     </context>
     <context>
@@ -5574,26 +5762,6 @@ Klik om de pagina te openen.</translation>
             <translation>AI Agent voor je team</translation>
         </message>
         <message>
-            <source>How many people work at your company?</source>
-            <translation>Hoeveel mensen werken er bij je bedrijf?</translation>
-        </message>
-        <message>
-            <source>1 to 10</source>
-            <translation>1 tot 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11 tot 50</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51 tot 250</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>Wat voor organisatie is het?</translation>
         </message>
@@ -5618,44 +5786,8 @@ Klik om de pagina te openen.</translation>
             <translation>Terug</translation>
         </message>
         <message>
-            <source>Your company</source>
-            <translation>Je bedrijf</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>Werk-e-mail (optioneel)</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Verstuur</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>Vul de naam van je bedrijf in.</translation>
-        </message>
-        <message>
-            <source>This email address is not valid.</source>
-            <translation>Dit e-mailadres is niet geldig.</translation>
-        </message>
-        <message>
-            <source>Request sent</source>
-            <translation>Aanvraag verzonden</translation>
-        </message>
-        <message>
-            <source>We reply within one working day.</source>
-            <translation>We antwoorden binnen één werkdag.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>Gratis demo of teamtraining, 20 minuten</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>Met Grégoire Bruneau, voor iedereen in je bedrijf die geïnteresseerd is</translation>
-        </message>
-        <message>
-            <source>Book a time</source>
-            <translation>Plan een moment</translation>
         </message>
         <message>
             <source>Opens in your browser</source>
@@ -6190,10 +6322,6 @@ Klik om de pagina te openen.</translation>
             <translation>Je verbruik kon niet worden geladen</translation>
         </message>
         <message>
-            <source>Every task, day by day, on terra-lab.ai</source>
-            <translation>Elke taak, dag per dag, op terra-lab.ai</translation>
-        </message>
-        <message>
             <source>Everything else here works without an account.</source>
             <translation>Al het andere hier werkt zonder account.</translation>
         </message>
@@ -6324,10 +6452,6 @@ Klik om de pagina te openen.</translation>
         <message>
             <source>Try another card</source>
             <translation>Probeer een andere kaart</translation>
-        </message>
-        <message>
-            <source>Update card</source>
-            <translation>Kaart bijwerken</translation>
         </message>
         <message>
             <source>You're out of tasks this month</source>
@@ -6592,6 +6716,14 @@ Klik om de pagina te openen.</translation>
         <message>
             <source>Reset settings?</source>
             <translation>Instellingen resetten?</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Vaardigheden</translation>
+        </message>
+        <message>
+            <source>Write a skill for </source>
+            <translation>Schrijf een vaardigheid voor </translation>
         </message>
     </context>
     <context>
@@ -6920,10 +7052,6 @@ Klik om de pagina te openen.</translation>
             <translation>slaat een bewerking op in {files}, dat dit gesprek heeft geschreven</translation>
         </message>
         <message>
-            <source>ran with unsaved edits open on {layers}, so nothing was put back</source>
-            <translation>is uitgevoerd terwijl er niet-opgeslagen bewerkingen openstonden op {layers}, waardoor er niets is teruggezet</translation>
-        </message>
-        <message>
             <source>Run Python code ({what}).</source>
             <translation>Python-code uitvoeren ({what}).</translation>
         </message>
@@ -6968,10 +7096,6 @@ Klik om de pagina te openen.</translation>
             <translation>Ingelogd</translation>
         </message>
         <message>
-            <source>could not be put back, so what it changed is still in the project</source>
-            <translation>kon niet worden teruggezet, dus wat het heeft gewijzigd staat nog steeds in het project</translation>
-        </message>
-        <message>
             <source>Stopped after this step had finished: its changes are in the project.</source>
             <translation>Gestopt nadat deze stap was afgerond: de wijzigingen staan in het project.</translation>
         </message>
@@ -7002,6 +7126,10 @@ Klik om de pagina te openen.</translation>
         <message>
             <source>saves the edit to '{layer}' on its server ({provider})</source>
             <translation>slaat de bewerking op in '{layer}' op zijn server ({provider})</translation>
+        </message>
+        <message>
+            <source>{name}: the download that was still running did not finish; nothing was added.</source>
+            <translation>{name}: de download die nog liep is niet voltooid; er is niets toegevoegd.</translation>
         </message>
     </context>
     <context>
@@ -7947,7 +8075,7 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>{day} UTC, de online bron reageerde niet meer ({error}); de laag leest nu een lokale kopie van {box} (EPSG:4326) afkomstig van {source}</translation>
         </message>
         <message>
-            <source>{name} could not be read online, and a local copy of the area on view failed too: {reason}</source>
+            <source>{name} could not be read online, and a local copy of the area in view failed too: {reason}</source>
             <translation>{name} kon niet online worden gelezen en een lokale kopie van het zichtbare gebied mislukte ook: {reason}</translation>
         </message>
         <message>
@@ -7955,15 +8083,8 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>{name} kon niet online worden gelezen en de lokale kopie kon niet worden geopend.</translation>
         </message>
         <message>
-            <source>{name} could not be read online: it now shows a local copy of the area on view.</source>
+            <source>{name} could not be read online: it now shows a local copy of the area in view.</source>
             <translation>{name} kon niet online worden gelezen: het toont nu een lokale kopie van het zichtbare gebied.</translation>
-        </message>
-    </context>
-    <context>
-        <name>LibraryRail</name>
-        <message>
-            <source>Home</source>
-            <translation>Start</translation>
         </message>
     </context>
     <context>
@@ -7998,10 +8119,6 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>Zet dit verzoek in het chatvak, klaar om te bewerken.</translation>
-        </message>
-        <message>
-            <source>Click to load this dataset with AI Agent.</source>
-            <translation>Klik om deze dataset met AI Agent te laden.</translation>
         </message>
     </context>
     <context>
@@ -8039,6 +8156,18 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>Labelposities niet opgeslagen</translation>
         </message>
         <message>
+            <source>Project not saved</source>
+            <translation>Project niet opgeslagen</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the whole file: the disk may be full. The file you saved before is back. Free some space, then save again.</source>
+            <translation>QGIS kon niet het hele bestand schrijven: de schijf is misschien vol. Het eerder opgeslagen bestand staat er weer. Maak ruimte vrij en sla opnieuw op.</translation>
+        </message>
+        <message>
+            <source>The project's file is damaged or gone. What is left of the last save is in {folder}</source>
+            <translation>Het projectbestand is beschadigd of weg. Wat er over is van de laatste keer opslaan staat in {folder}</translation>
+        </message>
+        <message>
             <source>AI Agent is still saving layers</source>
             <translation>AI Agent slaat nog lagen op</translation>
         </message>
@@ -8057,6 +8186,10 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
             <translation>{n} tijdelijke lagen ({names}) staan niet op schijf: ze gaan verloren als het project sluit.</translation>
+        </message>
+        <message>
+            <source>Finish editing the layers you want to keep, then try again.</source>
+            <translation>Rond eerst de bewerking af van de lagen die je wilt bewaren en probeer het dan opnieuw.</translation>
         </message>
     </context>
     <context>
@@ -8769,136 +8902,32 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
     <context>
         <name>EarthEngineConnect</name>
         <message>
-            <source>A non-commercial Earth Engine project is not for commercial work.</source>
-            <translation>Een niet-commercieel Earth Engine-project is niet bedoeld voor commercieel werk.</translation>
-        </message>
-        <message>
             <source>Cancel</source>
             <translation>Annuleren</translation>
-        </message>
-        <message>
-            <source>Change project</source>
-            <translation>Project wijzigen</translation>
-        </message>
-        <message>
-            <source>Choose project</source>
-            <translation>Project kiezen</translation>
-        </message>
-        <message>
-            <source>Choose your Earth Engine project</source>
-            <translation>Kies je Earth Engine-project</translation>
         </message>
         <message>
             <source>Connect</source>
             <translation>Verbinden</translation>
         </message>
         <message>
-            <source>Connect Earth Engine</source>
-            <translation>Earth Engine verbinden</translation>
-        </message>
-        <message>
             <source>Connected</source>
             <translation>Verbonden</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused your project {project}.</source>
-            <translation>Earth Engine heeft je project {project} geweigerd.</translation>
-        </message>
-        <message>
-            <source>Earth Engine runs on one of your Google Cloud projects.</source>
-            <translation>Earth Engine draait op een van je Google Cloud-projecten.</translation>
-        </message>
-        <message>
-            <source>Finish signing in to Google in your browser.</source>
-            <translation>Rond het aanmelden bij Google af in je browser.</translation>
-        </message>
-        <message>
-            <source>Google refused the sign-in ({error}).</source>
-            <translation>Google heeft de aanmelding geweigerd ({error}).</translation>
-        </message>
-        <message>
-            <source>Google refused your saved sign-in.</source>
-            <translation>Google heeft je opgeslagen aanmelding geweigerd.</translation>
         </message>
         <message>
             <source>Install</source>
             <translation>Installeren</translation>
         </message>
         <message>
-            <source>Installing earthengine-api...</source>
-            <translation>earthengine-api wordt geïnstalleerd...</translation>
-        </message>
-        <message>
-            <source>Open the sign-in page again</source>
-            <translation>Open de aanmeldpagina opnieuw</translation>
-        </message>
-        <message>
-            <source>Project refused</source>
-            <translation>Project geweigerd</translation>
-        </message>
-        <message>
-            <source>Register a project</source>
-            <translation>Project registreren</translation>
-        </message>
-        <message>
             <source>Sign in again</source>
             <translation>Opnieuw aanmelden</translation>
-        </message>
-        <message>
-            <source>Sign in with Google</source>
-            <translation>Aanmelden met Google</translation>
-        </message>
-        <message>
-            <source>Sign in with Google and pick your own Cloud project.</source>
-            <translation>Meld je aan met Google en kies je eigen Cloud-project.</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish ({error}).</source>
-            <translation>Aanmelden is niet voltooid ({error}).</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish within 5 minutes.</source>
-            <translation>Aanmelden is niet voltooid binnen 5 minuten.</translation>
         </message>
         <message>
             <source>Sign-in expired</source>
             <translation>Aanmelding verlopen</translation>
         </message>
         <message>
-            <source>The Earth Engine API is off in your project {project}.</source>
-            <translation>De Earth Engine API staat uit in je project {project}.</translation>
-        </message>
-        <message>
             <source>Try again</source>
             <translation>Opnieuw proberen</translation>
-        </message>
-        <message>
-            <source>Turn on the Earth Engine API</source>
-            <translation>Zet de Earth Engine API aan</translation>
-        </message>
-        <message>
-            <source>Use this project</source>
-            <translation>Dit project gebruiken</translation>
-        </message>
-        <message>
-            <source>Your Earth Engine sign-in expired.</source>
-            <translation>Je Earth Engine-aanmelding is verlopen.</translation>
-        </message>
-        <message>
-            <source>Your project {project} is not registered for Earth Engine.</source>
-            <translation>Je project {project} is niet geregistreerd voor Earth Engine.</translation>
-        </message>
-        <message>
-            <source>earthengine-api did not install: {error}</source>
-            <translation>earthengine-api is niet geïnstalleerd: {error}</translation>
-        </message>
-        <message>
-            <source>Cloud project ID</source>
-            <translation>Cloud-project-ID</translation>
-        </message>
-        <message>
-            <source>Open the Cloud console</source>
-            <translation>Open de Cloud console</translation>
         </message>
         <message>
             <source>You're signed in</source>
@@ -8909,10 +8938,6 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>Je kunt dit tabblad sluiten en terugkeren naar QGIS.</translation>
         </message>
         <message>
-            <source>In QGIS, pick the Cloud project Earth Engine runs on.</source>
-            <translation>Kies in QGIS het Cloud-project waarop Earth Engine draait.</translation>
-        </message>
-        <message>
             <source>Sign-in didn't finish</source>
             <translation>Aanmelden is niet voltooid</translation>
         </message>
@@ -8921,44 +8946,8 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>Sluit dit tabblad en probeer het opnieuw vanuit QGIS.</translation>
         </message>
         <message>
-            <source>Checking {project} with Earth Engine...</source>
-            <translation>{project} controleren met Earth Engine...</translation>
-        </message>
-        <message>
-            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
-            <translation>Earth Engine heeft Googles earthengine-api nodig. Die installeert in ongeveer een minuut, daarna meld je je aan met Google.</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
-            <translation>Earth Engine weigerde {project} ({error}). Controleer de ID en je rol.</translation>
-        </message>
-        <message>
-            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
-            <translation>Earth Engine niet bereikbaar ({error}). Controleer je verbinding of de QGIS-proxy (Instellingen &gt; Opties &gt; Netwerk).</translation>
-        </message>
-        <message>
-            <source>Next to the project name at the top of console.cloud.google.com.</source>
-            <translation>Naast de projectnaam bovenaan console.cloud.google.com.</translation>
-        </message>
-        <message>
-            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
-            <translation>Niet opgeslagen: de kluis van QGIS bleef vergrendeld. Verbind opnieuw en stel het hoofdwachtwoord in.</translation>
-        </message>
-        <message>
             <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
             <translation>QGIS vraagt om een hoofdwachtwoord. Het vergrendelt elke opgeslagen aanmelding en is niet te herstellen: bewaar het goed.</translation>
-        </message>
-        <message>
-            <source>The Google Cloud project ID Earth Engine runs on.</source>
-            <translation>De Google Cloud-project-ID waarop Earth Engine draait.</translation>
-        </message>
-        <message>
-            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
-            <translation>Je Google-aanmelding blijft versleuteld in QGIS. Nooit verstuurd naar TerraLab of de AI-agent.</translation>
-        </message>
-        <message>
-            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
-            <translation>Je browser opent de Google-aanmelding. Earth Engine draait daarna op je eigen Google Cloud-project, onder de voorwaarden daarvan.</translation>
         </message>
     </context>
     <context>
@@ -9416,6 +9405,20 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         </message>
     </context>
     <context>
+        <name>CodeLibraryCalls</name>
+        <message>
+            <source>the image save</source>
+            <translation>het opslaan van de afbeelding</translation>
+        </message>
+    </context>
+    <context>
+        <name>CodeVectorWrite</name>
+        <message>
+            <source>the layer export</source>
+            <translation>de laagexport</translation>
+        </message>
+    </context>
+    <context>
         <name>ComposerDictation</name>
         <message>
             <source>Cancel (Esc)</source>
@@ -9458,7 +9461,7 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>Instellingen openen</translation>
         </message>
         <message>
-            <source>Stopped at {n} minutes, the longest one recording can be.</source>
+            <source>Stopped at {n} minutes, the longest a recording can be.</source>
             <translation>Gestopt na {n} minuten, de maximale duur van één opname.</translation>
         </message>
         <message>
@@ -9525,6 +9528,14 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <source>Stop, keep the words</source>
             <translation>Stoppen, tekst behouden</translation>
         </message>
+        <message>
+            <source>The microphone did not start. Check that one is plugged in and allowed in your system's privacy settings, then press again.</source>
+            <translation>De microfoon is niet gestart. Controleer of er een is aangesloten en toegestaan in de privacy-instellingen van je systeem en druk nogmaals.</translation>
+        </message>
+        <message>
+            <source>macOS is asking to use the microphone for "AI Agent for QGIS". Allow it to start.</source>
+            <translation>macOS vraagt om de microfoon te gebruiken voor “AI Agent for QGIS”. Sta het toe om te starten.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -9572,10 +9583,6 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>{layer} gaat van {source} naar {target} via {operation}, nauwkeurig tot ongeveer {accuracy}.</translation>
         </message>
         <message>
-            <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
-            <translation>{layer} gaat van {source} naar {target} via {operation}, met onbekende nauwkeurigheid.</translation>
-        </message>
-        <message>
             <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
             <translation>Een nauwkeurigere ({accuracy}) vraagt een rasterbestand dat QGIS mist.</translation>
         </message>
@@ -9614,6 +9621,34 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>Transformations</source>
             <translation>Transformaties</translation>
+        </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks ({grids}).</source>
+            <translation>Een nauwkeurigere ({accuracy}) vraagt een rasterbestand dat QGIS mist ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks ({grids}).</source>
+            <translation>Een nauwkeurige verschuiving vraagt een rasterbestand dat QGIS mist ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks.</source>
+            <translation>Een nauwkeurige verschuiving vraagt een rasterbestand dat QGIS mist.</translation>
+        </message>
+        <message>
+            <source>Approximate shift</source>
+            <translation>Verschuiving bij benadering</translation>
+        </message>
+        <message>
+            <source>Missing grid</source>
+            <translation>Raster ontbreekt</translation>
+        </message>
+        <message>
+            <source>approximate</source>
+            <translation>bij benadering</translation>
+        </message>
+        <message>
+            <source>{layer} goes from {source} to {target} through {operation}, using an approximate shift of unknown accuracy (positions may be off by 1 to 2 m or more).</source>
+            <translation>{layer} gaat van {source} naar {target} via {operation}, met een verschuiving bij benadering van onbekende nauwkeurigheid (posities kunnen 1 tot 2 m of meer afwijken).</translation>
         </message>
     </context>
     <context>
@@ -10288,8 +10323,8 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>Inbegrepen, klaar voor gebruik</translation>
         </message>
         <message>
-            <source>Just ask in chat</source>
-            <translation>Vraag het gewoon in de chat</translation>
+            <source>Ask in chat</source>
+            <translation>Vraag het in de chat</translation>
         </message>
         <message>
             <source>Output</source>
@@ -10320,8 +10355,8 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>Probeer in de chat</translation>
         </message>
         <message>
-            <source>Just ask in chat, or type @{name}</source>
-            <translation>Vraag het gewoon in de chat, of typ @{name}</translation>
+            <source>Ask in chat, or type @{name}</source>
+            <translation>Vraag het in de chat, of typ @{name}</translation>
         </message>
     </context>
     <context>
@@ -10334,22 +10369,6 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
     <context>
         <name>TeamQuestions</name>
         <message>
-            <source>1 to 10</source>
-            <translation>1 tot 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>11 tot 50</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>51 tot 250</translation>
-        </message>
-        <message>
             <source>AI Agent for your team</source>
             <translation>AI Agent voor je team</translation>
         </message>
@@ -10358,24 +10377,8 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>Terug</translation>
         </message>
         <message>
-            <source>Book a time</source>
-            <translation>Plan een moment</translation>
-        </message>
-        <message>
             <source>Engineering firm</source>
             <translation>Ingenieursbureau</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>Vul de naam van je bedrijf in.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>Gratis demo of teamtraining, 20 minuten</translation>
-        </message>
-        <message>
-            <source>How many people work at your company?</source>
-            <translation>Hoeveel mensen werken er bij je bedrijf?</translation>
         </message>
         <message>
             <source>NGO or research</source>
@@ -10394,10 +10397,6 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>Overheidsinstantie</translation>
         </message>
         <message>
-            <source>Request sent</source>
-            <translation>Aanvraag verzonden</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Verstuur</translation>
         </message>
@@ -10406,32 +10405,12 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>Je teamaanvraag wordt verzonden</translation>
         </message>
         <message>
-            <source>This email address is not valid.</source>
-            <translation>Dit e-mailadres is niet geldig.</translation>
-        </message>
-        <message>
             <source>We opened our contact form in your browser.</source>
             <translation>We hebben ons contactformulier in je browser geopend.</translation>
         </message>
         <message>
-            <source>We reply within one working day.</source>
-            <translation>We antwoorden binnen één werkdag.</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>Wat voor organisatie is het?</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>Met Grégoire Bruneau, voor iedereen in je bedrijf die geïnteresseerd is</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>Werk-e-mail (optioneel)</translation>
-        </message>
-        <message>
-            <source>Your company</source>
-            <translation>Je bedrijf</translation>
         </message>
         <message>
             <source>Your request did not go through. Try again.</source>
@@ -10442,8 +10421,100 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
             <translation>{n}/3</translation>
         </message>
         <message>
-            <source>Last step: where can we reach you?</source>
-            <translation>Laatste stap: waar kunnen we je bereiken?</translation>
+            <source>2 to 5</source>
+            <translation>2 tot 5</translation>
+        </message>
+        <message>
+            <source>6 to 20</source>
+            <translation>6 tot 20</translation>
+        </message>
+        <message>
+            <source>Choose a time</source>
+            <translation>Kies een tijd</translation>
+        </message>
+        <message>
+            <source>Choose your slot</source>
+            <translation>Kies je moment</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>Doorgaan</translation>
+        </message>
+        <message>
+            <source>Enter your work email or your organization's website.</source>
+            <translation>Vul je werk-e-mail of de website van je organisatie in.</translation>
+        </message>
+        <message>
+            <source>How many people use or could use QGIS at your organization?</source>
+            <translation>Hoeveel mensen in je organisatie gebruiken QGIS of zouden het kunnen gebruiken?</translation>
+        </message>
+        <message>
+            <source>Just me</source>
+            <translation>Alleen ik</translation>
+        </message>
+        <message>
+            <source>Let's find a time to train your team on AI Agent.</source>
+            <translation>Laten we een moment zoeken om je team te trainen in AI Agent.</translation>
+        </message>
+        <message>
+            <source>Let's go through security and what happens to your data.</source>
+            <translation>Laten we de beveiliging doornemen en wat er met je gegevens gebeurt.</translation>
+        </message>
+        <message>
+            <source>Let's set up AI Agent for your team.</source>
+            <translation>Laten we AI Agent voor je team instellen.</translation>
+        </message>
+        <message>
+            <source>Let's sort out your quote or invoice together.</source>
+            <translation>Laten we samen je offerte of factuur regelen.</translation>
+        </message>
+        <message>
+            <source>Let's work out how many tasks your team needs.</source>
+            <translation>Laten we uitzoeken hoeveel taken je team nodig heeft.</translation>
+        </message>
+        <message>
+            <source>More tasks for the team</source>
+            <translation>Meer taken voor het team</translation>
+        </message>
+        <message>
+            <source>More than 20</source>
+            <translation>Meer dan 20</translation>
+        </message>
+        <message>
+            <source>Pay by invoice or quote</source>
+            <translation>Betalen via factuur of offerte</translation>
+        </message>
+        <message>
+            <source>Pick a time to talk it through on video with someone from our team.</source>
+            <translation>Kies een moment om dit via video te bespreken met iemand van ons team.</translation>
+        </message>
+        <message>
+            <source>Security and data use</source>
+            <translation>Beveiliging en datagebruik</translation>
+        </message>
+        <message>
+            <source>Train the team</source>
+            <translation>Team trainen</translation>
+        </message>
+        <message>
+            <source>Using AI Agent at work? We set it up with you and your team. What do you need?</source>
+            <translation>Gebruik je AI Agent op het werk? We stellen het samen met jou en je team in. Wat heb je nodig?</translation>
+        </message>
+        <message>
+            <source>We could not find this work email or website. Check it, or use the address you use at work.</source>
+            <translation>We konden deze werk-e-mail of website niet vinden. Controleer het, of gebruik het adres dat je op het werk gebruikt.</translation>
+        </message>
+        <message>
+            <source>Work email or website</source>
+            <translation>Werk-e-mail of website</translation>
+        </message>
+        <message>
+            <source>Your work email or your organization's website, so we know who we are talking to.</source>
+            <translation>Je werk-e-mail of de website van je organisatie, zodat we weten met wie we praten.</translation>
+        </message>
+        <message>
+            <source>name@company.com or company.com</source>
+            <translation>naam@bedrijf.nl of bedrijf.nl</translation>
         </message>
     </context>
     <context>
@@ -10499,6 +10570,305 @@ Dit bestand staat niet meer op de plek waar het is weggeschreven.</translation>
         <message>
             <source>All</source>
             <translation>Alles</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataOsmGeometry</name>
+        <message>
+            <source>lines</source>
+            <translation>lijnen</translation>
+        </message>
+        <message>
+            <source>points</source>
+            <translation>punten</translation>
+        </message>
+        <message>
+            <source>polygons</source>
+            <translation>polygonen</translation>
+        </message>
+    </context>
+    <context>
+        <name>_MineRow</name>
+        <message>
+            <source>More</source>
+            <translation>Meer</translation>
+        </message>
+    </context>
+    <context>
+        <name>SkillsSettingsPage</name>
+        <message>
+            <source>Add</source>
+            <translation>Toevoegen</translation>
+        </message>
+        <message>
+            <source>Commune report, our template</source>
+            <translation>Gemeenterapport, ons sjabloon</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>Verwijderen</translation>
+        </message>
+        <message>
+            <source>Delete this skill?</source>
+            <translation>Deze vaardigheid verwijderen?</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>Gebruiken in chat</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>Bewerken</translation>
+        </message>
+        <message>
+            <source>Export the skill</source>
+            <translation>De vaardigheid exporteren</translation>
+        </message>
+        <message>
+            <source>Import a skill</source>
+            <translation>Een vaardigheid importeren</translation>
+        </message>
+        <message>
+            <source>Instructions</source>
+            <translation>Instructies</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>Naam</translation>
+        </message>
+        <message>
+            <source>Search skills</source>
+            <translation>Vaardigheden zoeken</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md)</source>
+            <translation>Vaardigheidsbestanden (*.md)</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Vaardigheden</translation>
+        </message>
+        <message>
+            <source>When I ask for a commune report</source>
+            <translation>Als ik om een gemeenterapport vraag</translation>
+        </message>
+        <message>
+            <source>Write a skill</source>
+            <translation>Een vaardigheid schrijven</translation>
+        </message>
+        <message>
+            <source>Your skills</source>
+            <translation>Je vaardigheden</translation>
+        </message>
+        <message>
+            <source>Back to Skills</source>
+            <translation>Terug naar Vaardigheden</translation>
+        </message>
+        <message>
+            <source>Create with the AI agent</source>
+            <translation>Maken met de AI-agent</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>Exporteren…</translation>
+        </message>
+        <message>
+            <source>Import a file…</source>
+            <translation>Een bestand importeren…</translation>
+        </message>
+        <message>
+            <source>Leave</source>
+            <translation>Verlaten</translation>
+        </message>
+        <message>
+            <source>Leave without saving?</source>
+            <translation>Verlaten zonder opslaan?</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Meer</translation>
+        </message>
+        <message>
+            <source>More about {name}</source>
+            <translation>Meer over {name}</translation>
+        </message>
+        <message>
+            <source>No skill matches this search.</source>
+            <translation>Geen vaardigheid komt overeen met deze zoekopdracht.</translation>
+        </message>
+        <message>
+            <source>No skill yet. Write how you do a task once: the AI agent follows it.</source>
+            <translation>Nog geen vaardigheid. Schrijf één keer op hoe je een taak doet: de AI-agent volgt dat.</translation>
+        </message>
+        <message>
+            <source>QGIS could not read this file.</source>
+            <translation>QGIS kon dit bestand niet lezen.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save the skill in its profile folder.</source>
+            <translation>QGIS kon de vaardigheid niet opslaan in de profielmap.</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the file. Choose another folder.</source>
+            <translation>QGIS kon het bestand niet schrijven. Kies een andere map.</translation>
+        </message>
+        <message>
+            <source>QGIS could not delete the skill. Close the programs that have its file open.</source>
+            <translation>QGIS kon de vaardigheid niet verwijderen. Sluit de programma's die het bestand open hebben.</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Opslaan</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md *.txt)</source>
+            <translation>Vaardigheidsbestanden (*.md *.txt)</translation>
+        </message>
+        <message>
+            <source>The AI agent reads {count} skills at a time: the first {count} that are on.</source>
+            <translation>De AI-agent leest {count} vaardigheden tegelijk: de eerste {count} die aan staan.</translation>
+        </message>
+        <message>
+            <source>This file holds no instructions.</source>
+            <translation>Dit bestand bevat geen instructies.</translation>
+        </message>
+        <message>
+            <source>This file is too large to be a skill.</source>
+            <translation>Dit bestand is te groot om een vaardigheid te zijn.</translation>
+        </message>
+        <message>
+            <source>Use this skill</source>
+            <translation>Deze vaardigheid gebruiken</translation>
+        </message>
+        <message>
+            <source>When to use</source>
+            <translation>Wanneer gebruiken</translation>
+        </message>
+        <message>
+            <source>Write the instructions…</source>
+            <translation>Schrijf de instructies…</translation>
+        </message>
+        <message>
+            <source>You lose your changes to this skill.</source>
+            <translation>Je wijzigingen aan deze vaardigheid gaan verloren.</translation>
+        </message>
+        <message>
+            <source>Your ways of working, which the AI agent follows.</source>
+            <translation>Jouw werkwijzen, die de AI-agent volgt.</translation>
+        </message>
+        <message>
+            <source>Type / in an empty message to use one.</source>
+            <translation>Typ / in een leeg bericht om er een te gebruiken.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DatasetCard</name>
+        <message>
+            <source>Content</source>
+            <translation>Inhoud</translation>
+        </message>
+        <message>
+            <source>Covers</source>
+            <translation>Gebied</translation>
+        </message>
+        <message>
+            <source>Date</source>
+            <translation>Datum</translation>
+        </message>
+        <message>
+            <source>Licence</source>
+            <translation>Licentie</translation>
+        </message>
+        <message>
+            <source>Lines</source>
+            <translation>Lijnen</translation>
+        </message>
+        <message>
+            <source>Map image</source>
+            <translation>Kaartbeeld</translation>
+        </message>
+        <message>
+            <source>Points</source>
+            <translation>Punten</translation>
+        </message>
+        <message>
+            <source>Polygons</source>
+            <translation>Polygonen</translation>
+        </message>
+        <message>
+            <source>Publisher's page</source>
+            <translation>Pagina van de uitgever</translation>
+        </message>
+        <message>
+            <source>Raster</source>
+            <translation>Raster</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>Gebruiken in chat</translation>
+        </message>
+        <message>
+            <source>{n} lines</source>
+            <translation>{n} lijnen</translation>
+        </message>
+        <message>
+            <source>{n} points</source>
+            <translation>{n} punten</translation>
+        </message>
+        <message>
+            <source>{n} polygons</source>
+            <translation>{n} polygonen</translation>
+        </message>
+    </context>
+    <context>
+        <name>SourceFilters</name>
+        <message>
+            <source>Country</source>
+            <translation>Land</translation>
+        </message>
+        <message>
+            <source>Europe</source>
+            <translation>Europa</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>Laden...</translation>
+        </message>
+        <message>
+            <source>Nothing found.</source>
+            <translation>Niets gevonden.</translation>
+        </message>
+        <message>
+            <source>Publisher</source>
+            <translation>Uitgever</translation>
+        </message>
+        <message>
+            <source>Remove this filter</source>
+            <translation>Dit filter verwijderen</translation>
+        </message>
+        <message>
+            <source>Search a country</source>
+            <translation>Zoek een land</translation>
+        </message>
+        <message>
+            <source>Search a publisher</source>
+            <translation>Zoek een uitgever</translation>
+        </message>
+        <message>
+            <source>Search a theme</source>
+            <translation>Zoek een thema</translation>
+        </message>
+        <message>
+            <source>The list could not be loaded. Close it and try again.</source>
+            <translation>De lijst kon niet worden geladen. Sluit de lijst en probeer het opnieuw.</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>Thema</translation>
+        </message>
+        <message>
+            <source>Worldwide</source>
+            <translation>Wereldwijd</translation>
         </message>
     </context>
 </TS>

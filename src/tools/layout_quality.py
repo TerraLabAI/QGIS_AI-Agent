@@ -16,6 +16,7 @@ import math
 from qgis.core import QgsLayoutItem, QgsLayoutItemPage, QgsUnitTypes
 
 from ..core.qt_compat import enum_member
+from .layout_audit import audit_layout_geometry, format_layout_warnings
 
 _MAX_ITEMS = 32
 _MAX_PAGES = 64
@@ -74,6 +75,27 @@ def _inside(item, page):
                 and page_rect.top() - tolerance <= local.y() <= page_rect.bottom() + tolerance):
             return False
     return True
+
+
+def off_page(layout) -> dict:
+
+    pages = layout.pageCollection()
+    sheets = [pages.page(index) for index in range(min(pages.pageCount(), _MAX_PAGES))]
+    rects = [sheet.mapRectToScene(sheet.rect()) for sheet in sheets]
+    out = {}
+    for item in layout.items():
+        if (not isinstance(item, QgsLayoutItem) or isinstance(item, QgsLayoutItemPage)
+                or item.excludeFromExports() or not item.isVisible()):
+            continue
+        rect, in_scene = _local_rect(item)
+        scene = rect if in_scene else item.mapRectToScene(rect)
+
+        if not sheets or any(page.contains(scene) for page in rects) or any(_inside(item, sheet) for sheet in sheets):
+            continue
+        name = _item_name(item)
+        out[name if name not in out else f"{name} {len(out) + 1}"] = {
+            key: value for key, value in _box_mm(layout, scene).items() if math.isfinite(value)}
+    return out
 
 
 def assess_layout(layout) -> dict:
@@ -158,8 +180,7 @@ def assess_layout(layout) -> dict:
                 box = row["box_mm"]
                 warnings.append(_Coded(
                     f"{row['item']} at {box['x_mm']}, {box['y_mm']} mm "
-                    f"({box['width_mm']} x {box['height_mm']} mm) extends outside every page: "
-                    "move or resize it with attemptMove and attemptResize, then look at the page again.",
+                    f"({box['width_mm']} x {box['height_mm']} mm) extends outside every page.",
                     "layout_outside_page", item=row["item"], x_mm=box["x_mm"], y_mm=box["y_mm"],
                     width_mm=box["width_mm"], height_mm=box["height_mm"]))
         except Exception as exc:  # noqa: BLE001
@@ -170,9 +191,11 @@ def assess_layout(layout) -> dict:
 
     if len(items) > _MAX_ITEMS:
         warnings.append(f"Layout quality check capped at {_MAX_ITEMS} items.")
+    geo_warnings = _geometric_warnings_from_rows(page_rows, evidence)
+    formatted_geo = format_layout_warnings(geo_warnings)
     if any(row.get("status") == "unknown" for row in evidence):
         status = "unknown"
-    elif any(row.get("status") == "warning" for row in evidence):
+    elif any(row.get("status") == "warning" for row in evidence) or formatted_geo:
         status = "warning"
     elif len(items) > _MAX_ITEMS:
         status = "unknown"
@@ -181,6 +204,8 @@ def assess_layout(layout) -> dict:
     shown = warnings[:_MAX_ITEMS]
     result = {"status": status, "scope": "item_page_containment", "pages_mm": page_rows,
               "items": evidence, "warnings": [str(text) for text in shown]}
+    if formatted_geo:
+        result["layout_warnings"] = formatted_geo
 
 
 
@@ -191,3 +216,91 @@ def assess_layout(layout) -> dict:
     if findings:
         result["findings"] = findings
     return result
+
+
+def _geometric_warnings_from_rows(page_rows: list[dict], evidence: list[dict]) -> list[dict]:
+
+    if not page_rows or not evidence:
+        return []
+    pages_by_num = {int(p.get("page") or idx + 1): p for idx, p in enumerate(page_rows)}
+    first_page = page_rows[0]
+    first_num = int(first_page.get("page") or 1)
+    grouped: dict[int, list[dict]] = {}
+    for row in evidence:
+        if row.get("status") == "excluded":
+            continue
+        box = row.get("box_mm")
+        if not isinstance(box, dict):
+            continue
+        p_num = int(row.get("page") or first_num)
+        page_meta = pages_by_num.get(p_num, first_page)
+        ox = float(page_meta.get("x_mm") or 0.0)
+        oy = float(page_meta.get("y_mm") or 0.0)
+        grouped.setdefault(p_num, []).append({
+            "item": row.get("item") or row.get("type") or "item",
+            "type": row.get("type") or "",
+            "page": p_num,
+            "x_mm": float(box.get("x_mm", 0.0)) - ox,
+            "y_mm": float(box.get("y_mm", 0.0)) - oy,
+            "width_mm": float(box.get("width_mm", 0.0)),
+            "height_mm": float(box.get("height_mm", 0.0)),
+        })
+    warnings: list[dict] = []
+    for p_num, page_items in sorted(grouped.items()):
+        page_meta = pages_by_num.get(p_num, first_page)
+        pw = float(page_meta.get("width_mm") or 0.0)
+        ph = float(page_meta.get("height_mm") or 0.0)
+        warnings.extend(audit_layout_geometry(pw, ph, page_items))
+    return warnings
+
+
+def layout_geometry_warnings(layout) -> list[str]:
+
+    try:
+        pages = layout.pageCollection()
+        page_count = int(pages.pageCount())
+        if page_count <= 0:
+            return []
+        page_list = []
+        for idx in range(min(page_count, _MAX_PAGES)):
+            page = pages.page(idx)
+            prect = page.mapRectToScene(page.rect())
+            page_list.append((
+                idx + 1,
+                page,
+                _mm(layout, prect.x()),
+                _mm(layout, prect.y()),
+                _mm(layout, prect.width()),
+                _mm(layout, prect.height()),
+            ))
+        grouped: dict[int, list[dict]] = {}
+        first_num, _fp, fx, fy, _fw, _fh = page_list[0]
+        for item in layout.items():
+            if not isinstance(item, QgsLayoutItem) or isinstance(item, QgsLayoutItemPage):
+                continue
+            if item.excludeFromExports() or not item.isVisible():
+                continue
+            local_rect, in_scene = _local_rect(item)
+            rect = local_rect if in_scene else item.mapRectToScene(local_rect)
+            p_num, ox, oy = first_num, fx, fy
+            for cand_num, cand_page, cx, cy, _cw, _ch in page_list:
+                if _inside(item, cand_page):
+                    p_num, ox, oy = cand_num, cx, cy
+                    break
+            grouped.setdefault(p_num, []).append({
+                "item": _item_name(item),
+                "type": type(item).__name__,
+                "page": p_num,
+                "x_mm": _mm(layout, rect.x()) - ox,
+                "y_mm": _mm(layout, rect.y()) - oy,
+                "width_mm": _mm(layout, rect.width()),
+                "height_mm": _mm(layout, rect.height()),
+            })
+        dims = {num: (w, h) for num, _p, _x, _y, w, h in page_list}
+        warnings: list[dict] = []
+        for p_num, page_items in sorted(grouped.items()):
+            pw, ph = dims[p_num]
+            warnings.extend(audit_layout_geometry(pw, ph, page_items))
+        return format_layout_warnings(warnings)
+    except Exception:  # noqa: BLE001
+        return []

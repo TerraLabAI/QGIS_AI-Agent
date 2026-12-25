@@ -22,7 +22,8 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 from qgis.utils import iface
 
-from ..core import canvas_glide, designer_guard, ground, layer_order, output_paths, security
+from ..core import canvas_glide, designer_guard, ground, layer_order, output_paths, qgz_hold, security
+from ..core.background import on_main_thread, run_on_main_thread, still_awaited
 from ..core.context_layers import layer_kind, view_area_km2
 from ..core.follow import hold_view
 from ..core.host_platform import remove_quietly
@@ -31,8 +32,17 @@ from ..core.provider_uri import crs_problem  # noqa: E402
 from ..core.qt_compat import enum_member, field_type
 from ..core.security import validate_path
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
-from . import guards
-from ._layers import closest_layers, closest_names, layer_not_found, match_names, resolve_layer_note, source_gone_error
+from . import gpkg_apart, guards
+from ._layers import (
+    closest_layers,
+    closest_names,
+    layer_not_found,
+    match_names,
+    resolve_layer_note,
+    source_gone_error,
+    unreadable_error,
+)
+from .layer_io_tools import misspelt_folder
 from .persist_tools import agent_layers_made_durable, default_gpkg_path, scratch_layers_summary
 from .save_guard import temp_folder_ready
 
@@ -47,8 +57,22 @@ def _memory_layer_table(args: dict, path: str) -> str:
     return str(args.get("name") or "").strip()
 
 
+def _memory_layer_target(args: dict) -> str | None:
+    if str(args.get("permanent")).lower() not in ("true", "1"):
+        return None
+    return default_gpkg_path(str(args.get("name") or "").strip())
+
+
 def _saved_layer_table(args: dict, path: str) -> str:
-    return guards.layer_table_name(args.get("layer"), strip=True)
+    table = guards.layer_table_name(args.get("layer"), strip=True)
+    layer = resolve_layer_note(str(args.get("layer") or ""))[0] if path else None
+    if layer is not None and _same_gpkg_table(layer, path, table):
+        return ""
+    return table
+
+
+def _saved_layer_target(args: dict) -> str | None:
+    return default_gpkg_path(guards.layer_table_name(args.get("layer"), strip=True))
 
 
 def register_layer_tools(registry: ToolRegistry):
@@ -124,6 +148,7 @@ def register_layer_tools(registry: ToolRegistry):
         },
         handler=_create_memory_layer,
         gpkg_table=_memory_layer_table,
+        default_target=_memory_layer_target,
     ))
 
     registry.register(Tool(
@@ -149,7 +174,10 @@ def register_layer_tools(registry: ToolRegistry):
             "required": ["layer"],
         },
         handler=_save_layer_to_gpkg,
+        background=_saves_off_main,
         gpkg_table=_saved_layer_table,
+        default_target=_saved_layer_target,
+        moves_layer_at="layer",
     ))
 
     registry.register(Tool(
@@ -492,8 +520,13 @@ def _write_layer_to_gpkg(layer, gpkg_path: str, layer_name: str):
     )
     error_code = result[0]
     if error_code != enum_member(QgsVectorFileWriter, "WriterError", "NoError"):
-        error_msg = result[1] if len(result) > 1 else str(error_code)
+        number = getattr(error_code, "value", error_code)
+        error_msg = (result[1] if len(result) > 1 else "") or f"QGIS gave no reason (error {number})"
         return None, f"GeoPackage write failed: {error_msg}"
+    return _open_table(gpkg_path, layer_name)
+
+
+def _open_table(gpkg_path: str, layer_name: str):
 
     new_layer = QgsVectorLayer(f"{gpkg_path}|layername={layer_name}", layer_name, "ogr")
     if not new_layer.isValid():
@@ -543,16 +576,17 @@ def _create_memory_layer(args: dict) -> dict:
             "geometry_type": geom_type, "storage": "memory",
         }
 
-    gpkg_path = args.get("gpkg_path") or default_gpkg_path(name)
+    gpkg_path = args.get("gpkg_path")
     if not gpkg_path:
-        return tool_error("The project is unsaved, so there is no default GeoPackage path.", "INVALID_ARGS",
-                          hint="project_unsaved_gpkg")
+        return tool_error("gpkg_path is missing.", "INVALID_ARGS")
 
     path_error = validate_path(gpkg_path, write=True)
     if path_error:
         return tool_error(path_error, "INVALID_ARGS")
 
-    output_paths.make_exports_folder(gpkg_path)
+    refused = _gpkg_folder(gpkg_path)
+    if refused:
+        return refused
     new_layer, error = _write_layer_to_gpkg(layer, gpkg_path, name)
     if error:
         return tool_error(error, "EXECUTION_FAILED")
@@ -564,32 +598,91 @@ def _create_memory_layer(args: dict) -> dict:
     }
 
 
+def _saves_off_main(args: dict) -> bool:
+
+    layer = resolve_layer_note(str(args.get("layer") or ""))[0] if isinstance(args, dict) else None
+    return gpkg_apart.writes_apart(layer)
+
+
+def _gpkg_folder(gpkg_path: str) -> dict | None:
+
+    misspelt = misspelt_folder(gpkg_path)
+    if misspelt:
+        return misspelt
+    folder = os.path.dirname(os.path.abspath(os.path.expanduser(gpkg_path)))
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError as exc:
+        return tool_error(f"The folder {folder} could not be created: {exc.strerror or exc}.", "EXECUTION_FAILED")
+    return None
+
+
 def _save_layer_to_gpkg(args: dict) -> dict:
+
+
+    if on_main_thread():
+        plan = _save_plan(args)
+        if "out" in plan:
+            return plan["out"]
+        new_layer, error = _write_layer_to_gpkg(plan["layer"], plan["gpkg_path"], plan["name"])
+        return tool_error(error, "EXECUTION_FAILED") if error else _put_in_place(plan, new_layer)
+
+    def planned() -> dict:
+        plan = _save_plan(args)
+        if "out" not in plan:
+            layer = plan.pop("layer")
+            plan["watched"] = gpkg_apart.Watched(layer)
+        return plan
+
+    def finished() -> dict:
+        name, gpkg_path = plan["name"], plan["gpkg_path"]
+        if not plan["watched"].same():
+            return tool_error(f"'{name}' changed while it was written to {gpkg_path}, so the project keeps the layer "
+                              "it had. The table holds the layer as it was before the change.", "EXECUTION_FAILED")
+        new_layer, error = _open_table(gpkg_path, name)
+        if error:
+            return tool_error(error, "EXECUTION_FAILED")
+        if not still_awaited():
+            return {}
+        return _put_in_place({**plan, "layer": QgsProject.instance().mapLayer(plan["layer_id"])}, new_layer)
+
+    plan = run_on_main_thread(planned, timeout=60)
+    if "out" in plan:
+        return plan["out"]
+    why = gpkg_apart.write(plan["layer_id"], plan["gpkg_path"], plan["name"])
+    if why:
+        return tool_error(f"GeoPackage write failed: {why}", "EXECUTION_FAILED")
+    return run_on_main_thread(finished, timeout=120)
+
+
+def _save_plan(args: dict) -> dict:
+
     layer, note = resolve_layer_note(args["layer"])
     if not layer:
-        return layer_not_found(args["layer"])
+        return {"out": layer_not_found(args["layer"])}
     if not isinstance(layer, QgsVectorLayer):
-        return tool_error(f"Layer '{args['layer']}' is not a vector layer", "INVALID_ARGS")
+        return {"out": tool_error(f"Layer '{args['layer']}' is not a vector layer", "INVALID_ARGS")}
+    unreadable = unreadable_error(layer)
+    if unreadable is not None:
+        return {"out": unreadable}
 
-    keep_style = args.get("keep_style", True)
     name = layer.name()
     source = str(layer.source() or "")
     if "/vsicurl/" in source and any(ext in source.lower() for ext in (".fgb", ".parquet", ".gpkg")):
 
 
 
-        return tool_error(
+        return {"out": tool_error(
             f"'{name}' streams a remote file in place; saving it copies the whole tile, not the area on the map, "
             "and holds QGIS for minutes.",
-            "INVALID_ARGS", hint="gpkg_streamed_remote_file")
-    gpkg_path = args.get("gpkg_path") or default_gpkg_path(name)
+            "INVALID_ARGS", hint="gpkg_streamed_remote_file")}
+    gpkg_path = args.get("gpkg_path")
     if not gpkg_path:
-        return tool_error("The project is unsaved, so there is no default GeoPackage path.", "INVALID_ARGS",
-                          hint="project_unsaved_gpkg")
+        return {"out": tool_error("gpkg_path is missing.", "INVALID_ARGS")}
 
     path_error = validate_path(gpkg_path, write=True)
     if path_error:
-        return tool_error(path_error, "INVALID_ARGS")
+        return {"out": tool_error(path_error, "INVALID_ARGS")}
 
     if _same_gpkg_table(layer, gpkg_path, name):
         out = {"name": name, "layer_id": layer.id(), "storage": "gpkg", "gpkg_path": gpkg_path,
@@ -603,13 +696,18 @@ def _save_layer_to_gpkg(args: dict) -> dict:
                 out["commit_errors"] = [str(line) for line in layer.commitErrors()][:5]
         if note:
             out["layer_note"] = note
-        return out
+        return {"out": out}
 
-    output_paths.make_exports_folder(gpkg_path)
-    new_layer, error = _write_layer_to_gpkg(layer, gpkg_path, name)
-    if error:
-        return tool_error(error, "EXECUTION_FAILED")
+    refused = _gpkg_folder(gpkg_path)
+    if refused:
+        return {"out": refused}
+    return {"layer": layer, "layer_id": layer.id(), "name": name, "gpkg_path": gpkg_path, "note": note,
+            "keep_style": args.get("keep_style", True)}
 
+
+def _put_in_place(plan: dict, new_layer) -> dict:
+
+    layer, gpkg_path, keep_style, note = plan["layer"], plan["gpkg_path"], plan["keep_style"], plan["note"]
 
 
     style_ok = False
@@ -1320,6 +1418,8 @@ def _save_project(args: dict) -> dict:
         if path_error:
             return tool_error(path_error, "INVALID_ARGS")
         ok = project.write()
+    put_back = qgz_hold.end(failed=not ok)
+    ok = ok and not put_back
 
     if not ok:
 
@@ -1328,6 +1428,8 @@ def _save_project(args: dict) -> dict:
             from ..core.snapshot_project import put_file_name
 
             put_file_name(project, before)
+        if put_back:
+            reason += ". The file saved before is back in its place."
         return tool_error(reason, "EXECUTION_FAILED")
 
     result: dict = {"saved": project.fileName() or path or chosen}

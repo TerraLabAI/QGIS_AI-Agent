@@ -66,6 +66,28 @@ def composite(generated: QImage, grid: ImageGrid) -> QImage:
     return out
 
 
+def keep_outside(generated: QImage, source: QImage, rings: tuple, grid: ImageGrid) -> QImage:
+
+
+    size = generated.size()
+    painter_source = source.scaled(size, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                   Qt.TransformationMode.SmoothTransformation)
+    out = painter_source.convertToFormat(QImage.Format.Format_ARGB32)
+    inside = QPainterPath()
+    inside.setFillRule(Qt.FillRule.OddEvenFill)
+    sx, sy = size.width() / grid.width, size.height() / grid.height
+    for ring in rings:
+        inside.addPolygon(QPolygonF([QPointF(x * sx, y * sy) for x, y in ring]))
+    painter = QPainter(out)
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setClipPath(inside)
+        painter.drawImage(0, 0, generated)
+    finally:
+        painter.end()
+    return out
+
+
 def read_rgba(path: str, width: int = 0, height: int = 0) -> QImage:
 
 
@@ -238,7 +260,9 @@ def source_check(source: QImage, generated: QImage, ground_m: float | None) -> d
     rules = _check_rules()
     if not rules:
         return {}
-    side = int(rules.get("check_px") or 512)
+    side = int(rules.get("check_px") or 0)
+    if side <= 0:
+        return {}
     metres = ground_m * generated.width() / side if ground_m else None
     return compare(_grey(source, side), _grey(generated, side), metres)
 
@@ -250,11 +274,12 @@ def compare(a, b, metres: float | None) -> dict:
     rules = _check_rules()
     if not rules:
         return {}
-    blur_px = int(rules.get("blur_px") or 7)
-    diff_min = float(rules.get("diff_min") or 40.0)
-    unchanged_max = float(rules.get("unchanged_max") or 0.01)
-    offset_min_m = float(rules.get("offset_min_m") or 1.0)
-    part_offset_min_m = float(rules.get("part_offset_min_m") or 1.0)
+    try:
+        blur_px = max(1, int(rules["blur_px"]))
+        diff_min, unchanged_max, offset_min_m, part_offset_min_m = (
+            float(rules[key]) for key in ("diff_min", "unchanged_max", "offset_min_m", "part_offset_min_m"))
+    except (KeyError, TypeError, ValueError):
+        return {}
     diff = np.abs(a - b).sum(2)
     kernel = np.ones(blur_px, np.float32) / blur_px
     diff = np.apply_along_axis(np.convolve, 0, diff, kernel, "same")

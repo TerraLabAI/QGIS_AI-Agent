@@ -48,8 +48,9 @@ from qgis.core import (
 )
 
 from ..core import tuning
-from ..core.host_platform import resolved
-from ..core.layer_order import canvas_view, extent_known, feature_count_of, in_view, switched_on
+from ..core.context_layers import count_at_hand, extent_at_hand, on_network_share
+from ..core.host_platform import is_remote_or_device, is_remote_path, resolved
+from ..core.layer_order import canvas_view, in_view, switched_on
 from ..core.layer_release import canceled_output
 from ..core.snapshot import RunSnapshot, layer_file_path
 from ..core.snapshot_report import diff_changed
@@ -143,17 +144,6 @@ def _crs_name(layer) -> str:
         return ""
 
 
-def _local_raster(layer) -> bool:
-
-    try:
-        if not isinstance(layer, QgsRasterLayer) or (layer.providerType() or "").lower() != "gdal":
-            return False
-        path = layer_file_path(layer)
-        return bool(path) and os.path.isfile(path)
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def _raster_has_data(layer) -> bool | None:
 
     try:
@@ -182,18 +172,19 @@ def _added_layer(project, raw: dict, orphans: set, view, hidden: frozenset = fro
     item: dict = {"id": lid, "name": name, "kind": _layer_kind(layer), "crs": _crs_name(layer)}
 
     table = item["kind"] == "table"
+    share = on_network_share(layer)
     empty = False
 
     extent = None
     try:
-        extent = extent_known(layer)
+        extent = extent_at_hand(layer)
 
         if extent is not None and extent.isNull():
             extent = None
     except Exception:  # noqa: BLE001
         extent = None
 
-    count = feature_count_of(layer) if isinstance(layer, QgsVectorLayer) else None
+    count = count_at_hand(layer) if isinstance(layer, QgsVectorLayer) else None
     if count is not None:
         item["features"] = count
         item["empty"] = empty = count == 0
@@ -202,13 +193,13 @@ def _added_layer(project, raw: dict, orphans: set, view, hidden: frozenset = fro
     try:
         from ..tools.postconditions import sampled_invalid_geometries
 
-        sampled = sampled_invalid_geometries(layer)
+        sampled = None if share else sampled_invalid_geometries(layer)
     except Exception:  # noqa: BLE001
         sampled = None
     if sampled is not None:
         item["invalid_geometries"] = sampled
 
-    if view is not None and not table:
+    if view is not None and not table and not share:
         seen = in_view(layer, extent, view)
         if seen is not None:
             item["in_view"] = seen
@@ -216,7 +207,9 @@ def _added_layer(project, raw: dict, orphans: set, view, hidden: frozenset = fro
     if count is not None and count > 0 and extent is None and not table:
         item["no_extent"] = True
 
-    if lid not in spoken and _local_raster(layer) and _raster_has_data(layer) is False:
+    path = None if share else layer_file_path(layer)
+    if (path and lid not in spoken and isinstance(layer, QgsRasterLayer)
+            and (layer.providerType() or "").lower() == "gdal" and _raster_has_data(layer) is False):
         item["empty"] = empty = True
         item["no_data"] = True
 
@@ -229,12 +222,11 @@ def _added_layer(project, raw: dict, orphans: set, view, hidden: frozenset = fro
             if not visible and lid in hidden:
                 item["hidden_by_run"] = True
 
-    path = layer_file_path(layer)
     if path:
         item["file"] = path
         try:
             item["size_bytes"] = int(os.path.getsize(path))
-        except OSError:  # noqa: BLE001
+        except OSError:
             pass
     return item, (name if empty else None)
 
@@ -280,15 +272,11 @@ def _changed_layers(diff: dict) -> tuple[list, list]:
     return [merged[lid] for lid in order], empty
 
 
-def _stopped_output():
-
-
-
-
-
-
-
-    return canceled_output
+def _file_facts(path: str) -> dict:
+    try:
+        return {"exists": True, "size_bytes": int(os.stat(path).st_size)}
+    except (OSError, ValueError):
+        return {"exists": False}
 
 
 def _made_files(declared, written=()) -> list:
@@ -301,57 +289,61 @@ def _made_files(declared, written=()) -> list:
 
 
 
+    if not declared:
+        return []
 
 
-    wrote = {os.path.normcase(resolved(path)) for path in written or ()
-             if isinstance(path, str) and path}
+    wrote = {path for path in written or () if isinstance(path, str) and path}
+    aliases = None
+    limit = _cap("run_report_max_output_files", MAX_OUTPUT_FILES)
     entries: list = []
     seen: set = set()
-    for raw in declared or ():
-        if not isinstance(raw, dict) or len(entries) >= _cap("run_report_max_output_files", MAX_OUTPUT_FILES):
+    for raw in declared:
+        if len(entries) >= limit:
+            break
+        if not isinstance(raw, dict):
             continue
         path = raw.get("path")
-        if not isinstance(path, str) or not path or path in seen:
+        if not isinstance(path, str) or not path or path in seen or is_remote_or_device(path):
             continue
         seen.add(path)
+        if canceled_output(path):
+            continue
         entry = {"path": path}
         if isinstance(raw.get("kind"), str) and raw["kind"]:
             entry["kind"] = raw["kind"]
-        try:
-            entry["exists"] = bool(os.path.exists(path))
-            if entry["exists"]:
-                entry["size_bytes"] = int(os.path.getsize(path))
-        except (OSError, ValueError):
-            entry["exists"] = False
-        if wrote and os.path.normcase(resolved(path)) in wrote:
-            entry["written"] = True
+        if raw.get("copy_of"):
+            entry["copy_of"] = raw["copy_of"]
         entries.append(entry)
+        if is_remote_path(path):
+            continue
+        entry.update(_file_facts(path))
+        if path in wrote:
+            entry["written"] = True
+        elif wrote:
+            if aliases is None:
+                aliases = {os.path.normcase(resolved(p)) for p in wrote if not is_remote_path(p)}
+            if os.path.normcase(resolved(path)) in aliases:
+                entry["written"] = True
     return entries
 
 
 def _list_files(paths: list) -> list:
 
 
-
-
-
+    limit = _cap("run_report_max_files", MAX_FILES)
     entries: list = []
     seen: set = set()
     for path in paths:
-        if len(entries) >= _cap("run_report_max_files", MAX_FILES):
+        if len(entries) >= limit:
             break
-        key = resolved(path)
+        if is_remote_path(path) or canceled_output(path):
+            continue
+        key = os.path.normcase(os.path.abspath(path))
         if key in seen:
             continue
         seen.add(key)
-        try:
-            exists = bool(os.path.exists(path))
-            entry = {"path": path, "exists": exists}
-            if exists:
-                entry["size_bytes"] = int(os.path.getsize(path))
-        except (OSError, ValueError):
-            continue
-        entries.append(entry)
+        entries.append({"path": path, **_file_facts(path)})
     return entries
 
 
@@ -392,7 +384,7 @@ def _changed_view(project, items: list, view, hidden: frozenset) -> None:
             continue
         try:
             if view is not None and not _is_table(layer):
-                seen = in_view(layer, extent_known(layer), view)
+                seen = in_view(layer, extent_at_hand(layer), view)
                 if seen is not None:
                     item["in_view"] = seen
             node = root.findLayer(lid)
@@ -509,10 +501,7 @@ def _build_report(snapshot, written, view, call_warnings=(), diff=None, working=
             path = item.get("file")
             if isinstance(path, str) and path:
                 ordered.append(path)
-    stopped = _stopped_output()
-    for path in written or ():
-        if isinstance(path, str) and path and not stopped(path):
-            ordered.append(path)
+    ordered.extend(path for path in written if isinstance(path, str) and path)
 
     report["files_written"] = _list_files(ordered)
     if diff is None:
@@ -556,7 +545,7 @@ def written_paths(name: str, args, result) -> list[str]:
             candidates = []
         if isinstance(result, dict) and "_error" not in result:
             candidates += [value for value in (result.get(key) for key in declared)
-                           if isinstance(value, str) and not os.path.isdir(value)]
+                           if isinstance(value, str) and not is_remote_path(value) and not os.path.isdir(value)]
 
 
             listed = result.get("files_written")
@@ -565,7 +554,9 @@ def written_paths(name: str, args, result) -> list[str]:
         outputs = result.get("outputs") if isinstance(result, dict) else None
         if isinstance(outputs, dict):
             for value in outputs.values():
-                if isinstance(value, dict):
+
+
+                if isinstance(value, dict) and not (value.get("readable") is False and value.get("warning")):
                     candidates.append(value.get("path"))
         out: list[str] = []
         seen: set[str] = set()
@@ -573,7 +564,7 @@ def written_paths(name: str, args, result) -> list[str]:
             if not isinstance(candidate, str):
                 continue
             path = candidate.split("|", 1)[0]
-            if not os.path.isabs(path):
+            if not os.path.isabs(path) or is_remote_path(path):
                 continue
             if path.startswith(("memory:", "/vsi", "http://", "https://")) or path == "TEMPORARY_OUTPUT":
                 continue
@@ -585,7 +576,9 @@ def written_paths(name: str, args, result) -> list[str]:
         return []
 
 
-def result_files(result) -> list[dict]:
+def result_files(result, kept=()) -> list[dict]:
+
+
 
 
 
@@ -610,8 +603,10 @@ def result_files(result) -> list[dict]:
 
             listed = [result["exported"]] if isinstance(result.get("exported"), str) else []
         out: list[dict] = []
-        seen: set[str] = set()
+        seen = {entry["path"] for entry in kept}
         for entry in listed:
+            if len(seen) >= MAX_OUTPUT_FILES:
+                break
             if isinstance(entry, str):
                 path, kind = entry, ""
             elif isinstance(entry, dict):
@@ -621,14 +616,14 @@ def result_files(result) -> list[dict]:
             if not isinstance(path, str):
                 continue
             path = path.split("|", 1)[0]
-            if not os.path.isabs(path) or path in seen:
+            if not os.path.isabs(path) or path in seen or is_remote_or_device(path):
                 continue
             if path.startswith(("memory:", "/vsi", "http://", "https://")) or path == "TEMPORARY_OUTPUT":
                 continue
 
 
             try:
-                if os.path.isdir(path):
+                if not is_remote_path(path) and os.path.isdir(path):
                     continue
             except (OSError, ValueError):
                 continue

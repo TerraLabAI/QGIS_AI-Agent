@@ -463,6 +463,29 @@ def fdr_thresholds(p_values: list) -> dict:
     return out
 
 
+def bh_adjusted_p(p_values: list) -> list:
+
+
+
+
+
+
+    valid = [(float(p), idx) for idx, p in enumerate(p_values) if p is not None]
+    m = len(valid)
+    adjusted: list[float | None] = [None] * len(p_values)
+    if m == 0:
+        return adjusted
+    valid.sort(key=lambda pair: (pair[0], pair[1]))
+    running = 1.0
+    for pos in range(m - 1, -1, -1):
+        p, orig_idx = valid[pos]
+        rank = pos + 1
+        q = min(running, p * m / rank)
+        running = q
+        adjusted[orig_idx] = min(1.0, max(0.0, q))
+    return adjusted
+
+
 def gi_bin(z: float | None, p: float | None, thresholds: dict | None = None) -> int | None:
 
     if z is None or p is None:

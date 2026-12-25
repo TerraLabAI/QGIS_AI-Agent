@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import html
 import math
 import os
 import re
@@ -11,6 +12,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET  # nosec B405
 
 from qgis.core import (
     QgsCoordinateReferenceSystem,
@@ -32,7 +34,7 @@ from ..core.logger import log_warning, recent_wfs_line
 from ..core.numbers import as_int
 from ..core.output_paths import file_stem
 from ..core.policy import create_managed_temp_dir
-from ..core.provider_uri import crs_problem, encode_uri_url
+from ..core.provider_uri import crs_problem, encode_uri_name, encode_uri_url
 from ..core.qt_compat import enum_member
 from ..core.quiet_credentials import hold_from_worker, no_login_prompt, release_from_worker
 from ..core.tool_registry import tool_error
@@ -140,10 +142,10 @@ def _wmts_uri(url: str, layer: str, described: dict) -> tuple[str, dict] | None:
                       (row["formats"] or ["image/png"])[0])
     style = (row["styles"] or ["default"])[0]
     uri = (f"url={encode_uri_url(_wmts_capabilities_url(url))}"
-           f"&layers={encode_uri_url(layer)}"
-           f"&styles={encode_uri_url(style)}"
+           f"&layers={encode_uri_name(layer)}"
+           f"&styles={encode_uri_name(style)}"
            f"&format={encode_uri_url(img_format)}"
-           f"&tileMatrixSet={encode_uri_url(chosen)}"
+           f"&tileMatrixSet={encode_uri_name(chosen)}"
            f"&crs={crs}")
     return uri, {"tile_matrix_set": chosen, "crs": crs, "format": img_format, "style": style}
 
@@ -300,8 +302,11 @@ def _add_wcs_layer(args: dict) -> dict:
     def _create():
         errors = []
         for candidate in _wcs_names(coverage):
-            uri = (f"url={encode_uri_url(base)}&identifier={encode_uri_url(candidate)}"
-                   + (f"&crs={crs}" if crs else ""))
+
+
+
+            uri = (f"url={encode_uri_url(base)}&identifier={encode_uri_name(candidate)}"
+                   + (f"&crs={crs}" if crs else "") + "&IgnoreGetMapUrl=1")
             layer = QgsRasterLayer(uri, name, "wcs")
             if layer.isValid():
                 break
@@ -624,7 +629,8 @@ def _add_wcs_extract(path: str, name: str, base: str, coverage: str, bbox, facts
 
 
 
-_WMS_CAPS_MAX_BYTES = 8 * 1024 * 1024
+
+_WMS_CAPS_MAX_BYTES = 24 * 1024 * 1024
 _WMS_CAPS_TTL_S = 900
 _WMS_NAMES_SHOWN = 8
 _WMS_SERVER_TEXT_CHARS = 240
@@ -643,7 +649,7 @@ def _server_words(body: bytes) -> str:
 
 
 def _wms_capabilities(url: str, status: list | None = None,
-                      failure: list | None = None) -> tuple[bytes, str, bool]:
+                      failure: list | None = None, timeout: float = 20) -> tuple[bytes, str, bool]:
 
 
 
@@ -658,8 +664,8 @@ def _wms_capabilities(url: str, status: list | None = None,
 
     request, signed = accounts.signed(probe, url)
     try:
-        answer = net.fetch(request, timeout=20,
-                           max_bytes=_WMS_CAPS_MAX_BYTES, total_timeout=25,
+        answer = net.fetch(request, timeout=timeout,
+                           max_bytes=_WMS_CAPS_MAX_BYTES, total_timeout=timeout * 1.25,
                            cache_ttl=0.0 if signed else _WMS_CAPS_TTL_S)
     except urllib.error.HTTPError as exc:
         if status is not None:
@@ -675,7 +681,7 @@ def _wms_capabilities(url: str, status: list | None = None,
     return answer.body or b"", "", True
 
 
-_WMS_HREF_RE = re.compile(rb'(?i)(?:xlink:href|template)\s*=\s*["\']([^"\']+)["\']')
+_WMS_HREF_RE = re.compile(rb'(?i)(?:xlink:href|template|onlineResource)\s*=\s*["\']([^"\']+)["\']')
 
 
 def _wms_advertises_refused_host(body: bytes, service_url: str) -> bool:
@@ -687,10 +693,15 @@ def _wms_advertises_refused_host(body: bytes, service_url: str) -> bool:
 
 
 
+    return _refused_host((found.group(1).decode("utf-8", "replace") for found in _WMS_HREF_RE.finditer(body or b"")),
+                         service_url)
+
+
+def _refused_host(hrefs, service_url: str) -> bool:
+
     service_host = urllib.parse.urlsplit(service_url).hostname or ""
     seen: set = set()
-    for found in _WMS_HREF_RE.finditer(body or b""):
-        href = found.group(1).decode("utf-8", "replace").strip()
+    for href in map(str.strip, hrefs):
         try:
             parts = urllib.parse.urlsplit(href)
             host = (parts.hostname or "", parts.port)
@@ -704,14 +715,70 @@ def _wms_advertises_refused_host(body: bytes, service_url: str) -> bool:
     return False
 
 
+_WMS_REQUEST_RE = re.compile(rb"(?is)<((?:\w+:)?Get(?:Map|FeatureInfo))\b[^>]*>.*?</\1\s*>")
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+_WMS_ANNOUNCED_TIMEOUT_S = 6
+
+
+def _service_address(address: str) -> tuple | None:
+
+    try:
+        parts = urllib.parse.urlsplit(address.strip())
+        scheme = parts.scheme.lower()
+        port = parts.port or _DEFAULT_PORTS[scheme]
+    except (KeyError, ValueError):
+        return None
+    return (scheme, parts.hostname, port, parts.path.rstrip("/").lower()) if parts.hostname else None
+
+
+def _wms_misaddressed(body: bytes, service_url: str) -> bool:
+
+
+
+
+
+
+
+
+    own = _service_address(service_url)
+    announced: dict = {}
+    for block in _WMS_REQUEST_RE.finditer(body or b""):
+        for href in _WMS_HREF_RE.finditer(block.group(0)):
+            asked = html.unescape(href.group(1).decode("utf-8", "replace")).strip()
+            address = _service_address(asked)
+            if address and address != own:
+                announced.setdefault(address, asked.rstrip("?&"))
+    if own and any((address[1], address[3]) == (own[1], own[3]) for address in announced):
+        return True
+    return any(b"Capabilities" not in _wms_capabilities(asked, timeout=_WMS_ANNOUNCED_TIMEOUT_S)[0]
+               for asked in announced.values())
+
+
+def _wfs_sends_to_refused_host(body: bytes, service_url: str) -> bool:
+
+
+
+
+
+
+    if not _wms_advertises_refused_host(body, service_url):
+        return False
+    if b"<!DOCTYPE" in body or b"<!ENTITY" in body:
+        return True
+    try:
+        root = ET.fromstring(body)  # nosec B314
+    except ET.ParseError:
+        return True
+    return _refused_host((value for element in root.iter() if element.tag.rpartition("}")[2] != "MetadataURL"
+                          for key, value in element.attrib.items()
+                          if key.rpartition("}")[2].lower() in ("href", "template", "onlineresource")), service_url)
+
+
 def _wms_layer_names(body: bytes) -> list[str]:
 
-    names: list[str] = []
-    for found in _WMS_NAME_RE.finditer(_WMS_BLOCK_RE.sub(b"", body)):
-        name = found.group(1).decode("utf-8", "replace").strip()
-        if name and name not in names:
-            names.append(name)
-    return names
+    found = (html.unescape(one.group(1).decode("utf-8", "replace")).strip()
+             for one in _WMS_NAME_RE.finditer(_WMS_BLOCK_RE.sub(b"", body)))
+    return [name for name in dict.fromkeys(found) if name]
 
 
 def _wms_failure(url: str, wanted: list[str], qgis_message: str = "") -> dict:
@@ -779,7 +846,7 @@ def _add_wms_layer(args: dict) -> dict:
     names = [part.strip() for part in str(layers).split(",") if part.strip()] or [str(layers)]
     uri = (
         f"url={encode_uri_url(layer_url)}"
-        + "".join(f"&layers={encode_uri_url(part)}&styles=" for part in names)
+        + "".join(f"&layers={encode_uri_name(part)}&styles=" for part in names)
         + f"&crs={crs}"
         f"&format={encode_uri_url(img_format)}"
         + ("&IgnoreGetMapUrl=1" if dimensions else "")
@@ -808,7 +875,7 @@ def _add_wms_layer(args: dict) -> dict:
 
     said: list | None = None if answered else []
     uri = accounts.uri_with_auth(uri, url, "amp")
-    if not body or _wms_advertises_refused_host(body, url):
+    if not body or _wms_misaddressed(body, url) or _wms_advertises_refused_host(body, url):
 
 
         uri += ("" if dimensions else "&IgnoreGetMapUrl=1") + "&IgnoreGetFeatureInfoUrl=1"
@@ -1089,7 +1156,11 @@ def _wfs_hits(url: str, typename: str) -> int | None:
 
     query = {"SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature",
              "TYPENAMES": typename, "RESULTTYPE": "hits"}
-    probe = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(query)
+    return _wfs_matched(url + ("&" if "?" in url else "?") + urllib.parse.urlencode(query), typename)
+
+
+def _wfs_matched(probe: str, typename: str) -> int | None:
+
     try:
         answer = net.fetch(probe, timeout=20, max_bytes=_WFS_HITS_MAX_BYTES,
                            total_timeout=25, cache_ttl=_WFS_HITS_TTL_S)
@@ -1102,6 +1173,36 @@ def _wfs_hits(url: str, typename: str) -> int | None:
     if not found:
         return None
     return as_int(found.group(1))
+
+
+def add_getfeature_link(link: str, name, layer, crs, bbox) -> dict:
+
+
+    from . import data_inspect
+
+
+    link = urllib.parse.quote(link, safe="%/?:@!$&()*+,;=-._~#[]")
+    out = data_inspect._add_vector_from_url({"url": link, "layer_name": name, "layer": layer, "crs": crs})
+    if out.get("_error"):
+        return out
+    notes = [out["_note"]] if out.get("_note") else []
+    if bbox:
+        out["bbox_applied"] = False
+        notes.append("The link's own filter was read as written, and the bbox of this call was not applied to it.")
+    parts = urllib.parse.urlsplit(link)
+    query = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+             if k.lower() not in ("resulttype", "outputformat", "count", "maxfeatures", "startindex")]
+
+    count = None if out.get("not_loaded") else sum(
+        part.get("feature_count") or 0 for part in out.get("layers") or [out] if isinstance(part, dict))
+    matched = _wfs_matched(urllib.parse.urlunsplit(
+        parts._replace(query=urllib.parse.urlencode([*query, ("RESULTTYPE", "hits")]))), "the pasted link")
+    if isinstance(matched, int) and isinstance(count, int) and matched > count:
+        out.update(truncated=True, features_available=matched, coverage="partial")
+        notes.append(f"The service counts {matched:,} features for this link and its answer held {count:,}.")
+    if notes:
+        out["_note"] = " ".join(notes)
+    return out
 
 
 _WFS_COUNT_DEFAULT_RE = re.compile(rb'name\s*=\s*"CountDefault"[^>]*>.{0,400}?DefaultValue>\s*(\d+)', re.DOTALL)
@@ -1257,7 +1358,7 @@ def _add_wfs_layer(args: dict) -> dict:
     url = ogc_inspect.service_base(links.clean(args["url"]))
     typename = args["typename"]
     name = args.get("name") or f"WFS - {typename}"
-    crs = args.get("crs", "EPSG:4326")
+    crs = args.get("crs") or "EPSG:4326"
     ceiling = limits.current("MAX_FEATURES_PER_CALL")
     area = _wfs_area(args.get("bbox"), crs)
     if isinstance(area, dict):
@@ -1283,7 +1384,17 @@ def _add_wfs_layer(args: dict) -> dict:
         return tool_error(problem, "INVALID_ARGS", hint="ogc_crs_alone")
 
 
+
+
     net.check_url(url)
+    if _wfs_sends_to_refused_host(_wfs_capabilities(url)[0], url):
+        return tool_error(f"The WFS at {url} sends its requests to an address this plugin does not fetch.",
+                          "PERMISSION_DENIED", hint="asset_address_refused")
+    published = _wfs_typenames(url)
+    if typename not in published:
+
+        meant = [one for one in published if ogc_inspect._same_layer(typename, one)]
+        typename = meant[0] if len(meant) == 1 else typename
     asked = accounts.check(url, f"Load the WFS type {typename}")
     if asked:
         return asked
@@ -1451,7 +1562,7 @@ def _add_wfs_layer(args: dict) -> dict:
                    + warning).strip()
     if out.get("truncated"):
         out["coverage"] = "partial"
-    if "coverage" not in out and ((repeated or page_error) and pages):
+    if "coverage" not in out and (page_error or (repeated and pages)):
 
 
 

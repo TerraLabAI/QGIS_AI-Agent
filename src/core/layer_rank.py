@@ -18,9 +18,14 @@ FLOOR_ORDER = ("named",)
 _OCTANTS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
 
+_ASCII_SEPARATORS = {n: " " for n in range(128) if not chr(n).isalnum()}
+
+
 def normalized(text: Any) -> str:
 
     decomposed = unicodedata.normalize("NFKD", str(text or "").casefold())
+    if decomposed.isascii():
+        return " ".join(decomposed.translate(_ASCII_SEPARATORS).split())
     kept = "".join(ch if unicodedata.category(ch)[0] in "LMN" else " "
                    for ch in decomposed if not unicodedata.combining(ch))
 
@@ -38,12 +43,19 @@ def _extent(text: str) -> float:
 
 
 
+    if text.isascii():
+        return len(text)
     return sum(2.5 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in text)
 
 
 def _carries_on(ch: str) -> bool:
 
     return ch.isdigit() or unicodedata.category(ch) in ("Ll", "Lu", "Lt")
+
+
+@functools.lru_cache(maxsize=4)
+def _words(said: str) -> frozenset[str]:
+    return frozenset(said.split())
 
 
 def _mentions(said: str, needle: str) -> bool:
@@ -56,6 +68,14 @@ def _mentions(said: str, needle: str) -> bool:
 
     if not needle:
         return False
+
+
+    if said.isascii():
+        first, space, _ = needle.partition(" ")
+        if first not in _words(said):
+            return False
+        if not space:
+            return True
     open_left, open_right = not _carries_on(needle[0]), not _carries_on(needle[-1])
     start = said.find(needle)
     while start >= 0:
@@ -92,16 +112,22 @@ def named_in(text: Any, names: list[str]) -> set[int]:
     return found
 
 
-def fields_named_in(text: Any, fields: list[str], generic: frozenset | None = None) -> bool:
+def fields_named_in(text: Any, fields: list[str], generic: frozenset | None = None,
+                    matches: dict[str, bool] | None = None) -> bool:
 
 
 
     if generic is None:
         return False
     said = _said(str(text or ""))
+
+    if matches is None:
+        matches = {}
     for field in fields:
-        word = normalized(field)
-        if _extent(word) >= 4 and word not in generic and _mentions(said, word):
+        if field not in matches:
+            word = normalized(field)
+            matches[field] = _extent(word) >= 4 and word not in generic and _mentions(said, word)
+        if matches[field]:
             return True
     return False
 

@@ -31,8 +31,7 @@ from ..core import accounts, dataset_docs, ground, links, net, siblings
 from ..core.background import on_main_thread, run_on_main_thread
 from ..core.context_layers import crs_units
 from ..core.crs_ref import crs_ref
-from ..core.layer_order import feature_count_of, is_remote_vector
-from ..core.logger import log_warning
+from ..core.layer_order import feature_count_of, is_remote_vector, source_gone
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
 from . import aiseg_vectorize
@@ -317,6 +316,28 @@ def _is_url(source: str) -> bool:
     return source.lower().startswith(("http://", "https://", "ftp://", "/vsicurl/"))
 
 
+def _link_selects(link: str) -> str:
+
+
+    asked = {key.lower() for key, _value in urllib.parse.parse_qsl(urllib.parse.urlsplit(link).query)}
+    if asked & {"filter", "cql_filter", "featureid", "resourceid", "viewparams"}:
+        return "filter"
+    return "box" if "bbox" in asked else ""
+
+
+def _link_box_is(link: str, bbox) -> bool:
+
+    written = next((value for key, value in urllib.parse.parse_qsl(urllib.parse.urlsplit(link).query)
+                    if key.lower() == "bbox"), "")
+    try:
+        sides = [float(v) for v in written.split(",")[:4]]
+        west, south, east, north = (float(v) for v in bbox)
+    except (TypeError, ValueError):
+        return False
+    return len(sides) == 4 and any(all(abs(a - b) < 0.0005 for a, b in zip(sides, box))
+                                   for box in ((west, south, east, north), (south, west, north, east)))
+
+
 def _extension(source: str) -> str:
     if _is_url(source):
         path = urllib.parse.urlparse(source.replace("/vsicurl/", "", 1)).path
@@ -551,6 +572,16 @@ def _dispatch_add(kind: str, args: dict) -> dict:
             result["_note"] = f"{result['_note']} {note}" if result.get("_note") else note
         return result
     where = str(args.get("where") or "").strip()
+    if kind in ("vector", "wfs") and _is_url(source) and not where:
+
+
+
+        asked = ogc_inspect.ogc_request(source)
+        picks = _link_selects(source) if asked and asked["service"] == "WFS" else ""
+        if picks == "box" and _link_box_is(source, bbox):
+            bbox = None
+        if picks == "filter" or (picks and not bbox):
+            return data_ogc.add_getfeature_link(source.replace("/vsicurl/", "", 1), name, layer, crs, bbox)
     if where and not (kind == "wfs" or (kind in ("vector", "raster") and _is_url(source)
                                         and _arcgis_parse(source) is not None)):
 
@@ -582,11 +613,17 @@ def _dispatch_add(kind: str, args: dict) -> dict:
 
             wfs_req = ogc_inspect.ogc_request(source)
             if wfs_req and wfs_req.get("service", "").lower() == "wfs" and len(wfs_req.get("layers") or ()) == 1:
-                return data_ogc._add_wfs_layer({
+                added = data_ogc._add_wfs_layer({
                     "url": ogc_inspect.service_base(source), "typename": wfs_req["layers"][0],
                     "name": name, "crs": crs, "bbox": bbox, "where": where,
                     "full_extent": args.get("full_extent"),
                 })
+                if added.get("code") != "EXECUTION_FAILED":
+                    return added
+
+
+                linked = data_ogc.add_getfeature_link(source.replace("/vsicurl/", "", 1), name, layer, crs, bbox)
+                return added if linked.get("_error") else linked
             return data_inspect._add_vector_from_url({"url": source.replace("/vsicurl/", "", 1),
                                                       "layer_name": name, "layer": layer, "bbox": bbox, "crs": crs,
                                                       "full_extent": args.get("full_extent")})
@@ -689,6 +726,10 @@ def _dispatch_add(kind: str, args: dict) -> dict:
 
 
 def _describe_layer(layer, kind: str, known_count=None) -> dict:
+    if source_gone(layer):
+        from ._layers import source_gone_error
+
+        return source_gone_error(layer)
     extent = layer.extent()
     out = {
         "layer_id": layer.id(),
@@ -799,7 +840,7 @@ def _add_data_is_remote(args: dict) -> bool:
     if kind in _REMOTE_KINDS:
         return True
 
-    return kind in ("vector", "raster", "xyz") and _is_url(source)
+    return kind in ("vector", "raster", "xyz", "pointcloud") and _is_url(source)
 
 
 _TEMPLATE_FIELD = re.compile(r"\{([A-Z][A-Z0-9_]*)\}")
@@ -907,12 +948,14 @@ def _finished_add(result: dict, kind: str, args: dict, source: str) -> dict:
             except Exception as e:
                 result["group_error"] = str(e)
         described = _describe_layer(layer, kind, known_count=result.get("feature_count"))
+        if "_error" in described:
+            return described
         for key in (
             "url", "source", "provider", "item_id", "collection", "asset_key", "_note",
             "wms_layers", "typename", "group", "group_error",
 
 
-            "warning", "suggestion", "size", "size_bytes", "layers_available", "styled", "zmin", "zmax",
+            "warning", "advice", "suggestion", "size", "size_bytes", "layers_available", "styled", "zmin", "zmax",
 
 
             "bbox", "box_km2", "path", "gpkg_path", "source_format", "layer", "seconds",
@@ -1072,7 +1115,12 @@ def complete_facade_tools(registry: ToolRegistry):
         inner = tool.handler
 
         def run_processing(args: dict) -> dict:
-            return _run_processing_guarded(args, inner)
+
+
+
+            if args.get("invalid_geometry_filter", "default") == "default":
+                args = {**args, "invalid_geometry_filter": "skip"}
+            return check_processing_result(inner(args))
 
         run_processing._facade_wrapped = True
         registry.register(dataclasses.replace(tool, handler=run_processing), replace=True)
@@ -1096,61 +1144,6 @@ def complete_facade_tools(registry: ToolRegistry):
 
         get_task_status._facade_wrapped = True
         registry.register(dataclasses.replace(status_tool, handler=get_task_status), replace=True)
-
-
-def _processing_config():
-    try:
-        from processing.core.ProcessingConfig import ProcessingConfig
-    except Exception:
-        return None
-    return ProcessingConfig
-
-
-def _invalid_geometry_indexes(config) -> tuple:
-
-    setting = config.settings.get(config.FILTER_INVALID_GEOMETRIES)
-    options = list(getattr(setting, "options", None) or [])
-    if not options:
-        return None, None
-    skip = next((i for i, label in enumerate(options) if "skip" in str(label).lower()), None)
-    if skip is None and len(options) > 1:
-        skip = 1
-    default = getattr(setting, "default", None)
-    default_index = options.index(default) if default in options else None
-    return skip, default_index
-
-
-def _run_processing_guarded(args: dict, inner) -> dict:
-
-
-
-
-
-
-
-
-
-    config = _processing_config()
-    restore = None
-    if config is not None:
-        try:
-            skip, default_index = _invalid_geometry_indexes(config)
-            previous = config.getSetting(config.FILTER_INVALID_GEOMETRIES)
-            if skip is not None and previous != skip:
-                config.setSettingValue(config.FILTER_INVALID_GEOMETRIES, skip)
-                restore = previous if isinstance(previous, int) else default_index
-        except Exception as e:
-            log_warning(f"Could not set FILTER_INVALID_GEOMETRIES to skip: {e}")
-            restore = None
-    try:
-        result = inner(args)
-    finally:
-        if restore is not None:
-            try:
-                config.setSettingValue(config.FILTER_INVALID_GEOMETRIES, restore)
-            except Exception as e:
-                log_warning(f"Could not restore FILTER_INVALID_GEOMETRIES: {e}")
-    return check_processing_result(result)
 
 
 def check_processing_result(result):

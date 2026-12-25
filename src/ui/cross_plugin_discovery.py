@@ -192,13 +192,19 @@ def show_plugin_manager(tab: int = TAB_ALL) -> None:
 
 
 def _plugin_manager_dialog():
-    from qgis.PyQt.QtWidgets import QApplication
+    from qgis.PyQt.QtCore import QObject
+    from qgis.PyQt.QtWidgets import QApplication, QWidget
 
-    return next(
-        (w for w in QApplication.instance().topLevelWidgets()
-         if w.metaObject().className() == "QgsPluginManager" and w.isVisible()),
-        None,
-    )
+    from ..core.qt_compat import qt_deleted
+
+
+
+    widget = QApplication.activeModalWidget()
+    while not qt_deleted(widget):
+        if QObject.inherits(widget, "QgsPluginManager") and QWidget.isVisible(widget):
+            return widget
+        widget = QWidget.parentWidget(widget)
+    return None
 
 
 def _filter_edit(dialog):

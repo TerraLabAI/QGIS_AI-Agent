@@ -52,14 +52,15 @@ from ..core.policy import MAX_LIST_CHARS
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import coded_fact, tool_error
 from ..core.vsi import PERSISTENT_OPTIONS, streamed_in_place, streamed_size, thread_options
-from . import vector_write
-from ._layers import layer_not_found, loaded_feature_count, resolve_layer, source_gone_error
+from . import columnar_stats, vector_write
+from ._layers import invalid_layer_error, layer_not_found, loaded_feature_count, resolve_layer, source_gone_error
 from .layer_lookup import (
     _field_not_found_error,
     _jsonable_value,
     extent_block,
     require_raster,
     require_vector,
+    safe_feature_source,
 )
 from .postconditions import sampled_invalid_geometries
 from .project_tools import _is_remote_vector, filter_facts, is_remote_raster
@@ -684,6 +685,9 @@ def _evaluate_expression(args: dict) -> dict:
         layer = resolve_layer(layer_name)
         if not layer:
             return layer_not_found(layer_name)
+        invalid = invalid_layer_error(layer)
+        if invalid is not None:
+            return invalid
         ctx.appendScopes(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
     else:
         ctx.appendScopes(QgsExpressionContextUtils.globalProjectLayerScopes(None))
@@ -860,6 +864,11 @@ def _scan_field(args: dict) -> dict:
     def reader(source, request, feedback):
         try:
             with background.on_any_failure(failure.append):
+                columns = state.pop("columnar")
+                served = columnar_stats.read(columns, halted.is_set) if columns else None
+                if served is not None:
+                    state.update(served)
+                    return
                 state["features"] = source.getFeatures(request)
                 try:
                     while not halted.is_set() and not _stats_read(state):
@@ -1034,7 +1043,10 @@ def _stats_open(layer_name: str, field: str, args: dict = None) -> dict:
 
     feedback = background.prime(QgsFeedback())
     request.setFeedback(feedback)
-    state.update(source=source, request=request, feedback=feedback)
+
+    plain = expr is None and group_expr is None and not row_filter
+    state.update(source=source, request=request, feedback=feedback,
+                 columnar=columnar_stats.plan(layer, index, group_index) if plain else None)
     return state
 
 
@@ -1866,8 +1878,8 @@ def _measured_window(layer) -> tuple:
         window = QgsRectangle(centre.x() - half_width, centre.y() - half_height,
                               centre.x() + half_width, centre.y() + half_height)
     return window, (f"{layer.name()!r} is read over the network and spans {layer.width():,} by "
-                    f"{layer.height():,} pixels. Reading all of them for one summary held QGIS 47 s in "
-                    "production, so a window was read instead")
+                    f"{layer.height():,} pixels. Reading all of them for one summary is slow, "
+                    "so a window was read instead")
 
 
 
@@ -2250,18 +2262,6 @@ def _row_value_areas(np, read: dict, transform, yoff: int, height: int, buf_h: i
                       - np.sin(np.radians(np.clip(centre - half, -90, 90))))
         return _AUTHALIC_RADIUS_M ** 2 * math.radians(abs(step_x)) * band * factor
     return None
-
-
-def _value_areas(np, read: dict, transform, yoff: int, height: int, buf_w: int, buf_h: int, factor: float):
-
-
-
-
-
-    row_areas = _row_value_areas(np, read, transform, yoff, height, buf_h, factor)
-    if row_areas is None:
-        return None
-    return np.repeat(row_areas, buf_w)
 
 
 def _parse_range_bounds(ranges_arg):
@@ -2870,6 +2870,15 @@ def _get_provider_capabilities(args: dict) -> dict:
 
 
 def _check_geometry_validity(args: dict) -> dict:
+
+    ready = run_on_main_thread(_validity_layer, args, timeout=300)
+    return _validity(args, **ready) if "rows" in ready else ready
+
+
+def _validity_layer(args: dict) -> dict:
+
+    from . import whole_file
+
     name = args.get("layer_name")
     if not name:
 
@@ -2891,32 +2900,39 @@ def _check_geometry_validity(args: dict) -> dict:
             f"Layer {layer.name()!r} is read over the network; copy or clip a local subset before checking "
             "geometry validity.",
             "INVALID_ARGS", hint="remote_vector_check_geometry", layer=layer.name())
+    rows, refused = safe_feature_source(layer)
+    if refused:
+        return refused
+
+
+
+    total = None if whole_file.costly(layer) else loaded_feature_count(layer, feature_count_of(layer))
+    return {"name": layer.name(), "rows": rows, "total": total}
+
+
+
+
+_VALIDITY_SECONDS = 60.0
+
+
+def _validity(args: dict, name: str, rows, total: int | None) -> dict:
+    from . import whole_file
 
     limit = min(max(int(args.get("limit", 50) or 50), 1), 500)
     max_checked = 100_000
 
 
 
-
-    budget = VertexBudget()
+    budget = VertexBudget(_VALIDITY_SECONDS)
     max_vertices = budget.per_geometry
-
-
-
-    total = loaded_feature_count(layer, feature_count_of(layer))
-    request = QgsFeatureRequest()
-    try:
-        request.setSubsetOfAttributes([])
-    except Exception:  # nosec B110
-        pass
-
+    cancelled = net.current_cancel_check()
     checked = 0
     invalid = []
     too_large = []
     stopped = None
     complete = False
-    for feat in layer.getFeatures(request):
-        if checked >= max_checked:
+    for feat in rows.getFeatures(feature_request(attributes=[])):
+        if checked >= max_checked or (cancelled is not None and cancelled()):
             break
         stopped = budget.exhausted()
         if stopped:
@@ -2941,11 +2957,14 @@ def _check_geometry_validity(args: dict) -> dict:
             break
     else:
         complete = True
+    if total is None:
+        counted = {"count": checked} if complete else whole_file.read(rows, shapes=False)
+        total = counted["count"] if counted else -1
 
 
     complete = complete or (total >= 0 and checked >= total)
     out = {
-        "layer": layer.name(),
+        "layer": name,
         "checked": checked,
         "total": total,
         "invalid_count": len(invalid),
@@ -2965,7 +2984,7 @@ def _check_geometry_validity(args: dict) -> dict:
     if stopped:
         out["stopped"] = stopped
         out["suggestion"] = (
-            f"The check stopped after {checked} of {total} features to keep QGIS responsive "
+            f"The check stopped after {checked} of {total} features "
             f"({budget.stop_reason(stopped)} reached)."
         )
         out["suggestion_hint"] = "validity_check_stopped"

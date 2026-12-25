@@ -428,6 +428,7 @@ class AnswerFooter(QWidget):
         self._link: QWidget | None = None
         self._answers: list[QWidget] = []
         self._answers_host: QWidget | None = None
+        self._answers_line: QHBoxLayout | None = None
         self._stacked: bool | None = None
 
 
@@ -543,7 +544,10 @@ class AnswerFooter(QWidget):
         line.setSpacing(self._grid.horizontalSpacing())
         line.addStretch(1)
         for widget in self._answers:
-            line.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
+            line.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight)
+
+        self._answers_line = line
+        self._fit_answers()
         self._answers_host = host
         self._grid.addWidget(host, row, column,
                              Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -561,14 +565,27 @@ class AnswerFooter(QWidget):
             widest = max(widest, self._link.sizeHint().width())
         pills = sum(w.sizeHint().width() for w in self._answers)
         pills += self._grid.horizontalSpacing() * max(len(self._answers) - 1, 0)
-        size.setWidth(max(widest, pills))
+        size.setWidth(widest if len(self._answers) > 2 else max(widest, pills))
         return size
+
+    def _fit_answers(self) -> None:
+        line = self._answers_line
+        if line is None or len(self._answers) < 3:
+            return
+        room = self.width()
+        pills = sum(w.sizeHint().width() for w in self._answers)
+        pills += self._grid.horizontalSpacing() * (len(self._answers) - 1)
+        ways = QHBoxLayout.Direction
+        way = ways.TopToBottom if 0 < room < pills else ways.LeftToRight
+        if line.direction() != way:
+            line.setDirection(way)
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)
         stacked = self.width() > 0 and self._needed() > self.width()
         if stacked != self._stacked:
             self._place(stacked)
+        self._fit_answers()
         self._fit_link()
 
 

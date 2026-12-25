@@ -30,12 +30,11 @@ from __future__ import annotations
 
 import codecs
 import html
-import math
 import os
 import re
 import zipfile
 
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtGui import QColor, QFontDatabase, QImage, QPainter, QPixmap
 from qgis.PyQt.QtWidgets import (
     QDialog,
@@ -50,7 +49,9 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from ..core import background
 from ..core.numbers import as_float
+from ..core.qt_compat import qt_deleted
 from .card_base import local_decimal
 from .external_links import open_local_path
 from .file_kinds import IMAGE_EXTS, file_type
@@ -117,6 +118,7 @@ _ZIP_PARTS_MAX = 400
 PDF_MAX_PAGES = 300
 _PDF_MAX_PIXELS = 16_000_000
 _PDF_CACHED_PAGES = 16
+_PDF_CACHED_PIXELS = 24_000_000
 _FILL_W = 0.72
 _FILL_H = 0.88
 _PANEL_MAX_W = 760
@@ -165,7 +167,7 @@ def _read_text(path: str) -> tuple[str, bool] | None:
     data = data[:PREVIEW_TEXT_BYTES]
     if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
 
-        return codecs.getincrementaldecoder("utf-16")().decode(data, final=not cut), cut
+        return codecs.getincrementaldecoder("utf-16")(errors="replace").decode(data, final=not cut), cut
     if b"\x00" in data[:8192]:
         return None
 
@@ -262,93 +264,37 @@ def size_words(size_bytes) -> str:
     return ""
 
 
-class _Pdf:
-
-
-    def __init__(self, path: str):
-        from osgeo import gdal
-
-        self._gdal = gdal
-        self.path = path
-        gdal.PushErrorHandler("CPLQuietErrorHandler")
-        try:
-            first = gdal.OpenEx(path, gdal.OF_RASTER | gdal.OF_READONLY,
-                                allowed_drivers=["PDF"], open_options=["DPI=72"])
-        finally:
-            gdal.PopErrorHandler()
-        if first is None:
-            raise ValueError("not a PDF GDAL can draw")
-        try:
-            subs = first.GetSubDatasets() or []
-            self.pages = max(1, len(subs))
-
-
-            self.aspect = first.RasterXSize / max(1, first.RasterYSize)
-        finally:
-            first = None
-
-    def render(self, index: int, width_px: int) -> QImage | None:
-        gdal = self._gdal
-        name = f"PDF:{index + 1}:{self.path}" if self.pages > 1 else self.path
-        probe = None
-        page = None
-        gdal.PushErrorHandler("CPLQuietErrorHandler")
-        try:
-            probe = gdal.OpenEx(name, gdal.OF_RASTER | gdal.OF_READONLY,
-                                allowed_drivers=["PDF"], open_options=["DPI=72"])
-            if probe is None:
-                return None
-            pw, ph = max(1, probe.RasterXSize), max(1, probe.RasterYSize)
-            probe = None
-            dpi = max(24, min(300, int(72 * width_px / pw)))
-            max_dpi = int(72 * math.sqrt(_PDF_MAX_PIXELS / float(pw * ph)))
-            dpi = max(12, min(dpi, max(12, max_dpi)))
-            page = gdal.OpenEx(name, gdal.OF_RASTER | gdal.OF_READONLY,
-                               allowed_drivers=["PDF"], open_options=[f"DPI={dpi}"])
-            if page is None or page.RasterCount < 3:
-                return None
-            w, h = page.RasterXSize, page.RasterYSize
-            if w <= 0 or h <= 0 or w * h > _PDF_MAX_PIXELS * 2:
-                return None
-            data = page.ReadRaster(0, 0, w, h, band_list=[1, 2, 3], buf_pixel_space=3,
-                                   buf_line_space=3 * w, buf_band_space=1)
-        except (RuntimeError, ValueError, TypeError):
-            return None
-        finally:
-            probe = None
-            page = None
-            gdal.PopErrorHandler()
-        if not data:
-            return None
-        image = QImage(data, w, h, 3 * w, QImage.Format.Format_RGB888)
-        return image.copy()
-
-
-def _open_pdf(path: str) -> _Pdf | None:
-    try:
-        return _Pdf(path)
-    except (ImportError, ValueError, RuntimeError, TypeError, AttributeError):
-        return None
-
-
 class _Page(QWidget):
 
 
-    def __init__(self, pdf: _Pdf, index: int, parent=None, on_cached=None):
+    def __init__(self, preview, index: int, aspect: float, parent):
         super().__init__(parent)
-        self._pdf = pdf
-        self._index = index
-        self._on_cached = on_cached
+        self._preview = preview
+        self.index = index
+        self._aspect = aspect
         self._pixmap: QPixmap | None = None
         self._drawn_at = 0
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def pixels(self) -> int:
+        return self._pixmap.width() * self._pixmap.height() if self._pixmap is not None else 0
 
     def clear_cache(self) -> None:
         self._pixmap = None
         self._drawn_at = 0
 
     def fit(self, width: int) -> None:
-        self.setFixedSize(width, int(round(width / max(0.05, self._pdf.aspect))))
+        self.setFixedSize(width, max(1, round(width / max(0.05, self._aspect))))
+
+    def requested_width(self) -> int:
+        return max(1, int(self.width() * widget_pixel_ratio(self)))
+
+    def accept_image(self, image: QImage | None, width: int) -> None:
+        self._drawn_at = width
+        if image is not None:
+            self._pixmap = QPixmap.fromImage(image)
+            self._preview._note_cached_page(self)
+        self.update()
 
     def paintEvent(self, event):  # noqa: N802
         painter = QPainter(self)
@@ -356,23 +302,17 @@ class _Page(QWidget):
             return
         try:
             painter.fillRect(self.rect(), QColor(255, 255, 255))
-            ratio = widget_pixel_ratio(self)
-            want = int(self.width() * ratio)
-            if self._pixmap is None or abs(self._drawn_at - want) > 8:
-                self._drawn_at = want
-                image = self._pdf.render(self._index, want)
-                if image is not None:
-                    image = image.scaled(max(1, want), max(1, int(self.height() * ratio)),
-                                         Qt.AspectRatioMode.KeepAspectRatio,
-                                         Qt.TransformationMode.SmoothTransformation)
-                    self._pixmap = QPixmap.fromImage(image)
-                    self._pixmap.setDevicePixelRatio(ratio)
-                    if self._on_cached is not None:
-                        self._on_cached(self)
-            elif self._on_cached is not None:
-                self._on_cached(self)
+            if not self._drawn_at or abs(self._drawn_at - self.requested_width()) > 8:
+                self._preview.request_page(self.index)
             if self._pixmap is not None:
-                painter.drawPixmap(0, 0, self._pixmap)
+                self._preview._note_cached_page(self)
+                target = self._pixmap.size().scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
+                painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                painter.drawPixmap(0, 0, target.width(), target.height(), self._pixmap)
+            elif self._drawn_at:
+                painter.setPen(QColor(80, 80, 80))
+                painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
+                                 self._preview.tr("No preview for this kind of file."))
         finally:
             painter.end()
 
@@ -429,6 +369,14 @@ class FilePreview(QDialog):
         self._window = window
         self._pages: list[_Page] = []
         self._cached_pages: list[_Page] = []
+        self._pending: dict[int, None] = {}
+        self._drawing: int | None = None
+        self._closed = False
+        self._pdf_task = None
+        self._render_timer = QTimer(self)
+        self._render_timer.setSingleShot(True)
+        self._render_timer.timeout.connect(self._draw_next)
+        self.finished.connect(self._stop_preview)
         self.path = item_path(item)
         self.name = str(item.get("name") or os.path.basename(self.path))
         self.family = family_of(self.name)
@@ -529,12 +477,12 @@ class FilePreview(QDialog):
         if not can_open({"path": self.path}):
             return self._note(self.tr("This file is no longer at {path}.").format(path=self.path))
         if self.family == "pdf":
-            pdf = _open_pdf(self.path)
-            if pdf is not None:
-                return self._pdf_pages(pdf)
+            self._loading = self._note("…")
+            self.request_page(0)
+            return self._loading
         if _suffix(self.name) in ("docx", "pptx"):
             read = _office_text(self.path)
-        elif _suffix(self.name) in ("pdf", "xlsx", "xls", "ods", "zip", "gz", "7z"):
+        elif _suffix(self.name) in ("xlsx", "xls", "ods", "zip", "gz", "7z"):
             read = None
         else:
             read = _read_text(self.path)
@@ -542,10 +490,83 @@ class FilePreview(QDialog):
             return self._text(*read)
         return self._note(self.tr("No preview for this kind of file."))
 
-    def _pdf_pages(self, pdf: _Pdf) -> QWidget:
+    def request_page(self, index: int) -> None:
+        if self._closed or index == self._drawing:
+            return
+        self._pending[index] = None
+        if self._drawing is None and not self._render_timer.isActive():
+            self._render_timer.start(0)
+
+    def _stop_preview(self) -> None:
+        self._closed = True
+        self._render_timer.stop()
+        self._pending.clear()
+        task, self._pdf_task = self._pdf_task, None
+        if not qt_deleted(task):
+            background.cancel(task)
+        for page in self._cached_pages:
+            page.clear_cache()
+        self._cached_pages.clear()
+
+    def _draw_next(self) -> None:
+        if self._closed or self._drawing is not None:
+            return
+        while self._pending:
+            index, _ = self._pending.popitem()
+            if not self._pages:
+                width = int(max(120, self._panel.width() - 64) * widget_pixel_ratio(self))
+                break
+            page = self._pages[index]
+            if not page.visibleRegion().isEmpty():
+                width = page.requested_width()
+                break
+        else:
+            return
+        from ..tools.pdf_render import draw_pdf_page
+
+        self._drawing = index
+        path = self.path
+
+        def work():
+
+
+            return draw_pdf_page(path, width, page=index + 1, preview_pixels=_PDF_MAX_PIXELS)
+
+        def done(result, error):
+            if qt_deleted(self) or self._closed:
+                return
+            task = self._pdf_task
+            self._pdf_task = self._drawing = None
+            if not qt_deleted(task) and task.isCanceled():
+                self._stop_preview()
+                return
+            image, pages, _ = result or (None, 0, "")
+            if not self._pages:
+                self._loading.hide()
+                self._loading.deleteLater()
+                if image is None:
+                    body = self._note(self.tr("No preview for this kind of file."))
+                else:
+                    body = self._pdf_pages(pages, image.width() / max(1, image.height()))
+                self._panel.layout().addWidget(body, 1)
+                self._layout_panel()
+            if self._pages:
+                page = self._pages[index]
+                if abs(width - page.requested_width()) <= 8:
+                    page.accept_image(image, width)
+                else:
+                    page.update()
+            if self._pending:
+                self._render_timer.start(0)
+
+        self._pdf_task = background.run_off_thread("PDF preview", work, done)
+        if self._pdf_task is None:
+            done(None, "")
+
+    def _pdf_pages(self, pages: int, aspect: float) -> QWidget:
         self.shows = "pages"
-        count = min(pdf.pages, PDF_MAX_PAGES)
-        self._meta.setText(self._meta_words(pdf.pages))
+        count = min(pages, PDF_MAX_PAGES)
+        self._meta.setText(self._meta_words(pages))
         scroll = QScrollArea(self._panel)
         scroll.setObjectName("filePreviewPages")
         scroll.setStyleSheet(_SCROLL_AREA_QSS)
@@ -557,12 +578,12 @@ class FilePreview(QDialog):
         col.setContentsMargins(DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING, DIALOG_PADDING)
         col.setSpacing(_PAGE_GAP)
         for index in range(count):
-            page = _Page(pdf, index, inner, on_cached=self._note_cached_page)
+            page = _Page(self, index, aspect, inner)
             self._pages.append(page)
             col.addWidget(page, 0, Qt.AlignmentFlag.AlignHCenter)
-        if pdf.pages > count:
+        if pages > count:
             more = QLabel(self.tr("First {shown} of {total} pages. Open the file for the rest.")
-                          .format(shown=count, total=pdf.pages), inner)
+                          .format(shown=count, total=pages), inner)
             more.setObjectName("filePreviewNote")
             more.setAlignment(Qt.AlignmentFlag.AlignHCenter)
             col.addWidget(more)
@@ -575,7 +596,8 @@ class FilePreview(QDialog):
         if page in self._cached_pages:
             self._cached_pages.remove(page)
         self._cached_pages.append(page)
-        while len(self._cached_pages) > _PDF_CACHED_PAGES:
+        while (len(self._cached_pages) > _PDF_CACHED_PAGES
+               or sum(item.pixels() for item in self._cached_pages) > _PDF_CACHED_PIXELS):
             evicted = self._cached_pages.pop(0)
             evicted.clear_cache()
 

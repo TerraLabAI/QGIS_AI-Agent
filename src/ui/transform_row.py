@@ -25,7 +25,19 @@ from ..core.logger import log_warning
 from ..core.qt_compat import qgis_iface, qt_deleted
 from .cards_click import _ClickRow
 from .icons import pixmap_for
-from .style import CARD_PADDING, INK_2, INK_3, SPACE_CARD, SPACE_TIGHT, qcolor
+from .style import (
+    CARD_PADDING,
+    FONT_MICRO,
+    INK_2,
+    INK_3,
+    ORANGE,
+    RADIUS_CHIP,
+    SPACE_CARD,
+    SPACE_TIGHT,
+    TAGS,
+    WEIGHT_MEDIUM,
+    qcolor,
+)
 from .widgets import ChatLabel, ElidedLabel
 
 GLYPH_PX = 13
@@ -52,6 +64,28 @@ def _metres(value) -> str:
     if not isinstance(value, (int, float)):
         return ""
     return f"{value:g}".replace(".", QLocale().decimalPoint()) + " m"
+
+
+def _entry_missing_grid(entry: dict) -> bool:
+    if bool(entry.get("missing_grid")) or bool(entry.get("missing_grids")):
+        return True
+    best = entry.get("best_accuracy_m")
+    accuracy = entry.get("accuracy_m")
+    if isinstance(best, (int, float)):
+        return not isinstance(accuracy, (int, float)) or best < accuracy
+    return False
+
+
+def _entry_is_ballpark(entry: dict) -> bool:
+    if bool(entry.get("is_ballpark")):
+        return True
+    if not isinstance(entry.get("accuracy_m"), (int, float)):
+        return True
+    return "ballpark" in str(entry.get("operation") or "").lower()
+
+
+def _entry_has_warning(entry: dict) -> bool:
+    return _entry_missing_grid(entry) or _entry_is_ballpark(entry)
 
 
 def _clean_crs_change(project_crs) -> dict:
@@ -84,6 +118,7 @@ class TransformationRow(QFrame):
         super().__init__(parent)
         self.entries = [x for x in (transformations or ()) if isinstance(x, dict) and x.get("operation")]
         self.project_crs = _clean_crs_change(project_crs)
+        self.has_warning = any(_entry_has_warning(entry) for entry in self.entries)
         self.setObjectName("transformRow")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
@@ -99,7 +134,9 @@ class TransformationRow(QFrame):
         line.setContentsMargins(0, 0, 0, 0)
         line.setSpacing(SPACE_CARD)
         globe = QLabel(self._head)
-        globe.setPixmap(pixmap_for(globe, "globe", GLYPH_PX, qcolor(INK_2)))
+        icon_name = "warning" if self.has_warning else "globe"
+        icon_color = qcolor(ORANGE) if self.has_warning else qcolor(INK_2)
+        globe.setPixmap(pixmap_for(globe, icon_name, GLYPH_PX, icon_color))
         globe.setFixedSize(GLYPH_PX, GLYPH_PX)
         line.addWidget(globe)
         if self.project_crs:
@@ -114,6 +151,21 @@ class TransformationRow(QFrame):
         summary = ElidedLabel(self._summary(), self._head, Qt.TextElideMode.ElideRight)
         summary.setObjectName("transformHint")
         line.addWidget(summary, 1)
+        self._warning_badge = None
+        badge_text = self.warning_badge_text()
+        if badge_text:
+            from .font_scale import scale_qss_font_px
+
+            badge_bg, badge_fg = TAGS["alert"]
+            self._warning_badge = QLabel(badge_text, self._head)
+            self._warning_badge.setObjectName("transformWarningBadge")
+            self._warning_badge.setStyleSheet(scale_qss_font_px(
+                f"QLabel#transformWarningBadge {{ background: {badge_bg}; color: {badge_fg};"
+                f" border: none; border-radius: {RADIUS_CHIP}px; padding: 1px 6px;"
+                f" font-size: {FONT_MICRO}px; font-weight: {WEIGHT_MEDIUM}; }}"
+            ))
+            self._warning_badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+            line.addWidget(self._warning_badge, 0, Qt.AlignmentFlag.AlignVCenter)
         self._chevron = QLabel(self._head)
         self._chevron.setFixedSize(CHEVRON_PX, CHEVRON_PX)
         line.addWidget(self._chevron)
@@ -153,6 +205,14 @@ class TransformationRow(QFrame):
     def is_empty(self) -> bool:
         return not self.entries and not self.project_crs
 
+    def warning_badge_text(self) -> str:
+
+        if not self.has_warning:
+            return ""
+        if any(_entry_missing_grid(entry) for entry in self.entries):
+            return self.tr("Missing grid")
+        return self.tr("Approximate shift")
+
     def _summary(self) -> str:
         if self.project_crs:
             pair = f"{self.project_crs['before']} → {self.project_crs['after']}"
@@ -163,7 +223,11 @@ class TransformationRow(QFrame):
         first = self.entries[0]
         pair = f"{first.get('from', '')} → {_code(str(first.get('to', '')))}"
         accuracy = _metres(first.get("accuracy_m"))
-        return f"{pair} · {accuracy}" if accuracy and len(self.entries) == 1 else pair
+        if accuracy and len(self.entries) == 1:
+            return f"{pair} · {accuracy}"
+        if not accuracy and len(self.entries) == 1 and _entry_is_ballpark(first):
+            return f"{pair} · {self.tr('approximate')}"
+        return pair
 
     def _crs_sentence(self) -> str:
         before = self.project_crs["before"]
@@ -177,18 +241,36 @@ class TransformationRow(QFrame):
     def _sentence(self, entry: dict) -> str:
         operation = _datum_steps(str(entry.get("operation") or ""))
         accuracy = entry.get("accuracy_m")
-        if isinstance(accuracy, (int, float)):
+        is_ballpark = _entry_is_ballpark(entry)
+        missing_grid = _entry_missing_grid(entry)
+        grids = [str(g).strip() for g in (entry.get("missing_grids") or ()) if str(g).strip()]
+        if isinstance(accuracy, (int, float)) and not is_ballpark:
             said = self.tr("{layer} goes from {source} to {target} through {operation}, accurate to about "
                            "{accuracy}.")
         else:
-            said = self.tr("{layer} goes from {source} to {target} through {operation}, of unknown accuracy.")
+            said = self.tr("{layer} goes from {source} to {target} through {operation}, using an approximate "
+                           "shift of unknown accuracy (positions may be off by 1 to 2 m or more).")
         said = said.format(layer=entry.get("layer", ""), source=entry.get("from", ""), target=entry.get("to", ""),
                            operation=operation, accuracy=_metres(accuracy))
         others = int(entry.get("candidates") or 1) - 1
         best = entry.get("best_accuracy_m")
-        if isinstance(best, (int, float)) and isinstance(accuracy, (int, float)) and best < accuracy:
-            said += " " + self.tr("A more accurate one ({accuracy}) needs a grid file QGIS lacks.").format(
-                accuracy=_metres(best))
+        if missing_grid:
+            better_known = isinstance(best, (int, float)) and (
+                is_ballpark or not isinstance(accuracy, (int, float)) or best < accuracy
+            )
+            if better_known and grids:
+                said += " " + self.tr(
+                    "A more accurate one ({accuracy}) needs a grid file QGIS lacks ({grids})."
+                ).format(accuracy=_metres(best), grids=", ".join(grids))
+            elif better_known:
+                said += " " + self.tr("A more accurate one ({accuracy}) needs a grid file QGIS lacks.").format(
+                    accuracy=_metres(best))
+            elif grids:
+                said += " " + self.tr(
+                    "An accurate shift needs a grid file QGIS lacks ({grids})."
+                ).format(grids=", ".join(grids))
+            else:
+                said += " " + self.tr("An accurate shift needs a grid file QGIS lacks.")
         elif others == 1:
             said += " " + self.tr("The other option is no more accurate.")
         elif others > 1:

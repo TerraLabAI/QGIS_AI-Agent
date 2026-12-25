@@ -412,8 +412,7 @@ def _trigger_plugin_action(args: dict) -> dict:
 
         return tool_error(
             f"'{action_path}' is an action of {name}, another author's plugin: AI Agent does not open another "
-            "plugin's windows. A plugin on AI Agent's list is reached through its Processing algorithms "
-            "(get_algorithm_help, then run_processing).", "PERMISSION_DENIED", hint="plugin_window_refused",
+            "plugin's windows.", "PERMISSION_DENIED", hint="plugin_window_refused",
             plugin=name)
     target_action, error = _resolve_menu_action(menu, action_path)
     if error:
@@ -509,8 +508,7 @@ def _menu_bar_action(menu_bar, action_path: str):
     if _plugin_entry(action):
         return None, tool_error(
             f"'{action_path}' is an entry another plugin added: AI Agent does not open another plugin's "
-            "windows. A plugin's work is reached through its Processing algorithms (get_algorithm_help, then "
-            "run_processing), when it registers any.", "PERMISSION_DENIED")
+            "windows.", "PERMISSION_DENIED", hint="plugin_window_refused")
     return action, None
 
 

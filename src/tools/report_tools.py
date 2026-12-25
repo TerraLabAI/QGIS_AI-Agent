@@ -40,8 +40,10 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 
 from ..core import limits
+from ..core.designer_guard import close_designers
 from ..core.qt_compat import enum_member
 from ..core.tool_registry import Tool, ToolRegistry, main_budget, tool_error
+from . import layout_scenes
 from ._layers import layer_not_found, resolve_layer
 from .export_rules import _export_failure, _fit_dpi, _output_folder
 from .layer_lookup import _field_not_found_error
@@ -301,6 +303,7 @@ def _create_report(args: dict) -> dict:
         described.append(level)
 
     if existing is not None:
+        close_designers(existing.name())
         manager.removeLayout(existing)
     if not manager.addLayout(report):
         return tool_error(f"QGIS did not add the report '{name}' to the project.", "EXECUTION_FAILED",
@@ -467,6 +470,10 @@ def export_report(report, args: dict, fmt: str, output_path: str, dpi: int) -> d
     for _label, layout in parts:
         missing += [credit for credit in _layout_credits(layout) if credit not in missing]
 
+    pages = [layout for _label, layout in parts]
+    ended_by = layout_scenes.load(pages, dpi)
+    if ended_by:
+        return layout_scenes.refusal(ended_by, pages)
     plan = _plan(report, fmt, dpi, base, ext, budget, started)
     if plan["pages"] == 0:
         return tool_error(f"The report '{name}' has no page: its coverage layers have no feature.",

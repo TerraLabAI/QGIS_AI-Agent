@@ -34,7 +34,8 @@ from .attach_card import TILE_GLYPH, AttachCard
 from .font_scale import widget_pixel_ratio
 from .layer_icons import follows_layers, layer_icon, layer_name, resolve_layer
 from .library.common import accent_of
-from .library.pictures import _MarkWatcher, cached_on_disk, source_pixmap, usable
+from .library.pictures import _MarkWatcher, cached_on_disk, mark_urls, source_pixmap, usable
+from .mention_search import SKILL_GLYPH
 from .source_marks import connector_row
 
 _KIND_GLYPHS = {
@@ -46,6 +47,7 @@ _KIND_GLYPHS = {
     "file": "file",
     "source": "globe",
     "tool": "lu.sparkles",
+    "skill": SKILL_GLYPH,
     "plugin": "lu.puzzle",
 }
 
@@ -96,6 +98,8 @@ class LayerCard(AttachCard):
             self._set_source_mark(value)
         elif kind == "tool":
             self._set_tool_mark(value, str(chip.get("glyph") or ""), str(chip.get("tone") or ""))
+        elif kind == "skill":
+            self._set_tool_mark(value, SKILL_GLYPH, "success")
         elif kind == "plugin" and value:
             self._set_plugin_mark(value)
         self.chip = chip
@@ -119,15 +123,12 @@ class LayerCard(AttachCard):
 
     def _set_source_mark(self, connector_id: str) -> None:
 
-
-
         row = connector_row(connector_id)
         if not row:
             return
         accent = accent_of(row.get("category"))
         self._tile.setPixmap(source_pixmap(row, accent, TILE_GLYPH, widget_pixel_ratio(self)))
-        url = str(row.get("logo_url") or "")
-        if usable(url) and not cached_on_disk(url):
+        if any(usable(url) and not cached_on_disk(url) for url in mark_urls(row)):
             _MarkWatcher(self._tile, row, accent, TILE_GLYPH)
 
     def _set_tool_mark(self, tool_id: str, glyph: str = "", tone: str = "") -> None:
@@ -207,6 +208,7 @@ class LayerCard(AttachCard):
             "file": self.tr("File"),
             "source": self.tr("Data source"),
             "tool": self.tr("AI Agent tool"),
+            "skill": self.tr("Skill"),
             "plugin": self.tr("QGIS plugin"),
         }.get(self.kind, self.kind)
 

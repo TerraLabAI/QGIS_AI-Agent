@@ -54,7 +54,7 @@ from __future__ import annotations
 
 import contextlib
 import os
-import uuid
+import tempfile
 
 from qgis.core import (
     Qgis,
@@ -69,9 +69,11 @@ from qgis.core import (
 from qgis.PyQt.QtCore import QT_TRANSLATE_NOOP
 from qgis.utils import iface
 
-from ..core import output_paths, security, view3d_windows
+from ..core import background, output_paths, security, view3d_windows
 from ..core.layer_order import source_gone
+from ..core.logger import log_warning
 from ..core.net import current_cancel_check
+from ..core.qt_compat import qt_deleted
 from ..core.tool_registry import Tool, ToolRegistry, tool_error
 from . import style_3d
 from ._compat import enum_value
@@ -127,7 +129,7 @@ def register_map_3d_tools(registry: ToolRegistry):
             "x-terrain-project-crs": True,
         },
         handler=_configure_3d_map_view,
-        prepare=_prepare_point_cloud_octrees,
+        prepare=_prepare_3d,
     ))
 
 
@@ -208,6 +210,21 @@ def _configure_3d_map_view(args: dict) -> dict:
 
             return tool_error("The project extent is empty, so QGIS opens no 3D map view.", "EXECUTION_FAILED",
                               hint="map3d_extent_empty")
+    else:
+        index = int(args["view_index"])
+        if not 0 <= index < len(views):
+            return tool_error(f"There is no 3D view {index}: {len(views)} open, numbered from 0.", "INVALID_ARGS",
+                              hint="map3d_view_index_out_of_range", view_index=index, open_views=len(views))
+
+    reprojected = None
+    if dem is not None:
+
+        try:
+            surface, reprojected = _terrain_in_project_crs(dem)
+        except (OSError, RuntimeError):
+            return tool_error("Could not prepare the DEM in the project CRS. Use a valid raster already in that CRS.")
+
+    if created:
         title = str(args.get("title") or "AI Agent 3D Map")
         try:
             canvas = create(title)
@@ -229,10 +246,6 @@ def _configure_3d_map_view(args: dict) -> dict:
 
         window = view3d_windows.touched(canvas, True)
     else:
-        index = int(args["view_index"])
-        if index >= len(views):
-            return tool_error(f"There is no 3D view {index}: {len(views)} open, numbered from 0.", "INVALID_ARGS",
-                              hint="map3d_view_index_out_of_range", view_index=index, open_views=len(views))
         canvas = views[index]
         window = view3d_windows.touched(canvas, False)
 
@@ -251,10 +264,8 @@ def _configure_3d_map_view(args: dict) -> dict:
     terrain_word = None
     current = _terrain_of(settings)
     wanted = (vertical_scale, tile_resolution, ground_error, screen_error)
-    reprojected = None
     if dem is not None:
         terrain = terrain_type()
-        surface, reprojected = _terrain_in_project_crs(dem)
         terrain.setLayer(surface)
         terrain_word = f"DEM {dem.name()}"
     elif created and _project_terrain_is_flat():
@@ -369,6 +380,126 @@ def _annotations_3d() -> bool:
 _OPENGL_WORKER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "workers",
                               "opengl_probe_worker.py")
 _OPENGL_CHILD_S = 20.0
+_PROBES: dict[str, tuple[tuple[str, ...], dict | None]] = {}
+
+
+def _opengl_args(wanted) -> tuple[str, ...]:
+    numbers = [wanted.majorVersion(), wanted.minorVersion(), wanted.profile(), wanted.renderableType(),
+               wanted.depthBufferSize(), wanted.stencilBufferSize(), wanted.samples()]
+    return tuple(str(int(getattr(value, "value", value))) for value in numbers)
+
+
+def _probe_failed(settings) -> bool:
+    from ..core.settings import GROUP
+
+    return settings.value(f"{GROUP}/openglProbeDiedOn", "", type=str) == Qgis.version()
+
+
+def _prepare_3d(args: dict):
+
+    from ..core.host_platform import IS_WINDOWS
+
+    walk = _both(_prepare_terrain(args), _prepare_point_cloud_octrees(args))
+    if not IS_WINDOWS or ("view_index" in args and open_3d_views()):
+        return walk
+    from qgis.core import QgsSettings
+    from qgis.PyQt.QtGui import QSurfaceFormat
+
+    if _probe_failed(QgsSettings()):
+        return None
+    argv = _opengl_args(QSurfaceFormat.defaultFormat())
+    caller = background.current_call()
+    if not caller:
+        return walk
+
+    def work():
+        answer = _opengl_in_child(argv)
+        walked = None
+        if (walk and answer and answer.get("created")
+                and (answer.get("major", 0), answer.get("minor", 0)) >= (3, 3)):
+            try:
+                walked = walk()
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"3D point cloud preparation failed: {exc}")
+
+        def finish():
+            _PROBES[caller] = (argv, answer)
+            return walked() if walked else None
+
+        def release():
+            _PROBES.pop(caller, None)
+            if walked is not None:
+                getattr(walked, "release", lambda: None)()
+
+        finish.release = release
+        return finish
+
+    return work
+
+
+def _both(first, second):
+
+    if first is None or second is None:
+        return first or second
+
+    def work():
+        finishes = []
+        for each in (first, second):
+            try:
+                finishes.append(each())
+            except Exception as exc:  # noqa: BLE001
+                log_warning(f"3D view preparation failed: {exc}")
+
+        def finish():
+            notes: dict = {}
+            for each in finishes:
+                notes.update((each() if each is not None else None) or {})
+            return notes
+
+        def release():
+            for each in finishes:
+                getattr(each, "release", lambda: None)()
+
+        finish.release = release
+        return finish
+
+    return work
+
+
+
+_TERRAINS: dict[str, tuple] = {}
+
+
+def _prepare_terrain(args: dict):
+
+
+    dem = resolve_layer(str(args["dem_layer"])) if args.get("dem_layer") else None
+    caller = background.current_call()
+    if not caller or not isinstance(dem, QgsRasterLayer) or _public_3d_api() is None:
+        return None
+    try:
+        plan = _terrain_plan(dem)
+    except RuntimeError:
+        return None
+    if isinstance(plan, tuple):
+        return None
+    key = (dem.id(), QgsProject.instance().crs())
+
+    def work():
+        _write_terrain(plan)
+
+        def finish():
+            _TERRAINS[caller] = (*key, plan)
+
+        def release():
+            _TERRAINS.pop(caller, None)
+            if not plan.get("used"):
+                _drop_terrain(plan)
+
+        finish.release = release
+        return finish
+
+    return work
 
 
 def _opengl_refusal() -> str | None:
@@ -390,20 +521,28 @@ def _opengl_refusal() -> str | None:
 
     died_key = f"{GROUP}/openglProbeDiedOn"
     settings = QgsSettings()
-    if settings.value(died_key, "", type=str) == Qgis.version():
+    if _probe_failed(settings):
         return ("Checking OpenGL closed QGIS or its check process on this machine before, so no 3D view is "
                 "opened: one would close QGIS the same way. Another QGIS version is checked again.")
     wanted = QSurfaceFormat.defaultFormat()
-    answer = _opengl_in_child(wanted) if IS_WINDOWS else None
-    if answer is None:
+    if IS_WINDOWS:
+        prepared = _PROBES.pop(background.current_call(), None)
+        if not prepared:
+            return ("Retry with configure_3d_map_view as a separate tool call outside execute_code. "
+                    "Opening a Windows view needs its own background OpenGL check.")
+        if prepared[0] != _opengl_args(wanted) or prepared[1] is None:
+            return ("The separate Windows OpenGL check could not finish safely. Retry opening the view. "
+                    "No graphics driver check was run inside QGIS.")
+        answer = prepared[1]
+        if answer.get("died"):
+            settings.setValue(died_key, Qgis.version())
+            return (f"Creating an OpenGL context closed a separate check process ({answer['died']}), so no 3D view "
+                    "is opened: one would close QGIS the same way. Another QGIS version is checked again.")
+    else:
         settings.setValue(died_key, Qgis.version())
         settings.sync()
         answer = _opengl_here(wanted)
         settings.remove(died_key)
-    elif answer.get("died"):
-        settings.setValue(died_key, Qgis.version())
-        return (f"Creating an OpenGL context closed a separate check process ({answer['died']}), so no 3D view "
-                "is opened: one would close QGIS the same way. Another QGIS version is checked again.")
     if not answer.get("created"):
         return "This machine gives QGIS no OpenGL context, and a 3D view draws through one."
     version = (answer.get("major", 0), answer.get("minor", 0))
@@ -423,7 +562,7 @@ def _opengl_here(wanted) -> dict:
     return {"created": created, "major": found.majorVersion(), "minor": found.minorVersion()}
 
 
-def _opengl_in_child(wanted) -> dict | None:
+def _opengl_in_child(argv: tuple[str, ...]) -> dict | None:
 
 
     import json
@@ -437,9 +576,6 @@ def _opengl_in_child(wanted) -> dict | None:
     python = python_for_child()
     if not python or not os.path.isfile(_OPENGL_WORKER):
         return None
-    numbers = [wanted.majorVersion(), wanted.minorVersion(), wanted.profile(), wanted.renderableType(),
-               wanted.depthBufferSize(), wanted.stencilBufferSize(), wanted.samples()]
-    argv = [str(int(getattr(value, "value", value))) for value in numbers]
     work = create_managed_temp_dir("opengl-")
     log_path = os.path.join(work, "probe.log")
     try:
@@ -492,42 +628,96 @@ def _terrain_in_project_crs(dem):
 
 
 
+    plan = _terrain_plan(dem)
+    if isinstance(plan, tuple):
+        return plan
     target = QgsProject.instance().crs()
-    if not target.isValid() or dem.crs() == target:
+    ready = _TERRAINS.pop(background.current_call(), None)
+    if ready is not None and ready[:2] == (dem.id(), target):
+        plan = ready[2]
+    else:
+        if ready is not None:
+            _drop_terrain(ready[2])
+        _write_terrain(plan)
+    plan["used"], path = True, plan["path"]
+    layer = QgsRasterLayer(path, f"{dem.name()} (3D terrain, {target.authid() or 'project CRS'})", "gdal")
+    if not layer.isValid() or layer.crs() != target:
+        layer = None
+        _drop_terrain(plan)
+        raise RuntimeError("The warped VRT did not open in the project CRS")
+    layer.setCustomProperty("terralab/terrain_of", dem.id())
+    QgsProject.instance().addMapLayer(layer, False)
+    return layer, {"from": dem.crs().authid() or dem.crs().description(), "to": target.authid(), "file": path}
+
+
+def _terrain_plan(dem):
+
+
+    target = QgsProject.instance().crs()
+    if not target.isValid() or not dem.isValid() or not dem.crs().isValid() or dem.dataProvider() is None:
+        raise RuntimeError("Missing DEM data or CRS")
+    if dem.crs() == target:
         return dem, None
     for layer in QgsProject.instance().mapLayers().values():
         if (layer.customProperty("terralab/terrain_of") == dem.id() and layer.isValid()
                 and isinstance(layer, QgsRasterLayer) and layer.crs() == target):
             return layer, {"from": dem.crs().authid() or dem.crs().description(), "to": target.authid(),
                            "file": layer.source(), "reused": True}
-    from osgeo import gdal
+
 
     folder = output_paths.default_folder()
-    os.makedirs(folder, exist_ok=True)
-    tag = (target.authid() or "project CRS").replace(":", "-")
-    path = os.path.join(folder, output_paths.safe_file_name(f"{dem.name()} 3D terrain {tag}", "terrain") + ".vrt")
-    if not security.fits_path(path):
-
+    if not security.fits_path(os.path.join(folder, "terrain-xxxxxxxx", "dem.base.vrt.aux.xml")):
         folder = output_paths.exports_folder()
-        os.makedirs(folder, exist_ok=True)
-        path = os.path.join(folder, f"terrain-{uuid.uuid4().hex[:8]}.vrt")
-    source = dem.dataProvider().dataSourceUri() if dem.dataProvider() is not None else dem.source()
-    wkt = target.toWkt(enum_value((Qgis, "CrsWktVariant.PreferredGdal"),
-                                  (QgsCoordinateReferenceSystem, "WKT_PREFERRED_GDAL")))
-    read = _with_virtual_overviews(gdal, source, path[:-4] + ".base.vrt")
+    return {"folder": folder, "source": dem.dataProvider().dataSourceUri(),
+            "wkt": target.toWkt(enum_value((Qgis, "CrsWktVariant.PreferredGdal"),
+                                           (QgsCoordinateReferenceSystem, "WKT_PREFERRED_GDAL")))}
+
+
+def _write_terrain(plan: dict) -> None:
+
+    from osgeo import gdal
+
+    os.makedirs(plan["folder"], exist_ok=True)
+    directory = tempfile.mkdtemp(prefix="terrain-", dir=plan["folder"])
+    plan["path"] = os.path.join(directory, "dem.vrt")
     try:
-        warped = gdal.Warp(path, read, format="VRT", dstSRS=wkt, resampleAlg="bilinear")
-    except RuntimeError as exc:
-        return dem, {"from": dem.crs().authid(), "to": target.authid(), "failed": str(exc)[:200]}
-    if warped is None:
-        return dem, {"from": dem.crs().authid(), "to": target.authid(), "failed": gdal.GetLastErrorMsg()[:200]}
-    warped = None
-    layer = QgsRasterLayer(path, f"{dem.name()} (3D terrain, {target.authid() or 'project CRS'})", "gdal")
-    if not layer.isValid():
-        return dem, {"from": dem.crs().authid(), "to": target.authid(), "failed": "the warped VRT did not open"}
-    layer.setCustomProperty("terralab/terrain_of", dem.id())
-    QgsProject.instance().addMapLayer(layer, False)
-    return layer, {"from": dem.crs().authid() or dem.crs().description(), "to": target.authid(), "file": path}
+        read = _with_virtual_overviews(gdal, plan["source"], os.path.join(directory, "dem.base.vrt"))
+        warped = gdal.Warp(plan["path"], read, format="VRT", dstSRS=plan["wkt"], resampleAlg="bilinear")
+        if warped is None:
+            raise RuntimeError("DEM reprojection failed")
+        _write_statistics(gdal, plan["source"], read, warped)
+        warped = None
+    except (OSError, RuntimeError):
+        _drop_terrain(plan)
+        raise
+
+
+def _write_statistics(gdal, source: str, read: str, warped) -> None:
+
+
+
+    try:
+        opened = gdal.Open(read)
+        shrink = max(1.0, max(opened.RasterXSize, opened.RasterYSize) / 512)
+        small = gdal.Translate("", opened, format="MEM", bandList=[1], width=max(1, int(opened.RasterXSize / shrink)),
+                               height=max(1, int(opened.RasterYSize / shrink)))
+        found = small.GetRasterBand(1).ComputeStatistics(False)
+        if found and found[1] > found[0]:
+            warped.GetRasterBand(1).SetStatistics(*found)
+        small = opened = None
+    except (RuntimeError, AttributeError) as exc:
+        log_warning(f"Terrain statistics not stored: {exc}")
+
+
+def _drop_terrain(plan: dict) -> None:
+    from ..core.host_platform import remove_quietly
+
+    directory = os.path.dirname(plan["path"])
+    for name in ("dem.vrt", "dem.base.vrt"):
+        remove_quietly(os.path.join(directory, name))
+        remove_quietly(os.path.join(directory, name + ".aux.xml"))
+    with contextlib.suppress(OSError):
+        os.rmdir(directory)
 
 
 def _with_virtual_overviews(gdal, source: str, base: str) -> str:
@@ -889,11 +1079,18 @@ def _rebuild_when_idle(canvas, ground, terrain, show_terrain=None, scene_xml=Non
     settings = canvas.mapSettings()
     scene = canvas.scene() if hasattr(canvas, "scene") else None
     pending = getattr(scene, "totalPendingJobsCount", None)
+    source = terrain.layer() if hasattr(terrain, "layer") else None
+    source_id = source.id() if source is not None else None
 
     def apply() -> None:
         if ground is not None:
             settings.setExtent(ground)
-        if terrain is not None or scene_xml is not None:
+
+
+        available = source_id is None or (
+            QgsProject.instance().mapLayer(source_id) is source and source.isValid()
+        )
+        if available and (terrain is not None or scene_xml is not None):
             if hasattr(settings, "setTerrainSettings"):
                 settings.setTerrainSettings(terrain)
             else:
@@ -913,32 +1110,37 @@ def _rebuild_when_idle(canvas, ground, terrain, show_terrain=None, scene_xml=Non
     if scene is None or not callable(pending) or pending() == 0:
         apply()
         return []
-    from qgis.PyQt.QtCore import QTimer
-
-    from ..core.qt_compat import qt_deleted
-
-
-
-
-
-    done: list = []
-
-    def settle() -> None:
-
-        if done or qt_deleted(scene) or scene.totalPendingJobsCount() != 0:
-            return
-        done.append(True)
-        scene.totalPendingJobsCountChanged.disconnect(check)
-        apply()
-
-    def check(*_args) -> None:
-        if not done and scene.totalPendingJobsCount() == 0:
-            QTimer.singleShot(0, settle)
-
-    canvas.setProperty("terralabWaiting3D", [*(canvas.property("terralabWaiting3D") or []), check])
-    scene.totalPendingJobsCountChanged.connect(check)
+    _IdleRebuild(canvas, scene, settings, apply)
     return [name for name, value in (("ground", ground), ("terrain", terrain), ("show_terrain", show_terrain),
                                      ("scene", scene_xml), ("layers_3d", held or None)) if value is not None]
+
+
+class _IdleRebuild:
+
+
+    def __init__(self, canvas, scene, settings, apply):
+        self.canvas, self.scene, self.settings, self.apply = canvas, scene, settings, apply
+        scene.setProperty("terralabWaiting3D", [*(scene.property("terralabWaiting3D") or []), self])
+        scene.totalPendingJobsCountChanged.connect(self.check)
+
+    def check(self, *_args) -> None:
+        from qgis.PyQt.QtCore import QTimer
+
+        if self.apply is not None and not qt_deleted(self.scene) and self.scene.totalPendingJobsCount() == 0:
+
+            QTimer.singleShot(0, self.settle)
+
+    def settle(self) -> None:
+        scene = self.scene
+        if self.apply is None or qt_deleted(scene) or scene.totalPendingJobsCount() != 0:
+            return
+        apply, self.apply = self.apply, None
+        scene.totalPendingJobsCountChanged.disconnect(self.check)
+        waiting = scene.property("terralabWaiting3D") or []
+        scene.setProperty("terralabWaiting3D", [entry for entry in waiting if entry is not self])
+        if (not qt_deleted(self.canvas) and not qt_deleted(self.settings)
+                and self.canvas.scene() is scene and self.canvas.mapSettings() is self.settings):
+            apply()
 
 
 def _terrain_of(settings):
@@ -954,6 +1156,17 @@ def _xml_context():
     context = QgsReadWriteContext()
     context.setPathResolver(QgsProject.instance().pathResolver())
     return context
+
+
+def _view_xml(settings, context=None):
+
+
+
+
+    from qgis.PyQt.QtXml import QDomDocument
+
+    document = QDomDocument()
+    return document, settings.writeXml(document, context if context is not None else _xml_context())
 
 
 def _exact_place(settings, element) -> None:
@@ -989,9 +1202,8 @@ class _XmlTerrain:
 
     @classmethod
     def of(cls, settings) -> _XmlTerrain:
-        from qgis.PyQt.QtXml import QDomDocument
-
-        node = settings.writeXml(QDomDocument(), _xml_context()).firstChildElement("terrain")
+        _document, element = _view_xml(settings)
+        node = element.firstChildElement("terrain")
         generator = node.firstChildElement("generator")
         kind = generator.attribute("type") or "flat"
         layer = QgsProject.instance().mapLayer(generator.attribute("layer")) if kind == "dem" else None
@@ -1047,10 +1259,8 @@ class _XmlTerrain:
 
     def write(self, settings, edit=None) -> None:
 
-        from qgis.PyQt.QtXml import QDomDocument
-
         context = _xml_context()
-        element = settings.writeXml(QDomDocument(), context)
+        _document, element = _view_xml(settings, context)
         node = element.firstChildElement("terrain")
         for name, attribute in self._VALUES:
             value = getattr(self, attribute)
@@ -1170,10 +1380,8 @@ def _scene_xml(args: dict, camera_distance=None):
 
 def _through_xml(settings, edit) -> None:
 
-    from qgis.PyQt.QtXml import QDomDocument
-
     context = _xml_context()
-    element = settings.writeXml(QDomDocument(), context)
+    _document, element = _view_xml(settings, context)
     edit(settings, element)
     _exact_place(settings, element)
 
@@ -1197,9 +1405,8 @@ def _through_xml(settings, edit) -> None:
 
 def _scene_facts(settings) -> dict:
     from qgis.core import QgsReadWriteContext
-    from qgis.PyQt.QtXml import QDomDocument
 
-    element = settings.writeXml(QDomDocument(), QgsReadWriteContext())
+    _document, element = _view_xml(settings, QgsReadWriteContext())
     suns = [light for light in settings.lightSources() if _directional(light)]
     facts = {"background_color": settings.backgroundColor().name(),
              "shadows": element.firstChildElement("shadow-rendering").attribute("shadow-rendering-enabled") == "1",

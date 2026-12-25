@@ -10,17 +10,30 @@
 
 
 
+
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import QRectF, QSize, Qt
+from qgis.PyQt.QtCore import QRectF, QSize, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QBrush, QPainter
-from qgis.PyQt.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import (
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
-from ..core import openui
-from .font_scale import scale_qss_font_px
+from ..core import openui, skills
+from .font_scale import scale_px_length, scale_qss_font_px
+from .icons import pixmap_for
 from .shared import tr
 from .style import (
+    _BTN_GHOST,
     ACCENT,
+    BTN_SMALL_PX,
     CARD_PADDING,
     FIELD,
     FONT_BASE,
@@ -122,8 +135,19 @@ class BlockPlaceholder(QLabel):
         self.setStyleSheet(scale_qss_font_px(f"font-size: {FONT_BODY}px; color: {INK_3}; background: transparent;"))
 
 
+
+SKILLS_PAGE_LINK = "ai-agent-settings:skills"
+
+
+_SKILL_LINES_SHOWN = 6
+_SKILL_CHARS_SHOWN = 400
+
+
 class BlockView(QFrame):
 
+
+
+    link_activated = pyqtSignal(str)
 
     def __init__(self, block: openui.Block, parent=None):
         super().__init__(parent)
@@ -249,6 +273,53 @@ class BlockView(QFrame):
         if self.block.text:
             inner.addWidget(_label(self.block.text, FONT_BODY, INK_2))
         col.addWidget(box)
+
+    def _build_skill(self, col: QVBoxLayout) -> None:
+
+
+
+        block = self.block
+        box = QFrame(self)
+        box.setObjectName("answerSkill")
+        box.setStyleSheet(f"QFrame#answerSkill {{ background: {INSET}; border: 1px solid {LINE};"
+                          f" border-radius: {RADIUS_CONTROL}px; }}")
+        inner = QVBoxLayout(box)
+        inner.setContentsMargins(CARD_PADDING, SPACE_OUTER, CARD_PADDING, SPACE_OUTER)
+        inner.setSpacing(SPACE_TIGHT)
+        head = QHBoxLayout()
+        head.setContentsMargins(0, 0, 0, 0)
+        head.setSpacing(SPACE_CARD)
+        mark = QLabel(box)
+        mark.setPixmap(pixmap_for(mark, "lu.scroll-text", FONT_BASE + 1, qcolor(INK_2)))
+        mark.setStyleSheet("background: transparent;")
+        head.addWidget(mark, 0, Qt.AlignmentFlag.AlignVCenter)
+        head.addWidget(_label(block.title, FONT_BASE, INK, 600, elide=True), 1)
+        inner.addLayout(head)
+        when = block.items[0]["when"]
+        if when:
+            inner.addWidget(_label(when, FONT_HINT, INK_2))
+        lines = block.text.split("\n")
+        shown = "\n".join(lines[:_SKILL_LINES_SHOWN])
+        if len(shown) > _SKILL_CHARS_SHOWN:
+            shown = shown[:_SKILL_CHARS_SHOWN].rstrip() + "…"
+        elif len(lines) > _SKILL_LINES_SHOWN:
+            shown += "\n…"
+        body = _label(shown, FONT_BODY, INK_2)
+        body.setContentsMargins(0, SPACE_TIGHT, 0, SPACE_CARD)
+        inner.addWidget(body)
+        save = QPushButton(tr("Save as skill"), box)
+        save.setObjectName("answerSkillSave")
+        save.setStyleSheet(_BTN_GHOST)
+        save.setCursor(Qt.CursorShape.PointingHandCursor)
+        save.setFixedHeight(scale_px_length(BTN_SMALL_PX))
+        save.clicked.connect(lambda _checked=False: self._on_save_skill())
+        inner.addWidget(save, 0, Qt.AlignmentFlag.AlignLeft)
+        col.addWidget(box)
+
+    def _on_save_skill(self) -> None:
+        block = self.block
+        if skills.offer_draft(block.title, block.items[0]["when"], block.text):
+            self.link_activated.emit(SKILLS_PAGE_LINK)
 
     def _build_steps(self, col: QVBoxLayout) -> None:
         for number, item in enumerate(self.block.items, 1):

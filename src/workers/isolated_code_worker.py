@@ -282,9 +282,9 @@ def _load_guard(plugin_root: str):
         sys.modules[name] = module
     guard = importlib.import_module("_ai_agent_plugin.src.tools.code_guard_runtime")
     security = importlib.import_module("_ai_agent_plugin.src.core.security")
-    code_split = importlib.import_module("_ai_agent_plugin.src.tools.code_split")
+    analysis = importlib.import_module("_ai_agent_plugin.src.tools.code_analysis")
     helpers = importlib.import_module("_ai_agent_plugin.src.tools.code_namespace")
-    return guard, security, code_split, helpers
+    return guard, security, analysis, helpers
 
 
 def _tripwire():
@@ -435,7 +435,7 @@ def _snippet_line() -> int:
     return line
 
 
-def _install_traps(code_split) -> None:
+def _install_traps(analysis) -> None:
 
 
 
@@ -445,7 +445,7 @@ def _install_traps(code_split) -> None:
 
     import qgis.core as core
 
-    bases = [base for base in (getattr(core, name, None) for name in code_split.TRAP_BASES)
+    bases = [base for base in (getattr(core, name, None) for name in analysis.TRAP_BASES)
              if isinstance(base, type)]
     if not bases:
         return
@@ -462,13 +462,13 @@ def _install_traps(code_split) -> None:
             continue
         class_name = value.__name__
         for name, member in list(vars(value).items()):
-            if name.startswith("_") or name in code_split.TRAP_KEEP:
+            if name.startswith("_") or name in analysis.TRAP_KEEP:
                 continue
 
 
             if not (callable(member) or type(member).__name__ == "methoddescriptor"):
                 continue
-            if not code_split.TRAP_RE.match(name):
+            if not analysis.TRAP_RE.match(name):
                 continue
             assignment_refused = False
             try:
@@ -493,7 +493,7 @@ def _start_qgis() -> None:
 
 def _run(job: dict, status_path: str) -> int:
     plugin_root = str(job["plugin_root"])
-    guard, security, code_split, helpers = _load_guard(plugin_root)
+    guard, security, analysis, helpers = _load_guard(plugin_root)
     security.set_workspace(str(job.get("workspace") or ""))
 
     security.set_read_roots(job.get("read_roots"))
@@ -515,7 +515,7 @@ def _run(job: dict, status_path: str) -> int:
 
         QgsProject.instance().mapLayers()
         QgsProject.instance().mapLayersByName("")
-        _install_traps(code_split)
+        _install_traps(analysis)
 
     stdout_path = str(job["stdout_path"])
     sink = _Sink(stdout_path, int(job.get("max_output_chars") or 200_000))
@@ -542,7 +542,10 @@ def _run(job: dict, status_path: str) -> int:
                                                job.get("layer_names") or [], helpers.layer_lookup,
                                                helpers.loose_name)
         namespace["layers"] = lambda: helpers.ordered_layers(QgsProject.instance())
-    for alias, module in helpers.prelude(code_split.names_mentioned(str(job.get("code") or "")),
+
+        owners = importlib.import_module("_ai_agent_plugin.src.tools.code_owners")
+        namespace[owners.HELPER] = owners.owned_call
+    for alias, module in helpers.prelude(analysis.analyze(str(job.get("code") or "")).names_mentioned,
                                          namespace["__builtins__"]["__import__"]).items():
         namespace[alias] = module
     guard.bind_namespace_views(namespace)
@@ -581,20 +584,9 @@ def _run(job: dict, status_path: str) -> int:
 
     try:
 
-        compiled = None
         if needs_qgis:
-            try:
-                import importlib.util
-                owners_path = os.path.join(plugin_root, "src", "tools", "code_owners.py")
-                spec = importlib.util.spec_from_file_location("_ai_agent_code_owners", owners_path)
-                if spec is not None and spec.loader is not None:
-                    owners_mod = importlib.util.module_from_spec(spec)
-                    spec.loader.exec_module(owners_mod)
-                    namespace[owners_mod.HELPER] = owners_mod.owned_call
-                    compiled = owners_mod.compile_snippet(code, _SNIPPET_FILE)
-            except Exception:  # noqa: BLE001
-                compiled = None
-        if compiled is None:
+            compiled = owners.compile_snippet(code, _SNIPPET_FILE)
+        else:
             compiled = compile(code, _SNIPPET_FILE, "exec")
         with _OnAnyFailure(_keep):
             exec(compiled, namespace)  # nosec B102

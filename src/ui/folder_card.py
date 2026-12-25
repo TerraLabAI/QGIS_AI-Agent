@@ -13,6 +13,7 @@ from qgis.PyQt.QtCore import QEvent, QSize, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QPainter
 from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
+from ..core.i18n import layout_direction
 from .card_base import _Card
 from .card_controls import (
     _ASK_CARD_QSS,
@@ -187,6 +188,7 @@ class FolderPopover(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.setLayoutDirection(layout_direction())
         round_popup_corners(self)
         self.setObjectName("folderPopover")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)

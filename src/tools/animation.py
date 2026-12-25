@@ -143,7 +143,7 @@ def _list_frames(folder: str, prefix: str | None) -> list[str]:
     for name in names:
         if prefix and not name.startswith(prefix):
             continue
-        if not name.lower().endswith(".png"):
+        if not name.lower().endswith(".png") or os.path.islink(os.path.join(folder, name)):
             continue
         match = _FRAME_NUMBER_RE.search(name)
         if not match:
@@ -186,7 +186,9 @@ def _gdal_open(gdal, path: str):
 
 
     try:
-        return gdal.Open(path)
+
+
+        return gdal.OpenEx(path, gdal.OF_RASTER, allowed_drivers=["PNG"])
     except RuntimeError:
         return None
 

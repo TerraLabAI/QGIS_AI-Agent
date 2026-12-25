@@ -29,6 +29,8 @@ from .layer_lookup import _field_not_found_error, require_vector
 
 _MAX_CATEGORIES = 500
 
+_LOOK_CLASSES = 64
+
 
 
 
@@ -968,6 +970,13 @@ def _style_apply(plan: dict, facts: dict) -> dict:
                 result["classes_requested"] = classes
                 result["classification_note"] = coded_fact(hint="style_pretty_class_count", got=len(bounds),
                                                            asked=classes)
+        with contextlib.suppress(Exception):
+            polygon = enum_member(QgsWkbTypes, "GeometryType", "PolygonGeometry", None)
+            result["look"] = {
+                "kind": "graduated", "polygons": polygon is not None and layer.geometryType() == polygon,
+                "field": str(plan.get("field_name") or args.get("field") or field or ""),
+                "classes": [[r.label(), r.symbol().color().name()] for r in renderer.ranges()
+                            if r.symbol() is not None][:_LOOK_CLASSES]}
     elif style_type == "categorized":
         if hasattr(renderer, "categories"):
             result["classes"] = len(renderer.categories())
@@ -978,6 +987,12 @@ def _style_apply(plan: dict, facts: dict) -> dict:
 
             with contextlib.suppress(Exception):
                 result.update(closest_class_colours(renderer, facts.get("touching")))
+            with contextlib.suppress(Exception):
+                result["look"] = {
+                    "kind": "categorized",
+                    "classes": [[str(c.label() or c.value() or ""), c.symbol().color().name()]
+                                for c in renderer.categories()
+                                if c.renderState() and c.symbol() is not None][:_LOOK_CLASSES]}
         result.update(fold_note)
         result.update(labelled)
     if style_type == "cluster":
@@ -1249,7 +1264,7 @@ def _picked_symbol(layer, text: str):
             return tool_error(f"{text!r} is on a network share or the web; symbol reads a local file.",
                               "INVALID_ARGS")
         path = text
-        if not os.path.isabs(os.path.expandvars(os.path.expanduser(text))):
+        if not os.path.isabs(os.path.expanduser(text)):
             path = next((os.path.join(folder, text) for folder in QgsApplication.svgPaths()
                          if folder and os.path.isfile(os.path.join(folder, text))), "")
             if not path:
@@ -2616,7 +2631,9 @@ def _set_layer_labels_2d(args: dict) -> dict:
         placement_name = getattr(settings.placement, "name", "")
         if placement_name:
             out["placement"] = placement_name
-        sample = _label_sample(layer, settings)
+
+
+        sample = _label_sample(layer, settings) if field or args.get("expression") else None
         if sample:
             out["label_sample"] = sample
 
@@ -2625,6 +2642,23 @@ def _set_layer_labels_2d(args: dict) -> dict:
         halo = label_format.buffer()
         if halo.enabled() and args.get("buffer_size") is None:
             out["halo_mm"] = round(halo.size(), 2)
+        with contextlib.suppress(Exception):
+            behind = "#ffffff"
+            try:
+                renderer_now = layer.renderer()
+                polygon = enum_member(QgsWkbTypes, "GeometryType", "PolygonGeometry", None)
+                if (renderer_now is not None and renderer_now.type() == "singleSymbol"
+                        and polygon is not None and layer.geometryType() == polygon
+                        and renderer_now.symbol() is not None):
+                    behind = renderer_now.symbol().color().name()
+                elif iface is not None and iface.mapCanvas() is not None:
+                    behind = iface.mapCanvas().canvasColor().name()
+            except Exception:  # noqa: BLE001
+                behind = "#ffffff"
+            out["look"] = {
+                "kind": "labels", "text": label_format.color().name(), "behind": behind,
+                "size": float(label_format.size() or 10.0), "bold": bool(label_format.font().bold()),
+                "halo": halo.color().name() if halo.enabled() else None}
     extras = [key for key in ("line_position", "distance", "offset", "data_defined", "font", "italic", "bold",
                               "merge_lines", "priority", "z_index", "obstacle", "letter_spacing", "capitalization",
                               "opacity", "repeat_distance", "color", "size", "buffer_color", "buffer_size",
@@ -2792,6 +2826,9 @@ def _label_placement_extras(layer, settings, spec: dict, args: dict, fresh: bool
                     return error
             properties.setProperty(key, QgsProperty.fromField(text) if layer.fields().indexOf(text) >= 0
                                    else QgsProperty.fromExpression(text))
+        from .finite_values import finite_labels
+
+        finite_labels(properties)
         settings.setDataDefinedProperties(properties)
         done.append("data_defined")
     return done

@@ -12,9 +12,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
+import sqlite3
+import urllib.parse
 
+from .host_platform import is_remote_target
 from .source_text import is_local, plain_source
 
 
@@ -94,20 +98,67 @@ def _credit_of(layer) -> tuple:
     return licences, rights
 
 
+def _sqlite_ro_uri(path: str) -> str:
+
+    absolute = os.path.abspath(path).replace("\\", "/")
+    if not absolute.startswith("/"):
+        absolute = "/" + absolute
+    return "file://" + urllib.parse.quote(absolute, safe="/:") + "?mode=ro"
+
+
+def _layer_table_on_file(path: str) -> str:
+
+    with contextlib.suppress(Exception):
+        from qgis.core import QgsProject
+
+        wanted = _norm(path)
+        for layer in QgsProject.instance().mapLayers().values():
+            source = str(layer.source() or "")
+            main, _bar, suffix = source.partition("|")
+            if _norm(main) != wanted:
+                continue
+            table = next(
+                (part[len("layername="):] for part in suffix.split("|") if part.startswith("layername=")),
+                "",
+            )
+            if table:
+                return table
+    return ""
+
+
+def _gpkg_first_table_local(path: str) -> str:
+
+    if is_remote_target(path) or not os.path.isfile(path):
+        return ""
+    try:
+        with contextlib.closing(sqlite3.connect(_sqlite_ro_uri(path), uri=True, timeout=0.05)) as con:
+            row = con.execute("SELECT table_name FROM gpkg_contents ORDER BY rowid LIMIT 1").fetchone()
+            return str(row[0]) if row and row[0] else ""
+    except (OSError, sqlite3.Error):
+        return ""
+
+
 def _remembered(value: str):
 
 
-    found = _LINEAGE.get(_norm(value)) or _LINEAGE.get(_norm(value.split("|", 1)[0]))
-    if found is None and "|" not in value and value.lower().endswith(".gpkg") and os.path.isfile(value):
-        from osgeo import ogr
 
-        dataset = ogr.Open(value)
-        try:
-            table = dataset.GetLayer(0).GetName() if dataset is not None and dataset.GetLayerCount() else ""
-        finally:
-            dataset = None
-        if table:
-            found = _LINEAGE.get(_norm(f"{value}|layername={table}"))
+    found = _LINEAGE.get(_norm(value)) or _LINEAGE.get(_norm(value.split("|", 1)[0]))
+    if found is None and "|" not in value and value.lower().endswith(".gpkg"):
+        prefix = _norm(value) + "|layername="
+        candidates = [(k, v) for k, v in _LINEAGE.items() if k.startswith(prefix)]
+        if not candidates:
+            return None
+
+
+        first_table = _gpkg_first_table_local(value)
+        if first_table:
+            found = _LINEAGE.get(_norm(f"{value}|layername={first_table}"))
+        if found is None:
+            loaded_table = _layer_table_on_file(value)
+            if loaded_table:
+                found = _LINEAGE.get(_norm(f"{value}|layername={loaded_table}"))
+        if found is None and len(candidates) == 1:
+            found = candidates[0][1]
     return found
 
 
@@ -198,16 +249,51 @@ def command_text(algorithm_id: str, parameters: dict) -> str:
 
 
 def _table_exists(path: str, table: str) -> bool:
-    from osgeo import ogr
 
-    dataset = ogr.Open(path)
+
+
+
+
+
+    if not path or not table:
+        return False
+    target = _norm(f"{path}|layername={table}")
+    if target in _LINEAGE:
+        return True
+    with contextlib.suppress(Exception):
+        from qgis.core import QgsProject
+
+        for layer in QgsProject.instance().mapLayers().values():
+            if _norm(str(layer.source() or "")) == target:
+                return True
+    if is_remote_target(path):
+        return True
+    if not os.path.isfile(path):
+        return False
+    if not path.lower().endswith(".gpkg"):
+        return True
     try:
-        return dataset is not None and dataset.GetLayerByName(table) is not None
-    finally:
-        dataset = None
+        with contextlib.closing(sqlite3.connect(_sqlite_ro_uri(path), uri=True, timeout=0.05)) as con:
+            try:
+                row = con.execute(
+                    "SELECT 1 FROM gpkg_contents WHERE table_name = ? LIMIT 1", (table,)
+                ).fetchone()
+                if row is not None:
+                    return True
+            except sqlite3.OperationalError:
+                pass
+            row = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = ? LIMIT 1",
+                (table,),
+            ).fetchone()
+            return row is not None
+    except (OSError, sqlite3.Error):
+
+        return True
 
 
 def existing_files(parameters: dict) -> set:
+
 
 
 
@@ -221,10 +307,15 @@ def existing_files(parameters: dict) -> set:
         if not isinstance(text, str) or not text or not is_local(text):
             continue
         main, _bar, suffix = text.partition("|")
+        table = next((part[len("layername="):] for part in suffix.split("|") if part.startswith("layername=")), "")
+        if is_remote_target(main):
+            found.add(_norm(main))
+            if table:
+                found.add(_norm(text))
+            continue
         if not os.path.isfile(main):
             continue
         found.add(_norm(main))
-        table = next((part[len("layername="):] for part in suffix.split("|") if part.startswith("layername=")), "")
         try:
             if table and _table_exists(main, table):
                 found.add(_norm(text))

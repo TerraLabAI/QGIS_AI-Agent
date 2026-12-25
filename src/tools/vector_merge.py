@@ -22,6 +22,7 @@ from qgis.core import QgsTask
 
 from ..core import layer_order, net, text_encoding, tuning
 from ..core.crs_ref import ensure_osr_proj_paths, osr_wgs84
+from ..core.file_opens import create_geopackage
 from ..core.host_platform import remove_quietly, remove_tree, retry_file_op
 from ..core.layer_release import register_task
 from ..core.logger import log_warning
@@ -302,7 +303,7 @@ def write(sources: list, gpkg: str, *, provenance: bool, root: str = "",
 def _write(gdal, ogr, osr, sources, gpkg, provenance, root, is_canceled, progress) -> dict:
     stage = os.path.splitext(gpkg)[0] + "-stage.gpkg"
     try:
-        out = ogr.GetDriverByName("GPKG").CreateDataSource(stage)
+        out = create_geopackage(stage)
     except RuntimeError as exc:
         out, reason = None, str(exc)
     else:

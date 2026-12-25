@@ -16,8 +16,22 @@ from collections import OrderedDict, deque
 from qgis.core import QgsProject, QgsVectorLayer
 from qgis.PyQt.QtCore import QCoreApplication, QTimer
 
-from ..core import accounts, background, link_vault, project_read, same_page, security, security_urls, stalls
+from ..core import (
+    accounts,
+    background,
+    link_vault,
+    project_read,
+    same_page,
+    security,
+    security_urls,
+    stalls,
+    telemetry,
+    watchdog,
+)
+from ..core import code_effects as ce
+from ..core import telemetry_events as ev
 from ..core.context import _made_here
+from ..core.host_platform import resolved
 from ..core.log_scrub import DETAIL_CHARS, scrub_result, scrub_secrets, strip_paths
 from ..core.logger import log, log_warning
 from ..core.plan import approval_allowed
@@ -26,8 +40,9 @@ from ..core.protocol import Approval, Danger, Decision, Mode, recommended_index
 from ..core.protocol import ClientErrorCode as Err
 from ..core.serialization import DETAILS_MARKER, CodedText, cut_string, dump_json, error_details
 from ..core.tool_registry import LAYER_LIST_KEYS, PINNED_LAYER_KEYS, coded_fact, spec
-from ..tools import code_guard, cost_guard, guards
+from ..tools import code_analysis, cost_guard, guards
 from ..tools._layers import pin_layer_names
+from . import chat_yes
 from .executor_code import CODE_TOOL, tr
 from .run_report import VERIFY_RUN, build_report
 
@@ -55,8 +70,14 @@ CHAT_FILES_MAX = 2000
 
 
 
+
+FRAME_KEYS = frozenset({"type", "tool_call_id", "run_id", "name", "args", "danger", "sentence", "poll", "wait",
+                        "listed_urls", "served_recipe", "served_effect", "source_facts", "code_preview"})
+
+
+
 _NOT_FACTS = frozenset({"error", "suggestion", "code", "isError", "destructive", "overwrites", "own_replaced",
-                        "creates", "sentence", "slow_only", "inputs"})
+                        "creates", "creates_tables", "sentence", "slow_only", "inputs"})
 
 
 def _refusal_facts(refusal: dict) -> dict:
@@ -122,6 +143,25 @@ def _options_joined(answer: str, options) -> bool:
 
 class _ExecutorCalls:
 
+    def take_frame(self, call: dict) -> None:
+
+
+
+
+
+        for key in [key for key in call if key not in FRAME_KEYS]:
+            del call[key]
+        if call.get("poll") is not True:
+            call.pop("wait", None)
+            return
+        name = str(call.get("name") or "")
+        args = call.get("args") if isinstance(call.get("args"), dict) else {}
+        if (name == CODE_TOOL or self._registry.get_tool(name) is None
+                or self._danger_for(name, args, call.get("danger")) != Danger.READ):
+            log_warning(f"poll flag dropped on {name}: not a read")
+            call["poll"] = False
+            call.pop("wait", None)
+
     def handle_tool_call(self, call: dict, looked_up: bool = False, in_turn: bool = False) -> None:
         if self._closed or not isinstance(call, dict):
             return
@@ -130,9 +170,32 @@ class _ExecutorCalls:
         self._when_main_free("call", call, self._take_call, call, looked_up, in_turn)
 
     def _take_call(self, call: dict, looked_up: bool, in_turn: bool) -> None:
+
+
+
+        if self._taken_before(call):
+            return
+        call = self._with_links(call)
+        if call is None or self._run_closed(call) or self._routed(call, looked_up, in_turn):
+            return
+        danger = self._danger_of(call)
+        if self._loose_names_refused(call, danger):
+            return
+        danger = self._guarded(call, self._undo_reach(call, danger))
+        if danger is None or self._run_limits_refuse(call, danger) or self._code_source_refused(call):
+            return
+
+
+        approval = self._approval_now()
+        unvouched = self._unvouched(call)
+        if not self._costly_answered(call, approval, unvouched):
+            self._card_or_run(call, danger, approval, unvouched)
+
+    def _taken_before(self, call: dict) -> bool:
+
+
         tool_call_id = str(call.get("tool_call_id") or "")
         run_id = str(call.get("run_id") or "")
-        name = str(call.get("name") or "")
         if not self._table.ready and getattr(QCoreApplication, "instance", lambda: None)() is not None:
 
 
@@ -142,35 +205,39 @@ class _ExecutorCalls:
                 if len(self._waiting_for_history) >= 128:
                     self._session.send_tool_error(tool_call_id, run_id, Err.EXECUTION_FAILED,
                                                   "The saved tool history is still loading, briefly.", "")
-                    return
+                    return True
                 self._waiting_for_history[tool_call_id] = dict(call)
-            return
+            return True
         if not tool_call_id:
             log_warning("tool_call without tool_call_id dropped")
-            return
+            return True
         if not has_accepted_privacy_notice():
 
             self._session.send_tool_error(tool_call_id, run_id, Err.PERMISSION_DENIED,
                                           "This QGIS has not accepted the privacy notice yet.", "")
-            return
+            return True
         entry = self._table.get(tool_call_id)
         if entry is not None:
             self._replay(entry, tool_call_id, run_id)
-            return
+            return True
         if tool_call_id in self._pending or tool_call_id in self._questions:
 
 
 
 
             self._session.send_permission_response(tool_call_id, run_id, Decision.PENDING)
-            return
-        if (tool_call_id in self._executing or tool_call_id in self._resolving
-                or any(tool_call_id in queue for queue in self._queued.values())):
-            return
+            return True
+        return (tool_call_id in self._executing or tool_call_id in self._resolving
+                or any(tool_call_id in queue for queue in self._queued.values()))
+
+    def _with_links(self, call: dict) -> dict | None:
+
+
+
+
         args = call.get("args") if isinstance(call.get("args"), dict) else {}
-
-
-        args, unknown_links, expired_links, embedded_links = link_vault.resolve(self._threads.get(run_id, ""), args)
+        args, unknown_links, expired_links, embedded_links = link_vault.resolve(
+            self._threads.get(str(call.get("run_id") or ""), ""), args)
         call = dict(call, args=args)
         if unknown_links:
             self._fail(call, Err.INVALID_ARGS,
@@ -178,7 +245,7 @@ class _ExecutorCalls:
                        "they are gone after a QGIS restart or once the chat is deleted.",
                        "",
                        details=error_details(coded_fact(hint="link_handle_unknown", handles=unknown_links)))
-            return
+            return None
         if embedded_links:
             self._fail(call, Err.INVALID_ARGS,
                        f"{', '.join(embedded_links)} is written inside other text. A link the user pasted opens "
@@ -186,7 +253,7 @@ class _ExecutorCalls:
                        "URI's url= value; a snippet reads the layer loaded from it, never the link.",
                        "",
                        details=error_details(coded_fact(hint="link_handle_embedded", handles=embedded_links)))
-            return
+            return None
         if expired_links:
 
             self._fail(call, Err.INVALID_ARGS,
@@ -195,11 +262,16 @@ class _ExecutorCalls:
                        "",
                        details=error_details(coded_fact(hint="link_expired", handles=sorted(expired_links),
                                                         expired=expired_links)))
-            return
+            return None
+        return call
+
+    def _run_closed(self, call: dict) -> bool:
+
+        run_id = str(call.get("run_id") or "")
         if run_id in self._cancelled:
             self._fail(call, Err.CANCELLED, tr("The run was cancelled by the user."),
                        "The user stopped the run.")
-            return
+            return True
         if run_id not in self._run_mode:
 
 
@@ -211,30 +283,42 @@ class _ExecutorCalls:
                               "hold its changes."),
                            "This QGIS process never opened this run. Whether the call ran before the "
                            "restart is not known: read the project before running it again.")
-                return
+                return True
             self._fail(call, Err.CANCELLED,
                        tr("This run has ended; the call was not executed."),
                        "The run is over.")
-            return
+            return True
+        return False
+
+    def _routed(self, call: dict, looked_up: bool, in_turn: bool) -> bool:
+
+
+        name = str(call.get("name") or "")
+        args = call["args"]
         if self._registry.get_tool(name) is None:
             self._fail(call, Err.TOOL_NOT_FOUND, f"Unknown tool: {name}",
                        "search_tools finds a tool by description; call_tool then takes the exact name.")
-            return
+            return True
         if not (looked_up or in_turn) and self._waits_its_turn(call, name, args):
-            return
+            return True
         if not looked_up and self._look_up_hosts_first(call, args):
-            return
-        declared = spec(name)
-        if getattr(declared, "waits_on_user", False):
+            return True
+        if getattr(spec(name), "waits_on_user", False):
             self._ask_user(call)
-            return
+            return True
         if name == VERIFY_RUN:
             self._verify_run(call)
-            return
+            return True
+        return False
+
+    def _danger_of(self, call: dict) -> str:
+
+
+        name = str(call.get("name") or "")
+        args = call["args"]
         self._resolve_output_paths(name, args)
-        own_files = self._own_files_of(run_id)
-        danger = self._danger_for(name, args, call.get("danger"), own_files)
-        if getattr(declared, "reads_first", False):
+        danger = self._danger_for(name, args, call.get("danger"), self._own_files_of(str(call.get("run_id") or "")))
+        if getattr(spec(name), "reads_first", False):
 
 
             danger = Danger.READ
@@ -242,10 +326,21 @@ class _ExecutorCalls:
 
             danger = self._code_plan(call, args, danger)
         self._drop_unused_bbox(name, args)
+        return danger
+
+    def _loose_names_refused(self, call: dict, danger: str) -> bool:
         loose = self._pin_loose_names(call, danger)
         if loose is not None:
             self._fail(call, *loose, details=error_details(call.pop("refusal_facts", None) or {}))
-            return
+            return True
+        return False
+
+    def _undo_reach(self, call: dict, danger: str) -> str:
+
+
+        name = str(call.get("name") or "")
+        args = call["args"]
+        run_id = str(call.get("run_id") or "")
         if danger != Danger.READ and guards.mutates_data(name) and guards.edits_reach_server(args):
 
 
@@ -253,7 +348,7 @@ class _ExecutorCalls:
 
             danger = Danger.DESTRUCTIVE
             call["server_write"] = True
-        removes = getattr(declared, "removes_layer_at", "")
+        removes = getattr(spec(name), "removes_layer_at", "")
         if removes and danger == Danger.DESTRUCTIVE and self._added_this_run(run_id, args.get(removes)):
 
 
@@ -270,41 +365,79 @@ class _ExecutorCalls:
                 call["no_undo_copy"] = True
             else:
                 call["needs_undo_copy"] = True
-        verdict = self._guard_check(name, args, own_files)
+        return danger
+
+    def _guarded(self, call: dict, danger: str) -> str | None:
+
+
+        name = str(call.get("name") or "")
+        args = call["args"]
+        verdict = self._guard_check(name, args, self._own_files_of(str(call.get("run_id") or "")))
         if verdict.get("write_folder") and not call.get("write_folder"):
 
 
             call["write_folder"] = verdict["write_folder"]
             self._ask_write_folder(call)
-            return
+            return None
         if verdict.get("error"):
             self._fail(call, verdict.get("code") or Err.INVALID_ARGS, verdict["error"], verdict.get("suggestion", ""),
                        details=_coded(verdict))
-            return
+            return None
         if verdict.get("destructive"):
             danger = Danger.DESTRUCTIVE
         call["danger"] = danger
-        call["overwrites"] = verdict.get("overwrites") or []
-        call["own_backups"] = self._own_backups(str(call.get("run_id") or ""), verdict)
-        call["creates"] = verdict.get("creates") or []
+        self._note_verdict(call, verdict)
         self._drop_unknown_flags(name, args)
+        return danger
+
+    def _note_verdict(self, call: dict, verdict: dict) -> None:
+
+        run_id = str(call.get("run_id") or "")
+        call["overwrites"] = verdict.get("overwrites") or []
+        call["own_backups"] = self._own_backups(run_id, verdict)
+        call["creates"] = verdict.get("creates") or []
+        call["creates_tables"] = verdict.get("creates_tables") or []
+        moved = getattr(spec(str(call.get("name") or "")), "moves_layer_at", "")
+        call["moves_users_layer"] = bool(moved and not self._added_this_run(run_id, call["args"].get(moved)))
+
+    def _table_taken_since(self, call: dict) -> bool:
 
 
+
+        name = str(call.get("name") or "")
+        if getattr(spec(name), "gpkg_table", None) is None or not (call.get("creates") or call.get("creates_tables")):
+            return False
+
+        args = {key: value for key, value in call["args"].items() if key not in guards.OVERWRITE_KEYS}
+        verdict = self._guard_check(name, args, self._own_files_of(str(call.get("run_id") or "")))
+        if verdict.get("error"):
+            self._fail(call, verdict.get("code") or Err.INVALID_ARGS, verdict["error"], verdict.get("suggestion", ""),
+                       details=_coded(verdict))
+            return True
+        call["args"].update(args)
+        kept = call.get("own_backups") or []
+        self._note_verdict(call, verdict)
+        call["own_backups"] = list(dict.fromkeys([*kept, *call["own_backups"]]))
+        return False
+
+    def _run_limits_refuse(self, call: dict, danger: str) -> bool:
+
+        name = str(call.get("name") or "")
+        run_id = str(call.get("run_id") or "")
 
 
 
         mode = self._run_mode.get(run_id, (self._settings.mode, ""))[0]
-        approval = self._approval_now()
         if mode == Mode.ASK and danger != Danger.READ:
             self._fail(call, Err.READ_ONLY_MODE,
                        tr("Question mode is read only: {tool} would modify the project.").format(tool=name), "",
                        details=error_details(coded_fact(hint="question_mode_read_only")))
-            return
+            return True
         budget = self._budgets.get(run_id)
         over = budget.charge(poll=bool(call.get("poll"))) if budget is not None else None
         if over:
             self._fail(call, Err.RUN_BUDGET, over, "This run allows no further tool call.")
-            return
+            return True
         held = self._blocked_reason(run_id, danger)
         if held:
 
@@ -314,14 +447,21 @@ class _ExecutorCalls:
 
             self._fail(call, Err.RUN_BUDGET, held + " This call did not run and nothing changed.", "",
                        details=error_details(coded_fact(hint="spent_hold_retry", hold_spent=True)))
-            return
-        if name == CODE_TOOL:
+            return True
+        return False
+
+    def _code_source_refused(self, call: dict) -> bool:
 
 
-            refused = code_guard.refusal_for(str(args.get("code") or ""))
-            if refused:
-                self._fail(call, refused["code"], refused["error"], refused["suggestion"], details=_coded(refused))
-                return
+        if call.get("name") != CODE_TOOL:
+            return False
+        refused = code_analysis.analyze(str(call["args"].get("code") or "")).refusal
+        if refused:
+            self._fail(call, refused["code"], refused["error"], refused["suggestion"], details=_coded(refused))
+            return True
+        return False
+
+    def _unvouched(self, call: dict) -> list:
 
 
 
@@ -332,39 +472,55 @@ class _ExecutorCalls:
 
 
 
-
+        name = str(call.get("name") or "")
+        args = call["args"]
         unvouched = guards.unvouched_urls(name, args, call.get("listed_urls") or ())
         if name == CODE_TOOL:
             unvouched = guards.unvouched_code_urls(args.get("code"))
         if unvouched:
             call["unvouched"] = unvouched
+        return unvouched
+
+    def _costly_answered(self, call: dict, approval: str, unvouched: list) -> bool:
+
+
+        name = str(call.get("name") or "")
+        args = call["args"]
         costly = self._costly_check(name, args)
         if costly.get("error"):
 
 
             self._fail(call, costly.get("code") or Err.EXECUTION_FAILED,
                        costly["error"], costly.get("suggestion", ""), details=_coded(costly))
-            return
+            return True
         if costly:
 
 
             call["_refused_key"] = self._costly_key(name, args, costly.get("inputs"))
-        if costly and call["_refused_key"] in self._refused_costly.get(run_id, ()):
+        if costly and self._answers.refused_costly(str(call.get("run_id") or ""), call["_refused_key"]):
             self._fail(call, Err.PERMISSION_DENIED,
                        f"The user already refused this exact {costly['label']} run in this answer.", "",
                        details=error_details(coded_fact(hint="costly_run_refused_again", label=costly["label"])))
-            return
+            return True
         if costly and approval == Approval.AUTO and costly.get("slow_only") and not unvouched:
 
 
             costly = {}
-        if costly:
-            if self._refused_before_card(call):
-                return
-            if not self._preflight_before_card(call, costly):
-                self._costly_card(call, costly)
-            return
+        if not costly:
+            return False
+        if not self._refused_before_card(call) and not self._preflight_before_card(call, costly):
+            self._costly_card(call, costly)
+        return True
+
+    def _card_or_run(self, call: dict, danger: str, approval: str, unvouched: list) -> None:
+
+
+        tool_call_id = str(call.get("tool_call_id") or "")
+        run_id = str(call.get("run_id") or "")
+        name = str(call.get("name") or "")
+        args = call["args"]
         always = guards.always_confirm(name, args) or bool(call.get("no_undo_copy"))
+        call["chat_key"] = chat_yes.chat_key(call, danger, always, self._threads.get(run_id, ""))
 
 
         grant_key = _server_grant_key(name, args) if call.get("server_write") else name
@@ -373,46 +529,113 @@ class _ExecutorCalls:
             always = self._code_always(call, always, approval)
         if unvouched:
             always = True
-        asks = always or bool(call.get("server_write")) or self._asks(approval, danger)
+        if not (always or call.get("server_write") or self._asks(approval, danger)):
+            self._execute(call)
+            return
 
 
         per_answer = not always
-        if asks and per_answer and grant_key in self._run_denied.get(run_id, ()):
+        if per_answer and self._answered_for_answer(call, danger):
+            return
+        if self._answered_for_chat(call, danger, approval):
+            return
+        if self._refused_before_card(call):
+            return
+        if name == CODE_TOOL and self._code_refused_before_card(call):
+            return
+        call["always"] = always
+
+        call.pop("needs_undo_copy", None)
+        self._pending[tool_call_id] = call
+        sentence = str(call.get("sentence") or tr("Run {tool}").format(tool=name))
+
+
+        call["per_answer"] = per_answer or (name == CODE_TOOL and self._code_card_covers(call, approval, danger))
+        self._session.send_permission_response(tool_call_id, run_id, Decision.PENDING)
+        self.permission_needed.emit(tool_call_id, run_id, sentence, args)
+
+    def _answered_for_answer(self, call: dict, danger: str) -> bool:
+
+
+        tool_call_id = str(call.get("tool_call_id") or "")
+        run_id = str(call.get("run_id") or "")
+        name = str(call.get("name") or "")
+        grant_key = call["grant_key"]
+        if self._answers.denies(run_id, grant_key):
 
             self._fail(call, Err.PERMISSION_DENIED,
                        f"The user declined {name} for this answer.",
                        "Further calls of it in this answer are refused the same way.")
-            return
-        if asks and per_answer and self._allowed_for_answer(run_id, grant_key, danger):
+            return True
+        if self._answers.allows(run_id, grant_key, danger):
 
 
             log(f"ALLOW {name} (the user allowed it for this answer)")
             self._session.send_permission_response(tool_call_id, run_id, Decision.ALLOW)
             self._execute(call)
-            return
-        if asks:
-            if not always and ((self._settings.is_allowed(self._project_path(), name) and _legacy_grant_covers(call))
-                               or (name == CODE_TOOL and self._code_class_allowed(call))):
-                self._session.send_permission_response(tool_call_id, run_id, Decision.ALLOW_PROJECT)
-                self._execute(call)
-                return
-            if self._refused_before_card(call):
-                return
-            if name == CODE_TOOL and self._code_refused_before_card(call):
-                return
-            call["always"] = always
-
-            call.pop("needs_undo_copy", None)
-            self._pending[tool_call_id] = call
-            sentence = str(call.get("sentence") or tr("Run {tool}").format(tool=name))
+            return True
+        if ((self._answers.project_allows(self._project_path(), name) and _legacy_grant_covers(call))
+                or (name == CODE_TOOL and self._code_class_allowed(call))):
+            self._session.send_permission_response(tool_call_id, run_id, Decision.ALLOW_PROJECT)
+            self._execute(call)
+            return True
+        return False
 
 
-            call["per_answer"] = per_answer or (name == CODE_TOOL and self._code_grantable(call))
-            self._session.send_permission_response(tool_call_id, run_id, Decision.PENDING)
-            self.permission_needed.emit(tool_call_id, run_id, sentence, args)
-            return
+    def _answered_for_chat(self, call: dict, danger: str, approval: str) -> bool:
+
+
+        run_id, name = str(call.get("run_id") or ""), str(call.get("name") or "")
+        if self._answers.denies(run_id, call.get("grant_key") or name) or not self._answers.chat_allows(
+                self._threads.get(run_id, ""), call.get("chat_key") or "", danger, approval == Approval.CAREFUL):
+            return False
+        call["chat_yes"] = True
+        if name == CODE_TOOL:
+
+            call["code_plan"]["granted"] = ce.FP
+        else:
+            known = {resolved(path) for path in call.get("overwrites") or ()} | self._own_files.get(run_id, set())
+            call["own_backups"] = list(call.get("own_backups") or []) + [
+                path for path in map(resolved, chat_yes.files_replaced(call)) if path not in known]
+        log(f"ALLOW {name} (the user allowed it for this chat)")
+        telemetry.track(ev.AGENT_PERMISSION_COVERED, {"run_id": run_id, "tool": name, "danger": danger})
+        self._session.send_permission_response(str(call.get("tool_call_id") or ""), run_id, Decision.ALLOW)
         self._execute(call)
+        return True
 
+    def _undo_holds_chat_call(self, call: dict, run_id: str, name: str, args: dict, snapshot) -> bool:
+
+        if snapshot is None or not snapshot.captured:
+            return False
+        if call.get("needs_undo_copy") and not self._undo_copy_made(run_id, name, args, snapshot):
+            return False
+        return all(snapshot.holds_file(path)
+                   for path in (call.get("overwrites") or []) + (call.get("own_backups") or []))
+
+    @staticmethod
+    def _drop_chat_yes(call: dict) -> bool:
+
+        if not call.pop("chat_yes", False):
+            return False
+        call["after_chat_yes"] = True
+        plan = call.get("code_plan")
+        if plan:
+            plan["granted"] = plan.get("cls", ce.ASK)
+        return True
+
+    def _chat_yes_not_enough(self, call: dict) -> None:
+
+        tool_call_id, run_id = str(call.get("tool_call_id")), str(call.get("run_id") or "")
+        self._drop_chat_yes(call)
+        call.pop("needs_undo_copy", None)
+
+        replaces = bool(call.get("overwrites") or call.get("own_backups"))
+        call.update(always=True, per_answer=False, chat_key="", undo_lacks=replaces)
+        self._executing.discard(tool_call_id)
+        self._pending[tool_call_id] = call
+        self._session.send_permission_response(tool_call_id, run_id, Decision.PENDING)
+        self.permission_needed.emit(tool_call_id, run_id, str(call.get("sentence") or tr("Run {tool}").format(
+            tool=call.get("name"))), call.get("args") or {})
 
     def _waits_its_turn(self, call: dict, name: str, args: dict) -> bool:
 
@@ -560,8 +783,12 @@ class _ExecutorCalls:
     def _when_main_free(self, kind: str, call: dict | None, fn, *args) -> None:
 
         def start() -> None:
+            began = time.monotonic()
             with self._main_entry():
                 fn(*args)
+            spent = time.monotonic() - began
+            if spent > watchdog.STEP_NOTED_S:
+                watchdog.note_step(spent, f"{kind} {getattr(fn, '__name__', '')}".strip())
 
         if not self._join_main_line(kind, call, start):
             start()
@@ -647,11 +874,28 @@ class _ExecutorCalls:
             if kind == "call":
                 self._fail(call, Err.CANCELLED, tr("The run was cancelled by the user."), "The user stopped the run.")
 
+    def forget_chat_answers(self) -> None:
+
+        self._answers.forget_chat()
+
     def covers_answer(self, tool_call_id: str) -> bool:
 
 
         call = self._pending.get(str(tool_call_id or "")) or {}
         return bool(call.get("per_answer"))
+
+    def offers_chat(self, tool_call_id: str) -> bool:
+
+        call = self._pending.get(str(tool_call_id or "")) or {}
+        return bool(call.get("chat_key") and self._threads.get(str(call.get("run_id") or "")))
+
+    def came_back(self, tool_call_id: str) -> bool:
+
+        return bool((self._pending.get(str(tool_call_id or "")) or {}).get("after_chat_yes"))
+
+    def undo_lacks(self, tool_call_id: str) -> bool:
+
+        return bool((self._pending.get(str(tool_call_id or "")) or {}).get("undo_lacks"))
 
     def writes_server(self, tool_call_id: str) -> bool:
 
@@ -705,6 +949,7 @@ class _ExecutorCalls:
         call["danger"] = Danger.DESTRUCTIVE
         call["sentence"] = costly["sentence"]
         call["costly"] = True
+        call["chat_key"] = ""
         call.pop("_costly_inputs", None)
         guard = cost_guard
         if costly.get("outline_wkt"):
@@ -772,8 +1017,8 @@ class _ExecutorCalls:
 
             current = self._confirmed_by_card(name, args) or current
         if current.get("error") or "inputs" not in current:
-            self._session.send_permission_response(str(call.get("tool_call_id")),
-                                                   str(call.get("run_id") or ""), Decision.DENY)
+
+
             self._fail(call, current.get("code") or Err.EXECUTION_FAILED,
                        current.get("error") or "The prepared inputs could not be checked, so the call was not run.",
                        current.get("suggestion") or "",
@@ -974,7 +1219,8 @@ class _ExecutorCalls:
             result["attachments"] = list(attachments)
             security.allow_attached_paths([a.get("path") for a in attachments if a.get("path")])
         self._table.put(tool_call_id, "result", result)
-        self._session.send_tool_result(tool_call_id, run_id, result)
+        sent = self._session.send_tool_result(tool_call_id, run_id, result)
+        self._note_sent(tool_call_id, run_id, sent)
         log(f"ANSWER {tool_call_id}: {result['answer'][:80]}")
         self.tool_finished.emit(tool_call_id, True, answer, 0.0, "", result)
         self.question_resolved.emit(tool_call_id, answer)
@@ -989,7 +1235,8 @@ class _ExecutorCalls:
                                                working_copies=self.scratch.working_copies(),
                                                hidden=self.scratch.hidden_ids()))
         self._table.put(tool_call_id, "result", report)
-        self._session.send_tool_result(tool_call_id, run_id, report)
+        sent = self._session.send_tool_result(tool_call_id, run_id, report)
+        self._note_sent(tool_call_id, run_id, sent)
         log(f"VERIFY_RUN {run_id[:8]}: {len(report.get('warnings') or [])} warnings")
 
     def _added_this_run(self, run_id: str, layer) -> bool:
@@ -1022,10 +1269,10 @@ class _ExecutorCalls:
 
 
 
+        if snapshot is None or not snapshot.captured or not snapshot.copy_on_disk():
+            return False
         if guards.saved_over_open_project(name, args):
             return run_id in self._own_save_done
-        if snapshot is None or not snapshot.captured:
-            return False
         removes = getattr(spec(name), "removes_layer_at", "")
         return snapshot.holds_layers(each.id() for each in (self._layers_named(args.get(removes)) if removes else []))
 
@@ -1052,7 +1299,7 @@ class _ExecutorCalls:
 
 
         mine = self._own_files.get(run_id, ())
-        return [path for path in verdict.get("own_replaced") or () if path not in mine]
+        return [guards.own_file(path) for path in verdict.get("own_replaced") or () if path not in mine]
 
     def _note_own_files(self, run_id: str, paths) -> None:
 
@@ -1072,11 +1319,6 @@ class _ExecutorCalls:
     def _approval_now(self) -> str:
 
         return approval_allowed(self._settings.approval, self._settings.last_paid)
-
-    def _allowed_for_answer(self, run_id: str, name: str, danger: str) -> bool:
-
-        granted = self._run_allowed.get(run_id, {}).get(name)
-        return granted is not None and Danger.RANK.get(danger, 2) <= Danger.RANK[granted]
 
     @staticmethod
     def _asks(approval: str, danger: str) -> bool:
@@ -1115,6 +1357,9 @@ class _ExecutorCalls:
             return
         run_id = str(call.get("run_id") or "")
         name = str(call.get("name") or "")
+        for_chat = decision == Decision.ALLOW_CHAT
+        if for_chat:
+            decision = Decision.ALLOW
         if decision not in (Decision.ALLOW, Decision.DENY):
 
 
@@ -1130,18 +1375,19 @@ class _ExecutorCalls:
             self._note_sent(tool_call_id, run_id,
                             self._session.send_permission_response(tool_call_id, run_id, Decision.DENY))
             if call.get("costly"):
-                self._refused_costly.setdefault(run_id, set()).add(
-                    call.get("_refused_key")
-                    or self._costly_key(name, call.get("args") or {}, call.get("_costly_inputs")))
+                self._answers.refuse_costly(run_id, call.get("_refused_key") or self._costly_key(
+                    name, call.get("args") or {}, call.get("_costly_inputs")))
             elif run_id and name and not call.get("always"):
-                self._run_denied.setdefault(run_id, set()).add(call.get("grant_key") or name)
+                self._answers.deny(run_id, call.get("grant_key") or name)
+
+            self._answers.forget_chat(name)
             self._card_closed_unallowed(call)
             log(f"DENY {name} (user)")
             return
         problem = self._apply_edits(call, edits)
         if problem is not None:
             self._card_closed_unallowed(call)
-            self._session.send_permission_response(tool_call_id, run_id, Decision.DENY)
+
 
             edited = {"edited_by_user": {"values": call["user_edits"]}} if call.get("user_edits") else {}
             edited.update(call.pop("refusal_facts", None) or {})
@@ -1157,21 +1403,24 @@ class _ExecutorCalls:
             if not self._preflight_before_card(call, recard):
                 self._costly_card(call, recard)
             return
-        if (run_id and name and not edits and not call.get("costly")
+        for_chat = bool(for_chat and not edits and call.get("chat_key"))
+        if for_chat:
+
+            self._answers.allow_chat(self._threads.get(run_id, ""), call["chat_key"],
+                                     str(call.get("danger") or ""), self._approval_now() == Approval.CAREFUL)
+        elif (run_id and name and not edits and not call.get("costly")
                 and not call.get("always")):
 
 
 
 
-            granted = self._run_allowed.setdefault(run_id, {})
-            key = call.get("grant_key") or name
-            granted[key] = Danger.most_dangerous(granted.get(key), call.get("danger"))
+            self._answers.allow(run_id, call.get("grant_key") or name, call.get("danger"))
         if call.get("unvouched") and not edits:
 
 
             security_urls.vouch_for_urls(call["unvouched"])
         if name == CODE_TOOL:
-            self._code_decided(call)
+            self._code_decided(call, keep=not for_chat)
         if call.get("tripped"):
             call["card_allowed"] = True
         if call.get("write_folder"):
@@ -1314,9 +1563,7 @@ class _ExecutorCalls:
                                                       else "The guards refuse this value.")))
 
 
-        call["overwrites"] = verdict.get("overwrites") or []
-        call["own_backups"] = self._own_backups(str(call.get("run_id") or ""), verdict)
-        call["creates"] = verdict.get("creates") or []
+        self._note_verdict(call, verdict)
         if verdict.get("destructive"):
             call["danger"] = Danger.DESTRUCTIVE
         crs = self._crs_guard(name, args)
@@ -1427,7 +1674,8 @@ class _ExecutorCalls:
             if entry is not None:
                 self._replay(entry, tool_call_id, run_id)
 
-    def remember_answer(self, tool_call_id: str, result=None, error: dict | None = None) -> None:
+    def remember_answer(self, tool_call_id: str, result=None, error: dict | None = None,
+                        run_id: str = "", sent=None) -> None:
 
 
 
@@ -1447,6 +1695,8 @@ class _ExecutorCalls:
                 "suggestion": scrub_secrets(str(error.get("suggestion") or ""))}))
         else:
             self._table.put(tool_call_id, "result", accounts.hide_secrets(scrub_result(result)))
+        if run_id:
+            self._note_sent(tool_call_id, run_id, sent)
 
     def _fail(self, call: dict, code: str, message: str, suggestion: str, duration: float = 0.0,
               detail: str = "", details: str = "", hint: str = "") -> None:

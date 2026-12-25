@@ -16,6 +16,7 @@ import re
 from typing import Any
 
 from ..core import security, tuning
+from ..core.host_platform import is_remote_target, resolved
 from ..core.output_paths import OGR_DBNAME_PATTERN
 from ..core.qgis_plugins import OUR_STATUS, OWN_WORK, QGIS_PROVIDERS
 from ..core.tool_registry import spec
@@ -77,6 +78,8 @@ _SQL_MUTATION_RE = re.compile(r"(?is)^\s*(?:with\b.*?)?\b(?:delete|drop|truncate
 _MEMORY_SINKS = ("memory:", "ogr:", "postgres:", "TEMPORARY_OUTPUT")
 _DRIVE_RE = re.compile(r"^[A-Za-z]:[\\/]")
 
+_PROVIDER_PREFIX_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]+:")
+
 
 
 
@@ -132,6 +135,43 @@ def processing_output_params(algorithm_id: str) -> set[str] | None:
         return None
 
 
+def default_extensions(algorithm_id: str) -> dict:
+
+    try:
+        from qgis.core import QgsApplication
+
+        alg = QgsApplication.processingRegistry().algorithmById(algorithm_id)
+        if alg is None:
+            return {}
+        return {d.name(): str(d.defaultFileExtension() or "") for d in alg.parameterDefinitions()
+                if getattr(d, "isDestination", lambda: False)() and hasattr(d, "defaultFileExtension")}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def written_files(value: Any, default_extension: str = "") -> list:
+
+
+
+
+
+
+
+    if not isinstance(value, str):
+        return [value]
+    text = value.strip()
+    if text[:4].lower() == "ogr:" and not _OGR_DBNAME_RE.match(text):
+        text = text[4:]
+    names = [text]
+    if _PROVIDER_PREFIX_RE.match(text):
+        return names
+    file_part = text.split("|", 1)[0]
+    has_dir = "/" in file_part or "\\" in file_part or text.startswith("~")
+    if has_dir and not os.path.splitext(file_part)[1]:
+        names.append(f"{file_part}.{default_extension or 'gpkg'}")
+    return names
+
+
 def _processing_replaces_file(args: dict, own_files: frozenset = frozenset()) -> bool:
 
 
@@ -145,7 +185,9 @@ def _processing_replaces_file(args: dict, own_files: frozenset = frozenset()) ->
     parameters = args.get("parameters") if isinstance(args, dict) else None
     if not isinstance(parameters, dict):
         return False
-    outputs = processing_output_params(str(args.get("algorithm_id") or ""))
+    algorithm_id = str(args.get("algorithm_id") or "")
+    outputs = processing_output_params(algorithm_id)
+    extensions = None
     for key, value in parameters.items():
         if outputs is not None:
             is_output = key in outputs
@@ -155,7 +197,10 @@ def _processing_replaces_file(args: dict, own_files: frozenset = frozenset()) ->
         if not is_output:
             continue
         candidate = value.get("path") if isinstance(value, dict) else value
-        if looks_like_disk_path(candidate) and _target_taken(candidate, own_files):
+        if extensions is None:
+            extensions = default_extensions(algorithm_id)
+        if any(looks_like_disk_path(name) and _target_taken(name, own_files)
+               for name in written_files(candidate, extensions.get(key, ""))):
             return True
     return False
 
@@ -307,13 +352,13 @@ def _target_taken(path, own_files: frozenset = frozenset()) -> bool:
 
 
         file_part = os.path.expanduser(path.strip().split("|", 1)[0])
-        if security.refused_share(file_part):
 
 
+        if is_remote_target(file_part) or security.refused_share(file_part):
             return True
         if not os.path.exists(file_part):
             return False
-        return os.path.realpath(file_part) not in own_files
+        return not own_files or resolved(file_part) not in own_files
     except Exception:  # noqa: BLE001
         return True
 
@@ -398,4 +443,3 @@ def effective_danger(name: str, args: dict | None = None, own_files: frozenset =
         if looks_like_disk_path(value) and _target_taken(value, own_files):
             return "destructive"
     return level
-

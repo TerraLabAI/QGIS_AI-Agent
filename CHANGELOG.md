@@ -9,6 +9,54 @@ is what the QGIS Plugin Manager renders.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-25
+
+### Added
+
+- Data sources can be browsed by country, theme and publisher, and a dataset's page says what it
+  covers, its licence and its publisher before you load it.
+- Skills: write how you do a task once, or import a file, and the AI agent follows it. Name a skill
+  with @, or type / in an empty message.
+- Examples run on your own layers: pick the layer, and the sentence lands in your chat.
+- A Read-only mode: the AI agent answers questions and changes nothing.
+- A permission card can be answered "For this chat". Deleting still asks every time.
+- Copy a whole answer or one code block. A table pasted in a spreadsheet stays a table.
+- The time a request was sent shows on hover and in the exported chat.
+- A card left unanswered for a minute calls you a second time.
+- When a coordinate shift is only approximate, the card says so and names the missing grid file.
+- AI images: name a polygon layer (a lot, a flood extent, a field) and the edit stays inside it, on
+  accounts where it is available.
+
+### Changed
+
+- While an image is made, the map stays as it is: the chat row shows the progress.
+- Undo brings back a whole answer at once and says what it does not cover.
+- The team card asks less before you can book a call with the TerraLab team.
+- Statistics, layer lists, styles and layouts are faster on large layers.
+
+### Removed
+
+- The Earth Engine connection. Its sign-in failed too often; satellite images come from the other
+  sources.
+
+### Fixed
+
+- QGIS stays responsive with very large rasters, slow map servers, network folders and long layer
+  lists, above all on Windows.
+- A map that runs out of time comes back as far as it was drawn.
+- A layer whose file is gone is refused with its reason instead of exported empty.
+- Saving an SQL layer or a joined layer over the file it reads keeps its rows; the file could end up
+  empty.
+- An analysis whose result would replace a file it reads is refused before anything is deleted, also
+  when the layer is named only in a query, an expression, an extent or a step of a model.
+- In a long address list, an address the service did not answer is asked again, and reads "not
+  looked up" instead of "not found".
+- On Windows, a result named after a word of its own filter can be written a second time.
+- Two analyses that write to the same GeoPackage run one after the other. Together they could freeze
+  QGIS for good.
+- On Windows, edits saved in a CSV or GeoJSON layer while the AI agent reads or packs its file are kept.
+  QGIS could say the save worked and keep the old rows.
+
 ## [2.2.0] - 2026-12-07
 
 ### Added
@@ -269,7 +317,7 @@ is what the QGIS Plugin Manager renders.
 
 ### Removed
 
-- The proactive triggers setting (watched folder and schedules), which was never released.
+- The proactive triggers setting (watched folder and schedules).
 
 ### Fixed
 
@@ -582,7 +630,7 @@ is what the QGIS Plugin Manager renders.
 
 ### Fixed
 
-- QGIS no longer freezes while the agent saves a restore point before running its code. Code that cannot overwrite a file no longer copies every file of the project first, the copies other code needs are made in the background, and the restore point no longer asks the disk about every layer. On a 228-layer project read from a slow network disk, the first piece of code froze QGIS 90 s and now 1.7 s, each later one 6.2 s and now 0.9 s; a customer's Windows project of about 240 layers had frozen over 2.5 minutes around one piece of code.
+- QGIS no longer freezes while the agent saves a restore point before running its code. Code that cannot overwrite a file no longer copies every file of the project first, the copies other code needs are made in the background, and the restore point no longer asks the disk about every layer. On a 228-layer project read from a slow network disk, the first piece of code froze QGIS 90 s and now 1.7 s, each later one 6.2 s and now 0.9 s.
 - When the agent's code is stopped to ask your permission, QGIS no longer freezes while the project is put back: only the layers the code changed are restored, the others stay as they are. On a project of 113 layers the pause went from 7.5 s to under 1 s; a customer's Windows project of about 120 layers had frozen 3 minutes each time.
 - 3D views take the 2D style's colours and the layer's elevation on QGIS 3.28 to 4.1, also in a
   reopened project.

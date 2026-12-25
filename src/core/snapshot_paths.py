@@ -19,6 +19,7 @@ import xml.etree.ElementTree as ET  # nosec B405
 from qgis.core import QgsProviderRegistry
 
 from .logger import log_warning
+from .report_layouts import report_layouts
 from .settings import account_dir
 
 _SQLITE_EXTENSIONS = (".gpkg", ".sqlite", ".sqlite3", ".db")
@@ -146,7 +147,6 @@ def _canvas_held():
 
 
 
-
     canvas = _map_canvas()
     rendering = True
     view = None
@@ -158,9 +158,19 @@ def _canvas_held():
             canvas.setRenderFlag(False)
         except Exception:  # noqa: BLE001
             canvas = None
+    held_tree = None
+    try:
+        import qgis.utils
+
+        tree = qgis.utils.iface.layerTreeView() if qgis.utils.iface is not None else None
+        if tree is not None and tree.updatesEnabled():
+            tree.setUpdatesEnabled(False)
+            held_tree = tree
+    except (AttributeError, RuntimeError):
+        pass
     cursor_set = False
     try:
-        from qgis.PyQt.QtCore import QEventLoop, Qt
+        from qgis.PyQt.QtCore import Qt
         from qgis.PyQt.QtWidgets import QApplication
 
         from .qt_compat import enum_member
@@ -168,13 +178,14 @@ def _canvas_held():
         if QApplication.instance() is not None:
             QApplication.setOverrideCursor(enum_member(Qt, "CursorShape", "WaitCursor"))
             cursor_set = True
-
-            QApplication.processEvents(enum_member(QEventLoop, "ProcessEventsFlag", "ExcludeUserInputEvents"))
     except Exception as exc:  # noqa: BLE001
         log_warning(f"Restore runs without the wait cursor: {exc}")
     try:
         yield
     finally:
+        if held_tree is not None:
+            with contextlib.suppress(RuntimeError):
+                held_tree.setUpdatesEnabled(True)
         if canvas is not None:
             _view_back(canvas, view)
             try:
@@ -371,14 +382,29 @@ def _ordered_layers(project) -> list:
 LAYOUT_DIGEST_SECONDS = 0.1
 
 
-def _xml_digest(data: bytes) -> str:
 
 
+_XML_DIGESTS: dict[bytes, str] = {}
+
+
+def _xml_digest(data: bytes, *, report: bool = False) -> str:
+
+
+    key = hashlib.sha1(data, usedforsecurity=False).digest() + (b"r" if report else b"")
+    known = _XML_DIGESTS.get(key)
+    if known is not None:
+        return known
     digest = hashlib.sha1(usedforsecurity=False)
     for element in ET.fromstring(data).iter():  # nosec B314
+        if report:
+
+            digest.update(f"{len(element)}:".encode("ascii"))
         digest.update(repr((element.tag, sorted(element.attrib.items()),
                             (element.text or "").strip())).encode("utf-8", "replace"))
-    return digest.hexdigest()[:16]
+    if len(_XML_DIGESTS) >= 256:
+        _XML_DIGESTS.clear()
+    _XML_DIGESTS[key] = found = digest.hexdigest()[:16]
+    return found
 
 
 def fill_bare_pages(project) -> None:
@@ -388,19 +414,26 @@ def fill_bare_pages(project) -> None:
 
 
 
-    from qgis.core import QgsFillSymbol
+    from qgis.core import QgsFillSymbol, QgsPrintLayout, QgsReport
 
-    for layout in project.layoutManager().printLayouts():
+    def repair(layout):
         for page in layout.pageCollection().pages():
             if page.pageStyleSymbol() is None:
                 page.setPageStyleSymbol(QgsFillSymbol.createSimple({"style": "no", "outline_style": "no"}))
+
+    for master in project.layoutManager().layouts():
+        if isinstance(master, QgsPrintLayout):
+            repair(master)
+        elif isinstance(master, QgsReport):
+            for _, _, layout in report_layouts(master, include_disabled=True):
+                repair(layout)
 
 
 def _layout_marks(project) -> list:
 
 
 
-    from qgis.core import QgsReadWriteContext
+    from qgis.core import QgsReadWriteContext, QgsReport
     from qgis.PyQt.QtXml import QDomDocument
 
     fill_bare_pages(project)
@@ -411,8 +444,12 @@ def _layout_marks(project) -> list:
         if time.monotonic() < deadline:
             try:
                 document = QDomDocument()
-                document.appendChild(layout.writeXml(document, QgsReadWriteContext()))
-                digest = _xml_digest(bytes(document.toByteArray()))
+
+
+                report = isinstance(layout, QgsReport)
+                write = layout.writeLayoutXml if report else layout.writeXml
+                document.appendChild(write(document, QgsReadWriteContext()))
+                digest = _xml_digest(bytes(document.toByteArray()), report=report)
             except Exception:  # nosec B110
                 digest = ""
         marks.append([str(layout.name()), digest])

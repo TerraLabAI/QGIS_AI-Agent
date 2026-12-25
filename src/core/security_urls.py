@@ -33,6 +33,7 @@ _NON_HTTP_PORTS = frozenset({
 })
 
 _user_hosts: set[str] = set()
+_user_hosts_by_thread: dict = {}
 
 
 
@@ -116,6 +117,15 @@ def vouched_hosts_for(thread_id) -> bool:
     other = not thread_id or thread_id != _vouched_thread
     if other:
         _vouched_hosts.clear()
+
+
+        if _vouched_thread:
+            _user_hosts_by_thread.pop(_vouched_thread, None)
+            _user_hosts_by_thread[_vouched_thread] = set(_user_hosts)
+            while len(_user_hosts_by_thread) > 64:
+                _user_hosts_by_thread.pop(next(iter(_user_hosts_by_thread)))
+        _user_hosts.clear()
+        _user_hosts.update(_user_hosts_by_thread.get(thread_id, ()) if thread_id else ())
     _vouched_thread = thread_id or None
     return other
 
@@ -540,6 +550,33 @@ def is_paired_backend_url(url: str) -> bool:
         return False
 
 
+def _fetch_reads_other_host(text: str) -> bool:
+
+
+
+
+
+
+    try:
+        parts = urllib.parse.urlsplit(text)
+        judged = (parts.hostname or "").strip("[]").lower().rstrip(".")
+
+
+        rest = text.partition(":")[2]
+        fetched = urllib.parse.unquote(rest[2:].split("/", 1)[0].split("#", 1)[0].split("?", 1)[0]) \
+            if rest.startswith("//") else ""
+    except ValueError:
+        return True
+    if "%" in (parts.netloc or "").rpartition("@")[2]:
+        return True
+    fetched = fetched.rpartition("@")[2]
+    if fetched.startswith("["):
+        fetched = fetched[1:].partition("]")[0]
+    elif fetched.count(":") == 1:
+        fetched = fetched.partition(":")[0]
+    return fetched.lower().rstrip(".") != judged
+
+
 def validate_url(url: str) -> str | None:
 
     text = str(url or "").strip()
@@ -549,6 +586,9 @@ def validate_url(url: str) -> str | None:
         return "The URL cannot be parsed."
     if scheme not in _ALLOWED_SCHEMES:
         return f"Only http and https URLs are fetched, not {scheme or 'a bare path'}://."
+    if _fetch_reads_other_host(text):
+        return CodedText("The URL's host is written in an encoded or ambiguous form; write it plainly.",
+                         "host_encoded")
     try:
         port = urllib.parse.urlsplit(text).port
     except ValueError:

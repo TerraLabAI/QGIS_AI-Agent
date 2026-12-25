@@ -22,7 +22,7 @@ from ..core.accounts_cloud import AZURE, GCS, S3, Ref
 from ..core.background import run_on_main_thread, still_awaited, take
 from ..core.host_platform import remove_tree
 from ..core.net_state import is_cancelled
-from ..core.net_stream import STREAM_KEEP_FREE_BYTES, free_disk_bytes
+from ..core.net_stream import room_to_write
 from ..core.output_paths import safe_file_name
 from ..core.policy import create_managed_temp_dir
 from ..core.tool_registry import tool_error
@@ -195,9 +195,9 @@ def _downloaded(ref: Ref, key: str, args: dict, ext: str, load_local) -> tuple[s
             failure = tool_error(f"{ref.address} was not found, or the keys may not read it.", "INVALID_ARGS",
                                  url=ref.address)
             return "", _refused(ref, key, failure, said)
-        free = free_disk_bytes(folder)
+        room = room_to_write(folder)
         cap = limits.current("MAX_STREAM_BYTES")
-        if stat.size > cap or (free is not None and stat.size > free - STREAM_KEEP_FREE_BYTES):
+        if stat.size > cap or (room is not None and stat.size > room):
             remove_tree(folder)
             return "", tool_error(f"{ref.address} is {stat.size} bytes, more than this computer takes in one load.",
                                   "INVALID_ARGS", size_bytes=stat.size, url=ref.address)

@@ -22,6 +22,11 @@ from .controller_shared import tr
 
 class _ControllerAccount:
 
+    def _on_browser_unavailable(self, address: str) -> None:
+        from ..ui.external_links import show_address
+
+        show_address(address, parent=self._panel)
+
     def _on_sign_in(self) -> None:
         if self._account.state == Account.PAIRING:
             self._account.reopen_pairing_page()
@@ -63,6 +68,7 @@ class _ControllerAccount:
 
         self._refusal_retried = False
 
+        self._panel_call("clear_account_view")
         self._bind_account(keep_view=True)
         self._panel_call("set_connection_state", "connecting", "")
         self._session.connect_to_server()
@@ -85,8 +91,10 @@ class _ControllerAccount:
     def _on_session_expired(self, message: str) -> None:
 
 
+
+
         self._stop_run_for_account()
-        self._session.disconnect_from_server()
+        self._session.disconnect_from_server(flush=True)
         self._session.forget_session()
         self._panel_call("set_connection_state", "signed_out", message)
         self.notice.emit("warning", message)
@@ -120,6 +128,7 @@ class _ControllerAccount:
             self._last_run = None
             self._last_verification = None
             self._drop_folder_ask()
+            self._executor.forget_chat_answers()
             self._panel_call("clear_thread")
             self._panel_call("set_current_thread", "")
             self._panel_call("set_run_changes", 0, False)

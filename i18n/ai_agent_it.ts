@@ -400,10 +400,6 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>Aggiungi il layer ArcGIS[ {name}]</translation>
         </message>
         <message>
-            <source>Add the Earth Engine dataset[ {name}]</source>
-            <translation>Aggiungi il dataset Earth Engine[ {name}]</translation>
-        </message>
-        <message>
             <source>Add the WFS layer[ {name}]</source>
             <translation>Aggiungi il layer WFS[ {name}]</translation>
         </message>
@@ -494,10 +490,6 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
         <message>
             <source>Compute a route</source>
             <translation>Calcola un percorso</translation>
-        </message>
-        <message>
-            <source>Compute an index with Earth Engine</source>
-            <translation>Calcola un indice con Earth Engine</translation>
         </message>
         <message>
             <source>Compute relief images[ of {dem}]</source>
@@ -604,10 +596,6 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>Trova {query} sulla mappa</translation>
         </message>
         <message>
-            <source>Flow lines from {origin_field} to {destination_field} of {table_layer}</source>
-            <translation>Linee di flusso da {origin_field} a {destination_field} di {table_layer}</translation>
-        </message>
-        <message>
             <source>Georeference {raster}</source>
             <translation>Georeferenzia {raster}</translation>
         </message>
@@ -626,6 +614,10 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
         <message>
             <source>Import {layer_name} into PostGIS[ table {table}]</source>
             <translation>Importa {layer_name} in PostGIS[, tabella {table}]</translation>
+        </message>
+        <message>
+            <source>Replace PostGIS table[ {table}][ in schema {schema}] with {layer_name}</source>
+            <translation>Sostituisci la tabella PostGIS[ {table}][ nello schema {schema}] con {layer_name}</translation>
         </message>
         <message>
             <source>Inspect {layer_name}</source>
@@ -760,10 +752,6 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>Leggi l'albero dei layer</translation>
         </message>
         <message>
-            <source>Read the map scale</source>
-            <translation>Leggi la scala della mappa</translation>
-        </message>
-        <message>
             <source>Read the map view</source>
             <translation>Leggi la vista della mappa</translation>
         </message>
@@ -816,10 +804,6 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>Campiona {layer_name} in un punto</translation>
         </message>
         <message>
-            <source>Save the custom CRS {name}</source>
-            <translation>Salva l'SR personalizzato {name}</translation>
-        </message>
-        <message>
             <source>Save the layout as a template</source>
             <translation>Salva il layout come modello</translation>
         </message>
@@ -866,10 +850,6 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
         <message>
             <source>Set NoData on {layer_name}</source>
             <translation>Imposta NoData su {layer_name}</translation>
-        </message>
-        <message>
-            <source>Set legend image for {layer_name}</source>
-            <translation>Imposta l'immagine della legenda per {layer_name}</translation>
         </message>
         <message>
             <source>Set the CRS of {layer_name} to {crs}</source>
@@ -1606,10 +1586,6 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>scaduto</translation>
         </message>
         <message>
-            <source>Flow lines: {}</source>
-            <translation>Linee di flusso: {}</translation>
-        </message>
-        <message>
             <source>Voice dictation</source>
             <translation>Dettatura vocale</translation>
         </message>
@@ -1811,8 +1787,8 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>Non è un link a una pagina web, quindi non è stato aperto.</translation>
         </message>
         <message>
-            <source>Real tasks done from one sentence.</source>
-            <translation>Compiti reali svolti da una sola frase.</translation>
+            <source>Pick one: its sentence goes into your chat.</source>
+            <translation>Scegline uno: la sua frase va nella tua chat.</translation>
         </message>
         <message>
             <source>Sent with plugin, QGIS and system versions, without the log or this chat.</source>
@@ -2086,6 +2062,67 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <source>Map notes</source>
             <translation>Note della mappa</translation>
         </message>
+        <message>
+            <source>{n} features read</source>
+            <translation>{n} elementi letti</translation>
+        </message>
+        <message>
+            <source>QGIS stopped responding during a step and was closed. Your saved work is safe.</source>
+            <translation>QGIS ha smesso di rispondere durante un passaggio ed è stato chiuso. Il lavoro salvato è al sicuro.</translation>
+        </message>
+        <message>
+            <source>That step did not finish. Files written stay on disk; unsaved and temporary layers are gone. It may freeze QGIS again: try a smaller area or fewer layers.</source>
+            <translation>Quel passaggio non è terminato. I file scritti restano su disco; i layer non salvati e temporanei sono persi. QGIS potrebbe bloccarsi di nuovo: prova un'area più piccola o meno layer.</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Competenze</translation>
+        </message>
+        <message>
+            <location filename="src/ui/library/parts.py" />
+            <source>Back</source>
+            <translation>Indietro</translation>
+        </message>
+        <message>
+            <source>Save as skill</source>
+            <translation>Salva come competenza</translation>
+        </message>
+        <message>
+            <source>On your layers</source>
+            <translation>Sui tuoi layer</translation>
+        </message>
+        <message>
+            <source>Run on</source>
+            <translation>Esegui su</translation>
+        </message>
+        <message>
+            <source>The example's data</source>
+            <translation>I dati dell'esempio</translation>
+        </message>
+        <message>
+            <source>Your project</source>
+            <translation>Il tuo progetto</translation>
+        </message>
+        <message>
+            <source>First in an empty message</source>
+            <translation>Per primo in un messaggio vuoto</translation>
+        </message>
+        <message>
+            <source>Move to chat</source>
+            <translation>Sposta nella chat</translation>
+        </message>
+        <message>
+            <source>Open skills and commands</source>
+            <translation>Apri competenze e comandi</translation>
+        </message>
+        <message>
+            <source>Search chats</source>
+            <translation>Cerca nelle chat</translation>
+        </message>
+        <message>
+            <source>This looks like a map task for AI Agent, not a bug report.</source>
+            <translation>Sembra un'attività cartografica per AI Agent, non una segnalazione di bug.</translation>
+        </message>
     </context>
     <context>
         <name>AIAgentDock</name>
@@ -2241,6 +2278,10 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <source>{name} is hidden in the Layers panel.</source>
             <translation>{name} è nascosto nel pannello Layer.</translation>
         </message>
+        <message>
+            <source>QGIS could not load SQLite. Restart QGIS. If the problem persists, repair your QGIS installation.</source>
+            <translation>QGIS non è riuscito a caricare SQLite. Riavvia QGIS. Se il problema persiste, ripara l’installazione di QGIS.</translation>
+        </message>
     </context>
     <context>
         <name>Account</name>
@@ -2334,7 +2375,7 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>Impossibile caricare l'utilizzo dell'account.</translation>
         </message>
         <message>
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>Risposta imprevista dal server. Riprova.</translation>
         </message>
         <message>
@@ -2728,6 +2769,14 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <source>Yes</source>
             <translation>Sì</translation>
         </message>
+        <message>
+            <source>Copied</source>
+            <translation>Copiato</translation>
+        </message>
+        <message>
+            <source>Copy answer</source>
+            <translation>Copia risposta</translation>
+        </message>
     </context>
     <context>
         <name>AgentController</name>
@@ -2833,7 +2882,7 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
         </message>
         <message>
             <location filename="src/core/controller.py" />
-            <source>You have used every task of this period.</source>
+            <source>You have used all your tasks for this period.</source>
             <translation>Hai usato tutte le attività di questo periodo.</translation>
         </message>
         <message>
@@ -3000,8 +3049,8 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>un livello temporaneo</translation>
         </message>
         <message>
-            <source>{n} more files are in the same case.</source>
-            <translation>Altri {n} file sono nello stesso caso.</translation>
+            <source>{n} more files have the same problem.</source>
+            <translation>Altri {n} file hanno lo stesso problema.</translation>
         </message>
         <message>
             <source>Stopped: AI Agent was updated or turned off during this run.</source>
@@ -3036,8 +3085,8 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>Messaggio non inviato: la connessione a TerraLab è interrotta.</translation>
         </message>
         <message>
-            <source>Not connected to TerraLab, nothing sent. Reconnecting; Retry sends your kept message once back.</source>
-            <translation>Non connesso a TerraLab, niente inviato. Riconnessione in corso; Riprova invia il tuo messaggio conservato al ritorno della connessione.</translation>
+            <source>Not connected to TerraLab, so nothing was sent. Reconnecting; once back, Retry sends your message.</source>
+            <translation>Non connesso a TerraLab, quindi non è stato inviato nulla. Riconnessione in corso; al ritorno della connessione, Riprova invia il tuo messaggio.</translation>
         </message>
         <message>
             <source>Nothing changed: QGIS still holds the file of {layer}. Wait a minute and retry, or restart QGIS.</source>
@@ -3102,6 +3151,10 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
         <message>
             <source>Markdown (*.md)</source>
             <translation>Markdown (*.md)</translation>
+        </message>
+        <message>
+            <source>Mode changed. It applies from your next message.</source>
+            <translation>Modalità cambiata. Si applica dal tuo prossimo messaggio.</translation>
         </message>
     </context>
     <context>
@@ -3515,6 +3568,10 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <source>Working</source>
             <translation>In corso</translation>
         </message>
+        <message>
+            <source>Prompt loaded from project file. Review and press Enter to run.</source>
+            <translation>Prompt caricato dal file di progetto. Controllalo e premi Invio per eseguirlo.</translation>
+        </message>
     </context>
     <context>
         <name>ChatSidebar</name>
@@ -3532,11 +3589,6 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <location filename="src/ui/sidebar.py" />
             <source>Expand the sidebar</source>
             <translation>Espandi la barra laterale</translation>
-        </message>
-        <message>
-            <location filename="src/ui/sidebar.py" />
-            <source>Home</source>
-            <translation>Home</translation>
         </message>
         <message>
             <location filename="src/ui/sidebar.py" />
@@ -3843,10 +3895,6 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>{n} layer</translation>
         </message>
         <message>
-            <source>Add files or layers. Drag a layer from the Layers panel; Ctrl+V pastes a picture.</source>
-            <translation>Aggiungi file o layer. Trascina un layer dal pannello Layer; Ctrl+V incolla un'immagine.</translation>
-        </message>
-        <message>
             <source>Attachments too large for one message. Remove {name} or another.</source>
             <translation>Allegati troppo grandi per un messaggio. Rimuovi {name} o un altro.</translation>
         </message>
@@ -3886,6 +3934,10 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <source>Stop dictation and send</source>
             <translation>Interrompi la dettatura e invia</translation>
         </message>
+        <message>
+            <source>Add files or layers. Drag a layer from the Layers panel; {keys} pastes a picture.</source>
+            <translation>Aggiungi file o layer. Trascina un layer dal pannello Layer; {keys} incolla un'immagine.</translation>
+        </message>
     </context>
     <context>
         <name>ComposerInput</name>
@@ -3912,8 +3964,16 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>Strumenti</translation>
         </message>
         <message>
-            <source>Type to search layers, tools, data sources and plugins</source>
-            <translation>Digita per cercare layer, strumenti, sorgenti dati e plugin</translation>
+            <source>Type to find more</source>
+            <translation>Digita per trovare altro</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Competenze</translation>
+        </message>
+        <message>
+            <source>Commands</source>
+            <translation>Comandi</translation>
         </message>
     </context>
     <context>
@@ -4035,10 +4095,6 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>Accesso</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>Fai clic su un dataset per caricarlo nella chat</translation>
-        </message>
-        <message>
             <source>Datasets ({shown} of {total})</source>
             <translation>Dataset ({shown} di {total})</translation>
         </message>
@@ -4093,6 +4149,106 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
         <message>
             <source>{n} datasets</source>
             <translation>{n} dataset</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Agriculture</source>
+            <translation>Agricoltura</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Basemaps</source>
+            <translation>Mappe di base</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Boundaries</source>
+            <translation>Confini</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Buildings</source>
+            <translation>Edifici</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Cadastre &amp; planning</source>
+            <translation>Catasto e urbanistica</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Climate &amp; weather</source>
+            <translation>Clima e meteo</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Economy</source>
+            <translation>Economia</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Elevation</source>
+            <translation>Quota</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Energy &amp; utilities</source>
+            <translation>Energia e reti di servizi</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Geology &amp; soil</source>
+            <translation>Geologia e suoli</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Hazards</source>
+            <translation>Rischi</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Health</source>
+            <translation>Salute</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Imagery</source>
+            <translation>Immagini</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Land cover</source>
+            <translation>Copertura del suolo</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Nature</source>
+            <translation>Natura</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Other</source>
+            <translation>Altro</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Places &amp; addresses</source>
+            <translation>Luoghi e indirizzi</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Population</source>
+            <translation>Popolazione</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Transport</source>
+            <translation>Trasporti</translation>
+        </message>
+        <message>
+            <location filename="src/ui/connector_page.py" />
+            <source>Water</source>
+            <translation>Acque</translation>
         </message>
     </context>
     <context>
@@ -4195,16 +4351,12 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>Per paese</translation>
         </message>
         <message>
-            <source>Click any dataset to load in chat</source>
-            <translation>Fai clic su un dataset per caricarlo nella chat</translation>
-        </message>
-        <message>
             <source>Elevation &amp; terrain</source>
             <translation>Elevazione e terreno</translation>
         </message>
         <message>
             <source>In {country}</source>
-            <translation>In {country}</translation>
+            <translation>{country}</translation>
         </message>
         <message>
             <source>Load {dataset} for my current map area</source>
@@ -4219,10 +4371,6 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>Nessuna fonte corrisponde. AI Agent potrebbe comunque trovare i dati.</translation>
         </message>
         <message>
-            <source>Nothing to connect or configure. Just ask for what you need in chat.</source>
-            <translation>Niente da collegare o configurare. Chiedi nella chat ciò che ti serve.</translation>
-        </message>
-        <message>
             <source>Open catalogs</source>
             <translation>Cataloghi aperti</translation>
         </message>
@@ -4235,20 +4383,24 @@ L'eliminazione diventa definitiva al termine del periodo di tolleranza. Fino ad 
             <translation>Satellite e immagini</translation>
         </message>
         <message>
-            <source>Search {n} datasets, sources or a country</source>
-            <translation>Cerca tra {n} dataset, fonti o un paese</translation>
-        </message>
-        <message>
-            <source>See all (%n)</source>
-            <translation>Mostra tutto (%n)</translation>
-        </message>
-        <message>
             <source>Worldwide</source>
             <translation>In tutto il mondo</translation>
         </message>
         <message>
             <source>{n} datasets</source>
             <translation>{n} dataset</translation>
+        </message>
+        <message>
+            <source>Publishers</source>
+            <translation>Editori</translation>
+        </message>
+        <message>
+            <source>Show more</source>
+            <translation>Mostra altri</translation>
+        </message>
+        <message>
+            <source>{publishers} publishers, {datasets} datasets</source>
+            <translation>{publishers} editori, {datasets} dataset</translation>
         </message>
     </context>
     <context>
@@ -4729,6 +4881,10 @@ Fai clic per aprirne la pagina.</translation>
             <translation>Strumento AI Agent</translation>
         </message>
         <message>
+            <source>Skill</source>
+            <translation>Competenza</translation>
+        </message>
+        <message>
             <source>QGIS plugin</source>
             <translation>Plugin QGIS</translation>
         </message>
@@ -4840,7 +4996,7 @@ Fai clic per aprirne la pagina.</translation>
         </message>
         <message>
             <location filename="src/api/pairing_poll_task.py" />
-            <source>Unexpected response from the server. Please try again.</source>
+            <source>Unexpected server response. Try again.</source>
             <translation>Risposta imprevista dal server. Riprova.</translation>
         </message>
         <message>
@@ -5187,6 +5343,26 @@ Fai clic per aprirne la pagina.</translation>
             <source>{n} s</source>
             <translation>{n} s</translation>
         </message>
+        <message>
+            <source>Allow: later steps of this kind in this answer will not ask.</source>
+            <translation>Consenti: i prossimi passaggi di questo tipo in questa risposta non chiederanno conferma.</translation>
+        </message>
+        <message>
+            <source>For this chat</source>
+            <translation>Per questa chat</translation>
+        </message>
+        <message>
+            <source>For this chat: later scripts that save files or layer edits will not ask. Deleting still asks.</source>
+            <translation>Per questa chat: i prossimi script che salvano file o modifiche ai layer non chiederanno conferma. Per eliminare verrà ancora chiesta.</translation>
+        </message>
+        <message>
+            <source>For this chat: later steps of this kind will not ask. Deleting still asks.</source>
+            <translation>Per questa chat: i prossimi passaggi di questo tipo non chiederanno conferma. Per eliminare verrà ancora chiesta.</translation>
+        </message>
+        <message>
+            <source>Undo cannot bring back the file this replaces</source>
+            <translation>Annulla non può recuperare il file che viene sostituito</translation>
+        </message>
     </context>
     <context>
         <name>PermissionChip</name>
@@ -5240,10 +5416,6 @@ Fai clic per aprirne la pagina.</translation>
             <translation>Attivare Autopilota?</translation>
         </message>
         <message>
-            <source>Asks before deleting, overwriting, installing or reaching an unknown site.</source>
-            <translation>Chiede prima di eliminare, sovrascrivere, installare o raggiungere un sito sconosciuto.</translation>
-        </message>
-        <message>
             <source>Get Pro</source>
             <translation>Passa a Pro</translation>
         </message>
@@ -5254,10 +5426,6 @@ Fai clic per aprirne la pagina.</translation>
         <message>
             <source>Pro · {price}</source>
             <translation>Pro · {price}</translation>
-        </message>
-        <message>
-            <source>Works on its own. Asks only about credits, installs, other plugins and unknown sites.</source>
-            <translation>Lavora in autonomia. Chiede conferma solo per crediti, installazioni, altri plugin e siti sconosciuti.</translation>
         </message>
         <message>
             <source>{mode}: what AI Agent may do without asking</source>
@@ -5276,14 +5444,6 @@ Fai clic per aprirne la pagina.</translation>
             <translation>Chiede solo prima delle modifiche rischiose.</translation>
         </message>
         <message>
-            <source>It brings your project back. Files on disk are not covered.</source>
-            <translation>Ripristina il tuo progetto. I file su disco non sono inclusi.</translation>
-        </message>
-        <message>
-            <source>Spending credits or reaching an unknown site.</source>
-            <translation>Spendere crediti o raggiungere un sito sconosciuto.</translation>
-        </message>
-        <message>
             <source>Still asks for what matters</source>
             <translation>Chiede comunque per ciò che conta</translation>
         </message>
@@ -5296,12 +5456,40 @@ Fai clic per aprirne la pagina.</translation>
             <translation>Lavora da solo</translation>
         </message>
         <message>
-            <source>Works on its own and rarely asks.</source>
-            <translation>Lavora da solo e chiede raramente.</translation>
+            <source>Asks before deleting, unbacked overwrites, outside folders, remote edits, installs or unknown sites.</source>
+            <translation>Chiede prima di eliminare, sovrascrivere senza backup, usare cartelle esterne, modificare in remoto, installare o raggiungere siti sconosciuti.</translation>
         </message>
         <message>
-            <source>Every step runs without asking, even deleting a layer or running code.</source>
-            <translation>Ogni passaggio si esegue senza chiedere, anche eliminare un layer o eseguire codice.</translation>
+            <source>Credits, installs, other plugins, unknown sites, folders outside your project, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>Crediti, installazioni, altri plugin, siti sconosciuti, cartelle fuori dal progetto, modifiche a database remoti, salvataggi del progetto senza backup e controlli del codice richiesti dall'organizzazione.</translation>
+        </message>
+        <message>
+            <source>Inspects layers and answers questions without changing your project or files.</source>
+            <translation>Ispeziona i layer e risponde alle domande senza modificare il progetto o i file.</translation>
+        </message>
+        <message>
+            <source>It brings your project and backed-up local files back. Large files, network shares and remote databases are not covered.</source>
+            <translation>Ripristina il progetto e i file locali con backup. File di grandi dimensioni, condivisioni di rete e database remoti non sono coperti.</translation>
+        </message>
+        <message>
+            <source>Project edits, deletes and allowed local writes run without asking.</source>
+            <translation>Modifiche al progetto, eliminazioni e scritture locali consentite vengono eseguite senza chiedere.</translation>
+        </message>
+        <message>
+            <source>Read-only</source>
+            <translation>Sola lettura</translation>
+        </message>
+        <message>
+            <source>Reads and answers only; changes nothing.</source>
+            <translation>Legge e risponde soltanto; non modifica nulla.</translation>
+        </message>
+        <message>
+            <source>Works on its own and asks only on hard limits.</source>
+            <translation>Lavora da solo e chiede solo per i limiti rigidi.</translation>
+        </message>
+        <message>
+            <source>Works on its own. Still asks about credits, installs, other plugins, unknown sites, outside folders, remote database edits, unbacked project saves and org-required code checks.</source>
+            <translation>Lavora da solo. Chiede comunque per crediti, installazioni, altri plugin, siti sconosciuti, cartelle esterne, modifiche a database remoti, salvataggi del progetto senza backup e controlli del codice richiesti dall'organizzazione.</translation>
         </message>
     </context>
     <context>
@@ -5574,26 +5762,6 @@ Fai clic per aprirne la pagina.</translation>
             <translation>AI Agent per il tuo team</translation>
         </message>
         <message>
-            <source>How many people work at your company?</source>
-            <translation>Quante persone lavorano nella tua azienda?</translation>
-        </message>
-        <message>
-            <source>1 to 10</source>
-            <translation>Da 1 a 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>Da 11 a 50</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>Da 51 a 250</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>Che tipo di organizzazione?</translation>
         </message>
@@ -5618,44 +5786,8 @@ Fai clic per aprirne la pagina.</translation>
             <translation>Indietro</translation>
         </message>
         <message>
-            <source>Your company</source>
-            <translation>La tua azienda</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>Email di lavoro (facoltativa)</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Invia</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>Inserisci il nome della tua azienda.</translation>
-        </message>
-        <message>
-            <source>This email address is not valid.</source>
-            <translation>Questo indirizzo email non è valido.</translation>
-        </message>
-        <message>
-            <source>Request sent</source>
-            <translation>Richiesta inviata</translation>
-        </message>
-        <message>
-            <source>We reply within one working day.</source>
-            <translation>Rispondiamo entro un giorno lavorativo.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>Demo gratuita o formazione per il team, 20 minuti</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>Con Grégoire Bruneau, per tutti gli interessati nella tua azienda</translation>
-        </message>
-        <message>
-            <source>Book a time</source>
-            <translation>Prenota un orario</translation>
         </message>
         <message>
             <source>Opens in your browser</source>
@@ -6190,10 +6322,6 @@ Fai clic per aprirne la pagina.</translation>
             <translation>Impossibile caricare il tuo utilizzo</translation>
         </message>
         <message>
-            <source>Every task, day by day, on terra-lab.ai</source>
-            <translation>Ogni attività, giorno per giorno, su terra-lab.ai</translation>
-        </message>
-        <message>
             <source>Everything else here works without an account.</source>
             <translation>Tutto il resto qui funziona senza un account.</translation>
         </message>
@@ -6324,10 +6452,6 @@ Fai clic per aprirne la pagina.</translation>
         <message>
             <source>Try another card</source>
             <translation>Prova un'altra carta</translation>
-        </message>
-        <message>
-            <source>Update card</source>
-            <translation>Aggiorna carta</translation>
         </message>
         <message>
             <source>You're out of tasks this month</source>
@@ -6592,6 +6716,14 @@ Fai clic per aprirne la pagina.</translation>
         <message>
             <source>Reset settings?</source>
             <translation>Ripristinare le impostazioni?</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Competenze</translation>
+        </message>
+        <message>
+            <source>Write a skill for </source>
+            <translation>Scrivi una competenza per </translation>
         </message>
     </context>
     <context>
@@ -6920,10 +7052,6 @@ Fai clic per aprirne la pagina.</translation>
             <translation>salva una modifica in {files}, che questa conversazione ha scritto</translation>
         </message>
         <message>
-            <source>ran with unsaved edits open on {layers}, so nothing was put back</source>
-            <translation>è stato eseguito con modifiche non salvate aperte su {layers}, quindi non è stato ripristinato nulla</translation>
-        </message>
-        <message>
             <source>Run Python code ({what}).</source>
             <translation>Esegui codice Python ({what}).</translation>
         </message>
@@ -6968,10 +7096,6 @@ Fai clic per aprirne la pagina.</translation>
             <translation>Accesso effettuato</translation>
         </message>
         <message>
-            <source>could not be put back, so what it changed is still in the project</source>
-            <translation>non è stato possibile ripristinarlo, quindi ciò che ha modificato è ancora nel progetto</translation>
-        </message>
-        <message>
             <source>Stopped after this step had finished: its changes are in the project.</source>
             <translation>Interrotto dopo la fine di questo passaggio: le sue modifiche sono nel progetto.</translation>
         </message>
@@ -7002,6 +7126,10 @@ Fai clic per aprirne la pagina.</translation>
         <message>
             <source>saves the edit to '{layer}' on its server ({provider})</source>
             <translation>salva la modifica di '{layer}' sul suo server ({provider})</translation>
+        </message>
+        <message>
+            <source>{name}: the download that was still running did not finish; nothing was added.</source>
+            <translation>{name}: il download ancora in corso non è terminato; non è stato aggiunto nulla.</translation>
         </message>
     </context>
     <context>
@@ -7947,7 +8075,7 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>{day} UTC, la fonte online ha smesso di rispondere ({error}); il livello ora legge una copia locale di {box} (EPSG:4326) presa da {source}</translation>
         </message>
         <message>
-            <source>{name} could not be read online, and a local copy of the area on view failed too: {reason}</source>
+            <source>{name} could not be read online, and a local copy of the area in view failed too: {reason}</source>
             <translation>{name} non ha potuto essere letto online e anche una copia locale dell'area visualizzata è fallita: {reason}</translation>
         </message>
         <message>
@@ -7955,15 +8083,8 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>{name} non ha potuto essere letto online e la sua copia locale non si è aperta.</translation>
         </message>
         <message>
-            <source>{name} could not be read online: it now shows a local copy of the area on view.</source>
+            <source>{name} could not be read online: it now shows a local copy of the area in view.</source>
             <translation>{name} non ha potuto essere letto online: ora mostra una copia locale dell'area visualizzata.</translation>
-        </message>
-    </context>
-    <context>
-        <name>LibraryRail</name>
-        <message>
-            <source>Home</source>
-            <translation>Home</translation>
         </message>
     </context>
     <context>
@@ -7998,10 +8119,6 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
         <message>
             <source>Puts this request in the chat box, ready to edit.</source>
             <translation>Inserisce questa richiesta nella casella della chat, pronta da modificare.</translation>
-        </message>
-        <message>
-            <source>Click to load this dataset with AI Agent.</source>
-            <translation>Fai clic per caricare questo dataset con AI Agent.</translation>
         </message>
     </context>
     <context>
@@ -8039,6 +8156,18 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>Posizioni delle etichette non salvate</translation>
         </message>
         <message>
+            <source>Project not saved</source>
+            <translation>Progetto non salvato</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the whole file: the disk may be full. The file you saved before is back. Free some space, then save again.</source>
+            <translation>QGIS non ha potuto scrivere tutto il file: il disco potrebbe essere pieno. Il file salvato prima è di nuovo al suo posto. Libera spazio, poi salva di nuovo.</translation>
+        </message>
+        <message>
+            <source>The project's file is damaged or gone. What is left of the last save is in {folder}</source>
+            <translation>Il file del progetto è danneggiato o scomparso. Ciò che resta dell'ultimo salvataggio è in {folder}</translation>
+        </message>
+        <message>
             <source>AI Agent is still saving layers</source>
             <translation>AI Agent sta ancora salvando i layer</translation>
         </message>
@@ -8057,6 +8186,10 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
         <message>
             <source>{n} temporary layer(s) ({names}) are not on disk: they are lost when the project closes.</source>
             <translation>{n} layer temporanei ({names}) non sono su disco: si perdono alla chiusura del progetto.</translation>
+        </message>
+        <message>
+            <source>Finish editing the layers you want to keep, then try again.</source>
+            <translation>Termina la modifica dei layer che vuoi conservare, poi riprova.</translation>
         </message>
     </context>
     <context>
@@ -8769,136 +8902,32 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
     <context>
         <name>EarthEngineConnect</name>
         <message>
-            <source>A non-commercial Earth Engine project is not for commercial work.</source>
-            <translation>Un progetto Earth Engine non commerciale non è adatto al lavoro commerciale.</translation>
-        </message>
-        <message>
             <source>Cancel</source>
             <translation>Annulla</translation>
-        </message>
-        <message>
-            <source>Change project</source>
-            <translation>Cambia progetto</translation>
-        </message>
-        <message>
-            <source>Choose project</source>
-            <translation>Scegli il progetto</translation>
-        </message>
-        <message>
-            <source>Choose your Earth Engine project</source>
-            <translation>Scegli il tuo progetto Earth Engine</translation>
         </message>
         <message>
             <source>Connect</source>
             <translation>Connetti</translation>
         </message>
         <message>
-            <source>Connect Earth Engine</source>
-            <translation>Connetti Earth Engine</translation>
-        </message>
-        <message>
             <source>Connected</source>
             <translation>Connesso</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused your project {project}.</source>
-            <translation>Earth Engine ha rifiutato il tuo progetto {project}.</translation>
-        </message>
-        <message>
-            <source>Earth Engine runs on one of your Google Cloud projects.</source>
-            <translation>Earth Engine funziona su uno dei tuoi progetti Google Cloud.</translation>
-        </message>
-        <message>
-            <source>Finish signing in to Google in your browser.</source>
-            <translation>Completa l'accesso a Google nel browser.</translation>
-        </message>
-        <message>
-            <source>Google refused the sign-in ({error}).</source>
-            <translation>Google ha rifiutato l'accesso ({error}).</translation>
-        </message>
-        <message>
-            <source>Google refused your saved sign-in.</source>
-            <translation>Google ha rifiutato l'accesso salvato.</translation>
         </message>
         <message>
             <source>Install</source>
             <translation>Installa</translation>
         </message>
         <message>
-            <source>Installing earthengine-api...</source>
-            <translation>Installazione di earthengine-api...</translation>
-        </message>
-        <message>
-            <source>Open the sign-in page again</source>
-            <translation>Riapri la pagina di accesso</translation>
-        </message>
-        <message>
-            <source>Project refused</source>
-            <translation>Progetto rifiutato</translation>
-        </message>
-        <message>
-            <source>Register a project</source>
-            <translation>Registra un progetto</translation>
-        </message>
-        <message>
             <source>Sign in again</source>
             <translation>Accedi di nuovo</translation>
-        </message>
-        <message>
-            <source>Sign in with Google</source>
-            <translation>Accedi con Google</translation>
-        </message>
-        <message>
-            <source>Sign in with Google and pick your own Cloud project.</source>
-            <translation>Accedi con Google e scegli il tuo progetto Cloud.</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish ({error}).</source>
-            <translation>Accesso non completato ({error}).</translation>
-        </message>
-        <message>
-            <source>Sign-in didn't finish within 5 minutes.</source>
-            <translation>Accesso non completato entro 5 minuti.</translation>
         </message>
         <message>
             <source>Sign-in expired</source>
             <translation>Accesso scaduto</translation>
         </message>
         <message>
-            <source>The Earth Engine API is off in your project {project}.</source>
-            <translation>L'API Earth Engine è disattivata nel tuo progetto {project}.</translation>
-        </message>
-        <message>
             <source>Try again</source>
             <translation>Riprova</translation>
-        </message>
-        <message>
-            <source>Turn on the Earth Engine API</source>
-            <translation>Attiva l'API Earth Engine</translation>
-        </message>
-        <message>
-            <source>Use this project</source>
-            <translation>Usa questo progetto</translation>
-        </message>
-        <message>
-            <source>Your Earth Engine sign-in expired.</source>
-            <translation>L'accesso a Earth Engine è scaduto.</translation>
-        </message>
-        <message>
-            <source>Your project {project} is not registered for Earth Engine.</source>
-            <translation>Il tuo progetto {project} non è registrato per Earth Engine.</translation>
-        </message>
-        <message>
-            <source>earthengine-api did not install: {error}</source>
-            <translation>Installazione di earthengine-api non riuscita: {error}</translation>
-        </message>
-        <message>
-            <source>Cloud project ID</source>
-            <translation>ID del progetto Cloud</translation>
-        </message>
-        <message>
-            <source>Open the Cloud console</source>
-            <translation>Apri la Cloud console</translation>
         </message>
         <message>
             <source>You're signed in</source>
@@ -8909,10 +8938,6 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>Puoi chiudere questa scheda e tornare a QGIS.</translation>
         </message>
         <message>
-            <source>In QGIS, pick the Cloud project Earth Engine runs on.</source>
-            <translation>In QGIS, scegli il progetto Cloud su cui funziona Earth Engine.</translation>
-        </message>
-        <message>
             <source>Sign-in didn't finish</source>
             <translation>L'accesso non è stato completato</translation>
         </message>
@@ -8921,44 +8946,8 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>Chiudi questa scheda e riprova da QGIS.</translation>
         </message>
         <message>
-            <source>Checking {project} with Earth Engine...</source>
-            <translation>Verifica di {project} con Earth Engine...</translation>
-        </message>
-        <message>
-            <source>Earth Engine needs Google's earthengine-api. It installs in about a minute, then you sign in with Google.</source>
-            <translation>Earth Engine richiede earthengine-api di Google. Si installa in circa un minuto, poi accedi con Google.</translation>
-        </message>
-        <message>
-            <source>Earth Engine refused {project} ({error}). Check the ID and your role.</source>
-            <translation>Earth Engine ha rifiutato {project} ({error}). Controlla l'ID e il tuo ruolo.</translation>
-        </message>
-        <message>
-            <source>Earth Engine unreachable ({error}). Check your connection or the QGIS proxy (Settings &gt; Options &gt; Network).</source>
-            <translation>Earth Engine non raggiungibile ({error}). Controlla la connessione o il proxy di QGIS (Impostazioni &gt; Opzioni &gt; Rete).</translation>
-        </message>
-        <message>
-            <source>Next to the project name at the top of console.cloud.google.com.</source>
-            <translation>Accanto al nome del progetto in alto su console.cloud.google.com.</translation>
-        </message>
-        <message>
-            <source>Not saved: QGIS's vault stayed locked. Connect again and set the master password.</source>
-            <translation>Non salvato: il vault di QGIS è rimasto bloccato. Connettiti di nuovo e imposta la password principale.</translation>
-        </message>
-        <message>
             <source>QGIS asks for a master password. It locks every saved sign-in and cannot be recovered: keep it safe.</source>
             <translation>QGIS chiede una password principale. Blocca ogni accesso salvato e non si può recuperare: conservala con cura.</translation>
-        </message>
-        <message>
-            <source>The Google Cloud project ID Earth Engine runs on.</source>
-            <translation>L'ID del progetto Google Cloud su cui gira Earth Engine.</translation>
-        </message>
-        <message>
-            <source>Your Google sign-in stays encrypted in QGIS. Never sent to TerraLab or the AI agent.</source>
-            <translation>Il tuo accesso Google resta cifrato in QGIS. Mai inviato a TerraLab né all'agente IA.</translation>
-        </message>
-        <message>
-            <source>Your browser opens Google sign-in. Earth Engine then runs on your own Google Cloud project, under its terms.</source>
-            <translation>Il browser apre l'accesso Google. Earth Engine gira poi sul tuo progetto Google Cloud, secondo i suoi termini.</translation>
         </message>
     </context>
     <context>
@@ -9416,6 +9405,20 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
         </message>
     </context>
     <context>
+        <name>CodeLibraryCalls</name>
+        <message>
+            <source>the image save</source>
+            <translation>il salvataggio dell'immagine</translation>
+        </message>
+    </context>
+    <context>
+        <name>CodeVectorWrite</name>
+        <message>
+            <source>the layer export</source>
+            <translation>l'esportazione del layer</translation>
+        </message>
+    </context>
+    <context>
         <name>ComposerDictation</name>
         <message>
             <source>Cancel (Esc)</source>
@@ -9458,7 +9461,7 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>Apri le impostazioni</translation>
         </message>
         <message>
-            <source>Stopped at {n} minutes, the longest one recording can be.</source>
+            <source>Stopped at {n} minutes, the longest a recording can be.</source>
             <translation>Interrotta a {n} minuti, la durata massima di una registrazione.</translation>
         </message>
         <message>
@@ -9525,6 +9528,14 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <source>Stop, keep the words</source>
             <translation>Interrompi, mantieni il testo</translation>
         </message>
+        <message>
+            <source>The microphone did not start. Check that one is plugged in and allowed in your system's privacy settings, then press again.</source>
+            <translation>Il microfono non si è avviato. Controlla che ce ne sia uno collegato e consentito nelle impostazioni di privacy del sistema, poi premi di nuovo.</translation>
+        </message>
+        <message>
+            <source>macOS is asking to use the microphone for "AI Agent for QGIS". Allow it to start.</source>
+            <translation>macOS chiede di usare il microfono per «AI Agent for QGIS». Consentilo per iniziare.</translation>
+        </message>
     </context>
     <context>
         <name>DictationBar</name>
@@ -9572,10 +9583,6 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>{layer} passa da {source} a {target} tramite {operation}, con una precisione di circa {accuracy}.</translation>
         </message>
         <message>
-            <source>{layer} goes from {source} to {target} through {operation}, of unknown accuracy.</source>
-            <translation>{layer} passa da {source} a {target} tramite {operation}, con precisione sconosciuta.</translation>
-        </message>
-        <message>
             <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks.</source>
             <translation>Una più precisa ({accuracy}) richiede un file di griglia che QGIS non ha.</translation>
         </message>
@@ -9614,6 +9621,34 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
         <message>
             <source>Transformations</source>
             <translation>Trasformazioni</translation>
+        </message>
+        <message>
+            <source>A more accurate one ({accuracy}) needs a grid file QGIS lacks ({grids}).</source>
+            <translation>Una più precisa ({accuracy}) richiede un file di griglia che QGIS non ha ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks ({grids}).</source>
+            <translation>Uno spostamento preciso richiede un file di griglia che QGIS non ha ({grids}).</translation>
+        </message>
+        <message>
+            <source>An accurate shift needs a grid file QGIS lacks.</source>
+            <translation>Uno spostamento preciso richiede un file di griglia che QGIS non ha.</translation>
+        </message>
+        <message>
+            <source>Approximate shift</source>
+            <translation>Spostamento approssimato</translation>
+        </message>
+        <message>
+            <source>Missing grid</source>
+            <translation>Griglia mancante</translation>
+        </message>
+        <message>
+            <source>approximate</source>
+            <translation>approssimato</translation>
+        </message>
+        <message>
+            <source>{layer} goes from {source} to {target} through {operation}, using an approximate shift of unknown accuracy (positions may be off by 1 to 2 m or more).</source>
+            <translation>{layer} passa da {source} a {target} tramite {operation}, con uno spostamento approssimato di precisione sconosciuta (le posizioni possono essere errate di 1 o 2 m o più).</translation>
         </message>
     </context>
     <context>
@@ -10288,7 +10323,7 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>Incluso, pronto all'uso</translation>
         </message>
         <message>
-            <source>Just ask in chat</source>
+            <source>Ask in chat</source>
             <translation>Chiedi nella chat</translation>
         </message>
         <message>
@@ -10320,7 +10355,7 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>Prova nella chat</translation>
         </message>
         <message>
-            <source>Just ask in chat, or type @{name}</source>
+            <source>Ask in chat, or type @{name}</source>
             <translation>Chiedi nella chat, oppure scrivi @{name}</translation>
         </message>
     </context>
@@ -10334,22 +10369,6 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
     <context>
         <name>TeamQuestions</name>
         <message>
-            <source>1 to 10</source>
-            <translation>Da 1 a 10</translation>
-        </message>
-        <message>
-            <source>11 to 50</source>
-            <translation>Da 11 a 50</translation>
-        </message>
-        <message>
-            <source>250+</source>
-            <translation>250+</translation>
-        </message>
-        <message>
-            <source>51 to 250</source>
-            <translation>Da 51 a 250</translation>
-        </message>
-        <message>
             <source>AI Agent for your team</source>
             <translation>AI Agent per il tuo team</translation>
         </message>
@@ -10358,24 +10377,8 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>Indietro</translation>
         </message>
         <message>
-            <source>Book a time</source>
-            <translation>Prenota un orario</translation>
-        </message>
-        <message>
             <source>Engineering firm</source>
             <translation>Studio di ingegneria</translation>
-        </message>
-        <message>
-            <source>Enter your company's name.</source>
-            <translation>Inserisci il nome della tua azienda.</translation>
-        </message>
-        <message>
-            <source>Free demo or team training, 20 minutes</source>
-            <translation>Demo gratuita o formazione per il team, 20 minuti</translation>
-        </message>
-        <message>
-            <source>How many people work at your company?</source>
-            <translation>Quante persone lavorano nella tua azienda?</translation>
         </message>
         <message>
             <source>NGO or research</source>
@@ -10394,10 +10397,6 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>Ente pubblico</translation>
         </message>
         <message>
-            <source>Request sent</source>
-            <translation>Richiesta inviata</translation>
-        </message>
-        <message>
             <source>Send</source>
             <translation>Invia</translation>
         </message>
@@ -10406,32 +10405,12 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>Invio della richiesta per il team</translation>
         </message>
         <message>
-            <source>This email address is not valid.</source>
-            <translation>Questo indirizzo email non è valido.</translation>
-        </message>
-        <message>
             <source>We opened our contact form in your browser.</source>
             <translation>Abbiamo aperto il nostro modulo di contatto nel browser.</translation>
         </message>
         <message>
-            <source>We reply within one working day.</source>
-            <translation>Rispondiamo entro un giorno lavorativo.</translation>
-        </message>
-        <message>
             <source>What kind of organization?</source>
             <translation>Che tipo di organizzazione?</translation>
-        </message>
-        <message>
-            <source>With Grégoire Bruneau, for everyone interested at your company</source>
-            <translation>Con Grégoire Bruneau, per tutti gli interessati nella tua azienda</translation>
-        </message>
-        <message>
-            <source>Work email (optional)</source>
-            <translation>Email di lavoro (facoltativa)</translation>
-        </message>
-        <message>
-            <source>Your company</source>
-            <translation>La tua azienda</translation>
         </message>
         <message>
             <source>Your request did not go through. Try again.</source>
@@ -10442,8 +10421,100 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
             <translation>{n}/3</translation>
         </message>
         <message>
-            <source>Last step: where can we reach you?</source>
-            <translation>Ultimo passaggio: dove possiamo contattarti?</translation>
+            <source>2 to 5</source>
+            <translation>Da 2 a 5</translation>
+        </message>
+        <message>
+            <source>6 to 20</source>
+            <translation>Da 6 a 20</translation>
+        </message>
+        <message>
+            <source>Choose a time</source>
+            <translation>Scegli un orario</translation>
+        </message>
+        <message>
+            <source>Choose your slot</source>
+            <translation>Scegli il tuo orario</translation>
+        </message>
+        <message>
+            <source>Continue</source>
+            <translation>Continua</translation>
+        </message>
+        <message>
+            <source>Enter your work email or your organization's website.</source>
+            <translation>Inserisci la tua email di lavoro o il sito web della tua organizzazione.</translation>
+        </message>
+        <message>
+            <source>How many people use or could use QGIS at your organization?</source>
+            <translation>Quante persone usano o potrebbero usare QGIS nella tua organizzazione?</translation>
+        </message>
+        <message>
+            <source>Just me</source>
+            <translation>Solo io</translation>
+        </message>
+        <message>
+            <source>Let's find a time to train your team on AI Agent.</source>
+            <translation>Troviamo un orario per formare il tuo team su AI Agent.</translation>
+        </message>
+        <message>
+            <source>Let's go through security and what happens to your data.</source>
+            <translation>Vediamo insieme la sicurezza e cosa succede ai tuoi dati.</translation>
+        </message>
+        <message>
+            <source>Let's set up AI Agent for your team.</source>
+            <translation>Configuriamo AI Agent per il tuo team.</translation>
+        </message>
+        <message>
+            <source>Let's sort out your quote or invoice together.</source>
+            <translation>Sistemiamo insieme il tuo preventivo o la tua fattura.</translation>
+        </message>
+        <message>
+            <source>Let's work out how many tasks your team needs.</source>
+            <translation>Calcoliamo quante attività servono al tuo team.</translation>
+        </message>
+        <message>
+            <source>More tasks for the team</source>
+            <translation>Più attività per il team</translation>
+        </message>
+        <message>
+            <source>More than 20</source>
+            <translation>Più di 20</translation>
+        </message>
+        <message>
+            <source>Pay by invoice or quote</source>
+            <translation>Paga con fattura o preventivo</translation>
+        </message>
+        <message>
+            <source>Pick a time to talk it through on video with someone from our team.</source>
+            <translation>Scegli un orario per parlarne in video con una persona del nostro team.</translation>
+        </message>
+        <message>
+            <source>Security and data use</source>
+            <translation>Sicurezza e uso dei dati</translation>
+        </message>
+        <message>
+            <source>Train the team</source>
+            <translation>Forma il team</translation>
+        </message>
+        <message>
+            <source>Using AI Agent at work? We set it up with you and your team. What do you need?</source>
+            <translation>Usi AI Agent al lavoro? Lo configuriamo con te e il tuo team. Di cosa hai bisogno?</translation>
+        </message>
+        <message>
+            <source>We could not find this work email or website. Check it, or use the address you use at work.</source>
+            <translation>Non abbiamo trovato questa email di lavoro o questo sito web. Controlla, oppure usa l'indirizzo che usi al lavoro.</translation>
+        </message>
+        <message>
+            <source>Work email or website</source>
+            <translation>Email di lavoro o sito web</translation>
+        </message>
+        <message>
+            <source>Your work email or your organization's website, so we know who we are talking to.</source>
+            <translation>La tua email di lavoro o il sito web della tua organizzazione, per sapere con chi parliamo.</translation>
+        </message>
+        <message>
+            <source>name@company.com or company.com</source>
+            <translation>nome@azienda.com o azienda.com</translation>
         </message>
     </context>
     <context>
@@ -10499,6 +10570,305 @@ Questo file non è più dove l'esecuzione lo ha scritto.</translation>
         <message>
             <source>All</source>
             <translation>Tutti</translation>
+        </message>
+    </context>
+    <context>
+        <name>DataOsmGeometry</name>
+        <message>
+            <source>lines</source>
+            <translation>linee</translation>
+        </message>
+        <message>
+            <source>points</source>
+            <translation>punti</translation>
+        </message>
+        <message>
+            <source>polygons</source>
+            <translation>poligoni</translation>
+        </message>
+    </context>
+    <context>
+        <name>_MineRow</name>
+        <message>
+            <source>More</source>
+            <translation>Altro</translation>
+        </message>
+    </context>
+    <context>
+        <name>SkillsSettingsPage</name>
+        <message>
+            <source>Add</source>
+            <translation>Aggiungi</translation>
+        </message>
+        <message>
+            <source>Commune report, our template</source>
+            <translation>Rapporto sul comune, il nostro modello</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>Elimina</translation>
+        </message>
+        <message>
+            <source>Delete this skill?</source>
+            <translation>Eliminare questa competenza?</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>Usa nella chat</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>Modifica</translation>
+        </message>
+        <message>
+            <source>Export the skill</source>
+            <translation>Esporta la competenza</translation>
+        </message>
+        <message>
+            <source>Import a skill</source>
+            <translation>Importa una competenza</translation>
+        </message>
+        <message>
+            <source>Instructions</source>
+            <translation>Istruzioni</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>Nome</translation>
+        </message>
+        <message>
+            <source>Search skills</source>
+            <translation>Cerca competenze</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md)</source>
+            <translation>File di competenza (*.md)</translation>
+        </message>
+        <message>
+            <source>Skills</source>
+            <translation>Competenze</translation>
+        </message>
+        <message>
+            <source>When I ask for a commune report</source>
+            <translation>Quando chiedo un rapporto sul comune</translation>
+        </message>
+        <message>
+            <source>Write a skill</source>
+            <translation>Scrivi una competenza</translation>
+        </message>
+        <message>
+            <source>Your skills</source>
+            <translation>Le tue competenze</translation>
+        </message>
+        <message>
+            <source>Back to Skills</source>
+            <translation>Torna alle competenze</translation>
+        </message>
+        <message>
+            <source>Create with the AI agent</source>
+            <translation>Crea con l'agente IA</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>Esporta…</translation>
+        </message>
+        <message>
+            <source>Import a file…</source>
+            <translation>Importa un file…</translation>
+        </message>
+        <message>
+            <source>Leave</source>
+            <translation>Esci</translation>
+        </message>
+        <message>
+            <source>Leave without saving?</source>
+            <translation>Uscire senza salvare?</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>Altro</translation>
+        </message>
+        <message>
+            <source>More about {name}</source>
+            <translation>Altro su {name}</translation>
+        </message>
+        <message>
+            <source>No skill matches this search.</source>
+            <translation>Nessuna competenza corrisponde a questa ricerca.</translation>
+        </message>
+        <message>
+            <source>No skill yet. Write how you do a task once: the AI agent follows it.</source>
+            <translation>Ancora nessuna competenza. Scrivi una volta come svolgi un compito: l'agente IA la segue.</translation>
+        </message>
+        <message>
+            <source>QGIS could not read this file.</source>
+            <translation>QGIS non è riuscito a leggere questo file.</translation>
+        </message>
+        <message>
+            <source>QGIS could not save the skill in its profile folder.</source>
+            <translation>QGIS non è riuscito a salvare la competenza nella cartella del suo profilo.</translation>
+        </message>
+        <message>
+            <source>QGIS could not write the file. Choose another folder.</source>
+            <translation>QGIS non è riuscito a scrivere il file. Scegli un'altra cartella.</translation>
+        </message>
+        <message>
+            <source>QGIS could not delete the skill. Close the programs that have its file open.</source>
+            <translation>QGIS non è riuscito a eliminare la competenza. Chiudi i programmi che ne tengono aperto il file.</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Salva</translation>
+        </message>
+        <message>
+            <source>Skill files (*.md *.txt)</source>
+            <translation>File di competenza (*.md *.txt)</translation>
+        </message>
+        <message>
+            <source>The AI agent reads {count} skills at a time: the first {count} that are on.</source>
+            <translation>L'agente IA legge {count} competenze alla volta: le prime {count} attive.</translation>
+        </message>
+        <message>
+            <source>This file holds no instructions.</source>
+            <translation>Questo file non contiene istruzioni.</translation>
+        </message>
+        <message>
+            <source>This file is too large to be a skill.</source>
+            <translation>Questo file è troppo grande per essere una competenza.</translation>
+        </message>
+        <message>
+            <source>Use this skill</source>
+            <translation>Usa questa competenza</translation>
+        </message>
+        <message>
+            <source>When to use</source>
+            <translation>Quando usarla</translation>
+        </message>
+        <message>
+            <source>Write the instructions…</source>
+            <translation>Scrivi le istruzioni…</translation>
+        </message>
+        <message>
+            <source>You lose your changes to this skill.</source>
+            <translation>Perdi le modifiche a questa competenza.</translation>
+        </message>
+        <message>
+            <source>Your ways of working, which the AI agent follows.</source>
+            <translation>I tuoi modi di lavorare, che l'agente IA segue.</translation>
+        </message>
+        <message>
+            <source>Type / in an empty message to use one.</source>
+            <translation>Digita / in un messaggio vuoto per usarne una.</translation>
+        </message>
+    </context>
+    <context>
+        <name>DatasetCard</name>
+        <message>
+            <source>Content</source>
+            <translation>Contenuto</translation>
+        </message>
+        <message>
+            <source>Covers</source>
+            <translation>Copre</translation>
+        </message>
+        <message>
+            <source>Date</source>
+            <translation>Data</translation>
+        </message>
+        <message>
+            <source>Licence</source>
+            <translation>Licenza</translation>
+        </message>
+        <message>
+            <source>Lines</source>
+            <translation>Linee</translation>
+        </message>
+        <message>
+            <source>Map image</source>
+            <translation>Immagine di mappa</translation>
+        </message>
+        <message>
+            <source>Points</source>
+            <translation>Punti</translation>
+        </message>
+        <message>
+            <source>Polygons</source>
+            <translation>Poligoni</translation>
+        </message>
+        <message>
+            <source>Publisher's page</source>
+            <translation>Pagina dell'editore</translation>
+        </message>
+        <message>
+            <source>Raster</source>
+            <translation>Raster</translation>
+        </message>
+        <message>
+            <source>Use in chat</source>
+            <translation>Usa nella chat</translation>
+        </message>
+        <message>
+            <source>{n} lines</source>
+            <translation>{n} linee</translation>
+        </message>
+        <message>
+            <source>{n} points</source>
+            <translation>{n} punti</translation>
+        </message>
+        <message>
+            <source>{n} polygons</source>
+            <translation>{n} poligoni</translation>
+        </message>
+    </context>
+    <context>
+        <name>SourceFilters</name>
+        <message>
+            <source>Country</source>
+            <translation>Paese</translation>
+        </message>
+        <message>
+            <source>Europe</source>
+            <translation>Europa</translation>
+        </message>
+        <message>
+            <source>Loading...</source>
+            <translation>Caricamento...</translation>
+        </message>
+        <message>
+            <source>Nothing found.</source>
+            <translation>Nessun risultato.</translation>
+        </message>
+        <message>
+            <source>Publisher</source>
+            <translation>Editore</translation>
+        </message>
+        <message>
+            <source>Remove this filter</source>
+            <translation>Rimuovi questo filtro</translation>
+        </message>
+        <message>
+            <source>Search a country</source>
+            <translation>Cerca un paese</translation>
+        </message>
+        <message>
+            <source>Search a publisher</source>
+            <translation>Cerca un editore</translation>
+        </message>
+        <message>
+            <source>Search a theme</source>
+            <translation>Cerca un tema</translation>
+        </message>
+        <message>
+            <source>The list could not be loaded. Close it and try again.</source>
+            <translation>Impossibile caricare l'elenco. Chiudilo e riprova.</translation>
+        </message>
+        <message>
+            <source>Theme</source>
+            <translation>Tema</translation>
+        </message>
+        <message>
+            <source>Worldwide</source>
+            <translation>In tutto il mondo</translation>
         </message>
     </context>
 </TS>

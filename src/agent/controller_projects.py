@@ -6,6 +6,9 @@
 
 from __future__ import annotations
 
+import os
+import unicodedata
+
 from qgis.PyQt.QtCore import QTimer
 
 from ..core import layer_removed, security
@@ -18,6 +21,48 @@ from ..core.security import warm_layer_roots
 from ..core.snapshot import changed_layer_items
 from .controller_shared import later, tr
 
+HANDOFF_PROMPT_VAR = "terralab_handoff_prompt"
+HANDOFF_PROMPT_MAX_CHARS = 600
+
+
+def sanitize_handoff_prompt(raw: object) -> str:
+
+
+
+
+
+
+    if not isinstance(raw, str) or not raw:
+        return ""
+    chars: list[str] = []
+    for ch in raw:
+        if ch in ("\r", "\n", "\t"):
+            chars.append(" ")
+            continue
+        code = ord(ch)
+        if code < 32 or code == 127:
+            continue
+        if unicodedata.category(ch) in ("Cc", "Cf", "Cs"):
+            continue
+        chars.append(ch)
+    cleaned = " ".join("".join(chars).split())
+    if len(cleaned) > HANDOFF_PROMPT_MAX_CHARS:
+        cleaned = cleaned[:HANDOFF_PROMPT_MAX_CHARS].rstrip()
+    return cleaned
+
+
+def read_handoff_prompt(project) -> str:
+
+    if project is None:
+        return ""
+    try:
+        variables = project.customVariables()
+    except Exception:  # noqa: BLE001
+        return ""
+    if not isinstance(variables, dict):
+        return ""
+    return sanitize_handoff_prompt(variables.get(HANDOFF_PROMPT_VAR))
+
 
 class _ControllerProjects:
     def _watch_project(self) -> None:
@@ -25,8 +70,8 @@ class _ControllerProjects:
         try:
             from qgis.core import QgsProject
             project = QgsProject.instance()
-            refresh = lambda *_: self._panel_call(  # noqa: E731
-                "set_threads", self._store.list_threads(), open_project_file())
+            def refresh(*_) -> None:
+                self._panel_call("set_threads", self._store.list_threads(), open_project_file())
 
 
 
@@ -38,8 +83,10 @@ class _ControllerProjects:
                 (project.cleared, self._on_project_cleared),
                 (project.readProject, self._on_project_read),
                 (project.layersAdded, self._schedule_scratch_marks),
+                (project.layersRemoved, self._schedule_scratch_marks),
                 (project.layersAdded, _warm_layer_roots),
                 (project.layerTreeRoot().addedChildren, self._schedule_scratch_marks),
+                (project.layerTreeRoot().willRemoveChildren, self._before_tree_removal),
                 (project.layersWillBeRemoved, self._on_layers_removing),
             ]
             if hasattr(project, "aboutToBeCleared"):
@@ -60,6 +107,8 @@ class _ControllerProjects:
             except (TypeError, RuntimeError):
                 pass
         self._project_connections = []
+        if getattr(self, "_marks_timer", None) is not None:
+            self._marks_timer.stop()
         self._clear_scratch_marks()
         security.on_grants_changed(None)
 
@@ -82,6 +131,8 @@ class _ControllerProjects:
         if not self._own_read():
             self._load_folder_grants()
         self._on_project_opened(*_args)
+        if not self._own_read():
+            self._offer_handoff_prompt()
         if self._executor.history.interrupted_restore() is not None:
             self.notice.emit("warning", tr(
                 "QGIS closed mid-restore: some files are at that step, others not. Go back to it again in Map history "
@@ -99,8 +150,10 @@ class _ControllerProjects:
         if self._restoring:
             return
         if not self._own_read():
+            self._handoff_offered_key = None
             self._load_folder_grants("")
             security.forget_thread_roots()
+            self._executor.forget_chat_answers()
             self._drop_folder_ask()
         run = self._run
         if run is not None and self._executor.main_call_in_flight(run["run_id"]):
@@ -127,6 +180,39 @@ class _ControllerProjects:
 
 
         return bool(self._restoring or self._executor.history.restore_running)
+
+    def _offer_handoff_prompt(self, project=None) -> bool:
+
+
+
+
+
+
+        if self._own_read():
+            return False
+        if project is None:
+            try:
+                from qgis.core import QgsProject
+
+                project = QgsProject.instance()
+            except Exception:  # noqa: BLE001
+                return False
+        prompt = read_handoff_prompt(project)
+        if not prompt:
+            return False
+        try:
+            raw_path = str(project.fileName() or "") if project is not None else ""
+        except Exception:  # noqa: BLE001
+            raw_path = ""
+        norm_path = os.path.normcase(os.path.normpath(raw_path)) if raw_path else ""
+        if norm_path and _in_snapshots(raw_path):
+            return False
+        dedup_key = (norm_path, prompt)
+        if getattr(self, "_handoff_offered_key", None) == dedup_key:
+            return False
+        self._handoff_offered_key = dedup_key
+        self._panel_call("prefill_handoff_prompt", prompt)
+        return True
 
     def _load_folder_grants(self, path: str | None = None) -> None:
 
@@ -205,18 +291,43 @@ class _ControllerProjects:
             timer.timeout.connect(self._refresh_scratch_marks)
         timer.start()
 
-    def _clear_scratch_marks(self) -> None:
-        view = _layer_tree_view()
-        for node, indicator in getattr(self, "_scratch_marks", []):
+    def _before_tree_removal(self, *_args) -> None:
 
 
-            if view is None or qt_deleted(node) or qt_deleted(indicator):
+        if getattr(self, "_scratch_marks", None):
+            self._clear_scratch_marks()
+            self._schedule_scratch_marks()
+
+    def _clear_scratch_marks(self, keep=()) -> None:
+        marks, self._scratch_marks = getattr(self, "_scratch_marks", []), []
+        if not marks:
+            return
+        from qgis.core import QgsProject
+
+        pending = {}
+        for layer_id, indicator in marks:
+            if qt_deleted(indicator):
                 continue
-            try:
-                view.removeIndicator(node, indicator)
-            except (RuntimeError, TypeError):
-                pass
-        self._scratch_marks = []
+            if layer_id in keep:
+                self._scratch_marks.append((layer_id, indicator))
+            else:
+                pending[layer_id] = indicator
+        view = _layer_tree_view()
+        if not pending or view is None:
+            return
+
+
+        try:
+            detached = set()
+            for node in QgsProject.instance().layerTreeRoot().findLayers():
+                layer_id = node.layerId()
+                if layer_id in pending:
+                    view.removeIndicator(node, pending[layer_id])
+                    detached.add(layer_id)
+            for layer_id in detached:
+                pending[layer_id].deleteLater()
+        except (RuntimeError, TypeError):
+            pass
 
     def _refresh_scratch_marks(self) -> None:
 
@@ -234,15 +345,15 @@ class _ControllerProjects:
 
             project = QgsProject.instance()
             _memory, temporary = scratch_layers(project)
-
-            marked = {node.layerId() for node, _indicator in getattr(self, "_scratch_marks", [])
-                      if not qt_deleted(node)}
-            if marked == {layer.id() for layer in temporary}:
-                return
-            self._clear_scratch_marks()
             root = project.layerTreeRoot()
+            wanted = {layer.id() for layer in temporary}
+            self._clear_scratch_marks(keep=wanted)
+            kept = {layer_id for layer_id, _ in self._scratch_marks}
             for layer in temporary:
-                node = root.findLayer(layer.id())
+                layer_id = layer.id()
+                if layer_id in kept:
+                    continue
+                node = root.findLayer(layer_id)
                 if node is None:
                     continue
                 indicator = QgsLayerTreeViewIndicator(view)
@@ -250,7 +361,7 @@ class _ControllerProjects:
                 indicator.setToolTip(tr("Temporary file in the AI Agent's scratch folder. Saving the project "
                                         "stores it beside the project."))
                 view.addIndicator(node, indicator)
-                self._scratch_marks.append((node, indicator))
+                self._scratch_marks.append((layer_id, indicator))
         except Exception as exc:  # noqa: BLE001
             log_warning(f"Scratch layer marks not drawn: {exc}")
 
